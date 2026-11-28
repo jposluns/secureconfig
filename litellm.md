@@ -545,7 +545,7 @@ Claims (full source mapping in the JSON block below):
 - yaml-override (REASONED; docs, source): general_settings.dangerously_permit_weak_or_unset_master_key=true independently allows weak/keyless startup.
 - database (REASONED; docs): Virtual-key generation requires PostgreSQL via DATABASE_URL or general_settings.database_url, even with model storage disabled.
 - virtual-keys (REASONED; docs): Guide advice: issue separate revocable application keys. Default Authorization header is configurable via litellm_key_header_name.
-- salt (REASONED; docs): Stored virtual keys are hashed; database provider credentials are encrypted with LITELLM_SALT_KEY, falling back to master key; preserve the salt.
+- salt (REASONED; docs): Stored virtual keys are hashed; database provider credentials are encrypted with LITELLM_SALT_KEY, falling back to master key. Guide advice: preserve the salt.
 - model-storage (REASONED; docs): Guide advice: leave store_model_in_db false unless required; protect database credentials, backups and plaintext configuration.
 - ownership (REASONED; docs, source): Guide advice: use non-admin owners with team membership. Keys inherit owner authority and master keys bypass application restrictions.
 - key-models (REASONED; docs): Explicit key and team model lists intersect; models: [] means all models, not none.
@@ -553,12 +553,12 @@ Claims (full source mapping in the JSON block below):
 - expiry (REASONED; docs, source): duration controls lifetime separately. Guide advice: compare finite-key success before expiry/refusal afterward against an unexpired control.
 - rpm (REASONED; docs, source): rpm_limit limits requests per minute. Guide advice: test its own window and successful under-limit control across workers.
 - tpm (REASONED; docs, source): tpm_limit limits tokens per minute; RPM results do not demonstrate this limit.
-- parallel (REASONED; docs, source): max_parallel_requests limits concurrent requests; overlap a bounded workload to distinguish it from rate limits.
+- parallel (REASONED; docs, source): max_parallel_requests limits concurrent requests. Guide advice: overlap a bounded workload to distinguish it from rate limits.
 - soft-budget (REASONED; docs, source): soft_budget triggers configured alerts without blocking spending.
-- teams (REASONED; docs, source): POST team/new and team/update set shared model/spend/throughput limits; attach every relevant key and add the intended owner with team/member_add.
+- teams (REASONED; docs, source): POST team/new and team/update set shared model/spend/throughput limits. Guide advice: attach every relevant key and add the intended owner with team/member_add.
 - shared-state (REASONED; docs): Multiple workers, even in one container, require shared Redis for limits/revocation. The LiteLLM documentation advises: configure router Redis and proxy caching, not variables alone.
 - cache (REASONED; docs): The shown Redis cache configuration also caches responses; absent content logs do not imply absent cached content.
-- fail-closed (REASONED; docs): fail_closed_budget_enforcement=true returns 503 when spend cannot be verified; restore dependencies and confirm permitted work.
+- fail-closed (REASONED; docs): fail_closed_budget_enforcement=true returns 503 when spend cannot be verified. Guide advice: restore dependencies and confirm permitted work.
 - reservation (REASONED; docs): Guide advice: keep reservation enabled. Batch/unestimable costs and delayed or concurrent charges mean budgets are not absolute provider-spend caps.
 - delete (REASONED; docs, source): POST /key/delete permanently revokes the listed keys; removing application configuration is not revocation.
 - block (REASONED; docs, source): POST /key/block suspends and /key/unblock restores. Guide advice: compare each operation on every worker with replacement-key positive controls.
@@ -570,7 +570,7 @@ Claims (full source mapping in the JSON block below):
 - ui-disable (REASONED; docs): DISABLE_ADMIN_UI=true removes an unused UI; authorized inference must still work.
 - sso (REASONED; sso): SSO is free for up to five users from v1.76.0; more require Enterprise and bootstrap credentials still need removal.
 - mfa (REASONED; docs, sso): Human UI MFA belongs at the fronting identity layer.
-- routes (REASONED; docs, source): allowed_routes admits named paths and slash descendants, not exact path/method pairs; narrow at ingress where required.
+- routes (REASONED; docs, source): allowed_routes admits named paths and slash descendants, not exact path/method pairs. Guide advice: narrow at ingress where required.
 - admin-routes (REASONED; docs, source): admin_only_routes uses exact matches, not /key/*; without Enterprise source logs an error and skips this additional check.
 - health-live (REASONED; docs): Liveliness/liveness and readiness are unauthenticated; their success proves no inference authentication.
 - health-paid (REASONED; docs): /health is authenticated with key auth and runs potentially paid model probes. Guide advice: keep it private.
@@ -587,9 +587,9 @@ Claims (full source mapping in the JSON block below):
 - verify-auth (REASONED; docs, source): Probe backend directly: absent/wrong keys must get 401 and valid key a model list; public proxy responses alone cannot prove backend auth.
 - verify-network (REASONED; docs, cli): Guide advice: inspect every listener and actual external backend reachability; refusal must be attributable to the intended remote path, not DNS/local errors.
 - verify-spend (REASONED; docs): Guide advice: use bounded uncached provider calls; exhaust key and aggregate team budgets separately with successful controls and record overshoot.
-- verify-admin (REASONED; docs, source): Application key must fail a valid management request that operator credentials complete; licensed/unlicensed admin-route cases are separate.
+- verify-admin (REASONED; docs, source): Guide advice: application key must fail a valid management request that operator credentials complete. Licensed/unlicensed admin-route cases are separate.
 - verify-forwarding (REASONED; docs, source): Guide advice: require anonymous refusal and permitted authenticated GET; wrong method/subpath must not reach the controlled upstream.
-- verify-egress (REASONED; source): Guide advice: compare api_base and base_url overrides separately against a controlled sink; no contact plus working pinned destination establishes the intended boundary.
+- verify-egress (REASONED; source): Guide advice: compare api_base and base_url overrides separately against a controlled sink. No contact plus working pinned destination establishes the intended boundary.
 
 ````json
 {
@@ -667,7 +667,7 @@ Claims (full source mapping in the JSON block below):
     "yaml-override": {"text": "general_settings.dangerously_permit_weak_or_unset_master_key=true independently allows weak/keyless startup.", "components": ["docs", "source"], "sources": ["docs:s66efd69f5587", "source:s7960d883e823"], "status": "REASONED"},
     "database": {"text": "Virtual-key generation requires PostgreSQL via DATABASE_URL or general_settings.database_url, even with model storage disabled.", "components": ["docs"], "sources": ["docs:s135f0dce83d9", "docs:sf9c1840fffc9"], "status": "REASONED"},
     "virtual-keys": {"text": "Guide advice: issue separate revocable application keys. Default Authorization header is configurable via litellm_key_header_name.", "components": ["docs"], "sources": ["docs:s135f0dce83d9"], "status": "REASONED"},
-    "salt": {"text": "Stored virtual keys are hashed; database provider credentials are encrypted with LITELLM_SALT_KEY, falling back to master key; preserve the salt.", "components": ["docs"], "sources": ["docs:sf9c1840fffc9"], "status": "REASONED"},
+    "salt": {"text": "Stored virtual keys are hashed; database provider credentials are encrypted with LITELLM_SALT_KEY, falling back to master key. Guide advice: preserve the salt.", "components": ["docs"], "sources": ["docs:sf9c1840fffc9"], "status": "REASONED"},
     "model-storage": {"text": "Guide advice: leave store_model_in_db false unless required; protect database credentials, backups and plaintext configuration.", "components": ["docs"], "sources": ["docs:sf9c1840fffc9"], "status": "REASONED"},
     "ownership": {"text": "Guide advice: use non-admin owners with team membership. Keys inherit owner authority and master keys bypass application restrictions.", "components": ["docs", "source"], "sources": ["docs:s135f0dce83d9", "source:sbe6fa0b81017", "docs:sfe517a7be891"], "status": "REASONED", "verify": [2]},
     "key-models": {"text": "Explicit key and team model lists intersect; models: [] means all models, not none.", "components": ["docs"], "sources": ["docs:s038950d49558"], "status": "REASONED", "verify": [2]},
@@ -675,12 +675,12 @@ Claims (full source mapping in the JSON block below):
     "expiry": {"text": "duration controls lifetime separately. Guide advice: compare finite-key success before expiry/refusal afterward against an unexpired control.", "components": ["docs", "source"], "sources": ["docs:s135f0dce83d9", "source:s6dca7e865d4f"], "status": "REASONED", "verify": [2]},
     "rpm": {"text": "rpm_limit limits requests per minute. Guide advice: test its own window and successful under-limit control across workers.", "components": ["docs", "source"], "sources": ["docs:seb5042b85a02", "source:s6dca7e865d4f"], "status": "REASONED", "verify": [2]},
     "tpm": {"text": "tpm_limit limits tokens per minute; RPM results do not demonstrate this limit.", "components": ["docs", "source"], "sources": ["docs:seb5042b85a02", "source:s6dca7e865d4f"], "status": "REASONED", "verify": [2]},
-    "parallel": {"text": "max_parallel_requests limits concurrent requests; overlap a bounded workload to distinguish it from rate limits.", "components": ["docs", "source"], "sources": ["docs:seb5042b85a02", "source:s6dca7e865d4f"], "status": "REASONED", "verify": [2]},
+    "parallel": {"text": "max_parallel_requests limits concurrent requests. Guide advice: overlap a bounded workload to distinguish it from rate limits.", "components": ["docs", "source"], "sources": ["docs:seb5042b85a02", "source:s6dca7e865d4f"], "status": "REASONED", "verify": [2]},
     "soft-budget": {"text": "soft_budget triggers configured alerts without blocking spending.", "components": ["docs", "source"], "sources": ["docs:seb5042b85a02", "source:s6dca7e865d4f"], "status": "REASONED"},
-    "teams": {"text": "POST team/new and team/update set shared model/spend/throughput limits; attach every relevant key and add the intended owner with team/member_add.", "components": ["docs", "source"], "sources": ["docs:sdc6aeba6f388", "docs:seb5042b85a02", "source:s6dca7e865d4f"], "status": "REASONED", "verify": [2]},
+    "teams": {"text": "POST team/new and team/update set shared model/spend/throughput limits. Guide advice: attach every relevant key and add the intended owner with team/member_add.", "components": ["docs", "source"], "sources": ["docs:sdc6aeba6f388", "docs:seb5042b85a02", "source:s6dca7e865d4f"], "status": "REASONED", "verify": [2]},
     "shared-state": {"text": "Multiple workers, even in one container, require shared Redis for limits/revocation. The LiteLLM documentation advises: configure router Redis and proxy caching, not variables alone.", "components": ["docs"], "sources": ["docs:s26fc2080e183"], "status": "REASONED"},
     "cache": {"text": "The shown Redis cache configuration also caches responses; absent content logs do not imply absent cached content.", "components": ["docs"], "sources": ["docs:s26fc2080e183", "docs:sf9c1840fffc9"], "status": "REASONED"},
-    "fail-closed": {"text": "fail_closed_budget_enforcement=true returns 503 when spend cannot be verified; restore dependencies and confirm permitted work.", "components": ["docs"], "sources": ["docs:seb5042b85a02"], "status": "REASONED", "verify": [2]},
+    "fail-closed": {"text": "fail_closed_budget_enforcement=true returns 503 when spend cannot be verified. Guide advice: restore dependencies and confirm permitted work.", "components": ["docs"], "sources": ["docs:seb5042b85a02"], "status": "REASONED", "verify": [2]},
     "reservation": {"text": "Guide advice: keep reservation enabled. Batch/unestimable costs and delayed or concurrent charges mean budgets are not absolute provider-spend caps.", "components": ["docs"], "sources": ["docs:seb5042b85a02"], "status": "REASONED"},
     "delete": {"text": "POST /key/delete permanently revokes the listed keys; removing application configuration is not revocation.", "components": ["docs", "source"], "sources": ["docs:s135f0dce83d9", "source:s801396dd889f"], "status": "REASONED", "verify": [2]},
     "block": {"text": "POST /key/block suspends and /key/unblock restores. Guide advice: compare each operation on every worker with replacement-key positive controls.", "components": ["docs", "source"], "sources": ["docs:s135f0dce83d9", "source:s801396dd889f", "docs:s26fc2080e183"], "status": "REASONED", "verify": [2]},
@@ -692,7 +692,7 @@ Claims (full source mapping in the JSON block below):
     "ui-disable": {"text": "DISABLE_ADMIN_UI=true removes an unused UI; authorized inference must still work.", "components": ["docs"], "sources": ["docs:sb980affae79d"], "status": "REASONED", "verify": [2]},
     "sso": {"text": "SSO is free for up to five users from v1.76.0; more require Enterprise and bootstrap credentials still need removal.", "components": ["sso"], "sources": ["sso:s683431f972f9"], "status": "REASONED"},
     "mfa": {"text": "Human UI MFA belongs at the fronting identity layer.", "components": ["docs", "sso"], "sources": ["docs:se991dc6f2424", "sso:s683431f972f9"], "status": "REASONED"},
-    "routes": {"text": "allowed_routes admits named paths and slash descendants, not exact path/method pairs; narrow at ingress where required.", "components": ["docs", "source"], "sources": ["docs:s135f0dce83d9", "source:s6632dfcab93a"], "status": "REASONED"},
+    "routes": {"text": "allowed_routes admits named paths and slash descendants, not exact path/method pairs. Guide advice: narrow at ingress where required.", "components": ["docs", "source"], "sources": ["docs:s135f0dce83d9", "source:s6632dfcab93a"], "status": "REASONED"},
     "admin-routes": {"text": "admin_only_routes uses exact matches, not /key/*; without Enterprise source logs an error and skips this additional check.", "components": ["docs", "source"], "sources": ["docs:sb3839a335288", "source:s6632dfcab93a"], "status": "REASONED", "verify": [2]},
     "health-live": {"text": "Liveliness/liveness and readiness are unauthenticated; their success proves no inference authentication.", "components": ["docs"], "sources": ["docs:sa6aaab9c250a"], "status": "REASONED", "verify": [2]},
     "health-paid": {"text": "/health is authenticated with key auth and runs potentially paid model probes. Guide advice: keep it private.", "components": ["docs"], "sources": ["docs:sa6aaab9c250a"], "status": "REASONED"},
@@ -709,9 +709,9 @@ Claims (full source mapping in the JSON block below):
     "verify-auth": {"text": "Probe backend directly: absent/wrong keys must get 401 and valid key a model list; public proxy responses alone cannot prove backend auth.", "components": ["docs", "source"], "sources": ["docs:s135f0dce83d9", "source:sbe6fa0b81017"], "status": "REASONED", "verify": [1]},
     "verify-network": {"text": "Guide advice: inspect every listener and actual external backend reachability; refusal must be attributable to the intended remote path, not DNS/local errors.", "components": ["docs", "cli"], "sources": ["docs:sdbe6ab7362a0", "cli:s2c55655e39fd"], "status": "REASONED", "verify": [1]},
     "verify-spend": {"text": "Guide advice: use bounded uncached provider calls; exhaust key and aggregate team budgets separately with successful controls and record overshoot.", "components": ["docs"], "sources": ["docs:seb5042b85a02", "docs:sdc6aeba6f388"], "status": "REASONED", "verify": [2]},
-    "verify-admin": {"text": "Application key must fail a valid management request that operator credentials complete; licensed/unlicensed admin-route cases are separate.", "components": ["docs", "source"], "sources": ["docs:sfe517a7be891", "source:s6632dfcab93a"], "status": "REASONED", "verify": [2]},
+    "verify-admin": {"text": "Guide advice: application key must fail a valid management request that operator credentials complete. Licensed/unlicensed admin-route cases are separate.", "components": ["docs", "source"], "sources": ["docs:sfe517a7be891", "source:s6632dfcab93a"], "status": "REASONED", "verify": [2]},
     "verify-forwarding": {"text": "Guide advice: require anonymous refusal and permitted authenticated GET; wrong method/subpath must not reach the controlled upstream.", "components": ["docs", "source"], "sources": ["docs:s629597256553", "source:s4dac61a60fa2"], "status": "REASONED", "verify": [2]},
-    "verify-egress": {"text": "Guide advice: compare api_base and base_url overrides separately against a controlled sink; no contact plus working pinned destination establishes the intended boundary.", "components": ["source"], "sources": ["source:s2260325bd6b8", "source:sc93fb1082e0c"], "status": "REASONED", "verify": [2]}
+    "verify-egress": {"text": "Guide advice: compare api_base and base_url overrides separately against a controlled sink. No contact plus working pinned destination establishes the intended boundary.", "components": ["source"], "sources": ["source:s2260325bd6b8", "source:sc93fb1082e0c"], "status": "REASONED", "verify": [2]}
   }
 }
 ````
