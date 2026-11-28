@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-28
 
+- In `low-code-builders.md`, the NocoDB CORS text now notes later handlers were not searched, and the nginx origin advice covers every location that proxies to NocoDB. These edits close carried LOW findings from earlier reviews. (#1437)
 - Advice-label audit: `gitlab.md` 0 credited, 1 labelled, 4 split, 20 flagged, 0 unchanged; `mysql.md` 0 credited, 4 labelled, 0 split, 22 flagged, 1 unchanged. `neo4j.md` 0 credited, 7 labelled, 1 split, 12 flagged, 4 unchanged. Category definitions, flagged ids and wording changes are listed in the pull request. (#1433)
 - Legacy-rewrite batch 03 rewrites the 102 legacy bullets dated 2026-09-16 to 2026-09-19 to the 3-sentence rule and removes their entries from `tools/changelog_bullets_legacy.txt`. `LEGACY_MAX` in `tools/check_changelog_bullets.py` goes from 1254 to 1152. (#1434)
 - Legacy-rewrite batch 02 rewrites the 96 legacy bullets dated 2026-09-13 to 2026-09-15 to the 3-sentence rule and removes their entries from `tools/changelog_bullets_legacy.txt`. `LEGACY_MAX` in `tools/check_changelog_bullets.py` goes from 1350 to 1254. (#1432)
