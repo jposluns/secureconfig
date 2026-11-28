@@ -25,7 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-28
 
-- Advice-label audit: `gitlab.md` 1 credited, 2 labelled, 2 split, 20 flagged, 0 unchanged; `mysql.md` 0 credited, 4 labelled, 0 split, 22 flagged, 1 unchanged. `neo4j.md` 0 credited, 8 labelled, 0 split, 12 flagged, 4 unchanged; unchanged counts candidates judged not to be advice. Flagged claims keep their original text, and flagged ids and wording changes are listed in the pull request. (#1433)
+- Advice-label audit: `gitlab.md` 0 credited, 1 labelled, 4 split, 20 flagged, 0 unchanged; `mysql.md` 0 credited, 4 labelled, 0 split, 22 flagged, 1 unchanged. `neo4j.md` 0 credited, 7 labelled, 1 split, 12 flagged, 4 unchanged. Category definitions, flagged ids and wording changes are listed in the pull request. (#1433)
 
 - Advice labels under the source-credit rule, counted as credited, labelled, split, flagged and unchanged: `nats.md` 3, 17, 0, 4, 3. `open-webui.md` 0, 12, 3, 11, 0; `workflow-orchestrators.md` 0, 12, 2, 11, 0. Category definitions, flagged ids and wording changes are listed in the pull request. (#1430)
 - Legacy-rewrite batch 01 rewrites the 52 oldest legacy bullets, dated 2026-09-09 to 2026-09-12, to the 3-sentence rule and removes their entries from `tools/changelog_bullets_legacy.txt`. `LEGACY_MAX` in `tools/check_changelog_bullets.py` goes from 1402 to 1350. (#1431)
