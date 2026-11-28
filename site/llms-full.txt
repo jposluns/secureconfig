@@ -37373,7 +37373,7 @@ Claims (full source mapping in the JSON block below):
 - authorizer-default (REASONED; docs): No authorizer by default; reachable clients can read, write, create and delete topics.
 - roles (REASONED; docs): Examples target 4.3; 4.0+ is KRaft-only; per the Kafka KRaft documentation, critical deployments should separate broker/controller roles.
 - listeners (REASONED; docs, source): CLIENT 9093 uses SASL_SSL; private INTERNAL 9095 and CONTROLLER 9094 use mutual TLS. Guide advice: remove plaintext.
-- advertise (REASONED; docs): Guide advice: advertise broker CLIENT/INTERNAL only. Broker-only nodes still need outbound controller security.
+- advertise (REASONED; docs): Advertise broker CLIENT/INTERNAL only; broker-only nodes still need outbound controller security.
 - listener-selection (REASONED; docs): Guide advice: use inter.broker.listener.name without security.inter.broker.protocol. Lowercase listener prefixes must match.
 - quorum (REASONED; docs): Dynamic quorum bootstrap is not static-voter migration; reuse cluster ID and use the documented membership workflow.
 - controller-scram (REASONED; kafka-design): KAFKA-15513 lists 3.5.1/3.6.0 and no fix; it does not prove failure on every 4.3 deployment.
@@ -37504,7 +37504,7 @@ Claims (full source mapping in the JSON block below):
     "authorizer-default": {"text": "No authorizer by default; reachable clients can read, write, create and delete topics.", "components": ["docs"], "sources": ["docs:sd24b0c4f4311", "docs:s580ea02caa84"], "status": "REASONED"},
     "roles": {"text": "Examples target 4.3; 4.0+ is KRaft-only; per the Kafka KRaft documentation, critical deployments should separate broker/controller roles.", "components": ["docs"], "sources": ["docs:s7fba6211f3a6", "docs:s30363626e954"], "status": "REASONED"},
     "listeners": {"text": "CLIENT 9093 uses SASL_SSL; private INTERNAL 9095 and CONTROLLER 9094 use mutual TLS. Guide advice: remove plaintext.", "components": ["docs", "source"], "sources": ["docs:s4afda8ace175", "source:s6daae2bb5f15"], "status": "REASONED"},
-    "advertise": {"text": "Guide advice: advertise broker CLIENT/INTERNAL only. Broker-only nodes still need outbound controller security.", "components": ["docs"], "sources": ["docs:s4afda8ace175", "docs:s580ea02caa84"], "status": "REASONED"},
+    "advertise": {"text": "Advertise broker CLIENT/INTERNAL only; broker-only nodes still need outbound controller security.", "components": ["docs"], "sources": ["docs:s4afda8ace175", "docs:s580ea02caa84"], "status": "REASONED"},
     "listener-selection": {"text": "Guide advice: use inter.broker.listener.name without security.inter.broker.protocol. Lowercase listener prefixes must match.", "components": ["docs"], "sources": ["docs:s4afda8ace175", "docs:s580ea02caa84"], "status": "REASONED"},
     "quorum": {"text": "Dynamic quorum bootstrap is not static-voter migration; reuse cluster ID and use the documented membership workflow.", "components": ["docs"], "sources": ["docs:s7fba6211f3a6"], "status": "REASONED"},
     "controller-scram": {"text": "KAFKA-15513 lists 3.5.1/3.6.0 and no fix; it does not prove failure on every 4.3 deployment.", "components": ["kafka-design"], "sources": ["kafka-design:s2083e6339454"], "status": "REASONED"},
