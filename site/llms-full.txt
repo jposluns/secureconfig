@@ -64265,7 +64265,7 @@ turns on HTTP Basic Auth with a comma-separated credential list; OAuth 2.0 login
 GitLab, or Okta is enabled by setting `--auth_provider` to the provider's handler class plus `--oauth2_key`,
 `--oauth2_secret`, `--oauth2_redirect_uri`, and an `--auth` value naming the email addresses allowed
 to sign in. At v2.2.0 `--auth` is not a general regular expression: it takes one address, a list of exact addresses separated by `|`, or one address whose local part holds a single literal `.*` wildcard, such as `.*@example.com`.
-Flower refuses to start, logging `Invalid '--auth' option`, when the value has more than one `*`, a `*` together with `|`, or a `*` in the domain. Supply the Basic Auth credential list through `FLOWER_BASIC_AUTH` and the OAuth client secret through
+Flower refuses to start, logging `Invalid '--auth' option`, when the value has more than one `*`, a `*` together with `|`, or a `*` after the last `@` (or anywhere, when the value has no `@`). Supply the Basic Auth credential list through `FLOWER_BASIC_AUTH` and the OAuth client secret through
 `FLOWER_OAUTH2_SECRET`, or set `basic_auth` and `oauth2_secret` in a protected configuration file, rather than on
 the command line where they are readable in the process list ([secrets.md](https://github.com/jposluns/secureconfig/blob/main/secrets.md)). Prefer OAuth against a provider that enforces MFA over Basic Auth alone
 ([mfa.md](https://github.com/jposluns/secureconfig/blob/main/mfa.md)), and bind `--address=127.0.0.1` behind a proxy rather than relying on Basic Auth as the only
@@ -65003,7 +65003,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-26",
   "documentation_checked": "2026-10",
-  "body_sha256": "6a0bebaa5d5a584816a8de8143119100fd8d16fb74224101c07b059a4ed04b0f",
+  "body_sha256": "a8e62895a668f52b0bcfd91d59a5600873c36a900df50db8f0f3972b2b81fa80",
   "components": {
     "prefect": {
       "name": "Prefect Basic Auth minimum",
