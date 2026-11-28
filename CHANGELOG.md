@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-28
 
+- `workflow-orchestrators.md`: the Flower `--auth` prose now says Flower also refuses to start when the value has a `*` anywhere and no `@`. It replaces "a `*` in the domain" with "a `*` after the last `@`", matching the `flower-oauth` claim card. This closes the carried LOW from the #1407 review. (#1438)
 - Rewrote the 34 legacy `CHANGELOG.md` bullets dated 2026-09-20 to 2026-09-23 to at most 3 sentences of 25 words each, dropping any version sentence. The 34 hashes leave `tools/changelog_bullets_legacy.txt`, and `LEGACY_MAX` drops from 1152 to 1118 (#1435)
 - Advice-label audit: `gitlab.md` 0 credited, 1 labelled, 4 split, 20 flagged, 0 unchanged; `mysql.md` 0 credited, 4 labelled, 0 split, 22 flagged, 1 unchanged. `neo4j.md` 0 credited, 7 labelled, 1 split, 12 flagged, 4 unchanged. Category definitions, flagged ids and wording changes are listed in the pull request. (#1433)
 - Legacy-rewrite batch 03 rewrites the 102 legacy bullets dated 2026-09-16 to 2026-09-19 to the 3-sentence rule and removes their entries from `tools/changelog_bullets_legacy.txt`. `LEGACY_MAX` in `tools/check_changelog_bullets.py` goes from 1254 to 1152. (#1434)
