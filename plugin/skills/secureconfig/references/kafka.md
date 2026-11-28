@@ -935,7 +935,7 @@ Claims (full source mapping in the JSON block below):
 - controller-scram (REASONED; kafka-design): KAFKA-15513 lists 3.5.1/3.6.0 and no fix; it does not prove failure on every 4.3 deployment.
 - tls-files (REASONED; docs): Guide advice: protect per-node keystores, truststores, keys and properties before writing secrets; require matching SANs.
 - pem (REASONED; docs): PEM is supported since 2.7.0; PKCS#8 key passwords use ssl.key.password, not PEM store passwords.
-- hostname (REASONED; docs): Hostname verification defaults on since 2.0.0. Guide advice: leave it enabled.
+- hostname (REASONED; docs): Hostname verification defaults on since 2.0.0; leave it enabled.
 - client-cert (REASONED; docs, source): SASL_SSL needs listener-prefixed ssl.client.auth; none is default, requested is optional, required enforces mTLS.
 - tls-protocols (REASONED; docs): Generated 4.3 reference defaults ssl.enabled.protocols to TLSv1.2,TLSv1.3.
 - scram (REASONED; docs): Guide advice: use distinct SCRAM-SHA-512 identities. The Kafka SASL documentation says to use SCRAM only over TLS; KRaft credentials reside in the metadata log.
@@ -943,7 +943,7 @@ Claims (full source mapping in the JSON block below):
 - bootstrap-acl (REASONED; docs, kafka-design): StandardAuthorizer on every broker/controller denies by default; authorize exact node/admin principals before quorum startup.
 - legacy-authorizer (REASONED; legacy): Legacy 3.9 ZooKeeper uses kafka.security.authorizer.AclAuthorizer, not SimpleAclAuthorizer or the KRaft class.
 - topic-grants (REASONED; docs, source): Guide advice: separate writer Write/Describe from reader Read/Describe and app-workers group Read; remove broader old grants.
-- topic-create (REASONED; docs): Guide advice: disable auto.create.topics.enable. This does not revoke explicit Create rights.
+- topic-create (REASONED; docs): Disable auto.create.topics.enable; this does not revoke explicit Create rights.
 - producer-grants (REASONED; docs): --producer includes Create. Guide advice: use explicit writer grants and inspect wildcard, prefix and cluster ACLs.
 - transactions (REASONED; docs, source): Guide advice: grant the specific transactional ID. 4.3.0 non-transactional initialization also accepts topic Write without IdempotentWrite.
 - quotas (REASONED; docs): Per-broker user byte quotas and request_percentage (one thread's time) need sizing; user/client overrides take precedence.
@@ -1066,7 +1066,7 @@ Claims (full source mapping in the JSON block below):
     "controller-scram": {"text": "KAFKA-15513 lists 3.5.1/3.6.0 and no fix; it does not prove failure on every 4.3 deployment.", "components": ["kafka-design"], "sources": ["kafka-design:s2083e6339454"], "status": "REASONED"},
     "tls-files": {"text": "Guide advice: protect per-node keystores, truststores, keys and properties before writing secrets; require matching SANs.", "components": ["docs"], "sources": ["docs:sd9b5ccc53563"], "status": "REASONED"},
     "pem": {"text": "PEM is supported since 2.7.0; PKCS#8 key passwords use ssl.key.password, not PEM store passwords.", "components": ["docs"], "sources": ["docs:sd9b5ccc53563"], "status": "REASONED"},
-    "hostname": {"text": "Hostname verification defaults on since 2.0.0. Guide advice: leave it enabled.", "components": ["docs"], "sources": ["docs:sd9b5ccc53563"], "status": "REASONED"},
+    "hostname": {"text": "Hostname verification defaults on since 2.0.0; leave it enabled.", "components": ["docs"], "sources": ["docs:sd9b5ccc53563"], "status": "REASONED"},
     "client-cert": {"text": "SASL_SSL needs listener-prefixed ssl.client.auth; none is default, requested is optional, required enforces mTLS.", "components": ["docs", "source"], "sources": ["docs:sd9b5ccc53563", "source:s91dba4e26cbb"], "status": "REASONED"},
     "tls-protocols": {"text": "Generated 4.3 reference defaults ssl.enabled.protocols to TLSv1.2,TLSv1.3.", "components": ["docs"], "sources": ["docs:s580ea02caa84"], "status": "REASONED"},
     "scram": {"text": "Guide advice: use distinct SCRAM-SHA-512 identities. The Kafka SASL documentation says to use SCRAM only over TLS; KRaft credentials reside in the metadata log.", "components": ["docs"], "sources": ["docs:s91a5821170c7"], "status": "REASONED"},
@@ -1074,7 +1074,7 @@ Claims (full source mapping in the JSON block below):
     "bootstrap-acl": {"text": "StandardAuthorizer on every broker/controller denies by default; authorize exact node/admin principals before quorum startup.", "components": ["docs", "kafka-design"], "sources": ["docs:sd24b0c4f4311", "kafka-design:sdeef4a8b642f"], "status": "REASONED"},
     "legacy-authorizer": {"text": "Legacy 3.9 ZooKeeper uses kafka.security.authorizer.AclAuthorizer, not SimpleAclAuthorizer or the KRaft class.", "components": ["legacy"], "sources": ["legacy:se10d0fcd0e46"], "status": "REASONED"},
     "topic-grants": {"text": "Guide advice: separate writer Write/Describe from reader Read/Describe and app-workers group Read; remove broader old grants.", "components": ["docs", "source"], "sources": ["docs:sd24b0c4f4311", "source:sf40d74b6484b"], "status": "REASONED"},
-    "topic-create": {"text": "Guide advice: disable auto.create.topics.enable. This does not revoke explicit Create rights.", "components": ["docs"], "sources": ["docs:s580ea02caa84", "docs:sfba7bc13e360"], "status": "REASONED"},
+    "topic-create": {"text": "Disable auto.create.topics.enable; this does not revoke explicit Create rights.", "components": ["docs"], "sources": ["docs:s580ea02caa84", "docs:sfba7bc13e360"], "status": "REASONED"},
     "producer-grants": {"text": "--producer includes Create. Guide advice: use explicit writer grants and inspect wildcard, prefix and cluster ACLs.", "components": ["docs"], "sources": ["docs:sd24b0c4f4311"], "status": "REASONED"},
     "transactions": {"text": "Guide advice: grant the specific transactional ID. 4.3.0 non-transactional initialization also accepts topic Write without IdempotentWrite.", "components": ["docs", "source"], "sources": ["docs:sbd4fe5c33a0a", "source:s9976d63fb7b3"], "status": "REASONED"},
     "quotas": {"text": "Per-broker user byte quotas and request_percentage (one thread's time) need sizing; user/client overrides take precedence.", "components": ["docs"], "sources": ["docs:sd350211459d4", "docs:sc61f06541d5d"], "status": "REASONED"},
