@@ -25,7 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-28
 
-- Advice-label audit B12 (credited/labelled/split/flagged/unchanged): `litellm.md` 2/6/21/3/19, `minio.md` 0/4/13/4/23, `realtime-webhooks.md` 1/3/15/5/12. Counts continue for `redis.md` 1/2/14/2/40 and `cloud-identity-proxies.md` 6/1/8/3/33. Flagged ids, unaudited claims and wording changes are listed in the pull request. (#1446)
+- Advice-label audit B12 (credited/labelled/split/flagged/unchanged): `litellm.md` 2/6/21/3/19, `minio.md` 0/4/14/4/22, `realtime-webhooks.md` 2/3/16/5/10. Counts continue for `redis.md` 1/4/20/3/31 and `cloud-identity-proxies.md` 4/1/10/3/33. Flagged ids, census dispositions and wording changes are listed in the pull request. (#1446)
 - Rewrote the 34 legacy `CHANGELOG.md` bullets dated 2026-09-20 to 2026-09-23 to at most 3 sentences of 25 words each, dropping any version sentence. The 34 hashes leave `tools/changelog_bullets_legacy.txt`, and `LEGACY_MAX` drops from 1152 to 1118 (#1435)
 - Advice-label audit: `gitlab.md` 0 credited, 1 labelled, 4 split, 20 flagged, 0 unchanged; `mysql.md` 0 credited, 4 labelled, 0 split, 22 flagged, 1 unchanged. `neo4j.md` 0 credited, 7 labelled, 1 split, 12 flagged, 4 unchanged. Category definitions, flagged ids and wording changes are listed in the pull request. (#1433)
 - Legacy-rewrite batch 03 rewrites the 102 legacy bullets dated 2026-09-16 to 2026-09-19 to the 3-sentence rule and removes their entries from `tools/changelog_bullets_legacy.txt`. `LEGACY_MAX` in `tools/check_changelog_bullets.py` goes from 1254 to 1152. (#1434)
