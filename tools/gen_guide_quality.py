@@ -213,7 +213,9 @@ def states_meaning(sources):
     """Whether the Sources section, from the heading's closing parenthesis on, opens with the
     convention sentence: the heading line ends there, then one blank line, SOURCES_CONVENTION
     exactly on a line of its own, then a blank line. Any other wording, spacing, case or line
-    ending, or the sentence anywhere else, is no statement of the meaning."""
+    ending, or the sentence anywhere else, is no statement of the meaning. Only those 4 lines are
+    read: more blank lines after the sentence, or the end of the section right after its line
+    break, still count."""
     return sources.split("\n")[:4] == ["", "", SOURCES_CONVENTION, ""]
 
 
@@ -428,6 +430,11 @@ def build(rebuild=False):
         # Bytes decoded as they are, so a CR reaches d3() and a near-miss line ending stays one;
         # F1 and G1 split with splitlines(), which ends a line at CR, LF or CRLF either way.
         text = (ROOT / guide).read_bytes().decode("utf-8")
+        # d3() finds the Sources heading with re.M, whose ^ follows LF only, so a guide whose lines
+        # end in a bare CR would score D3 as n/a; refuse it rather than score it.
+        if re.search(r"\r(?!\n)", text):
+            raise SystemExit(f"{guide}: a carriage return not followed by a line feed; "
+                             "use LF or CRLF line endings")
         fresh_cells, facts = cells_for(guide, text)
         old = existing.get(guide)
         merged = merge_cells(fresh_cells, old["cells"] if old else None)
