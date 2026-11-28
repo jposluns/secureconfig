@@ -25,6 +25,8 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-28
 
+- Advice-label audit B21 covers the 59 census candidates in six guides. Counts (credited/labelled/split/flagged/unchanged) are `docker.md` 0/1/0/9/0, `egress-metadata.md` 0/3/0/7/0, `image-gen-uis.md` 0/0/0/9/0, `nomad-consul.md` 0/4/0/4/1, `code-server.md` 0/2/0/9/0 and `container-hardening.md` 2/3/0/5/0. Flagged ids and wording changes are listed in the pull request. (#1460)
+
 - Advice audit B10 credits cited sources and labels guide-only advice as `Guide advice:` in claims of four guides. Counts (credited, labelled, split, flagged, unchanged): `java.md` 0/10/0/12/2, `oidc-integration.md` 2/5/1/21/0, `pocketbase.md` 0/7/1/26/2, `ai-infra-services.md` 0/11/3/8/1. Flagged ids, category definitions and wording changes are listed in the pull request. (#1443)
 - Rewrite 58 legacy CHANGELOG.md bullets in the 2026-09-26, 2026-09-27 and 2026-10-05 sections to at most 3 sentences of at most 25 words each. Delete their 58 lines from tools/changelog_bullets_legacy.txt and lower LEGACY_MAX from 1031 to 973 in tools/check_changelog_bullets.py. (#1450)
 - Advice-label audit B15 counts, as credited/labelled/split/flagged/unchanged: `observability-components.md` 0/14/1/1/2, `postgresql.md` 0/10/0/8/1 and `supabase-self-hosted.md` 1/11/0/8/0. Also `tunnels.md` 0/8/0/8/0, `gradio.md` 0/10/0/11/1 and `mcp-servers.md` 6/5/2/6/0; flagged ids and wording changes are listed in the pull request. (#1449)
