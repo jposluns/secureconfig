@@ -145,11 +145,11 @@ SCALE = float(os.environ.get("SECURECONFIG_TEST_LOAD_SCALE", "1"))
 if not (math.isfinite(SCALE) and SCALE > 0):
     sys.exit(f"SECURECONFIG_TEST_LOAD_SCALE is {SCALE!r}; it must be a finite number above 0")
 # The bound on one stand-in run (Tree.run) is RUN_BOUND_SECONDS x max(SCALE, 1) seconds: SCALE can
-# raise it but never lower it. The T3 and T5 failures of 2026-11-28 were runs that went past 120 s,
-# so RUN_BOUND_SECONDS is never below BOUND_FLOOR, 120; only T26 lowers both, for its own runs.
-# MEASURED_BOUND is 120, the bound before this change, unless the pull request's measurement
-# raises it to 3 x the longest completed run it measured, rounded up to 10 s; the pull request
-# states that measurement. It can only raise the bound.
+# raise it but never lower it. The T3 and T5 failures of 2026-11-28 each printed a None exit,
+# which Tree.run gave only for a run past 120 x SCALE s; the CI SCALE is unknown. RUN_BOUND_SECONDS
+# is never below BOUND_FLOOR, 120; only T26 lowers both, for its own runs. MEASURED_BOUND is 120,
+# the bound before this change; a later pull request may measure run times and raise it to 3 x the
+# longest completed run it measured, rounded up to 10 s. It can only raise the bound.
 BOUND_FLOOR = 120
 MEASURED_BOUND = 120
 RUN_BOUND_SECONDS = max(BOUND_FLOOR, MEASURED_BOUND)
