@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-28
 
+- Advice-label audit: `ollama.md` 1 credited, 22 labelled, 0 split, 6 flagged, 1 unchanged; `self-hosted-idp.md` 2 credited, 8 labelled, 3 split, 10 flagged, 0 unchanged. `kubernetes.md` 1 credited, 17 labelled, 3 split, 2 flagged, 0 unchanged; `gitops-controllers.md` 0 credited, 12 labelled, 6 split, 4 flagged, 0 unchanged. Flagged ids, credited sources and wording changes are listed in the pull request. (#1440)
 - `build()` in `tools/gen_guide_quality.py` now refuses a guide with a carriage return not followed by a line feed, rather than scoring D3 as n/a. The `states_meaning()` docstring in the same file now says only 4 lines are read, so extra blank lines after the sentence still count. `tools/test_guide_quality.py` adds 7 checks for these, other Sources layouts and the D3 ledger fix text, closing carried LOW findings from earlier reviews. (#1439)
 - `workflow-orchestrators.md`: the Flower `--auth` prose now says Flower also refuses to start when the value has a `*` anywhere and no `@`. It replaces "a `*` in the domain" with "a `*` after the last `@`", matching the `flower-oauth` claim card. This closes the carried LOW from the #1407 review. (#1438)
 - Rewrote the 34 legacy `CHANGELOG.md` bullets dated 2026-09-20 to 2026-09-23 to at most 3 sentences of 25 words each, dropping any version sentence. The 34 hashes leave `tools/changelog_bullets_legacy.txt`, and `LEGACY_MAX` drops from 1152 to 1118 (#1435)
