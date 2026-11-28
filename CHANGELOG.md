@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-28
 
+- Advice audit B10 credits cited sources and labels guide-only advice as `Guide advice:` in claims of four guides. Counts (credited, labelled, split, flagged, unchanged): `java.md` 0/10/0/12/2, `oidc-integration.md` 2/5/1/21/0, `pocketbase.md` 0/7/1/26/2, `ai-infra-services.md` 0/11/3/8/1. Flagged ids, category definitions and wording changes are listed in the pull request. (#1443)
 - Rewrite 58 legacy CHANGELOG.md bullets in the 2026-09-26, 2026-09-27 and 2026-10-05 sections to at most 3 sentences of at most 25 words each. Delete their 58 lines from tools/changelog_bullets_legacy.txt and lower LEGACY_MAX from 1031 to 973 in tools/check_changelog_bullets.py. (#1450)
 - Advice-label audit B15 counts, as credited/labelled/split/flagged/unchanged: `observability-components.md` 0/14/1/1/2, `postgresql.md` 0/10/0/8/1 and `supabase-self-hosted.md` 1/11/0/8/0. Also `tunnels.md` 0/8/0/8/0, `gradio.md` 0/10/0/11/1 and `mcp-servers.md` 6/5/2/6/0; flagged ids and wording changes are listed in the pull request. (#1449)
 - Advice-label audit of `n8n.md`, `bi-dashboards.md`, `caddy.md`, `chat-uis.md` and `mlflow.md` credits cited sources or labels guide advice in claim text. Counts (credited, labelled, flagged, unchanged): `n8n.md` 1/4/13/3, `bi-dashboards.md` 0/3/12/1, `caddy.md` 0/8/10/1, `chat-uis.md` 0/8/8/0, `mlflow.md` 3/4/9/0. Unchanged means not advice; flagged claims are not edited, and flagged ids and wording changes are listed in the pull request. (#1448)
