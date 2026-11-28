@@ -256,11 +256,21 @@ def main():
                  + later_item) == ("PARTIAL(D3)", 0, 1))
     check("the sentence with no Sources heading is n/a",
           gen.d3("# G\n\n" + conv + "\n\n" + later_item) == ("n/a", 0, 0))
+    # Carried LOW #1394 F4: Sources as the last section, a variant heading line, extra blank lines.
+    check("the sentence under the heading with later item months, Sources last, is P",
+          gen.d3(head + conv + "\n\n" + later_item) == ("P", 0, 0))
+    check("text after the heading's closing parenthesis on its line is PARTIAL(D3)",
+          gen.d3(head.replace(")\n", ") and notes\n") + conv + "\n\n" + later_item)
+          == ("PARTIAL(D3)", 0, 1))
+    check("two blank lines between the heading and the sentence are PARTIAL(D3)",
+          gen.d3(head + "\n" + conv + "\n\n" + later_item) == ("PARTIAL(D3)", 0, 1))
+    check("two blank lines after the sentence are still P (states_meaning reads 4 lines)",
+          gen.d3(head + conv + "\n\n\n" + later_item) == ("P", 0, 0))
 
     # The same rule through build(), from a guide file in a temporary tree: a CR at the end of the
     # sentence line must reach d3(). The CRLF case FAILS on the code before this check, whose
     # read_text() turned CRLF into LF and so scored that guide P.
-    def built_d_cell(guide_bytes):
+    def built(guide_bytes):
         saved = gen.ROOT, c.enrolled_guides, c.recorded_digest
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -272,16 +282,35 @@ def main():
             c.enrolled_guides = lambda: ["g.md"]
             c.recorded_digest = lambda guide: "0" * 64
             try:
-                tsv, _ledger = gen.build(rebuild=True)
+                return gen.build(rebuild=True)
             finally:
                 gen.ROOT, c.enrolled_guides, c.recorded_digest = saved
-        fields = tsv.splitlines()[2].split("\t")
+
+    def built_d_cell(guide_bytes):
+        fields = built(guide_bytes)[0].splitlines()[2].split("\t")
         return fields[2 + c.GROUPS.index("D")]
+
+    def d3_fix(guide_bytes):
+        rows = [r.split("\t") for r in built(guide_bytes)[1].splitlines()[2:]]
+        return [r[6] for r in rows if r[1] == "D3"]
 
     check("a guide file whose sentence line ends in CRLF builds to PARTIAL(D3)",
           built_d_cell((head + conv + "\r\n\n" + later_item).encode("utf-8")) == "PARTIAL(D3)")
     check("the same guide file with LF builds to P on D",
           built_d_cell((head + conv + "\n\n" + later_item).encode("utf-8")) == "P")
+    # Carried LOW #1394 N1: a guide whose lines end in a bare CR is refused, not scored n/a.
+    # FAILS on the code before this check, which built that guide without refusing it.
+    try:
+        built_d_cell((head + conv + "\n\n" + later_item).replace("\n", "\r").encode("utf-8"))
+        refused = False
+    except SystemExit as exc:
+        refused = "carriage return" in str(exc)
+    check("a guide file with bare-CR line endings is refused by build()", refused)
+    # Carried LOW #1394 F4: the ledger's D3 fix text, GAP against PARTIAL.
+    check("a D3 GAP ledger row carries LEDGER_FIX_D3_GAP",
+          d3_fix((head + earlier_item).encode("utf-8")) == [gen.LEDGER_FIX_D3_GAP])
+    check("a D3 PARTIAL ledger row carries LEDGER_FIX['D3']",
+          d3_fix((head + later_item).encode("utf-8")) == [gen.LEDGER_FIX["D3"]])
 
     # A structural n/a from the tree wins over any recorded cell.
     check("a tree n/a wins over a recorded judgment cell",
