@@ -25,7 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-28
 
-- Advice-label audit: `vector-databases.md` has 0 credited, 13 labelled, 0 split, 11 flagged and 2 unchanged claims. `object-storage.md` has 1 credited, 9 labelled, 2 split, 19 flagged, 1 unchanged; `jupyter.md` has 0 credited, 13 labelled, 1 split, 16 flagged, 0 unchanged. Credited and split claims credit the cited source; flagged ids and wording changes are listed in the pull request. (#1436)
+- Advice-label audit: `vector-databases.md` has 0 credited, 13 labelled, 0 split, 11 flagged and 2 unchanged claims. `object-storage.md` has 0 credited, 9 labelled, 3 split, 19 flagged, 1 unchanged; `jupyter.md` has 0 credited, 13 labelled, 1 split, 16 flagged, 0 unchanged. Split claims credit the cited source; flagged ids and wording changes are listed in the pull request. (#1436)
 - Legacy-rewrite batch 03 rewrites the 102 legacy bullets dated 2026-09-16 to 2026-09-19 to the 3-sentence rule and removes their entries from `tools/changelog_bullets_legacy.txt`. `LEGACY_MAX` in `tools/check_changelog_bullets.py` goes from 1254 to 1152. (#1434)
 - Legacy-rewrite batch 02 rewrites the 96 legacy bullets dated 2026-09-13 to 2026-09-15 to the 3-sentence rule and removes their entries from `tools/changelog_bullets_legacy.txt`. `LEGACY_MAX` in `tools/check_changelog_bullets.py` goes from 1350 to 1254. (#1432)
 - Advice labels under the source-credit rule, counted as credited, labelled, split, flagged and unchanged: `nats.md` 3, 17, 0, 4, 3. `open-webui.md` 0, 12, 3, 11, 0; `workflow-orchestrators.md` 0, 12, 2, 11, 0. Category definitions, flagged ids and wording changes are listed in the pull request. (#1430)
