@@ -104,6 +104,15 @@ THE CASES (numbered as in the implementation plan, which is not in this reposito
       (the check fails closed); a PID with no entry, a zombie or another start time has ended;
       when /proc/self is not the keeper's entry, par_tag_of returns 1 with par_tag empty, and the
       keeper sweeps nothing and names its folder secureconfig-suite.XXXXXXXXXX (row 3.117).
+  T26 a run stopped at its bound: the committed bound before SCALE is at least 120 s, and SCALE
+      raises the bound but never lowers it; the exit is a TimedOut that prints as "timed out after
+      Ns" and equals nothing, the run is recorded in TIMED_OUT with a process snapshot, and its
+      whole process group, a child included, is gone; a snapshot that raises still lets the group
+      be killed and the run be recorded; each run writes one JSON row to the durations file, and a
+      row that cannot be written is a failure; main fails with the timed-out FAIL line when the
+      case's own check passes, when the case then raises, is interrupted or calls sys.exit(0), and
+      a SCALE that is 0, negative, inf or nan stops the import (each of those run in a subprocess,
+      with -B, and none leaves bytecode next to this file).
 
 NOT HERE (run by hand, see main's --differential and --inject, because each runs the real suite
 and so doubles its cost, which no gate pays): T11, the output identity of the real suite in both
@@ -112,6 +121,8 @@ failure injected into a section of each class; T14 and T15 are evidence in the p
 
 Nothing here runs a real gate. Exit 0 ok, 1 on a finding.
 """
+import json
+import math
 import os
 import pty
 import re
@@ -123,6 +134,7 @@ import sys
 import tempfile
 import termios
 import time
+import traceback
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -130,6 +142,27 @@ ROOT = Path(__file__).resolve().parents[1]
 SUITE = Path(os.environ.get("SECURECONFIG_SUITE_UNDER_TEST") or ROOT / "tools" / "run_all_checks.sh")
 # Every wait is multiplied by this, so a loaded host can be given longer without a retry.
 SCALE = float(os.environ.get("SECURECONFIG_TEST_LOAD_SCALE", "1"))
+if not (math.isfinite(SCALE) and SCALE > 0):
+    sys.exit(f"SECURECONFIG_TEST_LOAD_SCALE is {SCALE!r}; it must be a finite number above 0")
+# The bound on one stand-in run (Tree.run) is RUN_BOUND_SECONDS x max(SCALE, 1) seconds: SCALE can
+# raise it but never lower it. The T3 and T5 failures of 2026-11-28 were runs that went past 120 s,
+# so RUN_BOUND_SECONDS is never below BOUND_FLOOR, 120; only T26 lowers both, for its own runs.
+# MEASURED_BOUND is 120, the bound before this change, unless the pull request's measurement
+# raises it to 3 x the longest completed run it measured, rounded up to 10 s; the pull request
+# states that measurement. It can only raise the bound.
+BOUND_FLOOR = 120
+MEASURED_BOUND = 120
+RUN_BOUND_SECONDS = max(BOUND_FLOOR, MEASURED_BOUND)
+# Each run stopped at its bound, as a line for the report. main fails when any is here, whatever
+# the case's own check made of the status, so a timeout never passes.
+TIMED_OUT = []
+# The case main is running, for TIMED_OUT and the durations file.
+CURRENT = {"case": None}
+# SECURECONFIG_TEST_DURATIONS names a file that gets one JSON line per Tree.run: seconds, status
+# (the exit, or "timeout"), case, jobs, args and the 1-minute load at the end. A row that cannot
+# be written is a line in DURATIONS_UNWRITTEN, and main fails on it.
+DURATIONS = os.environ.get("SECURECONFIG_TEST_DURATIONS")
+DURATIONS_UNWRITTEN = []
 PREFLIGHT_OK = "  ok    gate parser preflight: stand-in"
 PREFLIGHT_REFUSED = "  FAIL  gate parser preflight: stand-in refusal"
 STANDIN_PYTHON = f"""#!/usr/bin/env bash
@@ -195,6 +228,72 @@ def synthetic(sections, depends="", exclusive="", drop=()):
     return head + "".join(sections) + tail
 
 
+class TimedOut:
+    """The exit of a run stopped at its bound. It equals nothing, itself included, so no check that
+    compares an exit with == passes on it, and it prints as what it is, never as None. A check
+    written with != or on its truth value would pass on it (both are True): TIMED_OUT is the
+    backstop for those."""
+    __hash__ = None
+
+    def __init__(self, seconds):
+        self.seconds = seconds
+
+    def __eq__(self, other):
+        return False
+
+    def __ne__(self, other):
+        return True
+
+    def __repr__(self):
+        return f"timed out after {self.seconds:g}s"
+
+    __str__ = __repr__
+
+
+def load1():
+    """The 1-minute load average as text, or "unknown"."""
+    try:
+        return Path("/proc/loadavg").read_text(encoding="utf-8").split()[0]
+    except (OSError, IndexError):
+        return "unknown"
+
+
+def group_sample(sid):
+    """{PID: (state, CPU ticks, wchan, name)} for each process of session sid, zombies too."""
+    procs = {}
+    for entry in os.listdir("/proc"):
+        if not entry.isdigit():
+            continue
+        try:
+            stat = Path(f"/proc/{entry}/stat").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        try:
+            wchan = Path(f"/proc/{entry}/wchan").read_text(encoding="utf-8", errors="replace") or "0"
+        except OSError:
+            wchan = "unknown"
+        fields = stat.rpartition(") ")[2].split()
+        if len(fields) > 12 and fields[3] == str(sid):
+            name = stat[stat.find("(") + 1:stat.rfind(")")]
+            procs[entry] = (fields[0], int(fields[11]) + int(fields[12]), wchan, name)
+    return procs
+
+
+def group_snapshot(sid, tmp):
+    """Taken at a timeout, before the KILL: each process of session sid as
+    PID:state:CPU ticks at 2 samples 1 s apart:wchan:name, every path under tmp, and the 1-minute
+    load, so the report can tell a spinning run (state R, ticks rising) from a blocked one."""
+    first = group_sample(sid)
+    time.sleep(1)
+    second = group_sample(sid)
+    procs = [f"{pid}:{s}:{first.get(pid, (0, '-'))[1]}->{t}:{w}:{n}" for pid, (s, t, w, n) in second.items()]
+    try:
+        files = sorted(str(x.relative_to(tmp)) for x in tmp.rglob("*"))
+    except OSError as e:
+        files = [f"unreadable: {e}"]
+    return f"processes {sorted(procs)!r}, under TMPDIR {files!r}, load {load1()}"
+
+
 class Tree:
     """A scratch tree holding a suite text, the stand-in python3, and the event log."""
 
@@ -226,15 +325,36 @@ class Tree:
                                 text=True, env=self.env(jobs, extra), start_new_session=True)
 
     def run(self, args=(), jobs=None, extra=None):
-        """(exit, merged output) of one run; a timeout stops the whole group and the exit is None."""
+        """(exit, merged output) of one run. At RUN_BOUND_SECONDS times max(SCALE, 1) seconds the
+        whole group is stopped, the exit is a TimedOut and the run is recorded in TIMED_OUT, so it
+        fails."""
+        bound = RUN_BOUND_SECONDS * max(SCALE, 1)
+        t0 = time.monotonic()
         p = self.start(args, jobs, extra)
         try:
-            out, _ = p.communicate(timeout=120 * SCALE)
+            out, _ = p.communicate(timeout=bound)
+            rc = p.returncode
         except subprocess.TimeoutExpired:
-            os.killpg(p.pid, signal.SIGKILL)
+            try:
+                snapshot = group_snapshot(p.pid, self.d / "tmp")
+            except Exception as e:  # the KILL and the record below never depend on the snapshot
+                snapshot = f"snapshot failed: {type(e).__name__}: {e}"
+            finally:
+                os.killpg(p.pid, signal.SIGKILL)
             out, _ = p.communicate()
-            return None, out
-        return p.returncode, out
+            rc = TimedOut(bound)
+            TIMED_OUT.append(f"{CURRENT['case']}: a run {rc} (jobs={jobs!r}, args={args!r}); {snapshot}; "
+                             f"output {out!r}")
+        if DURATIONS:
+            row = {"seconds": round(time.monotonic() - t0, 3),
+                   "status": "timeout" if isinstance(rc, TimedOut) else rc, "case": CURRENT["case"],
+                   "jobs": jobs, "args": list(args), "load1": load1()}
+            try:
+                with open(DURATIONS, "a", encoding="utf-8") as f:
+                    f.write(json.dumps(row) + "\n")
+            except OSError as e:
+                DURATIONS_UNWRITTEN.append(f"{CURRENT['case']}: a durations row was not written: {e}")
+        return rc, out
 
     def events(self):
         rows = []
@@ -339,7 +459,7 @@ def t2_concurrency():
         try:
             rc, out = t.run((), jobs)
             check(failures, f"T2 jobs={jobs} runs", rc == 0, repr(out))
-            check(failures, f"T2 jobs={jobs} overlap is {want}", overlap(t.events()) is want,
+            check(failures, f"T2 jobs={jobs} overlap is {want}", rc == 0 and overlap(t.events()) is want,
                   repr(t.events()))
         finally:
             t.close()
@@ -1820,6 +1940,176 @@ def t25_sweep_proc():
 
 CASES += (t25_sweep_proc,)
 
+# A suite text that records its own PID and a child's, then runs until it is killed. The child's
+# output goes to /dev/null, so a KILL of the leader alone ends the run but leaves the child for
+# group_alive to find.
+SLEEPER = ('printf "%s\\n" "$$" > "$STANDIN_DIR/run.pid"\n'
+           '(while :; do sleep 1; done) > /dev/null 2>&1 &\n'
+           'printf "%s\\n" "$!" > "$STANDIN_DIR/run.child"\nwait\n')
+# A child that runs main with one case, named by argv[2], that has a run time out. Its own check
+# ignores the timeout; "raises_after_timeout" then raises, "interrupted_after_timeout" raises
+# KeyboardInterrupt and "exits_0_after_timeout" calls sys.exit(0): main must fail with the timed-out
+# FAIL line each way. Run with a bad SECURECONFIG_TEST_LOAD_SCALE, it stops at the import.
+BACKSTOP_CHILD = """
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("suite_test", sys.argv[1])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+def case():
+    t = m.Tree(m.SLEEPER)
+    try:
+        t.run()
+    finally:
+        t.close()
+    if sys.argv[2] == "raises_after_timeout":
+        raise KeyError("stand-in")
+    if sys.argv[2] == "interrupted_after_timeout":
+        raise KeyboardInterrupt
+    if sys.argv[2] == "exits_0_after_timeout":
+        sys.exit(0)
+    return []
+case.__name__ = sys.argv[2]
+m.CASES = (case,)
+m.t9_failed_fork = m.t17_terminal = lambda notes: []
+m.BOUND_FLOOR = m.RUN_BOUND_SECONDS = 1
+sys.exit(m.main())
+"""
+
+
+def t26_timeout_report():
+    global BOUND_FLOOR, RUN_BOUND_SECONDS, DURATIONS, group_snapshot, SCALE
+    failures = []
+    saved = (BOUND_FLOOR, RUN_BOUND_SECONDS, DURATIONS, group_snapshot, CURRENT["case"], SCALE)
+    before = len(TIMED_OUT)
+    d = Path(tempfile.mkdtemp())
+    try:
+        CURRENT["case"] = "t26_timeout_report"
+        check(failures, "T26 the committed bound before SCALE is at least the 120 s the failures exceeded",
+              saved[0] >= 120 and saved[1] >= max(saved[0], MEASURED_BOUND), repr(saved[:2]))
+        # A bound of 2 s, not 120, so the runs are short; 2 s leaves the run time to record its PIDs.
+        BOUND_FLOOR = RUN_BOUND_SECONDS = 2
+        bound = 2 * max(1, SCALE)
+        DURATIONS = str(d / "durations")
+        for label, broken in (("a snapshot", False), ("a snapshot that raises", True)):
+            if broken:
+                def group_snapshot(sid, tmp):
+                    raise OSError("stand-in snapshot failure")
+            t = Tree(SLEEPER)
+            try:
+                t0 = time.monotonic()
+                rc, out = t.run((), "4")
+                took = time.monotonic() - t0
+                pid = (t.d / "run.pid").read_text(encoding="utf-8").strip() if (t.d / "run.pid").exists() else ""
+                # wait_for multiplies by SCALE, so this waits 5 x max(1, SCALE) s at any SCALE.
+                gone = bool(pid) and wait_for(lambda: not group_alive(pid), 5 * max(1, 1 / SCALE))
+                check(failures, f"T26 {label}: the exit is a TimedOut of the bound, within 10 s of it",
+                      isinstance(rc, TimedOut) and rc.seconds == bound
+                      and str(rc) == f"timed out after {bound:g}s" and took < bound + 10 * max(SCALE, 1),
+                      f"{rc!r} after {took:.1f}s")
+                check(failures, f"T26 {label}: the run recorded its PID and its child's, and its group is gone",
+                      pid and (t.d / "run.child").exists() and gone,
+                      f"{pid!r} {(group_alive(pid) if pid else [])!r}")
+            finally:
+                t.close()
+            new = TIMED_OUT[before:]
+            want = "snapshot failed: OSError: stand-in snapshot failure" if broken else "processes ["
+            check(failures, f"T26 {label}: one TIMED_OUT line naming the case",
+                  len(new) == 1 and new[0].startswith("t26_timeout_report: a run timed out after ")
+                  and want in new[0], repr(new))
+            TIMED_OUT[before:] = [x for x in new if not x.startswith("t26_timeout_report: ")]
+            group_snapshot = saved[3]
+        t = Tree("exit 3\n")
+        try:
+            rc, _ = t.run(("--x",), "2")
+            check(failures, "T26 a run within its bound keeps its exit", rc == 3, repr(rc))
+        finally:
+            t.close()
+        a, b = TimedOut(1), TimedOut(1)
+        check(failures, "T26 a TimedOut equals no exit, None or TimedOut",
+              not any(a == x for x in (0, 1, 2, -9, None, a, b)) and (a, "") != (b, ""), "")
+        rows = [json.loads(x) for x in (d / "durations").read_text(encoding="utf-8").splitlines()]
+        want = [("timeout", "4", []), ("timeout", "4", []), (3, "2", ["--x"])]
+        check(failures, "T26 one JSON row per run",
+              [(r["status"], r["jobs"], r["args"]) for r in rows] == want
+              and all(set(r) == {"seconds", "status", "case", "jobs", "args", "load1"}
+                      and r["case"] == "t26_timeout_report" for r in rows), repr(rows))
+        # SCALE below 1 leaves the bound as it is, and SCALE above 1 raises it.
+        BOUND_FLOOR = RUN_BOUND_SECONDS = 1
+        for scale in (0.5, 2):
+            SCALE = scale
+            t = Tree("exec sleep 600\n")
+            try:
+                rc, _ = t.run()
+            finally:
+                SCALE = saved[5]
+                t.close()
+            check(failures, f"T26 at SCALE {scale:g} the bound is {max(scale, 1):g} s",
+                  isinstance(rc, TimedOut) and rc.seconds == max(scale, 1), repr(rc))
+        DURATIONS = str(d)  # a folder, so the row cannot be written
+        unwritten = len(DURATIONS_UNWRITTEN)
+        t = Tree("exit 0\n")
+        try:
+            rc, _ = t.run()
+        finally:
+            t.close()
+        new = DURATIONS_UNWRITTEN[unwritten:]
+        del DURATIONS_UNWRITTEN[unwritten:]
+        check(failures, "T26 a durations row that cannot be written is a failure, not a crash",
+              rc == 0 and len(new) == 1 and new[0].startswith("t26_timeout_report: a durations row "),
+              f"{rc!r} {new!r}")
+        # The child's deliberate timeouts are not rows of the caller's durations file. The children
+        # run with -B, so they write no bytecode next to this file. Only this file's own entries in
+        # __pycache__ are compared, by name, size and mtime: in parallel mode a gate that runs
+        # Python without -B can write other modules' bytecode there while this case runs.
+        env = dict(os.environ)
+        env.pop("SECURECONFIG_TEST_DURATIONS", None)
+        cache = Path(__file__).parent / "__pycache__"
+
+        def own_cache():
+            if not cache.is_dir():
+                return []
+            return sorted((x.name, x.stat().st_size, x.stat().st_mtime_ns) for x in cache.iterdir()
+                          if x.name.startswith(Path(__file__).stem + "."))
+
+        cached = own_cache()
+        for name, label, also, codes in (
+                ("ignores_timeout", "main fails through TIMED_OUT alone", "", (1,)),
+                ("raises_after_timeout", "main keeps the timed-out FAIL line when the case then raises",
+                 "  FAIL  raises_after_timeout raised KeyError: ", (1,)),
+                # Python ends on an uncaught KeyboardInterrupt with SIGINT, -2 here, or with 130.
+                ("interrupted_after_timeout", "main keeps the timed-out FAIL line on a KeyboardInterrupt",
+                 "", (-signal.SIGINT, 128 + signal.SIGINT)),
+                ("exits_0_after_timeout", "main exits 1, not 0, on a sys.exit(0) after a timeout", "", (1,))):
+            try:
+                p = subprocess.run([sys.executable, "-I", "-B", "-c", BACKSTOP_CHILD, __file__, name],
+                                   capture_output=True, text=True, env=env, timeout=60 * max(SCALE, 1))
+                got = (p.returncode, p.stdout, p.stderr)
+            except subprocess.TimeoutExpired as e:
+                got = ("no exit in time", e.stdout, e.stderr)
+            check(failures, f"T26 {label}", got[0] in codes and f"  FAIL  {name}: a run timed out after " in got[1]
+                  and also in got[1] and "  ok  " not in got[1], repr(got))
+        for bad in ("0", "-1", "inf", "nan"):
+            try:
+                p = subprocess.run([sys.executable, "-I", "-B", "-c", BACKSTOP_CHILD, __file__, "refused"],
+                                   capture_output=True, text=True, timeout=60 * max(SCALE, 1),
+                                   env=dict(env, SECURECONFIG_TEST_LOAD_SCALE=bad))
+                got = (p.returncode, p.stdout, p.stderr)
+            except subprocess.TimeoutExpired as e:
+                got = ("no exit in time", e.stdout, e.stderr)
+            check(failures, f"T26 SECURECONFIG_TEST_LOAD_SCALE={bad} stops the import with exit 1",
+                  got[0] == 1 and "it must be a finite number above 0" in got[2] and not got[1], repr(got))
+        now = own_cache()
+        check(failures, "T26 the children write no bytecode of this file", now == cached, repr(now))
+    finally:
+        BOUND_FLOOR, RUN_BOUND_SECONDS, DURATIONS, group_snapshot, CURRENT["case"], SCALE = saved
+        # Only this case's deliberate timeouts are dropped; any other stays and fails the run.
+        TIMED_OUT[before:] = [x for x in TIMED_OUT[before:] if not x.startswith("t26_timeout_report: ")]
+        shutil.rmtree(d, ignore_errors=True)
+    return failures
+
+
+CASES += (t26_timeout_report,)
+
 
 def normalise(output):
     """output with each DIFFERENTIAL_NORMALISE substitution applied line by line."""
@@ -1924,6 +2214,17 @@ def inject(jobs="8"):
     return code
 
 
+def run_case(case, *args):
+    """case(*args), with CURRENT naming it. An exception is a failure line, with its traceback on
+    stderr, so main still reports every run in TIMED_OUT."""
+    CURRENT["case"] = case.__name__
+    try:
+        return case(*args)
+    except Exception as e:
+        traceback.print_exc()
+        return [f"{case.__name__} raised {type(e).__name__}: {e}"]
+
+
 def main():
     if "--inject" in sys.argv:
         return inject()
@@ -1933,11 +2234,21 @@ def main():
     failures = []
     notes = []
     terminal_only = "--terminal" in sys.argv
-    if not terminal_only:
-        for case in CASES:
-            failures += case()
-        failures += t9_failed_fork(notes)
-    failures += t17_terminal(notes)
+    try:
+        if not terminal_only:
+            for case in CASES:
+                failures += run_case(case)
+            failures += run_case(t9_failed_fork, notes)
+        failures += run_case(t17_terminal, notes)
+    except BaseException as e:
+        # Only an exception that is not an Exception gets here: its timeouts still print, and a
+        # SystemExit that would report success after one exits 1 instead.
+        for f in TIMED_OUT + DURATIONS_UNWRITTEN:
+            print(f"  FAIL  {f}")
+        if isinstance(e, SystemExit) and not e.code and (TIMED_OUT or DURATIONS_UNWRITTEN):
+            raise SystemExit(1) from e
+        raise
+    failures += TIMED_OUT + DURATIONS_UNWRITTEN
     if failures:
         for f in failures:
             print(f"  FAIL  {f}")

@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-28
 
+- `tools/test_parallel_suite.py` now reports a stand-in run stopped at its bound as `timed out after Ns`, with a process snapshot, instead of `None`. A timed-out run still fails the suite. The base bound stays at 120 s pending a measurement in a later pull request. (#1462)
 - Advice-label audit B12 (credited/labelled/split/flagged/unchanged): `litellm.md` 2/6/21/3/19, `minio.md` 0/4/14/4/22, `realtime-webhooks.md` 2/3/16/5/10. Counts continue for `redis.md` 1/4/20/3/31 and `cloud-identity-proxies.md` 4/1/10/3/33. Flagged ids, census dispositions and wording changes are listed in the pull request. (#1446)
 - Advice audit B10 credits cited sources and labels guide-only advice as `Guide advice:` in claims of four guides. Counts (credited, labelled, split, flagged, unchanged): `java.md` 0/10/0/12/2, `oidc-integration.md` 2/5/1/21/0, `pocketbase.md` 0/7/1/26/2, `ai-infra-services.md` 0/11/3/8/1. Flagged ids, category definitions and wording changes are listed in the pull request. (#1443)
 - Rewrite 58 legacy CHANGELOG.md bullets in the 2026-09-26, 2026-09-27 and 2026-10-05 sections to at most 3 sentences of at most 25 words each. Delete their 58 lines from tools/changelog_bullets_legacy.txt and lower LEGACY_MAX from 1031 to 973 in tools/check_changelog_bullets.py. (#1450)
