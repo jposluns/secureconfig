@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against GitHub Actions documentation (no recorded version), GitHub REST API 2026-03-10, GitLab Runner source v19.5.0, and Python tomllib minimum 3.11; 3 further sources carry no recorded version. Metadata reviewed 2026-10-21; documentation checked September 2026. The guide records 37 claims: 1 demonstrated by a check that ran; 36 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
+Written against GitHub Actions documentation (no recorded version), GitHub REST API 2026-03-10, GitLab Runner source v19.5.0, and Python tomllib minimum 3.11; 3 further sources carry no recorded version. Metadata reviewed 2026-10-21; documentation checked September 2026. The guide records 38 claims: 1 demonstrated by a check that ran; 37 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -54,7 +54,7 @@ override that admits public repositories should stay off. An ordinary fork `pull
 read-only `GITHUB_TOKEN` and, on the default fork settings, none of your other secrets, but the code
 still executes on your host, so it can already read host-resident credentials, files, and reachable
 services; host persistence (a poisoned tool or harvested credential left for a later, more privileged
-job on the same machine) only compounds it. The `pull_request_target` and `workflow_run` triggers can access secrets and a write token, so never check out
+job on the same machine) only compounds it. GitHub states the gap plainly: "Self-hosted runners for GitHub do not have guarantees around running in ephemeral clean virtual machines, and can be persistently compromised by untrusted code in a workflow." GitHub describes a self-hosted runner as "a system that you deploy and manage to execute jobs". A self-hosted runner therefore gives a job no isolation of its own: each job runs directly on your machine, with the runner account's authority (below), on whatever state earlier jobs left, because self-hosted runners "Don't need to have a clean instance for every job execution", whereas GitHub-hosted runners "execute code within ephemeral and clean isolated virtual machines". The `pull_request_target` and `workflow_run` triggers can access secrets and a write token, so never check out
 or execute untrusted pull-request code (or scripts from untrusted artifacts or caches) in those privileged
 workflows; a fresh ephemeral runner does not protect credentials supplied to the same job. Keep privileged
 workflows on separate, trusted, ephemeral workers, and review the private-repository fork-workflow settings,
@@ -83,7 +83,9 @@ root-equivalent), because a job executes with that account's authority ([docker.
 runners so one job cannot poison the next, run untrusted CI on a pool kept separate from deployment and
 signing runners, and remember that deregistering an ephemeral runner does not destroy its disk: tearing
 down the machine is your job. Labels only route jobs to runners; they do not authorize, so never treat
-a label as a security boundary.
+a label as a security boundary. GitHub's JIT runners "perform at most one job before being automatically removed", but "Re-using hardware to host JIT runners can risk exposing information from the environment", so automate a clean environment for each one. Destroying a runner after each job by your own means is weaker: GitHub notes that "there is no way to guarantee that a self-hosted runner only runs one job", and that a secret passed as a command-line argument "can be seen by another job running on the same runner, such as ps x -w".
+
+Job logs are the other way secrets leave a runner. "Redacting of secrets is performed by your workflow runners", and GitHub warns that "automatic redaction is not guaranteed", because "redaction largely relies on finding an exact match for the specific secret value". Mask every sensitive value a job creates or retrieves at run time with `::add-mask::VALUE`, which "must be done once per value per job", and "register the secret with 'add-mask' before outputting it in the build logs or using it in any other workflow commands". Never store a JSON, XML or YAML blob as one secret; create one secret per sensitive value, and register any derived value (such as a signed JWT) or transformed value ("such as Base64 or URL-encoded") as a secret too. Review the run logs after testing valid and invalid inputs, and if "an unredacted secret is sent to a workflow run log, you should delete the log and rotate the secret". The job-log canary scan in Verify checks one exact value only.
 
 ## GitLab Runner
 
@@ -126,13 +128,15 @@ one. The optional `[session_server]` listener uses TLS and must be reachable by 
 address (`8093` is an example), so restrict it to the required GitLab traffic rather than only to monitoring
 clients. Enable neither unless needed, and firewall each to the clients that need it when you do.
 
+Give every sensitive CI/CD variable the Masked or Masked and hidden visibility, so a job that outputs it shows `[MASKED]` in the job log, but GitLab warns that masking "is not a guaranteed way to prevent malicious users from accessing variable values". A masked value must "Be a single line with no spaces", "Be 8 characters or longer" and not match the name of an existing CI/CD variable, and "If a process outputs the value in a slightly modified way, the value can’t be masked" (an escaped `My\[value\]` is not masked). Masked and hidden also keeps the value out of the CI/CD settings page, and can be chosen only when the variable is created. Mark deployment credentials Protected, so they are available "only to pipelines that run on protected branches or protected tags", to pair with the protected runners above; GitLab notes that "malicious code can compromise both masked and protected variables". Debug logging (`CI_DEBUG_TRACE: "true"`) "exposes all variables and secrets available to the job", and "When CI_DEBUG_SERVICES is enabled, the variable value might be revealed", so keep both off where secrets are present. Never set `CI_DEBUG_TRACE` as a local variable on a runner: "The permission levels are not checked by the runner", so those debug logs are "visible to all users with access to job logs".
+
 ## Verify
 
 REASONED: Both runners are outbound-only job pollers, so most checks are posture and REST audits, not reachability
 probes. Every check that needs a live registered runner or worker is reasoned, not demonstrated: the authoring
 environment has no container runtime, registered test runner, or cloud test infrastructure, so those outcomes
 are derived from the cited vendor pages rather than observed. Offline outcomes are recorded below: `tomllib` fixtures,
-jq filters on synthetic REST-shaped JSON, a PyYAML parse of the probe workflow, a stub `glab` run, the canary commands, plain ss -tln without sudo listing this host's listeners, the guarded listener block with stub `sudo` and `curl`, and bash -n and ShellCheck syntax checks.
+jq filters on synthetic REST-shaped JSON, a PyYAML parse of the probe workflow, a stub `glab` run, the canary commands, the job-log canary scan against fixture log files (November 2026), plain ss -tln without sudo listing this host's listeners, the guarded listener block with stub `sudo` and `curl`, and bash -n and ShellCheck syntax checks.
 Those records say which form each run covered; the current blocks are covered by the repository gate suite's bash -n and ShellCheck 0.11.0 passes over every block and by the October 2026 stub runs recorded at each block.
 Require successful, complete listings; authentication errors, unavailable endpoints, and incomplete pagination
 are inconclusive. Run the REST and config checks from an administrator workstation using stored CLI credentials.
@@ -463,6 +467,41 @@ REASONED: following block; the reachability comparison follows the cited GitLab 
 )
 ```
 
+REASONED: following block; job-log redaction check per the guide's cited GitHub secure-use and workflow-commands pages and GitLab CI/CD variables pages; no GitHub organization, GitLab instance or registered test runner is available in the authoring environment, so no real job log was scanned. Create a throwaway canary of 8 or more characters with no spaces that is not a credential and is used nowhere else, store it as a GitHub secret or a GitLab Masked variable, and run a harmless job that prints the line `ci-mask-canary-step` and then prints the canary. Download that job's log and run the block on it: it exits 1 when the canary appears unredacted (the exposed reading, as for a value printed before `::add-mask::` or a variable left Visible), 0 when the marker line is present and the canary is absent, 3 when the marker is missing or grep fails, and 2 for each guard refusal. The canary sits on the `set --` line and so in your shell history, and a shell running with `set -v` echoes that line, which is why it must be throwaway; grep receives it on stdin and prints no matching line. November 2026 fixture runs gave those four statuses: a log holding the marker and the canary exited 1, one holding the marker and `***` exited 0, one without the marker exited 3, as did a grep failure at either scan with grep stubbed, and an unsubstituted, a short and a missing-file `set --` line each exited 2.
+
+```bash
+(                                       # a subshell, so the exits below end only the subshell
+  trap - DEBUG RETURN ERR               # clear inherited traps before the canary enters the subshell
+  set +x +a +e                          # no tracing or allexport, and every status below is handled explicitly
+  set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_LOG_FILE' 'REPLACE_WITH_CANARY'   # the downloaded job log, then the throwaway canary value: replace inside the quotes, keeping them
+  [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo 'paste the whole block, including its set -- line; not scanning'; exit 2; }
+  shift
+  [ "$#" -eq 2 ] || { echo 'the set -- line needs exactly 2 values; not scanning'; exit 2; }
+  case "$1" in
+    ""|*REPLACE_WITH_*) echo 'substitute the downloaded job log path inside the quotes; not scanning'; exit 2 ;;
+  esac
+  case "$2" in
+    ""|*REPLACE_WITH_*|*[[:space:][:cntrl:]]*) echo 'substitute the canary (one line, no spaces) inside the quotes; not scanning'; exit 2 ;;
+  esac
+  [ "${#2}" -ge 8 ] || { echo 'the canary must be 8 characters or longer; not scanning'; exit 2; }
+  command -v grep > /dev/null || { echo 'grep is not installed here; not scanning'; exit 2; }
+  [ -f "$1" ] || { echo 'the job log path is not a regular file; not scanning'; exit 2; }
+  [ -r "$1" ] || { echo 'the job log is not readable; not scanning'; exit 2; }
+  grep -F -q -e ci-mask-canary-step -- "$1"
+  case "$?" in
+    0) ;;
+    1) echo 'the log has no ci-mask-canary-step line, so the canary step did not run or the log is incomplete; inconclusive'; exit 3 ;;
+    *) echo 'grep failed to read the job log; inconclusive'; exit 3 ;;
+  esac
+  printf '%s\n' "$2" | grep -F -q -f - -- "$1"   # the canary goes to grep on stdin, never in its argv, and -q prints no matching line
+  case "$?" in
+    0) echo 'FINDING: the canary appears unredacted in the job log; delete the log and rotate anything that value touched'; exit 1 ;;
+    1) echo 'canary absent from the job log; this shows redaction of this exact value only, not of transformed or structured forms'; exit 0 ;;
+    *) echo 'grep failed while scanning for the canary; inconclusive'; exit 3 ;;
+  esac
+)
+```
+
 ## Sources (checked September 2026)
 
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
@@ -492,6 +531,10 @@ Version boundary: GitHub.com documentation checked 18 September 2026, with REST 
 - Docker Engine security (rootful daemon, docker group as host administration): https://docs.docker.com/engine/security/
 - AWS EC2 instance metadata service (IMDSv2 does not stop authorized in-job requests): https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-service.html
 - Python tomllib (offline config.toml inspection, Python 3.11+): https://docs.python.org/3.11/library/tomllib.html
+- GitHub self-hosted runners concepts (no clean instance for every job; checked November 2026): https://docs.github.com/en/actions/concepts/runners/self-hosted-runners
+- GitHub workflow commands, masking a value in a log (`::add-mask::`; checked November 2026): https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands#masking-a-value-in-a-log
+- GitLab CI/CD variables (masked, hidden and protected variables and masking requirements; checked November 2026): https://docs.gitlab.com/ci/variables/#mask-a-cicd-variable
+- GitLab CI/CD variables troubleshooting (CI_DEBUG_TRACE exposes all variables; checked November 2026): https://docs.gitlab.com/ci/variables/variables_troubleshooting/#enable-debug-logging
 
 
 <!-- version-basis:start -->
@@ -554,13 +597,14 @@ Claims (full source mapping in the JSON block below):
 - verify-gitlab-api (REASONED; gitlab): Read inbound allowlists and require release-runner ref_protected against exposed controls; gitlab-runner verify proves authentication only.
 - verify-lifecycle (REASONED; github-api, gitlab, github): Guide advice: check complete deregistration listings and infrastructure disposal. Persistent-worker canary must survive in the control, but absence alone does not prove destruction or clean shared caches.
 - verify-listeners (REASONED; gitlab): Guide advice: inventory namespaces and publications, require the permitted-client response, then test disallowed access. Any HTTP response proves reachability, failure needs corroborating firewall denial.
+- verify-log-canary (REASONED; github, gitlab): Guide advice: require a marker line in a downloaded job log, then scan the whole log for a throwaway canary; an unredacted canary is a finding, and its absence shows redaction of that exact value only, not of transformed or structured forms.
 
 ````json
 {
   "schema": 1,
   "checked": "2026-10-21",
   "documentation_checked": "2026-09",
-  "body_sha256": "deda59ac3b648ae7b8bbf54b35fad7df2fa97113090411461090b3490e288256",
+  "body_sha256": "f6654e8387822480542908d1fd618920e63649137fd2ba362afcdf2b385eede8",
   "components": {
     "github": {
       "name": "GitHub Actions documentation",
@@ -595,7 +639,8 @@ Claims (full source mapping in the JSON block below):
         "se430cbabc011": "https://docs.gitlab.com/api/users/#create-a-runner-linked-to-a-user",
         "saef0483b7be7": "https://docs.gitlab.com/ci/jobs/ci_job_token/",
         "s699c1c198119": "https://docs.gitlab.com/api/project_job_token_scopes/",
-        "sbc009ff2866a": "https://docs.gitlab.com/runner/monitoring/"
+        "sbc009ff2866a": "https://docs.gitlab.com/runner/monitoring/",
+        "s61f71db2507d": "https://docs.gitlab.com/ci/variables/#mask-a-cicd-variable"
       }
     },
     "gitlab-runner": {
@@ -664,7 +709,8 @@ Claims (full source mapping in the JSON block below):
     "verify-autoscaler": {"text": "For Instance/Docker Autoscaler require capacity_per_instance=1 and max_use_count=1 explicitly as integers; absent or other values are findings.", "components": ["gitlab"], "sources": ["gitlab:sde661ff4762e"], "status": "REASONED"},
     "verify-gitlab-api": {"text": "Read inbound allowlists and require release-runner ref_protected against exposed controls; gitlab-runner verify proves authentication only.", "components": ["gitlab"], "sources": ["gitlab:s699c1c198119", "gitlab:seb30e3937183"], "status": "REASONED", "verify": [5]},
     "verify-lifecycle": {"text": "Guide advice: check complete deregistration listings and infrastructure disposal. Persistent-worker canary must survive in the control, but absence alone does not prove destruction or clean shared caches.", "components": ["github-api", "gitlab", "github"], "sources": ["github-api:s8217448953a4", "gitlab:sde661ff4762e", "github:s215dc07e3642"], "status": "REASONED"},
-    "verify-listeners": {"text": "Guide advice: inventory namespaces and publications, require the permitted-client response, then test disallowed access. Any HTTP response proves reachability, failure needs corroborating firewall denial.", "components": ["gitlab"], "sources": ["gitlab:sbc009ff2866a", "gitlab:s47b236d63dc4"], "status": "REASONED", "verify": [6, 7]}
+    "verify-listeners": {"text": "Guide advice: inventory namespaces and publications, require the permitted-client response, then test disallowed access. Any HTTP response proves reachability, failure needs corroborating firewall denial.", "components": ["gitlab"], "sources": ["gitlab:sbc009ff2866a", "gitlab:s47b236d63dc4"], "status": "REASONED", "verify": [6, 7]},
+    "verify-log-canary": {"text": "Guide advice: require a marker line in a downloaded job log, then scan the whole log for a throwaway canary; an unredacted canary is a finding, and its absence shows redaction of that exact value only, not of transformed or structured forms.", "components": ["github", "gitlab"], "sources": ["github:s215dc07e3642", "gitlab:s61f71db2507d"], "status": "REASONED", "verify": [8]}
   }
 }
 ````
