@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against MDN CORS documentation (no recorded version); 3 further sources carry no recorded version. Metadata reviewed 2026-09-27; documentation checked September 2026. The guide records 13 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against MDN CORS documentation (no recorded version); 4 further sources carry no recorded version. Metadata reviewed 2026-09-27; documentation checked September 2026. The guide records 16 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -31,8 +31,15 @@ CORS misconfiguration does not expose a port; it lets hostile websites use your 
    Access-Control-Allow-Origin: https://app.example.com
    ```
 2. **Never combine `*` with credentials.** Browsers refuse `Access-Control-Allow-Origin: *` together with `Access-Control-Allow-Credentials: true`; configurations that "fix" this by reflecting whatever `Origin` header arrives recreate `*` for credentialed requests, which is worse. Reflect only origins checked against an explicit allow list.
-3. **`*` is acceptable** only for genuinely public, unauthenticated, read-only resources.
-4. **CORS is not authentication.** It controls browsers, not attackers with curl; every endpoint still authenticates per [authentication.md](authentication.md).
+3. **Never allow the `null` origin.** Sandboxed documents and resources from `data:` or `file:` URLs have an origin serialized as `null`, many browsers grant such documents access to a response carrying `Access-Control-Allow-Origin: null`, and any site can create one. Keep `null` off the allow list, and never reflect an `Origin: null` request header.
+4. **Send `Vary: Origin` when the allowed origin is chosen per request.** If the server picks the `Access-Control-Allow-Origin` value from the allow list to match each request's `Origin`, its responses also list `Origin` in `Vary`:
+   ```
+   Access-Control-Allow-Origin: https://app.example.com
+   Vary: Origin
+   ```
+   Send it on responses to requests without an `Origin` header too; otherwise a browser can reuse a cached response that lacks `Access-Control-Allow-Origin` for a later CORS request. If the value is always `*` or one fixed origin, send it on every response, CORS or not, and do not use `Vary` for it.
+5. **`*` is acceptable** only for genuinely public, unauthenticated, read-only resources.
+6. **CORS is not authentication.** It controls browsers, not attackers with curl; every endpoint still authenticates per [authentication.md](authentication.md).
 
 ## Framework examples
 
@@ -132,12 +139,116 @@ Keep the origin list in configuration per environment rather than hardcoding loc
 )
 ```
 
+**REASONED:** following block; not demonstrated against a deployed API: no deployed API or browser session is available here, so whether real CORS middleware returns `null` or omits `Vary: Origin` rests on MDN's `Access-Control-Allow-Origin` reference and the Fetch Standard's CORS protocol and HTTP caches section (Sources). The block sends three requests to the same path: one with `Origin: null`, one with your app's origin and one with no `Origin` header. An exposed API returns `Access-Control-Allow-Origin: null` to the first, or returns your origin to the second and a different or missing `Access-Control-Allow-Origin` to the third while either of those two responses lacks `Origin` in `Vary`; the fixed API returns no `null` value and lists `Origin` in `Vary` on both. When the third request also gets your origin and either response lacks `Origin` in `Vary`, the block cannot tell a static value, which needs no `Vary`, from an allow list that falls back to your origin, which needs `Vary: Origin`. It reports that case as inconclusive with status 3, never as a pass; if your configuration allows exactly one origin, that status is expected and your configuration settles it. The block exits with status 2 when a guard refuses or curl is not installed, otherwise with status 1 for either finding, otherwise with status 3 when a transfer fails, a status is not 2xx, your own origin is not returned or the case above occurs, and otherwise with status 0; `Vary: *` and any other `Access-Control-Allow-Origin` value are printed and left for you to judge. Stub runs of this block on 2026-11-29 under Bash 5.3.9 with `LC_ALL=C`, with curl replaced by a local stub that printed fixed headers and no network, gave these results. The unsubstituted placeholder was refused with status 2. A stub that echoed every `Origin`, `null` included, and sent no `Vary` printed both findings and exited 1. A stub that returned your origin only to your origin and sent no `Vary` printed the `Vary` finding and exited 1. A stub that returned your origin only to your origin and sent `Vary: Origin` on every response exited 0, as did a two-origin allow list that fell back to your origin and listed `Origin` in `Vary`. The same allow list without `Vary`, and a stub that always returned your origin without `Vary`, each printed the inconclusive line and exited 3. A stub that sent `Vary: *` printed its unclassified line and exited 0, and a stub that failed every transfer with exit 7 printed the inconclusive lines and exited 3. An earlier form of this block with the same guards also refused Api.Example.Com as the API host with status 2. No run removed curl, so the `command -v curl` refusal was not exercised; no other shell was run, and these stub runs record the block's classification, not any deployed middleware's CORS decisions.
+
+```bash
+(                                       # a subshell, so your own script arguments are untouched
+  set +e                                # errexit off here, so a command that ends nonzero is recorded below instead of ending the block
+  set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_YOUR_API_HOST' 'REPLACE_WITH_YOUR_APP_HOST'   # the API's public host name, then the host name of the https:// origin your app is served from, each with no scheme, user name, port, path, query, fragment, percent sign or trailing dot: replace inside the quotes, keeping them
+  [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
+  shift
+  [ "$#" -eq 2 ] || { echo "the set -- line needs exactly 2 values; not probing"; exit 2; }
+  case "$1" in
+    ""|*REPLACE_WITH_*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute your API's public host name (no scheme, user name, port, path, query, fragment, percent sign or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
+  esac
+  shopt -s nocasematch || { echo "this block needs bash; run it in bash; not probing"; exit 2; }   # host names ignore letter case, so this case matches them in any case through a bash option, not an outside command that could fail
+  case "$1" in
+    example.com|example.net|example.org|*.example.com|*.example.net|*.example.org) echo "example.com, example.net, example.org and their subdomains are not your deployment: substitute your own host name on the set -- line above; not probing"; exit 2 ;;
+  esac
+  shopt -u nocasematch   # every match below compares letter case exactly again
+  case "$2" in
+    ""|*REPLACE_WITH_*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute your app's origin host name (no scheme, user name, port, path, query, fragment, percent sign or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
+  esac
+  shopt -s nocasematch || { echo "this block needs bash; run it in bash; not probing"; exit 2; }   # host names ignore letter case, so this case matches them in any case through a bash option, not an outside command that could fail
+  case "$2" in
+    example.com|example.net|example.org|*.example.com|*.example.net|*.example.org) echo "example.com, example.net, example.org and their subdomains are not your deployment: substitute your own origin host name on the set -- line above; not probing"; exit 2 ;;
+  esac
+  shopt -u nocasematch   # every match below compares letter case exactly again
+  command -v curl >/dev/null || { echo "curl is not installed here; not probing"; exit 2; }
+  # All three probes request /data: change that path to a route your app's browser code calls.
+  set -- "$1" "$2" 0                    # the 3rd value is the block's status so far: 1 (a finding) outranks 3 (inconclusive), which outranks 0
+  # Probe 1 sends Origin: null, the origin of sandboxed documents and of data: or file: resources.
+  set -- "$1" "$2" "$3" "$(if curl -q -g -sS -o /dev/null -D - "https://$1/data" -H "Origin: null"; then printf '\n0'; else printf '\n%s' "$?"; fi)"
+  set -- "$1" "$2" "$3" "${4##*$'\n'}" "$(if printf '%s\n' "${4%$'\n'*}" | awk '{ sub(/\r$/, "") } tolower($0) ~ /http\/|access-control|^vary:/ { print } /^HTTP\// { c = $2; v = ""; o = "no" } tolower(substr($0, 1, 28)) == "access-control-allow-origin:" { v = substr($0, 29); gsub(/^( |\t)+|( |\t)+$/, "", v) } tolower(substr($0, 1, 5)) == "vary:" { n = split(tolower(substr($0, 6)), a, ","); for (i = 1; i <= n; i++) { gsub(/^( |\t)+|( |\t)+$/, "", a[i]); if (a[i] == "origin") o = "yes"; else if (a[i] == "*" && o != "yes") o = "star" } } END { printf "\n%s %s %s", c, o, v }'; then printf '\n0'; else printf '\n%s' "$?"; fi)"
+  set -- "$1" "$2" "$3" "$4" "${5##*$'\n'}" "${5%$'\n'*}"   # curl's exit status, awk's exit status, then awk's output
+  printf '%s' "${6%$'\n'*}"             # the status, access-control and Vary header lines
+  set -- "$1" "$2" "$3" "$4" "$5" "${6##*$'\n'}"
+  set -- "$1" "$2" "$3" "$4" "$5" "${6%% *}" "${6#* }"     # then the final HTTP status code, and the Vary verdict with the last Access-Control-Allow-Origin value
+  set -- "$1" "$2" "$3" "$4" "$5" "$6" "${7%% *}" "${7#* }"   # then the Vary verdict (yes, star or no) and the last Access-Control-Allow-Origin value
+  if [ "$5" != 0 ]; then
+    echo "awk could not read the response headers for Origin: null; inconclusive"; set -- "$1" "$2" 3
+  elif [ "$8" = null ]; then
+    echo "FINDING: Access-Control-Allow-Origin returns null for Origin: null, which any site can produce from a sandboxed document"; set -- "$1" "$2" 1
+  elif [ "$4" != 0 ] || [ -z "$6" ]; then
+    echo "inconclusive: the Origin: null transfer failed or printed no status line; not a pass"; set -- "$1" "$2" 3
+  else
+    case "$6" in 2??) set -- "$1" "$2" "$3" ;; *) echo "HTTP $6 for Origin: null is not a 2xx status; inconclusive"; set -- "$1" "$2" 3 ;; esac
+  fi
+  # expect: a 2xx status line and no Access-Control-Allow-Origin: null; the inconclusive line or empty output is not a pass
+  # Probe 2 sends your own origin, as the positive control, and records whether Vary lists Origin.
+  set -- "$1" "$2" "$3" "$(if curl -q -g -sS -o /dev/null -D - "https://$1/data" -H "Origin: https://$2"; then printf '\n0'; else printf '\n%s' "$?"; fi)"
+  set -- "$1" "$2" "$3" "${4##*$'\n'}" "$(if printf '%s\n' "${4%$'\n'*}" | awk '{ sub(/\r$/, "") } tolower($0) ~ /http\/|access-control|^vary:/ { print } /^HTTP\// { c = $2; v = ""; o = "no" } tolower(substr($0, 1, 28)) == "access-control-allow-origin:" { v = substr($0, 29); gsub(/^( |\t)+|( |\t)+$/, "", v) } tolower(substr($0, 1, 5)) == "vary:" { n = split(tolower(substr($0, 6)), a, ","); for (i = 1; i <= n; i++) { gsub(/^( |\t)+|( |\t)+$/, "", a[i]); if (a[i] == "origin") o = "yes"; else if (a[i] == "*" && o != "yes") o = "star" } } END { printf "\n%s %s %s", c, o, v }'; then printf '\n0'; else printf '\n%s' "$?"; fi)"
+  set -- "$1" "$2" "$3" "$4" "${5##*$'\n'}" "${5%$'\n'*}"   # curl's exit status, awk's exit status, then awk's output
+  printf '%s' "${6%$'\n'*}"             # the status, access-control and Vary header lines
+  set -- "$1" "$2" "$3" "$4" "$5" "${6##*$'\n'}"
+  set -- "$1" "$2" "$3" "$4" "$5" "${6%% *}" "${6#* }"     # then the final HTTP status code, and the Vary verdict with the last Access-Control-Allow-Origin value
+  set -- "$1" "$2" "$3" "$4" "$5" "$6" "${7%% *}" "${7#* }"   # then the Vary verdict and the last Access-Control-Allow-Origin value
+  if [ "$5" != 0 ]; then
+    echo "awk could not read the response headers for your origin; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3; set -- "$1" "$2" "$3" skip
+  elif [ "$4" != 0 ] || [ -z "$6" ]; then
+    echo "inconclusive: the transfer for your origin failed or printed no status line; not a pass"; [ "$3" = 1 ] || set -- "$1" "$2" 3; set -- "$1" "$2" "$3" skip
+  elif [ "$8" != "https://$2" ]; then
+    echo "Access-Control-Allow-Origin does not return your origin https://$2, so this positive control failed; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3; set -- "$1" "$2" "$3" skip
+  else
+    case "$6" in 2??) set -- "$1" "$2" "$3" "$7" ;; *) echo "HTTP $6 for your origin is not a 2xx status; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3; set -- "$1" "$2" "$3" skip ;; esac
+  fi
+  # expect: a 2xx status line and your origin in Access-Control-Allow-Origin
+  # Probe 3 sends no Origin header, as a navigation would, to see whether the allowed origin is chosen per request.
+  set -- "$1" "$2" "$3" "$4" "$(if curl -q -g -sS -o /dev/null -D - "https://$1/data"; then printf '\n0'; else printf '\n%s' "$?"; fi)"
+  set -- "$1" "$2" "$3" "$4" "${5##*$'\n'}" "$(if printf '%s\n' "${5%$'\n'*}" | awk '{ sub(/\r$/, "") } tolower($0) ~ /http\/|access-control|^vary:/ { print } /^HTTP\// { c = $2; v = ""; o = "no" } tolower(substr($0, 1, 28)) == "access-control-allow-origin:" { v = substr($0, 29); gsub(/^( |\t)+|( |\t)+$/, "", v) } tolower(substr($0, 1, 5)) == "vary:" { n = split(tolower(substr($0, 6)), a, ","); for (i = 1; i <= n; i++) { gsub(/^( |\t)+|( |\t)+$/, "", a[i]); if (a[i] == "origin") o = "yes"; else if (a[i] == "*" && o != "yes") o = "star" } } END { printf "\n%s %s %s", c, o, v }'; then printf '\n0'; else printf '\n%s' "$?"; fi)"
+  set -- "$1" "$2" "$3" "$4" "$5" "${6##*$'\n'}" "${6%$'\n'*}"   # your origin's Vary verdict, curl's exit status, awk's exit status, then awk's output
+  printf '%s' "${7%$'\n'*}"             # the status, access-control and Vary header lines
+  set -- "$1" "$2" "$3" "$4" "$5" "$6" "${7##*$'\n'}"
+  set -- "$1" "$2" "$3" "$4" "$5" "$6" "${7%% *}" "${7#* }"   # then this probe's final HTTP status code, and its Vary verdict with its last Access-Control-Allow-Origin value
+  set -- "$1" "$2" "$3" "$4" "$5" "$6" "$7" "${8%% *}" "${8#* }"   # then this probe's Vary verdict and its last Access-Control-Allow-Origin value
+  if [ "$4" = skip ]; then
+    echo "the Vary check needs a passing own-origin probe, so it was not judged"
+  elif [ "$6" != 0 ]; then
+    echo "awk could not read the response headers for the request without Origin; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3
+  elif [ "$5" != 0 ] || [ -z "$7" ]; then
+    echo "inconclusive: the transfer without Origin failed or printed no status line; not a pass"; [ "$3" = 1 ] || set -- "$1" "$2" 3
+  else
+    case "$7" in
+      2??)
+        if [ "$4" = yes ] && [ "$8" = yes ]; then
+          echo "both responses list Origin in Vary"
+        elif [ "$9" != "https://$2" ] && { [ "$4" = no ] || [ "$8" = no ]; }; then
+          echo "FINDING: Access-Control-Allow-Origin changes with the Origin request header, but a response does not list Origin in Vary"; set -- "$1" "$2" 1
+        elif [ "$4" = no ] || [ "$8" = no ]; then
+          echo "inconclusive: Access-Control-Allow-Origin is https://$2 without an Origin header too, and a response does not list Origin in Vary; a static value needs no Vary, but an allow list that falls back to your origin needs Vary: Origin, and this block cannot tell them apart, so check whether your configuration allows any origin other than https://$2; not a pass"; [ "$3" = 1 ] || set -- "$1" "$2" 3
+        else
+          echo "Vary lists * rather than Origin; not classified, so judge it yourself"
+        fi ;;
+      *) echo "HTTP $7 without an Origin header is not a 2xx status; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3 ;;
+    esac
+  fi
+  # expect: Origin in Vary on both responses; a value that stays your origin without an Origin header and no Vary: Origin is inconclusive, not a pass
+  # The block exits with status 2 if a guard above refuses or curl is not installed, otherwise 1 for a finding, otherwise 3 if any probe printed an inconclusive line, and otherwise 0.
+  echo "block exit $3; any Access-Control-Allow-Origin value other than null and your origin, such as *, is not classified, so judge it yourself"
+  exit "$3"
+)
+```
+
 ## Sources (checked September 2026)
 
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
 
-- MDN: Cross-Origin Resource Sharing, for the protocol itself: https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS
+- MDN: Cross-Origin Resource Sharing, for the protocol itself and for `Vary: Origin` (that passage checked November 2026; MDN records no version, and the page as fetched 2026-11-29 shows it was last modified on Oct 28, 2026): https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS
+- MDN: `Access-Control-Allow-Origin` reference, for the `null` value and CORS and caching (checked November 2026; MDN records no version, and the page as fetched 2026-11-29 shows it was last modified on Nov 21, 2025): https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Access-Control-Allow-Origin
 - Fetch Standard, definition of credentials: https://fetch.spec.whatwg.org/#credentials
+- Fetch Standard, `Access-Control-Allow-Origin` response header, whose value can be `null` (checked November 2026; Living Standard, last updated 20 November 2026 as fetched 2026-11-29): https://fetch.spec.whatwg.org/#http-access-control-allow-origin
+- Fetch Standard, CORS protocol and HTTP caches, for when `Vary: Origin` is used (checked November 2026; Living Standard, last updated 20 November 2026 as fetched 2026-11-29): https://fetch.spec.whatwg.org/#cors-protocol-and-http-caches
+- HTML Standard, serialization of an origin, for an opaque origin serializing as `null` (checked November 2026; Living Standard, last updated 27 November 2026 as fetched 2026-11-29): https://html.spec.whatwg.org/multipage/browsers.html#ascii-serialisation-of-an-origin
 - Express `cors` middleware, for the `origin` and `credentials` options used above: https://expressjs.com/en/resources/middleware/cors/
 - FastAPI CORS, for `CORSMiddleware` and its parameters: https://fastapi.tiangolo.com/tutorial/cors/
 
@@ -156,9 +267,10 @@ DEMONSTRATED refers to historical evidence in this guide; REASONED records sourc
 Components (recorded basis):
 
 - protocol: MDN CORS documentation (unknown)
-- fetch: Fetch Standard credentials (unknown)
+- fetch: Fetch Standard (unknown)
 - express: Express cors middleware (unknown)
 - fastapi: FastAPI CORSMiddleware (unknown)
+- html: HTML Standard origin serialization (unknown)
 
 Claims (full source mapping in the JSON block below):
 
@@ -175,26 +287,32 @@ Claims (full source mapping in the JSON block below):
 - verify-hostile (REASONED; protocol, express, fastapi, fetch): The exposed API echoes https://evil.example in Access-Control-Allow-Origin; the fixed API omits that hostile origin. No deployed API or browser run is recorded.
 - verify-allowed (REASONED; protocol, express, fastapi, fetch): The allowed-Origin probe should return the listed app origin, with Allow-Credentials only where the browser must send cookies, HTTP authentication or TLS client certificates; no actual response is recorded.
 - credential-types (REASONED; fetch, protocol): Browser credentials include cookies, HTTP authentication and TLS client certificates; Access-Control-Allow-Credentials: true is needed only where the browser must send credentials.
+- null-origin (REASONED; protocol, fetch, html): Never allow-list or reflect Origin: null; sandboxed documents and data: or file: resources have an origin serialized as null, many browsers grant them access to a response with Access-Control-Allow-Origin: null, and any site can create one.
+- vary-origin (REASONED; protocol, fetch): When Access-Control-Allow-Origin is chosen per request from the allow list, responses also list Origin in Vary, including responses to requests without an Origin header; a value that is always * or one fixed origin is sent on every response without Vary.
+- verify-null-vary (REASONED; protocol, fetch): The second Verify block flags Access-Control-Allow-Origin: null returned for Origin: null, and a missing Origin in Vary when the value returned for your origin differs from the one returned without an Origin header; when the two match and Vary lacks Origin it reports inconclusive, not a pass; only stub runs are recorded, no deployed API or browser run.
 
 ````json
 {
   "schema": 1,
   "checked": "2026-09-27",
   "documentation_checked": "2026-09",
-  "body_sha256": "c6a0500a972fc824695195870eca18b22423d61c291350f437f5a0bbb54dbbd2",
+  "body_sha256": "97d8cedb1e20b27824bfe3cd8cff3137c9bdec9c3ce2f06138afc8f1b8423cf4",
   "components": {
     "protocol": {
       "name": "MDN CORS documentation",
       "basis": "unknown",
       "sources": {
-        "s6265cf028385": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS"
+        "s6265cf028385": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS",
+        "s899bbb63a626": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Access-Control-Allow-Origin"
       }
     },
     "fetch": {
-      "name": "Fetch Standard credentials",
+      "name": "Fetch Standard",
       "basis": "unknown",
       "sources": {
-        "s028c38ebd452": "https://fetch.spec.whatwg.org/#credentials"
+        "s028c38ebd452": "https://fetch.spec.whatwg.org/#credentials",
+        "s7217526acd36": "https://fetch.spec.whatwg.org/#http-access-control-allow-origin",
+        "se5f0242231ca": "https://fetch.spec.whatwg.org/#cors-protocol-and-http-caches"
       }
     },
     "express": {
@@ -209,6 +327,13 @@ Claims (full source mapping in the JSON block below):
       "basis": "unknown",
       "sources": {
         "s4f1cea92e7bc": "https://fastapi.tiangolo.com/tutorial/cors/"
+      }
+    },
+    "html": {
+      "name": "HTML Standard origin serialization",
+      "basis": "unknown",
+      "sources": {
+        "secfa9fe6893f": "https://html.spec.whatwg.org/multipage/browsers.html#ascii-serialisation-of-an-origin"
       }
     }
   },
@@ -225,7 +350,10 @@ Claims (full source mapping in the JSON block below):
     "fastapi-headers": {"text": "The FastAPI example allows Authorization and Content-Type through allow_headers.", "components": ["fastapi"], "sources": ["fastapi:s4f1cea92e7bc"], "status": "REASONED"},
     "verify-hostile": {"text": "The exposed API echoes https://evil.example in Access-Control-Allow-Origin; the fixed API omits that hostile origin. No deployed API or browser run is recorded.", "components": ["protocol", "express", "fastapi", "fetch"], "sources": ["protocol:s6265cf028385", "express:sb6448b9a443d", "fastapi:s4f1cea92e7bc", "fetch:s028c38ebd452"], "status": "REASONED", "verify": [1]},
     "verify-allowed": {"text": "The allowed-Origin probe should return the listed app origin, with Allow-Credentials only where the browser must send cookies, HTTP authentication or TLS client certificates; no actual response is recorded.", "components": ["protocol", "express", "fastapi", "fetch"], "sources": ["protocol:s6265cf028385", "express:sb6448b9a443d", "fastapi:s4f1cea92e7bc", "fetch:s028c38ebd452"], "status": "REASONED", "verify": [1]},
-    "credential-types": {"text": "Browser credentials include cookies, HTTP authentication and TLS client certificates; Access-Control-Allow-Credentials: true is needed only where the browser must send credentials.", "components": ["fetch", "protocol"], "sources": ["fetch:s028c38ebd452", "protocol:s6265cf028385"], "status": "REASONED"}
+    "credential-types": {"text": "Browser credentials include cookies, HTTP authentication and TLS client certificates; Access-Control-Allow-Credentials: true is needed only where the browser must send credentials.", "components": ["fetch", "protocol"], "sources": ["fetch:s028c38ebd452", "protocol:s6265cf028385"], "status": "REASONED"},
+    "null-origin": {"text": "Never allow-list or reflect Origin: null; sandboxed documents and data: or file: resources have an origin serialized as null, many browsers grant them access to a response with Access-Control-Allow-Origin: null, and any site can create one.", "components": ["protocol", "fetch", "html"], "sources": ["protocol:s899bbb63a626", "fetch:s7217526acd36", "html:secfa9fe6893f"], "status": "REASONED"},
+    "vary-origin": {"text": "When Access-Control-Allow-Origin is chosen per request from the allow list, responses also list Origin in Vary, including responses to requests without an Origin header; a value that is always * or one fixed origin is sent on every response without Vary.", "components": ["protocol", "fetch"], "sources": ["protocol:s6265cf028385", "protocol:s899bbb63a626", "fetch:se5f0242231ca"], "status": "REASONED"},
+    "verify-null-vary": {"text": "The second Verify block flags Access-Control-Allow-Origin: null returned for Origin: null, and a missing Origin in Vary when the value returned for your origin differs from the one returned without an Origin header; when the two match and Vary lacks Origin it reports inconclusive, not a pass; only stub runs are recorded, no deployed API or browser run.", "components": ["protocol", "fetch"], "sources": ["protocol:s899bbb63a626", "fetch:se5f0242231ca"], "status": "REASONED", "verify": [2]}
   }
 }
 ````
