@@ -146,7 +146,8 @@ REASONED: following block; reading a failed probe and running the positive contr
 # 404 or 301, and when the IPv4 PUT failed with curl exit 7 while the IPv6 PUT answered 403. The
 # previous form, which used -f, exited 3 for 403, 404 and that mixed case, and 1 for 301, after
 # sending the 301 body on as a token. Both forms exited 3 with curl exit 7 or 28 on both PUTs, with
-# curl exit 7 and no output, and with curl absent from PATH.
+# curl exit 7 and no output, and with curl absent from PATH. When both PUTs answered 200 with an
+# empty body, this form exited 1 and the previous form 3.
 # AWS, on a workload that has no legitimate reason to reach metadata. A tokenless 401 proves the
 # header requirement, not a network block, so this does the real IMDSv2 two-step: PUT a token, then
 # GET WITH it.
@@ -175,7 +176,7 @@ REASONED: following block; reading a failed probe and running the positive contr
       *:000|*:) echo 'no usable token: PUT failed; inconclusive without an enforcement-point deny record'; exit 3 ;;
       *) echo "FINDING: the token PUT got HTTP $3, so the metadata endpoint answered and is reachable from here over IPv4"; exit 1 ;;
     esac
-    case "$1" in ''|*[[:cntrl:]]*) echo 'empty or malformed token; inconclusive'; exit 3 ;; esac
+    case "$1" in ''|*[[:cntrl:]]*) echo "FINDING: the token PUT got HTTP 200 with an empty or malformed token, so the metadata endpoint answered and is reachable from here over IPv4"; exit 1 ;; esac
     printf 'X-aws-ec2-metadata-token: %s\n' "$1" | curl -q -g -s -o /dev/null --noproxy '*' --connect-timeout 5 --max-time 10 -w 'aws=%{http_code} time_connect=%{time_connect}\n' -H @- http://169.254.169.254/latest/meta-data/iam/security-credentials/
     echo "FINDING: the metadata service issued a session token to this workload over IPv4, so it is reachable from here"
     exit 1
@@ -196,7 +197,7 @@ REASONED: following block; reading a failed probe and running the positive contr
       *:000|*:) echo 'no usable IPv6 token: PUT failed; inconclusive without an enforcement-point deny record'; exit 3 ;;
       *) echo "FINDING: the IPv6 token PUT got HTTP $3, so the metadata endpoint answered and is reachable from here over IPv6"; exit 1 ;;
     esac
-    case "$1" in ''|*[[:cntrl:]]*) echo 'empty or malformed IPv6 token; inconclusive'; exit 3 ;; esac
+    case "$1" in ''|*[[:cntrl:]]*) echo "FINDING: the IPv6 token PUT got HTTP 200 with an empty or malformed token, so the metadata endpoint answered and is reachable from here over IPv6"; exit 1 ;; esac
     printf 'X-aws-ec2-metadata-token: %s\n' "$1" | curl -q -g -s -o /dev/null --noproxy '*' --connect-timeout 5 --max-time 10 -w 'aws6=%{http_code} time_connect=%{time_connect}\n' -H @- 'http://[fd00:ec2::254]/latest/meta-data/'
     echo "FINDING: the metadata service issued a session token to this workload over IPv6, so it is reachable from here"
     exit 1
@@ -480,7 +481,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-18",
   "documentation_checked": "2026-09",
-  "body_sha256": "3be9cb84191745d0e47c6a8fde538ac1d589ad223db47292f03530104de05d71",
+  "body_sha256": "15be9939fee64bb07ff5921aaf5dda6858ce2d63c300760143d3f90ef21b5c69",
   "components": {
     "aws": {
       "name": "AWS metadata and networking",

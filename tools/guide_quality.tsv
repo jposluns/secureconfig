@@ -21,7 +21,7 @@ deployment-lifecycle.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	4b41abe2a1a394860a
 devops-uis.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	acf479e9729af03a92b5bb416f642258405e8a55097980880baef5fdf4648efa	2026-11-10	tool	current
 docker.md	S	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	128c12413beacc44269da75cecdbd2c4d963031a7e496fa9745ff693ab3b6d19	2026-11-10	tool	current
 dotnet.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	d93c4663fcd348151476433feff5b65db1646d1133027149b6368e41fda366fb	2026-11-10	tool	current
-egress-metadata.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	3be9cb84191745d0e47c6a8fde538ac1d589ad223db47292f03530104de05d71	2026-11-10	tool	current
+egress-metadata.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	15be9939fee64bb07ff5921aaf5dda6858ce2d63c300760143d3f90ef21b5c69	2026-11-10	tool	current
 elasticsearch.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	2c60af4adbf8b9d1bce7063240887664aa51938cfb7b8c6d09b74ac0eaaa4826	2026-11-10	tool	current
 exposure-index.md	K	PARTIAL(M1)	n/a	?	n/a	n/a	n/a	?	?	n/a	?	SOLID	47f5607507198ffcc82e40272e86407b5e36a1ff9bd3416186db8a2bea028330	2026-11-10	tool	current
 firebase-supabase.md	C	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	be9b0fbebde497b68f19c476b05c9fb00f73296a9afcbe2a56a427ad3258c80d	2026-11-10	tool	current
@@ -46,7 +46,7 @@ jupyter.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	8bd756b08cd17b92e88c5b8e5265fec
 kafka.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	a8ab25714856840e68c3fe538349befeb3fe85e07fcdc3456cc633216ee82529	2026-11-10	tool	current
 kubernetes.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	fbfb839d6dbc02c917fbef8aad3d1e6bcac5154a743a462dfbfdb8c55f7dfc9e	2026-11-10	tool	current
 lighttpd.md	S	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	37bca792d75cbde44175d4b4874197925967e1a6c3845b3c10afefbbfbc46d70	2026-11-10	tool	current
-litellm.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	3135abe3c7b5d7d47648da8f457dbb2dd4877a589b7aabcebb36f560f89d5b74	2026-11-10	tool	current
+litellm.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	5bd7c54e81329c1e7c542dd0eedf5ebf166741bf8425ff6d9f26d4cc5175cff8	2026-11-10	tool	current
 llm-observability.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	a963eae348f96d30654b8f4c826c4dea252de0a7f37dd4c8d4ee301d85f79f56	2026-11-10	tool	current
 low-code-builders.md	C	P	PARTIAL(A1,A3)	?(B1,B3)	PARTIAL(C1,C3,C4)	?(D2)	PARTIAL(E1,E2)	PARTIAL(F2) ?(F1)	PARTIAL(G1,G2,G3)	P	?	SOLID	45f929022dcdb52f9516d3e3e814ebf25c9af611bef79bff414cde88bb45faa6	2026-11-27	claude+agy-reconciled	current
 machine-auth.md	X	P	?	?	?	P	?	?	?	?	?	SOLID	72f4488bdf4f1c9b0deec0c98b3f1f75a9c27b551fa2958ce7eaa0b8a2736b1c	2026-11-10	tool	current
@@ -83,7 +83,7 @@ ray.md	S	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	0d05eb7d0ab1b9b1509920bb42081eed43e
 realtime-voice-infra.md	C	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	f65e69220dca391a9b37e63a3abe56505a0542b86715f068b4328ff9e2174e8c	2026-11-10	tool	current
 realtime-webhooks.md	X	P	?	?	?	P	?	?	?	?	?	SOLID	feab3fa06fff6821c8fd0aa2c3a0e71546d33de73e5924f3380afc1df72347c8	2026-11-10	tool	current
 redis.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	d4e35ac5ce680db4fecafd1a47a98aed09e91943ac69fc7c0ff3a5ee4916356b	2026-11-10	tool	current
-ruby.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	6170f7969c9d9f607bb629fc4a44b44ddc1ce73ea843ae0f460bf0d7a9b4ab20	2026-11-10	tool	current
+ruby.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	37dfa6fa4866443a082544a0d9eb9286f968363ee1cc6a11c2add3df4e0e390a	2026-11-10	tool	current
 search-engines.md	C	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	14d3383ac794e9a6c9aca337ffec75664f8ec67dc6e63e61477c1214677532cd	2026-11-10	tool	current
 secrets.md	X	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	93d96bdc29508d29835f7d8915dec7bd0859502b437d8d38a8656006d44c38b7	2026-11-10	tool	current
 self-hosted-ci-runners.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	f6654e8387822480542908d1fd618920e63649137fd2ba362afcdf2b385eede8	2026-11-10	tool	current
