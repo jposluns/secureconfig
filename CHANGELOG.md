@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-29
 
+- In `rabbitmq.md`, the Verify declaration's check 2 summary now names plaintext AMQP (exposed) and no 5672 listener (fixed), as the check reports. (#1472)
 - The dig-based Verify blocks in transactional-email-posture.md and deployment-lifecycle.md now refuse a backslash in the names their reserved-name guard checks. The NXDOMAIN message for other lookups in transactional-email-posture.md no longer says a name has no record after printing one. In free-certificates.md, the CAA text now says an `issue` property naming letsencrypt.org with no parameters authorizes Let's Encrypt without the limit (#1463).
 - `Tree.run` in `tools/test_parallel_suite.py` now reports a run stopped at its bound as `timed out after Ns`, with a process snapshot, instead of `None`. A `Tree.run` timeout still fails the suite. Its base bound stays at 120 s; `signal_run` and `status_run` are unchanged and still return `None` on their own timeouts. (#1462)
 - Replaced the `lighttpd.md` links to 28 git.lighttpd.net sources, which returned HTTP 403, with GitHub links at the same tag, path and line range. Those 28 sources get new ids derived from their new URLs. The `password-file` audit flag stays, but its hash-check fact now has a fetched source. (#1461)
