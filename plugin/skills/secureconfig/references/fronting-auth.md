@@ -275,10 +275,10 @@ REASONED: following block; the pinned Pomerium shared-secret, cookie and signing
       s = tolower(s)
       out = ""
       if (!path) {   # on a line, a *_file setting whose value is a path and a /run/secrets/ path do not count; in a file path, such as cookie_secret_file.txt, they do
-        while (match(s, /(shared(_|-)?secret|cookie(_|-)?secret|signing(_|-)?key)(_|-)?file("|\047)?( |\t)*[:=]( |\t)*("|\047)?/)) {
+        while (match(s, /(shared(_|-)?secret|cookie(_|-)?secret|signing(_|-)?key)(_|-)?file("|\047)?( |\t)*(:|=)( |\t)*("|\047)?/)) {
           e = RSTART + RLENGTH; while (e <= length(s) && !index("\"\047 \t,}", substr(s, e, 1))) e++; RLENGTH = e - RSTART   # then the value: every character up to a quote, blank, comma or }
           m = substr(s, RSTART, RLENGTH); v = m
-          sub(/^[^:=]*[:=]( |\t)*("|\047)?/, "", v)   # the value alone, which is never printed
+          sub(/^[^:=]*(:|=)( |\t)*("|\047)?/, "", v)   # the value alone, which is never printed
           if (v != "" && (v !~ /^\.?\.?\// || v ~ "[^-abcdefghijklmnopqrstuvwxyz0123456789._/]")) { sub(/("|\047)?( |\t)*(:|=).*$/, "", m); out = out " " m " with a value that is not a path" }   # a path starts with /, ./ or ../ and holds only letters, digits, ., _, - and /
           s = substr(s, 1, RSTART - 1) " " substr(s, RSTART + RLENGTH)
         }
@@ -495,7 +495,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-06",
   "documentation_checked": "2026-09",
-  "body_sha256": "ad3e89419ad6ede9ca6723fcb7ba98f7d317e12eaca1cc2cbee3660d34dac060",
+  "body_sha256": "e81372bc7dc89da636b78ed15839c741f9a4bf58dd5b42ce849ccc78e1cce1cb",
   "components": {
     "oauth": {
       "name": "oauth2-proxy",
