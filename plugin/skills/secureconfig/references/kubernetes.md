@@ -702,12 +702,13 @@ REASONED: following block; least-privilege RBAC and ServiceAccount token automou
   command -v kubectl > /dev/null || { echo "kubectl is not on PATH; not listing"; exit 2; }
   command -v grep > /dev/null || { echo "grep is not on PATH; not listing"; exit 2; }
   command -v cut > /dev/null || { echo "cut is not on PATH; not listing"; exit 2; }
+  command -v awk > /dev/null || { echo "awk is not on PATH; not listing"; exit 2; }
   set -- 0                              # the block's status so far: 3 if any listing or positive control failed, otherwise 0
   # 1. Bindings to cluster-admin, cluster-wide and per namespace: kind, namespace (blank for a
   # ClusterRoleBinding), name, roleRef kind, subject kinds, subject names. A RoleBinding to the
   # ClusterRole cluster-admin gives full control of its namespace. A roleRef kind of Role is a
   # namespaced Role that happens to be named cluster-admin.
-  set -- "$1" "$(kubectl get clusterrolebindings,rolebindings --all-namespaces -o jsonpath='{range .items[?(@.roleRef.name=="cluster-admin")]}{.kind}{"\t"}{.metadata.namespace}{"\t"}{.metadata.name}{"\t"}{.roleRef.kind}{"\t"}{.subjects[*].kind}{"\t"}{.subjects[*].name}{"\n"}{end}'; printf '\n%s' "$?")"
+  set -- "$1" "$(set -o pipefail; kubectl get clusterrolebindings,rolebindings --all-namespaces -o jsonpath='{range .items[*]}{.roleRef.name}{"\t"}{.kind}{"\t"}{.metadata.namespace}{"\t"}{.metadata.name}{"\t"}{.roleRef.kind}{"\t"}{.subjects[*].kind}{"\t"}{.subjects[*].name}{"\n"}{end}' | awk -F '\t' '$1 == "cluster-admin"' | cut -f 2-; printf '\n%s' "$?")"
   case "${2##*$'\n'}" in
     0) printf '%s\n' "${2%$'\n'*}"
        case "${2%$'\n'*}" in
@@ -876,7 +877,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-27",
   "documentation_checked": "2026-09",
-  "body_sha256": "93dc4330c4f59af7e2a3cfcae20baa5afb4e61e4c26da3000f84309b39eb0179",
+  "body_sha256": "208fc7466e1706ca657c867999589968498d6f532ce42052b046bae20551d969",
   "components": {
     "kubelet": {
       "name": "Kubernetes kubelet/kubeadm source",

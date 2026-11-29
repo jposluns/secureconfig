@@ -891,7 +891,7 @@ The block checks the DEBUG outcome. Repeat the same requests at INFO to establis
 
 REASONED: scope and procedure of the reachability pair below; no Kafka Connect worker, Schema Registry instance, or host on an allowed or disallowed network exists in the authoring environment, because a Connect worker or Schema Registry deployment opens listeners, which the authoring host forbids without an isolated network namespace, and none was available. Run both blocks once for each `host:port` in step 9's coverage list, substituting inside the quotes on each `set --` line. First run the allowed-host block from a host that must reach the API, such as another worker, another Schema Registry instance or an administrator host. It exits 0 when the port answers or accepts the connection, and 3 when it gets no answer, because a stopped service, a wrong `host:port` and a host that is not actually allowed all look like a blocked port. Then run the disallowed-network block from a network that must not reach the API, answering `yes` on its `set --` line only if the allowed-host block exited 0 for the same `host:port`. In the exposed default, the disallowed network gets an HTTP status, or a connection the server accepts and then closes, stalls or answers with non-HTTP bytes; the block prints a finding and exits 1. In the fixed state, the disallowed network gets a refusal or a connect timeout. The block exits 0 only with `yes`, and only when curl reports a refused connection or a connect timeout that is not a name-resolution timeout; otherwise it exits 3 and says why. A DNS failure or resolver timeout, a local `No route to host` or `Network is unreachable`, and any other failure before a connection give 3, because they say nothing about filtering in front of the service. Expected outcomes follow the guide's cited Kafka Connect worker configuration reference (`listeners` default `http://:8083`, wildcard and empty-hostname binding) (Kafka 4.3 documentation), Schema Registry configuration reference (`listeners` default `http://0.0.0.0:8081`) and Secure Schema Registry (restrict access with firewall rules, network segmentation, or both).
 
-REASONED: local evidence for the two blocks below and its limits; no Connect worker, Schema Registry instance or second host was available, so no real Connect or Schema Registry response was observed and nobody has yet observed either block against a live service. In November 2026, bash -n and ShellCheck 0.11.0 exited 0 with no output for both blocks. A stub curl placed first on PATH by a test script gave these results. Guards, status 2 with no probe, on the allowed-host block: the unsubstituted placeholder, an embedded placeholder, each angle bracket, an empty value, a missing `set --` line, two values, a bare host, and an empty, non-numeric, 0, 65536 or six-digit port. Also refused with status 2 on that block: a URL with a scheme, a user part, a space, an unbracketed IPv6 address, a bracketed IPv6 address without a port, a missing host, `Example.COM`, `api.EXAMPLE.net`, `x.example.org.`, a missing curl, curl 7.74.0 or 7.9.8, and an unreadable curl version. On the disallowed-network block: the unsubstituted placeholders, an unsubstituted control answer, a control answer other than `yes` or `no`, a bare host, `SR.Example.Com`, a missing curl and curl 7.68.0. Allowed-host block: refusal, connect timeout, DNS failure and empty output gave 3; an accepted connection that closed, stalled or returned non-HTTP bytes, and HTTP 200 or 400, gave 0. The disallowed-network block was revised later in November 2026 to separate resolution and local routing failures. bash -n and ShellCheck 0.11.0 again exited 0 with no output, and a stub curl that reported version 8.5.0 and printed messages written for the test, not taken from a real curl, gave the following. `Connection refused` (exit 7) and `Connection timed out after 5001 milliseconds` (exit 28) gave 0 with `yes` and 3 with `no`. `Resolving timed out` (exit 28), `No route to host`, `Network is unreachable` and `Couldn't connect to server` (exit 7), a DNS failure (exit 6) and empty output gave 3. An empty reply after an accepted connection and HTTP 200 gave 1. The blocks separate "no connection" from "accepted connection" by curl's `%{time_connect}`, which they read as 0.000000 when no TCP connection completed; that reading comes from curl's write-out documentation, which is not among this guide's cited pages, and was exercised only with the stub. The message texts the disallowed-network block matches are this guide's reading of curl's wording, not taken from a cited page, and were exercised only with the stub; a curl that words a refusal or a connect timeout differently gets 3, never 0. Both blocks refuse with status 2 when curl is older than 7.75.0, which added `%{exitcode}` and `%{errormsg}`.
+REASONED: local evidence for the two blocks below and its limits; no Connect worker, Schema Registry instance or second host was available, so no real Connect or Schema Registry response was observed and nobody has yet observed either block against a live service. In November 2026, bash -n (GNU bash 5.3.9) and ShellCheck 0.11.0 (`-s bash`) exited 0 with no output for both blocks in their current form. A test script then ran each block with a stub curl first on PATH, under the C locale; the stub reported version 8.5.0 and printed messages written for the test, not taken from a real curl, and gave these results. Guards, status 2 with no probe, on the allowed-host block: the unsubstituted placeholder, an embedded placeholder, each angle bracket, an empty value, a missing `set --` line, two values, a bare host, and an empty, non-numeric, 0, 65536 or six-digit port. Also refused with status 2 on that block: a URL with a scheme, a user part, a space, an unbracketed IPv6 address, a bracketed IPv6 address without a port, a missing host, `Example.COM`, `api.EXAMPLE.net`, `x.example.org.`, a missing curl, curl 7.74.0 or 7.9.8, and an unreadable curl version. On the disallowed-network block: the unsubstituted placeholders, an unsubstituted control answer, a control answer other than `yes` or `no`, a bare host, `SR.Example.Com`, a missing curl and curl 7.68.0. Allowed-host block: refusal, connect timeout, DNS failure and empty output gave 3; an accepted connection that closed, stalled or returned non-HTTP bytes, and HTTP 200 or 400, gave 0. Disallowed-network block: `Connection refused` (exit 7) and `Connection timed out after 5001 milliseconds` (exit 28) gave 0 with `yes` and 3 with `no`. `Resolving timed out` (exit 28), `No route to host`, `Network is unreachable` and `Couldn't connect to server` (exit 7), a DNS failure (exit 6) and empty output gave 3 even with `yes`. An empty reply after an accepted connection and HTTP 200 gave 1. A separate comparison ran the host:port parsing, lowercasing and both curl-result `case` statements in their current and previous wording on 116 inputs under each of the C, C.utf8, en_US.utf8 and de_DE.utf8 locales, and printed `compared 464 old/new pairs; 0 differ`. The blocks separate "no connection" from "accepted connection" by curl's `%{time_connect}`, which they read as 0.000000 when no TCP connection completed; that reading comes from curl's write-out documentation, which is not among this guide's cited pages, and was exercised only with the stub. The message texts the disallowed-network block matches are this guide's reading of curl's wording, not taken from a cited page, and were exercised only with the stub; a curl that words a refusal or a connect timeout differently gets 3, never 0. Both blocks refuse with status 2 when curl is older than 7.75.0, which added `%{exitcode}` and `%{errormsg}`.
 
 REASONED: what the pair does not establish; the missing prerequisites are the live Connect worker, Schema Registry instance and network vantages named above. The `yes` answer is your own record that the allowed-host block passed, and the disallowed-network block cannot check it. A refusal or timeout describes this vantage only: a firewall on this host itself that drops the traffic looks the same as one in front of the service, and the block does not check that the name resolved to the address the allowed host reached, so give that address as an IP literal when split-horizon DNS is possible. Both blocks send plain HTTP, so they test reachability only: they do not show that a listener serves HTTPS only, requires client certificates, requires Basic authentication or authorizes requests, because the cited pages document no response for an unauthenticated Schema Registry request and a Connect client-certificate probe needs the TLS checks used for the broker listeners. A refusal or timeout from the disallowed network is still not proof of filtering; correlate it with network policy evidence, as for `INTERNAL` above.
 
@@ -907,8 +907,9 @@ REASONED: what the pair does not establish; the missing prerequisites are the li
       echo "substitute one API host:port inside the quotes on the set -- line; not probing"; exit 2 ;;
   esac
   case "$1" in
-    \[*\]:*) set -- "$1" "${1##*\]:}" ;;
-    *:*:*|*\[*|*\]*|:*) echo "give host:port, with an IPv6 address in brackets; not probing"; exit 2 ;;
+    [[]*]:*)
+      set -- "$1" "${1##*]:}" ;;
+    *:*:*|*[[]*|*]*|:*) echo "give host:port, with an IPv6 address in brackets; not probing"; exit 2 ;;
     *:*) set -- "$1" "${1##*:}" ;;
     *) echo "give host:port with a numeric port; not probing"; exit 2 ;;
   esac
@@ -918,7 +919,7 @@ REASONED: what the pair does not establish; the missing prerequisites are the li
   if [ "$2" -lt 1 ] || [ "$2" -gt 65535 ]; then
     echo "the port must be a number from 1 to 65535; not probing"; exit 2
   fi
-  set -- "$1" "$2" "$(printf '%s' "${1%:*}" | tr '[:upper:]' '[:lower:]')"
+  set -- "$1" "$2" "$(printf '%s' "${1%:*}" | tr ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz)"
   [ -n "$3" ] || { echo "could not read the host name; not probing"; exit 2; }
   case "${3%.}" in
     example.com|*.example.com|example.net|*.example.net|example.org|*.example.org)
@@ -936,7 +937,7 @@ REASONED: what the pair does not establish; the missing prerequisites are the li
     -w '%{http_code} %{time_connect} %{exitcode} err=%{errormsg}' "http://$1/")"
   echo "allowed-host result for $1: $2"
   case "$2" in
-    '000 0'[.,]'000000 7 '*|'000 0'[.,]'000000 28 '*)
+    '000 0.000000 7 '*|'000 0,000000 7 '*|'000 0.000000 28 '*|'000 0,000000 28 '*)
       echo "INCONCLUSIVE: no answer from this allowed host. The service may be stopped, the host:port may be wrong, or this host may not be allowed after all. A no-answer from a disallowed network cannot count as fixed until this control passes"; exit 3 ;;
     '000 0'[.,]'000000 '*)
       echo "INCONCLUSIVE: DNS, local or other curl failure before any connection; inspect the diagnostic"; exit 3 ;;
@@ -966,8 +967,9 @@ REASONED: what the pair does not establish; the missing prerequisites are the li
     *) echo "answer yes or no on the set -- line: did the allowed-host block exit 0 for this same host:port?; not probing"; exit 2 ;;
   esac
   case "$1" in
-    \[*\]:*) set -- "$1" "$2" "${1##*\]:}" ;;
-    *:*:*|*\[*|*\]*|:*) echo "give host:port, with an IPv6 address in brackets; not probing"; exit 2 ;;
+    [[]*]:*)
+      set -- "$1" "$2" "${1##*]:}" ;;
+    *:*:*|*[[]*|*]*|:*) echo "give host:port, with an IPv6 address in brackets; not probing"; exit 2 ;;
     *:*) set -- "$1" "$2" "${1##*:}" ;;
     *) echo "give host:port with a numeric port; not probing"; exit 2 ;;
   esac
@@ -977,7 +979,7 @@ REASONED: what the pair does not establish; the missing prerequisites are the li
   if [ "$3" -lt 1 ] || [ "$3" -gt 65535 ]; then
     echo "the port must be a number from 1 to 65535; not probing"; exit 2
   fi
-  set -- "$1" "$2" "$3" "$(printf '%s' "${1%:*}" | tr '[:upper:]' '[:lower:]')"
+  set -- "$1" "$2" "$3" "$(printf '%s' "${1%:*}" | tr ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz)"
   [ -n "$4" ] || { echo "could not read the host name; not probing"; exit 2; }
   case "${4%.}" in
     example.com|*.example.com|example.net|*.example.net|example.org|*.example.org)
@@ -995,11 +997,11 @@ REASONED: what the pair does not establish; the missing prerequisites are the li
     -w '%{http_code} %{time_connect} %{exitcode} err=%{errormsg}' "http://$1/")"
   echo "disallowed-network result for $1: $3"
   case "$3" in
-    '000 0'[.,]'000000 7 '*|'000 0'[.,]'000000 28 '*)
+    '000 0.000000 7 '*|'000 0,000000 7 '*|'000 0.000000 28 '*|'000 0,000000 28 '*)
       case "$3" in
         *Resolv*|*resolv*)
           echo "INCONCLUSIVE: name resolution did not finish here, so this host:port was never tried and this is no evidence of filtering. Fix name resolution from here, or give the address the allowed-host block reached"; exit 3 ;;
-        '000 0'[.,]'000000 7 '*'Connection refused'*|'000 0'[.,]'000000 28 '*) ;;
+        '000 0.000000 7 '*'Connection refused'*|'000 0,000000 7 '*'Connection refused'*|'000 0.000000 28 '*|'000 0,000000 28 '*) ;;
         *)
           echo "INCONCLUSIVE: no connection, but curl does not report a refusal (for example no route to host or an unreachable network on this host, or a curl that words a refusal differently), and a local routing failure looks the same; inspect the diagnostic"; exit 3 ;;
       esac
@@ -1164,7 +1166,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "07dc1d19b20b0d789a3d7d94f0ef80d6ab57a8d9210decdd0cab329330f7413f",
+  "body_sha256": "3a63a51d5992b466bface1293fe5b3ae85d4f6d872993732d58429871ce3ec86",
   "components": {
     "default": {
       "name": "Kafka listener default",

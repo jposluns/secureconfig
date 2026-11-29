@@ -748,7 +748,7 @@ EOF
         file=$(awk '
           { line = $0; sub(/\r$/, "", line) }
           line ~ /^ *\t/ { amb = amb " tab-indented line " NR; next }
-          { if (match(line, /(^|[ \t])#/)) line = substr(line, 1, RSTART - 1); sub(/[ \t]+$/, "", line) }
+          { if (match(line, /(^| |\t)#/)) line = substr(line, 1, RSTART - 1); sub(/( |\t)+$/, "", line) }
           line ~ /__(exec|rest)/ { amb = amb " expansion directive line " NR }
           line == "" { next }
           { match(line, /^ */); ind = RLENGTH }
@@ -1070,7 +1070,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-27",
   "documentation_checked": "2026-09",
-  "body_sha256": "987ae535f6b8b51fa7abebec8bb10b2f2f170b92663f7fc0b5563ca68014f786",
+  "body_sha256": "f50c4afd073162711a1c9dd94b788f9add7cfe1892d7eb45205f51cbf8ad4eba",
   "components": {
     "bind": {
       "name": "MongoDB bind source",
