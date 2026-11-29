@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-29
 
+- The llms-full link check now checks more repository-link spellings against git-tracked files, including blame and edit routes, HEAD and heads/main refs, and raw.githubusercontent.com. It refuses backslashes, including encoded ones in hosts and GitHub paths, non-ASCII or punycode hosts, non-ASCII GitHub paths, malformed hosts and dot or empty segments. The rewrite changes only real link destinations, leaving link-shaped prose and multi-line code as written (#1484)
 - gitops-controllers.md now notes that the pinned docker-library-redis alpine entrypoint passes each qualifying `.so` file in `/usr/local/lib/redis/modules/` to Redis with `--loadmodule`. Guide advice: that directory must not be writable by, or mounted from, untrusted sources (#1477)
 - `ai-infra-services.md`: Docker port publishing now sources the direct-origin boundary of the browser identity-header Verify claim, qualified for gateway modes and direct routing. The MFA and identity-header units stay exempt until sources distinguish their outcomes (#1476).
 - nginx, Caddy and Traefik Verify blocks now write their size-check bodies in a private `mktemp -d` directory under `${TMPDIR:-/tmp}`, not fixed `/tmp` names. Traps remove it if the block is interrupted, and statuses are unchanged except that a readonly `sizedir` is now refused with 2 (#1475)
