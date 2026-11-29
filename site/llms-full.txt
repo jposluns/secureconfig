@@ -17998,7 +17998,7 @@ Claims (full source mapping in the JSON block below):
 - verify-gitlab-api (REASONED; gitlab): Read inbound allowlists and require release-runner ref_protected against exposed controls; gitlab-runner verify proves authentication only.
 - verify-lifecycle (REASONED; github-api, gitlab, github): Guide advice: check complete deregistration listings and infrastructure disposal. Persistent-worker canary must survive in the control, but absence alone does not prove destruction or clean shared caches.
 - verify-listeners (REASONED; gitlab): Guide advice: inventory namespaces and publications, require the permitted-client response, then test disallowed access. Any HTTP response proves reachability, failure needs corroborating firewall denial.
-- verify-log-canary (REASONED; github): Guide advice: scan a downloaded job log for a throwaway canary after a marker line; an unredacted canary is a finding, and its absence shows redaction of that exact value only, not of transformed or structured forms.
+- verify-log-canary (REASONED; github, gitlab): Guide advice: require a marker line in a downloaded job log, then scan the whole log for a throwaway canary; an unredacted canary is a finding, and its absence shows redaction of that exact value only, not of transformed or structured forms.
 
 ````json
 {
@@ -18040,7 +18040,8 @@ Claims (full source mapping in the JSON block below):
         "se430cbabc011": "https://docs.gitlab.com/api/users/#create-a-runner-linked-to-a-user",
         "saef0483b7be7": "https://docs.gitlab.com/ci/jobs/ci_job_token/",
         "s699c1c198119": "https://docs.gitlab.com/api/project_job_token_scopes/",
-        "sbc009ff2866a": "https://docs.gitlab.com/runner/monitoring/"
+        "sbc009ff2866a": "https://docs.gitlab.com/runner/monitoring/",
+        "s61f71db2507d": "https://docs.gitlab.com/ci/variables/#mask-a-cicd-variable"
       }
     },
     "gitlab-runner": {
@@ -18110,7 +18111,7 @@ Claims (full source mapping in the JSON block below):
     "verify-gitlab-api": {"text": "Read inbound allowlists and require release-runner ref_protected against exposed controls; gitlab-runner verify proves authentication only.", "components": ["gitlab"], "sources": ["gitlab:s699c1c198119", "gitlab:seb30e3937183"], "status": "REASONED", "verify": [5]},
     "verify-lifecycle": {"text": "Guide advice: check complete deregistration listings and infrastructure disposal. Persistent-worker canary must survive in the control, but absence alone does not prove destruction or clean shared caches.", "components": ["github-api", "gitlab", "github"], "sources": ["github-api:s8217448953a4", "gitlab:sde661ff4762e", "github:s215dc07e3642"], "status": "REASONED"},
     "verify-listeners": {"text": "Guide advice: inventory namespaces and publications, require the permitted-client response, then test disallowed access. Any HTTP response proves reachability, failure needs corroborating firewall denial.", "components": ["gitlab"], "sources": ["gitlab:sbc009ff2866a", "gitlab:s47b236d63dc4"], "status": "REASONED", "verify": [6, 7]},
-    "verify-log-canary": {"text": "Guide advice: scan a downloaded job log for a throwaway canary after a marker line; an unredacted canary is a finding, and its absence shows redaction of that exact value only, not of transformed or structured forms.", "components": ["github"], "sources": ["github:s215dc07e3642"], "status": "REASONED", "verify": [8]}
+    "verify-log-canary": {"text": "Guide advice: require a marker line in a downloaded job log, then scan the whole log for a throwaway canary; an unredacted canary is a finding, and its absence shows redaction of that exact value only, not of transformed or structured forms.", "components": ["github", "gitlab"], "sources": ["github:s215dc07e3642", "gitlab:s61f71db2507d"], "status": "REASONED", "verify": [8]}
   }
 }
 ````
