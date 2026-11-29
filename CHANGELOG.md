@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-29
 
+- Four guide blocks no longer end 0 in these exposed or failed states: paas.md malformed Location, java.md error-body 404, object-storage.md 200/200/200, kafka.md cluster-ID failure. Each now follows CONTRIBUTING.md rule 6, exiting 1 for a finding or 3 for a failed or inconclusive check. Stub runs recorded in each guide show old and new statuses; no live service was probed, and java.md still leaves a traced 500 unclassified. (#1479)
 - nginx, Caddy and Traefik Verify blocks now write their size-check bodies in a private `mktemp -d` directory under `${TMPDIR:-/tmp}`, not fixed `/tmp` names. Traps remove it if the block is interrupted, and statuses are unchanged except that a readonly `sizedir` is now refused with 2 (#1475)
 - `tailscale.md`: the `policy-additive`, `tagged` and `bind` claims now say only what the cited Tailscale pages state, and mark the guide's own inferences. Tagged-device advice names Serve's app capabilities header (v1.92 or later), which carries only granted capabilities. `serve-tls` and `policy-additive` now also map to pages the guide already cites (#1474)
 - The cloudflare.md port-80 probe now exits 0 only for a refusal or canonical HTTPS redirect, 1 for plain-HTTP 200 and 3 otherwise. It also takes the service-token control's exit status. Backlog item 68 needed no change. (#1473)

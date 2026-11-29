@@ -119,13 +119,15 @@ if CLUSTER_ID="$(bin/kafka-storage.sh random-uuid)" && [ -n "$CLUSTER_ID" ]; the
   printf 'Cluster ID: %s\n' "$CLUSTER_ID"
   # First controller only, when bootstrapping a new dynamic quorum with one voter:
   bin/kafka-storage.sh format --cluster-id "$CLUSTER_ID" \
-    --config config/controller.properties --standalone
+    --config config/controller.properties --standalone ||
+    { echo "storage format failed; status 3"; (exit 3); }   # (exit 3) sets the status in a subshell, so your shell stays open
 else
-  echo "cluster ID generation failed or printed nothing; storage not formatted"
+  echo "cluster ID generation failed or printed nothing; storage not formatted; status 3"
+  (exit 3)   # status 3, a failed command, set in a subshell so your shell stays open
 fi
 ```
 
-The `if` keeps `CLUSTER_ID` in your shell for the later nodes, and when generation fails or prints nothing the block prints a message instead of formatting storage. The block runs no `exit` itself and assumes a fresh shell, as [CONTRIBUTING.md](CONTRIBUTING.md) rule 6 does for Verify blocks; a shell with `set -e` in effect still closes if `format` fails.
+The `if` keeps `CLUSTER_ID` in your shell for the later nodes, and when generation fails or prints nothing the block prints a message instead of formatting storage. When generation or `format` fails, the block ends with status 3, a failed command under [CONTRIBUTING.md](CONTRIBUTING.md) rule 6, through `(exit 3)`, which exits only a subshell. The block runs no `exit` in your shell itself and assumes a fresh shell, as rule 6 does for Verify blocks; a shell with `set -e` in effect closes on either failure, where the form before this change closed it only when `format` failed. Stub runs on 2026-11-29 (Bash 5.3.9, a `kafka-storage.sh` stub, no network) gave the form before this change 0 when generation failed or printed nothing and 1 when `format` failed. In those runs the current form gave 3 for each of those failures and 0 when both commands succeeded, and the shell running the block went on to its next command.
 
 Do not run `--standalone` independently on every controller. Follow the documented membership workflow to add the remaining controllers before relying on quorum redundancy. New brokers and controllers joining an existing dynamic quorum are formatted with the same cluster ID and `--no-initial-controllers`. Alternatively, bootstrap multiple controllers with `--initial-controllers`, using the same complete `id@hostname:port:directory-id` list on every initial controller and a distinct directory ID for each controller. Generate directory IDs separately from the shared cluster ID. Formatting is for new storage, not an authentication migration on an existing cluster. See [KRaft provisioning](https://kafka.apache.org/43/operations/kraft/).
 
@@ -1166,7 +1168,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "a8ab25714856840e68c3fe538349befeb3fe85e07fcdc3456cc633216ee82529",
+  "body_sha256": "35111429aa49aec5190d6ea5a0bbf1ebd7bc335d7a559ebc50d7627585f188e1",
   "components": {
     "default": {
       "name": "Kafka listener default",
