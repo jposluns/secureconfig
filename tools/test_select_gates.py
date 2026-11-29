@@ -65,9 +65,9 @@ SITE = ("copy-buttons", "baseline-pin", "palette", "overflow", "site-build", "in
         "site-draft", "pages-build", "site-csp", "security-txt", "sitemap", "guide-wiring", "guide-categories",
         "llms-full", "plugin", "instructions", "generated-committed", "prose-conventions",
         "aiqt-baseline") + ANY
-MARKDOWN = ("bare-urls", "verify-tls", "guard-conventions", "unfiltered-ss", "prose-conventions",
-            "shell-blocks", "bracket-ranges", "pinned-citations", "placeholders",
-            "aiqt-baseline") + ANY
+MARKDOWN = ("bare-urls", "verify-tls", "guard-conventions", "unfiltered-ss", "listener-scheme",
+            "prose-conventions", "shell-blocks", "bracket-ranges", "pinned-citations",
+            "placeholders", "aiqt-baseline") + ANY
 # CHANGELOG.md also feeds version-basis, which reads its newest dated heading, the two bundle
 # builds that run it, and generated-committed.
 CHANGELOG = MARKDOWN + ("changelog-prs", "changelog-format", "changelog-bullets",

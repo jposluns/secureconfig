@@ -1778,6 +1778,52 @@ case "$ss_out" in
     ;;
 esac
 
+# section: listener-scheme
+echo "== each Verify probe speaks the scheme of the listener its guide configures =="
+# OF:802. An http:// probe at a TLS-only listener, or an https:// or s_client probe at a plain
+# one, fails for the wrong reason or tests something the guide never configured. Ambiguous
+# pairings print as notes; --min-probes keeps a scope regression from passing vacuously.
+ls_st_out="$(python3 -I -B tools/check_listener_scheme.py --self-test 2>&1)"
+ls_st_status=$?
+printf '%s\n' "$ls_st_out"
+case "$ls_st_out" in
+  *"GATE listener-scheme-selftest: PASS"*)
+    if [ "$ls_st_status" -ne 0 ]; then
+      bad "listener-scheme self-test printed PASS but exited $ls_st_status"
+    fi
+    ;;
+  *"GATE listener-scheme-selftest: FAIL"*)
+    fail=1
+    ;;
+  *)
+    bad "listener-scheme self-test crashed or exited without a gate result (exit $ls_st_status)"
+    ;;
+esac
+
+ls_out="$(python3 -I -B tools/check_listener_scheme.py --min-probes 218 . 2>&1)"
+ls_status=$?
+printf '%s\n' "$ls_out"
+case "$ls_out" in
+  *"GATE listener-scheme: PASS"*)
+    if [ "$ls_status" -ne 0 ]; then
+      bad "listener-scheme printed PASS but exited $ls_status"
+    fi
+    case "$ls_out" in
+      *": [SCHEME-MISMATCH]"*|*": [STALE-BASELINE]"*)
+        bad "listener-scheme printed findings alongside a PASS result" ;;
+    esac
+    ;;
+  *"GATE listener-scheme: FAIL"*)
+    fail=1
+    if [ "$ls_status" -eq 0 ]; then
+      bad "listener-scheme reported FAIL but exited 0"
+    fi
+    ;;
+  *)
+    bad "listener-scheme crashed or exited without a gate result (exit $ls_status)"
+    ;;
+esac
+
 # section: changelog-prs
 echo "== every merged pull request is recorded in the changelog =="
 if changelog_prs=$(python3 tools/check_changelog_prs.py 2>&1); then
