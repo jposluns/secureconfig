@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-29
 
+- `tailscale.md`: the `policy-additive`, `tagged` and `bind` claims now say only what the cited Tailscale pages state, and mark the guide's own inferences. Tagged-device advice names Serve's app capabilities header (v1.92 or later), which carries only granted capabilities. `serve-tls` and `policy-additive` now also map to pages the guide already cites (#1474)
 - Advice audit follow-up F03 re-decided the `tailscale.md` census ids that B22 flagged only for unfetched tailscale.com pages: credited/labelled/split/flagged/not-advice 1/0/0/4/1. `cloud-firewalls.md` is unchanged. The credit names the Tailscale ACL policy examples page, and the ids and wording change are listed in the pull request. (#1470)
 - CHANGELOG.md: rewrite the 31 legacy bullets of 2026-10-13 to at most 3 sentences of at most 25 words each. The legacy list, tools/changelog_bullets_legacy.txt, loses their 31 lines, and LEGACY_MAX in tools/check_changelog_bullets.py falls from 950 to 919. Dropped detail stays in git history and pull request bodies (#1469)
 - Added guidance and checks for CORS `Vary: Origin` and `null`, and for Pomerium secrets. Sources are vendor and standards pages fetched on 2026-11-29 (#1468).
