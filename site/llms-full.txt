@@ -28535,9 +28535,9 @@ An audit trail records who connected and which account and schema changes were m
 
 MariaDB's audit plugin, `server_audit`, records server activity, including connections, queries and table access. Install, load and enable it as MariaDB's audit plugin documentation describes. This guide gives no install, load or enable statement: the documentation page it checked is an index of subpages, and the variable names that turn logging on and select events are not spelled out in full on the pages it checked. [MariaDB audit plugin](https://mariadb.com/docs/server/reference/plugins/mariadb-audit-plugin).
 
-From reading the plugin source at MariaDB 11.8.9: logging is off by default, and an empty event set, the default, logs every event class. The classes are `CONNECT`, `QUERY`, `TABLE`, `QUERY_DDL`, `QUERY_DML`, `QUERY_DCL` and `QUERY_DML_NO_SELECT`. `CONNECT` records connections, including failed attempts as `FAILED_CONNECT`; `QUERY_DCL` covers account and privilege statements such as `CREATE USER`, `GRANT` and `REVOKE`. `server_audit_incl_users` and `server_audit_excl_users` take comma-separated lists of users to monitor or to exclude; leave the exclusion list empty unless policy requires otherwise. [MariaDB 11.8.9 audit plugin source](https://github.com/MariaDB/server/blob/mariadb-11.8.9/plugin/server_audit/server_audit.c).
+From reading the plugin source at MariaDB 11.8.9: logging is off by default, and an empty event set, the default, logs every event class. The classes are `CONNECT`, `QUERY`, `TABLE`, `QUERY_DDL`, `QUERY_DML`, `QUERY_DCL` and `QUERY_DML_NO_SELECT`. `CONNECT` records connections, including failed attempts as `FAILED_CONNECT`; `QUERY_DCL` covers account and privilege statements such as `CREATE USER`, `GRANT` and `REVOKE`. `server_audit_incl_users` and `server_audit_excl_users` take comma-separated lists of users to monitor or to exclude; leave the exclusion list empty unless policy requires otherwise.
 
-By default the plugin writes to a file named `server_audit.log` (syslog is the alternative output on non-Windows builds), and `server_audit_file_path` sets the path to the log file. If the file cannot be created, the plugin turns logging off and reports the error in the `server_audit_last_error` status variable. Keep the log readable only by the service and authorized operators: it records query text, and the source masks password text only in recognized forms, such as `IDENTIFIED BY` in `CREATE USER`, `ALTER USER` and `GRANT`. [MariaDB 11.8.9 audit plugin source](https://github.com/MariaDB/server/blob/mariadb-11.8.9/plugin/server_audit/server_audit.c).
+By default the plugin writes to a file named `server_audit.log` (syslog is the alternative output on non-Windows builds), and `server_audit_file_path` sets the path to the log file. If the file cannot be created, the plugin turns logging off and reports the error in the `server_audit_last_error` status variable. Keep the log readable only by the service and authorized operators: it records query text, and the source masks password text only in recognized forms, such as `IDENTIFIED BY` in `CREATE USER`, `ALTER USER` and `GRANT`. Source for this paragraph and the previous one: [MariaDB 11.8.9 audit plugin source](https://github.com/MariaDB/server/blob/mariadb-11.8.9/plugin/server_audit/server_audit.c).
 
 ## 6. Verify
 
@@ -29049,7 +29049,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "d10838d3245f2bba57a717cc6a95668a423deec5f18b882082836331c836fb06",
+  "body_sha256": "4f2a164e181f8667b6990926f7c49296a5632213fc4df3e48eab995ad92cdc43",
   "components": {
     "mysql": {
       "name": "MySQL reference",

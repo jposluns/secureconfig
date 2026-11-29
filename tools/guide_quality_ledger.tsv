@@ -41,7 +41,6 @@ mongodb.md	M1	PARTIAL	no		1 deferred-work entries and waivers without a reason a
 mongodb.md	G1	PARTIAL	no		1 sentence(s) repeated, max 15 times	state the shared limitation once at the top of Verify and reference it		2026-11-10		computed
 mosquitto.md	M1	PARTIAL	no		2 deferred-work entries and waivers without a reason across the five baseline and allow files	finish the deferred work and remove its entry, or give each waiver its reason		2026-11-10		computed
 mosquitto.md	G1	PARTIAL	no		5 sentence(s) repeated, max 5 times	state the shared limitation once at the top of Verify and reference it		2026-11-10		computed
-mysql.md	G1	PARTIAL	no		1 sentence(s) repeated, max 4 times	state the shared limitation once at the top of Verify and reference it		2026-11-10		computed
 nats.md	G1	PARTIAL	no		1 sentence(s) repeated, max 3 times	state the shared limitation once at the top of Verify and reference it		2026-11-10		computed
 nginx.md	M1	PARTIAL	no		1 deferred-work entries and waivers without a reason across the five baseline and allow files	finish the deferred work and remove its entry, or give each waiver its reason		2026-11-10		computed
 nginx.md	F1	PARTIAL	no		the Verify declaration sits on the Verify H2	move the declaration to the Verify H2's first paragraph or its H3 children		2026-11-10		computed

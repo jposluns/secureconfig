@@ -59,7 +59,7 @@ mlflow.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	955c235f0af3f28eb2b388886d814e71dc6cd8003a
 model-servers.md	C	P	?	?	?	P	?	?	PARTIAL(G1) ?(G2,G3)	?	?	SOLID	25df3106abde4cb18e1691ffb86857797e62e5e37dc5fbd0fc72df1b381634c1	2026-11-10	tool	current
 mongodb.md	S	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	9f94e39edb256e8359ceb54fe891cf2ce658b9da83a3d7d9c2679da97e398702	2026-11-10	tool	current
 mosquitto.md	S	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	2ee9badbff337d69d3a7962a63330af89e8d159424f8be5953910965d898b2ae	2026-11-10	tool	current
-mysql.md	S	P	?	?	?	P	?	?	PARTIAL(G1) ?(G2,G3)	?	?	SOLID	d10838d3245f2bba57a717cc6a95668a423deec5f18b882082836331c836fb06	2026-11-10	tool	current
+mysql.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	4f2a164e181f8667b6990926f7c49296a5632213fc4df3e48eab995ad92cdc43	2026-11-10	tool	current
 n8n.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	5aaeb55ae9ca2c68e819f417bf159219ccddbf4cdba0456d48f9160a94dab27c	2026-11-10	tool	current
 nats.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	eccdef680df5191ee96e525fb30f6a140d11de7e251e0a21bc546656339e7bf2	2026-11-10	tool	current
 neo4j.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	446a520ff8d76c52cfb4709d083178cd4b2aecb0b096f7c045c8286c117cd56f	2026-11-10	tool	current

@@ -26,7 +26,6 @@ drops is not archived; it stays in git history and pull request bodies.
 ## 2026-11-29
 
 - Adds source-cited guidance for MariaDB audit logging, Jaeger receivers, Alertmanager and Loki secrets, PHP's built-in server, authentik brute-force and redirect-URI settings, and Datasette's signing secret. Partly addressed: audit covers MariaDB only; Zipkin, `thrift_http` and port 14250 get no TLS or authentication; Datasette API-token signing is not covered. Alertmanager and Loki secrets, and Jaeger receiver TLS and authentication, lack Verify checks, and how authentik matches regex redirect URIs is not established. (#1466)
-
 - Advice-label audit B20 (sourced) credits cited sources or adds `Guide advice:` labels in six guides' claim text. Counts (credited/labelled/split/flagged/unchanged): `gpu-clouds.md` 1/0/2/6/1, `nginx.md` 0/2/4/5/1, `nodejs.md` 0/2/1/7/0, `ray.md` 1/2/1/3/3, `search-engines.md` 0/1/4/4/0, `deployment-lifecycle.md` 0/4/1/5/0. Flagged ids and wording changes are listed in the pull request. (#1454)
 - Advice audit of census claims, as credited/labelled/split/flagged/unchanged: `haproxy.md` 0/4/0/12/0, `host.md` 0/6/0/10/0, `memcached.md` 0/5/0/9/0. Also `transactional-email-posture.md` 1/3/0/11/2, `cloudflare.md` 0/5/0/9/0 and `free-certificates.md` 0/4/0/4/4. Flagged ids and wording changes are listed in the pull request. (#1453)
 
