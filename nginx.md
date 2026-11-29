@@ -145,7 +145,7 @@ that tolerance rather than removing the timeout.
 
 Mind the client address these headers carry. At a direct internet edge the block above appends the peer to `X-Forwarded-For` with `$proxy_add_x_forwarded_for`, so the app must read the LAST entry (the one nginx added), never the client-controlled first one. And if nginx sits behind a CDN or another proxy (for example fronting the site with Cloudflare Access, above), `$binary_remote_addr` is the CDN's edge IP, not the client's, so all callers arriving via the same edge IP share one `limit_req`/`limit_conn` bucket. That CDN or proxy arrangement means the limits blur across clients or throttle real users, and a client-supplied `X-Forwarded-For` reaches the app, to be trusted if the app reads its first entry. Recover the real client address with `set_real_ip_from <cdn-ranges>` and `real_ip_header CF-Connecting-IP` (or `X-Forwarded-For`) from `ngx_http_realip_module`, so the limit key and the logged address are the client rather than the edge.
 
-## 5. Verify (REASONED: all Verify scenarios follow the cited nginx documentation; this guide records no exposed/fixed deployment run. This metadata-only review has no authorized nginx deployment fixture. The gate suite's bash -n and ShellCheck 0.11.0 passes cover the current form of this block. Stub runs with the network and host commands replaced ran its guards but no deployment on an earlier form, which lowercased the host with `tr` and checked `tr`'s exit status before refusing reserved names; earlier QA reports record stub runs of forms before that one, and no exposed/fixed deployment run of any form is recorded. The current form refuses a reserved name under bash's `nocasematch` option instead of through `tr`, and each of its two host parts refuses with 2, saying the block needs bash, when `shopt` fails, as it does in dash. Stub runs on 2026-11-01 of the previous form, before the curl exit 60, TLS 1.1, body-size and rate-limit changes recorded below, with stub curl, sudo, head, rm and ss and no network, also ran no deployment. In bash, each host part refused example.com, example.net, example.org and their subdomains in lower, upper and mixed case with 2 and no curl call, also with `tr` absent from PATH or failing and under an inherited `nocasematch`, `readonly`, `declare -i` or `set -e`, and a host name outside the reserved names reached its probes. Under dash, those stub runs refused every host name in each host part with 2 and the bash message before its probes; the block still ran `sudo nginx -t`, the reload and `ss -tlnp` and exited 3, as the earlier form did there for every host, which it reported inconclusive at its `tr` step. Stub runs of the current form on 2026-11-02, in bash 5.3.9 with stub curl, sudo, ss, openssl, wget and nc and no network, also ran no deployment. In them, curl exit 60 on the HTTPS request and a TLS 1.1 request failing locally with exit 35 each recorded 3 with a message that also names the client-side cause, an 11M body answered with the 9M control's own 405 or 302 recorded 3 with a message naming three readings, a 405 pair after an earlier TLS 1.1 finding kept 1, a 200 pair recorded 1 as accepted, and an 11M 413 passed. An 11M 400 after a 405 control recorded 3, a voided 9M control (401, 413, 502 or curl exit 28) never made the 11M answer a finding, a failing `xargs` or curl in the rate-limit run recorded 3 with the message naming `xargs`, and under dash 0.5.12 the block still exited 3. When `ss` is missing, the block prints `ss is not installed here; not listing sockets` and exits 2 only if no other part found something or was inconclusive.)
+## 5. Verify (REASONED: all Verify scenarios follow the cited nginx documentation; this guide records no exposed/fixed deployment run. This metadata-only review has no authorized nginx deployment fixture. The gate suite's bash -n and ShellCheck 0.11.0 passes cover the current form of this block. Stub runs with the network and host commands replaced ran its guards but no deployment on an earlier form, which lowercased the host with `tr` and checked `tr`'s exit status before refusing reserved names; earlier QA reports record stub runs of forms before that one, and no exposed/fixed deployment run of any form is recorded. The current form refuses a reserved name under bash's `nocasematch` option instead of through `tr`, and each of its two host parts refuses with 2, saying the block needs bash, when `shopt` fails, as it does in dash. Stub runs on 2026-11-01 of the previous form, before the curl exit 60, TLS 1.1, body-size and rate-limit changes recorded below, with stub curl, sudo, head, rm and ss and no network, also ran no deployment. In bash, each host part refused example.com, example.net, example.org and their subdomains in lower, upper and mixed case with 2 and no curl call, also with `tr` absent from PATH or failing and under an inherited `nocasematch`, `readonly`, `declare -i` or `set -e`, and a host name outside the reserved names reached its probes. Under dash, those stub runs refused every host name in each host part with 2 and the bash message before its probes; the block still ran `sudo nginx -t`, the reload and `ss -tlnp` and exited 3, as the earlier form did there for every host, which it reported inconclusive at its `tr` step. Stub runs of the current form on 2026-11-02, in bash 5.3.9 with stub curl, sudo, ss, openssl, wget and nc and no network, also ran no deployment. In them, curl exit 60 on the HTTPS request and a TLS 1.1 request failing locally with exit 35 each recorded 3 with a message that also names the client-side cause, an 11M body answered with the 9M control's own 405 or 302 recorded 3 with a message naming three readings, a 405 pair after an earlier TLS 1.1 finding kept 1, a 200 pair recorded 1 as accepted, and an 11M 413 passed. An 11M 400 after a 405 control recorded 3, a voided 9M control (401, 413, 502 or curl exit 28) never made the 11M answer a finding, a failing `xargs` or curl in the rate-limit run recorded 3 with the message naming `xargs`, and under dash 0.5.12 the block still exited 3. When `ss` is missing, the block prints `ss is not installed here; not listing sockets` and exits 2 only if no other part found something or was inconclusive. Stub runs on 2026-11-29 in bash 5.3.9, with stub curl, sudo, nginx, systemctl and ss and no network, compared the earlier size-check form, which wrote fixed `/tmp/under.bin` and `/tmp/over.bin` files, with the current form, which writes them in a new `mktemp -d` directory under `${TMPDIR:-/tmp}`. Every `/tmp` in both forms was mapped to a scratch directory, so neither form wrote to the real `/tmp`. Both forms exited 0 for an 11M 413 after a 200 control, 1 for an 11M 200 and 3 for curl exit 7 on both bodies, with the same output apart from the file paths. The current form left a planted `under.bin`, and an `over.bin` symlink to a victim file, unchanged in the mapped `/tmp` and under a set `TMPDIR`, while the earlier form overwrote the victim and deleted both. With `TMPDIR` naming a missing directory, the current form reported the `mktemp` failure, sent no body and exited 3; with a readonly `sizedir` it refused that part with 2 before its probes. Interrupted by SIGINT, SIGTERM or SIGHUP during the 11M request, both forms ended by that signal, and only the current form removed its files.)
 
 ```bash
 (                                       # the whole block in one subshell, so one exit status covers every part of it
@@ -218,6 +218,7 @@ Mind the client address these headers carry. At a direct internet edge the block
     esac
     shopt -u nocasematch   # every match below compares letter case exactly again
     case "$2" in *REPLACE_WITH_*|""|*[[:cntrl:]]*) echo "substitute the admin password on the set -- line above; not probing"; exit 2 ;; esac
+    { unset -n sizedir && unset -v sizedir; } 2>/dev/null || { echo "cannot clear sizedir in this shell; not probing"; exit 2; }   # the size checks keep their private directory's path in sizedir, so a nameref'd sizedir from your shell is cleared here and a readonly one is refused
     set -- "$1" "${2//\\/\\\\}"
     set -- "$1" "${2//\"/\\\"}"
     set -- "$1" "$2" 0                  # the 3rd value is this part's status so far, ranked as above
@@ -237,8 +238,17 @@ Mind the client address these headers carry. At a direct internet edge the block
       *protocol?version*) ;;
       *) echo "curl exit $4 without a protocol_version alert, so this probe cannot establish the server's TLS floor, and a client unable to offer TLS 1.1 cannot complete this check; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3 ;;
     esac
-    if head -c 9M  /dev/zero > /tmp/under.bin && head -c 11M /dev/zero > /tmp/over.bin; then
-      set -- "$1" "$2" "$3" "$(if printf 'user = "admin:%s"\n' "$2" | curl -q -g -s -o /dev/null -w '%{http_code}\n' --max-time 20 --config - --data-binary @/tmp/under.bin "https://$1/"; then printf '\n0'; else printf '\n%s' "$?"; fi)"
+    if sizedir=$(mktemp -d "${TMPDIR:-/tmp}/verify-size.XXXXXX"); then   # a new private directory, never a fixed name in a shared /tmp that another local user could create or symlink first
+      trap 'rm -f -- "$sizedir/under.bin" "$sizedir/over.bin"; rmdir -- "$sizedir"' EXIT   # set only once the directory exists, so every later exit removes it
+      trap 'exit 129' HUP; trap 'exit 131' QUIT; trap 'exit 143' TERM   # a hangup, Ctrl-\ or termination ends this part through the EXIT trap above
+      trap 'rm -f -- "$sizedir/under.bin" "$sizedir/over.bin"; rmdir -- "$sizedir"; trap - EXIT INT; kill -INT "$BASHPID"' INT   # Ctrl-C removes them too, then ends this part by the same signal, so the whole block stops as before instead of carrying on
+    else
+      echo "mktemp exit $?: no private directory could be created in ${TMPDIR:-/tmp}, so the size checks did not run; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3
+      sizedir=""
+    fi
+    if [ -z "$sizedir" ]; then :   # mktemp failed and was reported above, so nothing is written
+    elif head -c 9M  /dev/zero > "$sizedir/under.bin" && head -c 11M /dev/zero > "$sizedir/over.bin"; then
+      set -- "$1" "$2" "$3" "$(if printf 'user = "admin:%s"\n' "$2" | curl -q -g -s -o /dev/null -w '%{http_code}\n' --max-time 20 --config - --data-binary @"$sizedir/under.bin" "https://$1/"; then printf '\n0'; else printf '\n%s' "$?"; fi)"
       set -- "$1" "$2" "$3" "${4##*$'\n'}" "${4%%$'\n'*}"   # curl's exit status, then the HTTP code
       printf '%s\n' "$5"
                                       # positive control: must be your app's normal response to this POST
@@ -250,7 +260,7 @@ Mind the client address these headers carry. At a direct internet edge the block
         0:*) echo "HTTP $5 for the 9M body is not your app's normal response; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3 ;;
         *) echo "curl exit $4: the 9M request failed, which voids the positive control; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3 ;;
       esac
-      set -- "$1" "$2" "$3" "$(if printf 'user = "admin:%s"\n' "$2" | curl -q -g -s -o /dev/null -w '%{http_code}\n' --config - --data-binary @/tmp/over.bin  "https://$1/"; then printf '\n0'; else printf '\n%s' "$?"; fi)" "${6-}"
+      set -- "$1" "$2" "$3" "$(if printf 'user = "admin:%s"\n' "$2" | curl -q -g -s -o /dev/null -w '%{http_code}\n' --config - --data-binary @"$sizedir/over.bin"  "https://$1/"; then printf '\n0'; else printf '\n%s' "$?"; fi)" "${6-}"
       set -- "$1" "$2" "$3" "${4##*$'\n'}" "${4%%$'\n'*}" "$5"   # curl's exit status, the HTTP code, then the 9M code if that control passed
       printf '%s\n' "$5"
                                       # 413. The 9M control is the discriminating half: nginx's default
@@ -268,7 +278,7 @@ Mind the client address these headers carry. At a direct internet edge the block
         *) echo "curl exit $4: the 11M request failed; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3 ;;
       esac
     else
-      echo "head could not create /tmp/under.bin and /tmp/over.bin, so the size checks did not run; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3
+      echo "head could not create $sizedir/under.bin and $sizedir/over.bin, so the size checks did not run; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3
     fi
     (set -o pipefail; seq 1 40 | xargs -P 40 -I{} curl -q -g -s -o /dev/null -w '%{http_code}\n' "https://$1/" | sort | uniq -c) ||   # pipefail only in this subshell
       { echo "rate-limit run exit $?: seq, xargs, sort, uniq or one of the 40 curl requests failed; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3; }
@@ -283,8 +293,11 @@ Mind the client address these headers carry. At a direct internet edge the block
                                       # establish that either nginx limiter fired. Attributing it needs an
                                       # isolated environment with both limiters disabled as a baseline,
                                       # then each enabled alone, with the arrival rate actually measured
-    rm -f /tmp/under.bin /tmp/over.bin ||
-      { echo "rm exit $?: the cleanup failed, so /tmp/under.bin or /tmp/over.bin may remain; delete them yourself"; [ "$3" = 1 ] || set -- "$1" "$2" 3; }
+    if [ -n "$sizedir" ]; then
+      { rm -f -- "$sizedir/under.bin" "$sizedir/over.bin" && rmdir -- "$sizedir"; } ||
+        { echo "rm or rmdir exit $?: the cleanup failed, so $sizedir or the files in it may remain; delete them yourself"; [ "$3" = 1 ] || set -- "$1" "$2" 3; }
+      trap - EXIT HUP INT QUIT TERM   # removed or reported above, so the exit below does not try again
+    fi
     exit "$3"
   )
   case "$?:$1" in 0:*) ;; 1:*) set -- 1 ;; 2:0) set -- 2 ;; 2:*|*:1) ;; *) set -- 3 ;; esac   # fold that part's status into the block's, ranked as above
@@ -435,7 +448,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-06",
   "documentation_checked": "2026-09",
-  "body_sha256": "6d81779d34f11108fa58299c044c144b2d620d1324ba68d89a8c877915ed30ee",
+  "body_sha256": "07f66266b7400db028b7d9a31238c2873dfa9b6a85010799135f425d28ba9b97",
   "components": {
     "nginx-source": {
       "name": "nginx source",
