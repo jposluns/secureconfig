@@ -175,10 +175,11 @@ them refuses is refused (reported once, naming the first form found on it):
     anywhere, every C0 control and space stripped from both ends, percent escapes and character
     references decoded until stable (at most 8 rounds, else `undecodable`), NFKC, case folded,
     `\\` read as `/`, then resolved against https://secureconfig.ai/llms-full.txt, dot segments
-    removed on any host; it is refused when the first segment of the resolved path is `draft` or
+    removed on any host (a `?` or `#` decoded from `%3F` or `%23` is read both as ending the path
+    and inside it); it is refused when the first segment of the resolved path is `draft` or
     `draft` followed by a character outside `[a-z0-9_-]` (`draft.html`, `draft#top`); a relative
-    value opening with `draft` and such a character is refused before urlsplit reads it, as decoding
-    can turn `draft%3Ax` into what urlsplit reads as a scheme.
+    value opening with `draft` and such a character is refused before urlsplit reads it, as
+    decoding can turn `draft%3Ax` into what urlsplit reads as a scheme.
     So `/draft/`, `./draft/`, `[x](draft)`, `[x](<draft>)`, `[x](draft#top)`, `[x]: draft`,
     `> [x]: draft`, `- [x]: draft`, `href="draft"`, `href="<U+0001>draft"`,
     `content="0 draft"`, `href="htt<LF>ps:draft"`, `href="dr%6<TAB>1ft"`, `srcset="x 1x, draft 2x"`,
@@ -540,6 +541,11 @@ def draft_url(value, schemes=True):
         # urljoin keeps the dot segments of a value with its own host (`//host/x/../draft`),
         # which a browser removes, so the path is resolved once more as a root-relative one.
         path = urlsplit(urljoin(INDEX_BASE, "/." + path)).path
+        # Decoding turns `%3F` and `%23` into `?` and `#`, which end the path, though a browser
+        # keeps them encoded inside it (`x%3F/../draft` is /draft), so the path is also read
+        # with both kept in it.
+        whole = urlsplit(urljoin(INDEX_BASE, value.replace("?", "%3f").replace("#", "%23"))).path
+        whole = urlsplit(urljoin(INDEX_BASE, "/." + whole)).path
     except ValueError:
         return "unparsed"
     # A javascript:, vbscript: or data: URL is not parsed, so any is refused; another scheme
@@ -547,8 +553,8 @@ def draft_url(value, schemes=True):
     if schemes and (scheme in SCRIPT_SCHEMES
                     or scheme not in ("", "http", "https") and DRAFT_WORD.search(value)):
         return "carrier"
-    first = path.lstrip("/").split("/", 1)[0]
-    return "draft" if DRAFT_SEGMENT.match(first) else None
+    firsts = (p.lstrip("/").split("/", 1)[0] for p in (path, whole))
+    return "draft" if any(DRAFT_SEGMENT.match(first) for first in firsts) else None
 
 
 class IndexMarkup(HTMLParser):
@@ -582,7 +588,8 @@ class IndexMarkup(HTMLParser):
                     or SCRIPT_URL.match(decoded.lstrip(URL_STRIP))):
                 self.carriers.append((line, f"{k}={v}"))
                 continue
-            if k in WORD_CARRIER_NAMES and DRAFT_WORD.search(decoded):
+            # The value is read with its line ends deleted, as a browser deletes them from the URL.
+            if k in WORD_CARRIER_NAMES and DRAFT_WORD.search(decoded.translate(URL_DELETE)):
                 self.carriers.append((line, f"{k}={v}"))
             if k == "content":
                 values = [(v, False), (refresh_url(v), True)]
@@ -705,6 +712,14 @@ def index_refs(name, text):
         for m in CARRIER_ELEMENT.finditer(joined):
             refs.append((bisect_right(starts, m.start()), "carrier",
                          joined[m.start():m.end() + 40]))
+        # A javascript:, vbscript: or data: URL as a Markdown destination or autolink is a
+        # carrier here too (`<javascript:location='/dr'+'aft/'>` holds no literal word).
+        for at, value in destinations(joined):
+            if draft_url(value) == "carrier":
+                refs.append((bisect_right(starts, at), "carrier", joined[at:at + len(value) + 22]))
+        for m in AUTOLINK.finditer(joined):
+            if draft_url(m.group(1)) == "carrier":
+                refs.append((bisect_right(starts, m.start()), "carrier", m.group()))
         refs.extend(markup_refs(text))
         return refs
     for lines in (kept, cut):

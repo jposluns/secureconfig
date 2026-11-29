@@ -431,6 +431,14 @@ NEW_FORMS = (
     ("site/llms.txt", '- <a href="https://secureconfig.ai/x/../dr\naft">here</a>\n', "attribute", 0),
     # A <script> element in a hand-written index, refused whatever it holds.
     ("site/llms.txt", "- <script>go()</script>\n", "carrier", 0),
+    # A `%3F` before a dot segment, which decoding turns into a query a browser never sees, and a
+    # line end inside the word.
+    ("site/llms.txt", '- <a href="https://secureconfig.ai/x%3F/../dr\naft">here</a>\n', "attribute", 0),
+    # An SVG animation value with a line end inside the word, which a browser deletes.
+    ("site/llms-full.txt", '<svg><a><set attributeName="href" to="/dr\naft/"/></a></svg>\n',
+     "carrier", 0),
+    # A javascript: autolink in a hand-written index, which builds the word from pieces.
+    ("site/llms.txt", "- <javascript:location='/dr'+'aft/'>\n", "carrier", 0),
 )
 # Ordinary Markdown that the destination form reads across a line end or a blockquote or list
 # marker, each with how many lines below the first appended line its match starts: a reference
