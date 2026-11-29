@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-29
 
+- Verify blocks in five guides now end with the right exit status: a bare Gradio 401 and a search-engine proxy error are inconclusive. An n8n keyless 2xx is a finding, and NATS V2, V3 and V8 exit with classified statuses. Vault, free-certificates, GPU-cloud and object-storage messages, guards and claims are corrected (#1489)
 - Four guide blocks no longer end 0 in these exposed or failed states: paas.md malformed Location, java.md error-body 404, object-storage.md 200/200/200, kafka.md cluster-ID failure. Each now follows CONTRIBUTING.md rule 6, exiting 1 for a finding or 3 for a failed or inconclusive check. Stub runs recorded in each guide show old and new statuses; no live service was probed, and java.md still leaves a traced 500 unclassified. (#1479)
 - `scripts/copy-baseline.py` now requires `--hashes`, `https://posluns.dev/hashes.txt` fetched in the same run. It refuses before copying when the pinned baseline row is missing, carries another digest, or reads as withdrawn on any reading of its comment block. (#1480)
 - CHANGELOG.md: rewrite the 33 legacy bullets of 2026-10-14 to at most 3 sentences of at most 25 words each. The legacy list, tools/changelog_bullets_legacy.txt, loses their 33 lines, and LEGACY_MAX in tools/check_changelog_bullets.py falls from 919 to 886. Dropped detail stays in git history and pull request bodies (#1478)

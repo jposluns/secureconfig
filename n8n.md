@@ -136,7 +136,10 @@ REASONED: source limits and guide advice for the API probes below; no live n8n d
 # On 2026-10-31 an earlier form, before the ss presence check, passed bash -n and ran whole against stubs, including those example-domain refusals; no n8n deployment or network was involved.
 # A later review that day ran the form with that check, whose three host parts lowercased the host with tr before refusing those names, through bash -n and ShellCheck 0.11.0 and whole against stubs with no network, with ss present and passing, present and failing, and missing.
 # The gate suite's bash -n and ShellCheck 0.11.0 passes covered the next form, which preceded the curl guards and on 2026-11-01 also passed bash -n and ShellCheck 0.11.0 and ran whole against stubs with no network: each host part refused those names in lower, upper and mixed case, also with tr absent, and under dash refused every host with status 2.
-# The current form adds a command -v curl guard to each host part, which refuses that part with status 2 and no curl call when curl is not installed; none of those checks was re-run on it, and its guards were not run.
+# A later form added a command -v curl guard to each host part, which refuses that part with status 2 and no curl call when curl is not installed; none of those checks was re-run on that form.
+# The current form also records a keyless 2xx as a finding whatever curl's exit status; on 2026-11-29 it passed bash -n and ShellCheck 0.11.0 and ran whole against stub curl and ss with no network.
+# In those runs keyless 401 with keyed 200 exited 0; keyless 200 exited 1 with curl exit 0 or 28, also with a keyed exit 7, and keyless 204 with curl exit 18 exited 1.
+# Keyless 000 with keyed 000, keyless 403 with keyed 401, and keyless 500 exited 3; unsubstituted set -- values or a missing curl exited 2. The previous form exited 3 for each keyless 2xx with a nonzero curl exit.
 # Owner setup must be COMPLETE before the instance is public: the pinned owner setup handler
 # skips authentication and issues an owner session cookie. Confirm the owner exists; do NOT POST
 # owner-creation data to a live instance as a "test".
@@ -201,7 +204,7 @@ REASONED: source limits and guide advice for the API probes below; no live n8n d
     set -- "$1" "$2" "$3" "$4" "$5" "$6" "${5#no-key=}"         # then the HTTP code and the rest of the line
     case "$6:${7%% *}" in
       0:401|0:403) ;;
-      0:2??) echo "FINDING: the public API answered ${7%% *} without the n8n key"; set -- "$1" "$2" "$3" 1 ;;
+      *:2??) echo "FINDING: the public API answered ${7%% *} without the n8n key (curl exit $6)"; set -- "$1" "$2" "$3" 1 ;;
       0:*) echo "HTTP ${7%% *} without the key is neither a 401 or 403 rejection nor a 2xx finding; inconclusive"; [ "$4" = 1 ] || set -- "$1" "$2" "$3" 3 ;;
       *) echo "curl exit $6: the request without the key failed; inconclusive"; [ "$4" = 1 ] || set -- "$1" "$2" "$3" 3 ;;
     esac
@@ -558,7 +561,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-07",
   "documentation_checked": "2026-10",
-  "body_sha256": "5aaeb55ae9ca2c68e819f417bf159219ccddbf4cdba0456d48f9160a94dab27c",
+  "body_sha256": "7b29981b18650701983d23ca7d0671f2f29fd9d72a4105d8fea38b9142648720",
   "components": {
     "server": {
       "name": "n8n listener source",
