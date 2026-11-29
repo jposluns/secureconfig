@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-29
 
+- nginx, Caddy and Traefik Verify blocks now write their size-check bodies in a private `mktemp -d` directory under `${TMPDIR:-/tmp}`, not fixed `/tmp` names. Traps remove it if the block is interrupted, and statuses are unchanged except that a readonly `sizedir` is now refused with 2 (#1475)
 - Addressed seven medium gaps in ClickHouse, nginx, Ollama and self-hosted CI runner guides; three remain partly open, and new vendor statements quote fetched pages. ClickHouse and nginx explain their version bases; Ollama adds systemd and container hardening and scopes its pprof reading to v0.34.2. Runner guidance states that jobs get no isolation and covers secrets in job logs, with a Verify canary scan (#1471)
 - Advice audit follow-up F03 re-decided the `tailscale.md` census ids that B22 flagged only for unfetched tailscale.com pages: credited/labelled/split/flagged/not-advice 1/0/0/4/1. `cloud-firewalls.md` is unchanged. The credit names the Tailscale ACL policy examples page, and the ids and wording change are listed in the pull request. (#1470)
 - CHANGELOG.md: rewrite the 31 legacy bullets of 2026-10-13 to at most 3 sentences of at most 25 words each. The legacy list, tools/changelog_bullets_legacy.txt, loses their 31 lines, and LEGACY_MAX in tools/check_changelog_bullets.py falls from 950 to 919. Dropped detail stays in git history and pull request bodies (#1469)
