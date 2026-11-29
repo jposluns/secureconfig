@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-29
 
+- Verify fixes: `ruby.md` probes a login path you name, not `/dashboard`; `egress-metadata.md` treats any HTTP answer to the IMDSv2 token PUT as a finding. `litellm.md` reports a named non-loopback port 4000 bind as inconclusive; `ruby.md` refuses a missing curl, grep, awk or git with 2. `devops-uis.md` refuses with 2 when the shell exports a `DOCKER_` variable its `env -u` list does not clear (#1486)
 - CHANGELOG.md: rewrite the 33 legacy bullets of 2026-10-14 to at most 3 sentences of at most 25 words each. The legacy list, tools/changelog_bullets_legacy.txt, loses their 33 lines, and LEGACY_MAX in tools/check_changelog_bullets.py falls from 919 to 886. Dropped detail stays in git history and pull request bodies (#1478)
 - gitops-controllers.md now notes that the pinned docker-library-redis alpine entrypoint passes each qualifying `.so` file in `/usr/local/lib/redis/modules/` to Redis with `--loadmodule`. Guide advice: that directory must not be writable by, or mounted from, untrusted sources (#1477)
 - `ai-infra-services.md`: Docker port publishing now sources the direct-origin boundary of the browser identity-header Verify claim, qualified for gateway modes and direct routing. The MFA and identity-header units stay exempt until sources distinguish their outcomes (#1476).
