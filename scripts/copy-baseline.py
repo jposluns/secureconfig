@@ -1,12 +1,28 @@
 #!/usr/bin/env python3
 """Copy the shared site template's runtime files into the site and write the pin.
 
-Usage: python3 -I -B scripts/copy-baseline.py --archive <baseline-VERSION.tar.gz> --from <unpacked baseline version folder> --date <YYYY-MM-DD>
+Usage: python3 -I -B scripts/copy-baseline.py --hashes <hashes.txt> --archive <baseline-VERSION.tar.gz> --from <unpacked baseline version folder> --date <YYYY-MM-DD>
+
+Fetch https://posluns.dev/hashes.txt in the same run, just before running this script, and pass
+that file as --hashes; never reuse a copy fetched in an earlier run, since a withdrawal can be
+posted at any time. This script reads that file only and opens no connection. It first finds the
+register row whose project field is "baseline" and whose version field is VERSION below, and
+refuses when there is no such row, more than one, or a row whose digest field is not
+"sha256:" plus SUMS_SHA256. It then reads the comment block just above that row, back to the
+previous six-field register row or the "# baseline" section header. It reads the "# withdrawn"
+and "# restored" lines of that block in file order and refuses when the release reads as
+withdrawn: a valid withdrawal line, or a line with either prefix that is not exactly the valid
+line for that row (a malformed line), stands until a later valid restore line cancels it, and a
+restore line with nothing standing to cancel is itself malformed. A line above the row that may
+or may not end the block (stray text, an indented comment, a row not in six-field form, or a
+"# baseline" line below a "baseline" row) is read both ways, and the script refuses when the two
+readings differ. A row whose status field is "withdrawn" is refused too. Nothing is removed or
+copied before this check passes.
 
 The archive is the published baseline-<version>.tar.gz, and the folder is the <version>/ folder
 unpacked from it, a copy of https://posluns.ca/baseline/<version>/. The chain of trust runs from
 the archive's digest, to the archive's <version>/SHA256SUMS, to each copied file. This script
-first refuses an archive whose SHA-256 is not ARCHIVE_SHA256 below, or whose <version>/SHA256SUMS
+then refuses an archive whose SHA-256 is not ARCHIVE_SHA256 below, or whose <version>/SHA256SUMS
 is missing, is not a regular file or differs byte for byte from the folder's SHA256SUMS. It then
 refuses a folder SHA256SUMS whose SHA-256 is not SUMS_SHA256 below, and checks every file it copies
 against that SHA256SUMS, refusing on any mismatch. Nothing is removed or copied before those checks
@@ -22,6 +38,7 @@ Standard library only. No network.
 import argparse
 import hashlib
 import io
+import re
 import shutil
 import sys
 import tarfile
@@ -40,6 +57,16 @@ SUMS_SHA256 = "a45757d901b690d1430f4cf139796e50f3d5dff299c09aab66b87e81e91b7f8e"
 # The published archive is about 1.5 MB; verify_archive reads at most this many bytes plus one (the
 # extra byte detects an over-size file).
 MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
+# The register the operator fetches in the same run and passes as --hashes, and the project field
+# of the baseline rows in it. The fetched file is about 24 KB; check_register reads at most
+# MAX_HASHES_BYTES plus one byte and refuses a larger file.
+HASHES_URL = "https://posluns.dev/hashes.txt"
+HASHES_PROJECT = "baseline"
+MAX_HASHES_BYTES = 4 * 1024 * 1024
+# A register row's digest field, and the two reserved comment-line prefixes.
+DIGEST_FIELD = re.compile(r"sha256:([0-9a-f]{64})")
+WITHDRAWN = "# withdrawn"
+RESTORED = "# restored"
 # Pin keys are paths relative to the site root (site/), as the baseline README shows them.
 KEY_PREFIX = "assets/baseline/"
 # The runtime and licence files the site publishes. The reference pages, tools/measure.js,
@@ -149,15 +176,172 @@ def verify_archive(archive, folder):
     return None
 
 
+def is_row(line):
+    """A candidate register row: a line that is neither blank nor a comment."""
+    return line.strip() != "" and not line.startswith("#")
+
+
+def row_fields(line):
+    """The row's fields, split on runs of spaces."""
+    return [field for field in line.split(" ") if field]
+
+
+def is_register_row(line):
+    """A row that ends a comment block: six fields, the last "sha256:" plus 64 lowercase hex.
+
+    Any other line that is neither blank nor a comment, such as stray text, a comment indented by
+    a space or a row not in that form, may or may not end the block; read_withdrawal reads the
+    block both ways.
+    """
+    fields = row_fields(line)
+    return is_row(line) and len(fields) == 6 and DIGEST_FIELD.fullmatch(fields[5]) is not None
+
+
+def read_withdrawal(text, project, version):
+    """Return (reason, digest): reason is None if the project and version row stands.
+
+    Otherwise reason is one line. digest is the row's 64-hex digest, or None when no single
+    well-formed row was found. text is the register, split into lines at LF only, so a carriage
+    return stays part of its line. The row is the one row whose first two fields are project and
+    version; it must have the six fields project, version, date, commit, status and digest, and
+    its digest field must be "sha256:" plus 64 lowercase hex digits. Its block is every line
+    between the previous row, or the "# <project>" section header where there is none, and the
+    row itself. A line is_register_row accepts ends the block as the previous row, and so does a
+    "# <project>" line with no row of the project above it. A blank line (empty or spaces only)
+    is passed over. Any other line that is not a comment line (one starting "#"), and a
+    "# <project>" line below a row of the project, may or may not end the block, so the block is
+    read ending at each such line and running past it: the release is refused when those
+    readings differ, and otherwise read as they agree.
+    The block's lines starting "# withdrawn" or "# restored" are read once, in file order: the
+    exact valid line withdraws or restores, a restore cancels every withdrawal and malformed line
+    standing before it, a restore with none standing is itself malformed, and any other line with
+    either prefix is malformed and withdraws. The release is withdrawn when a line stands after
+    the last. A status field of "withdrawn" withdraws it too. check_register compares digest with
+    SUMS_SHA256.
+    """
+    lines = text.split("\n")
+    found = [n for n, line in enumerate(lines)
+             if is_row(line) and row_fields(line)[:2] == [project, version]]
+    name = f"{project} {version}"
+    if not found:
+        return f"has no {name} row", None
+    if len(found) > 1:
+        numbers = ", ".join(str(n + 1) for n in found)
+        return f"has {len(found)} {name} rows (lines {numbers}), not one", None
+    at = found[0]
+    fields = row_fields(lines[at])
+    if len(fields) != 6:
+        return (f"line {at + 1}, the {name} row, has {len(fields)} fields, not the 6 fields "
+                f"project, version, date, commit, status and digest"), None
+    match = DIGEST_FIELD.fullmatch(fields[5])
+    if match is None:
+        return (f"line {at + 1}, the {name} row, has the digest field {fields[5]!r}, not "
+                f"'sha256:' plus 64 lowercase hex digits"), None
+    row_digest = match.group(1)
+    if fields[4] == "withdrawn":
+        return f"line {at + 1}, the {name} row, has the status withdrawn", row_digest
+    header = f"# {project}"
+    valid_withdrawal = f"{WITHDRAWN} {project} {version} sha256:{row_digest}"
+    valid_restore = f"{RESTORED} {project} {version} sha256:{row_digest}"
+
+    def standing_in(block):
+        """The lines left standing after reading block (nearest the row first) in file order."""
+        standing = []
+        for n in reversed(block):
+            line = lines[n]
+            if line == valid_withdrawal:
+                standing.append(f"line {n + 1} (a withdrawal)")
+            elif line == valid_restore:
+                if standing:
+                    standing = []
+                else:
+                    standing.append(f"line {n + 1} (a restore with nothing to cancel, read as "
+                                    f"malformed)")
+            elif line.startswith(WITHDRAWN) or line.startswith(RESTORED):
+                standing.append(f"line {n + 1} (malformed: {line!r})")
+        return standing
+
+    # Walk up from the row. comments holds the comment lines read, nearest the row first; ends
+    # holds each line that may or may not end the block, with how many of those comment lines
+    # lie below it and the refusal should the block read differently ending there.
+    comments, ends = [], []
+    for n in range(at - 1, -1, -1):
+        line = lines[n]
+        if is_register_row(line):
+            break
+        if line == header:
+            # The header starts the block only where no row of the project lies above it.
+            above = [m + 1 for m in range(n) if is_row(lines[m])
+                     and row_fields(lines[m])[:1] == [project]]
+            if not above:
+                break
+            ends.append((len(comments), f"line {n + 1}, the {header!r} section header, is in the "
+                         f"comment block above line {at + 1}, the {name} row, below the "
+                         f"{project} row at line {above[-1]}, so the block has no single start"))
+            continue
+        if not row_fields(line):
+            continue
+        if not line.startswith("#"):
+            ends.append((len(comments), f"line {n + 1}, in the comment block above line "
+                         f"{at + 1}, the {name} row, is not a comment line, a six-field register "
+                         f"row or the {header!r} section header: {line!r}, so the block has no "
+                         f"single start"))
+            continue
+        comments.append(n)
+    standing = standing_in(comments)
+    for count, ambiguous in ends:
+        if bool(standing_in(comments[:count])) != bool(standing):
+            return (f"{ambiguous}, and the release reads as withdrawn if the block ends there "
+                    f"or runs past it, not both"), row_digest
+    if standing:
+        return (f"reads {name} as withdrawn: the comment block above the row, line {at + 1}, "
+                f"has {'; '.join(standing)} standing uncancelled"), row_digest
+    return None, row_digest
+
+
+def check_register(path):
+    """Return None if the register at path lists VERSION with SUMS_SHA256 and not withdrawn.
+
+    Otherwise return a one-line reason. The file is read at most MAX_HASHES_BYTES + 1 bytes and
+    must be UTF-8, so a damaged or wrong file fails closed.
+    """
+    try:
+        with path.open("rb") as fh:
+            data = fh.read(MAX_HASHES_BYTES + 1)
+    except OSError as exc:
+        return f"cannot read --hashes {path}: {' '.join(f'{type(exc).__name__}: {exc}'.split())}"
+    if len(data) > MAX_HASHES_BYTES:
+        return f"--hashes {path} is larger than {MAX_HASHES_BYTES} bytes, so it is not {HASHES_URL}"
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        return f"--hashes {path} is not UTF-8: {exc}"
+    reason, row_digest = read_withdrawal(text, HASHES_PROJECT, VERSION)
+    if row_digest is not None and row_digest != SUMS_SHA256:
+        return (f"--hashes {path} lists {HASHES_PROJECT} {VERSION} with the digest {row_digest}, "
+                f"not this script's SUMS_SHA256 {SUMS_SHA256}")
+    if reason is not None:
+        return f"--hashes {path} {reason}"
+    return None
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--hashes", required=True, type=Path,
+                    help=f"{HASHES_URL}, fetched in this same run")
     ap.add_argument("--archive", required=True, type=Path,
                     help="the published baseline-<VERSION>.tar.gz the folder was unpacked from")
     ap.add_argument("--from", dest="source", required=True, type=Path)
     ap.add_argument("--date", required=True, help="the copy date, YYYY-MM-DD, recorded in the pin")
     args = ap.parse_args(argv)
     src = args.source
-    # The archive digest anchors the chain; nothing under ROOT is removed or copied before it holds.
+    # A withdrawn release is refused whatever the files hold, so the register is read first;
+    # nothing under ROOT is removed or copied before it and the archive checks below hold.
+    reason = check_register(args.hashes)
+    if reason is not None:
+        print(f"  FAIL  {reason}")
+        return 1
+    # The archive digest anchors the chain.
     reason = verify_archive(args.archive, src)
     if reason is not None:
         print(f"  FAIL  {reason}")
