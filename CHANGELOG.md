@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-29
 
+- Advice-label audit B21 covers the 59 census candidates in six guides. Counts (credited/labelled/split/flagged/unchanged) are `docker.md` 0/1/0/9/0, `egress-metadata.md` 0/3/0/7/0, `image-gen-uis.md` 0/0/0/9/0, `nomad-consul.md` 0/4/0/4/1, `code-server.md` 0/2/0/9/0 and `container-hardening.md` 2/3/0/5/0. Flagged ids and wording changes are listed in the pull request. (#1460)
 - Advice-label audit B23 under the source-credit ruling, census candidates credited/labelled/split/flagged/not-advice: `fronting-auth.md` 0/0/0/6/0, `lighttpd.md` 0/0/0/5/0, `vault.md` 0/0/0/6/0, `cloud-firewalls.md` 1/0/0/4/0, `cors.md` 0/0/0/2/0, `forgejo.md` 0/0/0/1/0. Flagged ids and wording changes are listed in the pull request. (#1459)
 - CHANGELOG.md: rewrite the 23 legacy bullets of the 2026-10-12 section to at most 3 sentences of 25 words each (batch 07). Their hashes leave `tools/changelog_bullets_legacy.txt`, and LEGACY_MAX in `tools/check_changelog_bullets.py` drops from 973 to 950 (#1457).
 - Advice audit B22 credited, labelled, split, flagged or left unchanged each census candidate: `paas.md` 0/2/0/6/0, `python.md` 0/3/1/5/0, `streamlit.md` 0/1/1/6/0. Counts for `identity-providers.md` are 0/2/0/4/1, `tailscale.md` 0/0/0/6/1 and `time-series-metrics-stores.md` 0/3/0/4/0. New labels read `Guide advice:`, credits name the source, and flagged ids and wording changes are listed in the pull request. (#1458)
