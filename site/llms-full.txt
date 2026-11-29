@@ -35450,7 +35450,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against RabbitMQ source v4.4.0, rabbitmqadmin v2, RabbitMQ topic authorization introduction 3.7.0, Erlang/OTP distribution 27, and Pika source 1.3.2; 2 further sources are pinned to a commit and 3 carry no recorded version. Metadata reviewed 2026-11-07; documentation checked September 2026. The guide records 37 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against RabbitMQ source v4.4.0, rabbitmqadmin v2, RabbitMQ topic authorization introduction 3.7.0, Erlang/OTP distribution 27, and Pika source 1.3.2; 2 further sources are pinned to a commit and 3 carry no recorded version. Metadata reviewed 2026-11-07; documentation checked September 2026. The guide records 38 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -35589,7 +35589,7 @@ sudo rabbitmq-plugins enable rabbitmq_management
 
 If the plugin is already enabled, apply the restricted configuration and restart the node before it becomes reachable, or keep management access firewalled until the restart and listener verification in check 2 are complete.
 
-This deliberately retains HTTP on loopback and exposes HTTPS only on the selected private address. At v4.4.0, `management.ssl.ip` is what limits the HTTPS listener to that one address; without it, the HTTPS listener binds the same wildcard addresses as the default HTTP listener above. Restrict HTTPS reachability to administration hosts. The management certificate must cover the management hostname. AMQP `ssl_options` do not configure management TLS.
+This deliberately retains HTTP on loopback and exposes HTTPS only on the selected private address. At v4.4.0, `management.ssl.ip` is what limits the HTTPS listener to that one address; without it, the HTTPS listener binds the same wildcard addresses as the default HTTP listener above. Restrict HTTPS reachability to administration hosts. The management certificate must cover the management hostname. At v4.4.0, the HTTPS listener above takes its TLS options from its own management SSL settings, not from the AMQP `ssl_options` ([listener code](https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbitmq_management/src/rabbit_mgmt_app.erl#L184-L201), [option handling](https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbitmq_web_dispatch/src/rabbit_web_dispatch_sup.erl#L135-L160)). An extra management TLS listener, from the `management.listeners.ssl.<name>` entries described next, started while no `management.ssl.*` settings are configured is the exception: it takes the node's `ssl_options` with `verify` and `fail_if_no_peer_cert` removed, so section 2's client-certificate requirement does not carry over to it ([fallback selection](https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbitmq_management/src/rabbit_mgmt_app.erl#L136-L147), [fallback options](https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbitmq_web_dispatch/src/rabbit_web_dispatch_sup.erl#L135-L160)). Keep the `management.ssl.*` settings above in place whenever an extra TLS listener is configured.
 
 RabbitMQ 4.4.0 adds `management.listeners.tcp.<name>` and `management.listeners.ssl.<name>` entries, which start extra management listeners on top of the default ones. They do not disable the default listener: with only these entries set and no `management.tcp.*`, `management.ssl.*` or legacy `management.listener.*` settings, the plain HTTP listener on `15672` still starts on the wildcard addresses described above. An entry that gives only a port also drops `management.tcp.ip` or `management.ssl.ip` for that listener, which then binds without an address limit. Give each such entry an explicit private address as well as a port, and keep `management.tcp.ip` set so that the default HTTP listener stays on its chosen address, or leave these entries unset.
 
@@ -35619,7 +35619,7 @@ The Erlang cookie is a shared secret granting powerful node and CLI access. On t
 
 Restart the node through your deployment's service manager after applying listener configuration, including the separate epmd lifecycle change where needed.
 
-## 5. Verify (REASONED: all checks 1-9, their fences, instructions, expected outcomes and authoring-record tables in this section; a live RabbitMQ stand-up opens a listener; the authoring host forbids that without an isolated network namespace, and none was available. No live exposed/fixed broker, external vantage, allowed administration/application/cluster peers, matching cookies, broker logs or multi-node TLS comparison was established. Per the guide's cited sources this declaration lists in four parts, the exposed and fixed outcomes are those stated at each step. The guide's cited sources this declaration lists (1 of 4): RabbitMQ access control, guest restrictions, interactive user creation, and resource permissions; RabbitMQ virtual hosts and logical isolation; RabbitMQ CLI user, vhost, permission, and tag commands; RabbitMQ management listeners, HTTPS, and roles. The guide's cited sources this declaration lists (2 of 4): RabbitMQ HTTP API authentication and endpoints; RabbitMQ TLS, peer verification, certificate usage, and verification depth; RabbitMQ networking, epmd lifecycle, private bindings, and distribution ports; RabbitMQ diagnostics, remote node selection, and authenticated ping. The guide's cited sources this declaration lists (3 of 4): RabbitMQ CLI authentication and Erlang cookie handling; RabbitMQ definitions imports, sensitive exports, and export transformations; RabbitMQ administration CLI v2 configuration and TLS flags; RabbitMQ inter-node TLS (distribution over TLS); Erlang/OTP 27 distribution over TLS; RabbitMQ queues, durability, and exclusive queue behaviour. The guide's cited sources this declaration lists (4 of 4): RabbitMQ channel exceptions and access-refused errors; Pika TLS context and client certificate example; Pika connection parameters; Pika blocking connection and channel methods; Pika authentication and authorization exceptions; curl password prompts, TLS validation, and diagnostic flags. The exposed and fixed outcomes (1 of 2) per the guide's cited sources this declaration lists: excessive grants and forbidden connections versus scoped grants and denied connections with successful authorized controls; wildcard or public listeners, plaintext AMQP and broad cookie modes versus private bindings without 5672 and owner-only cookies. The exposed and fixed outcomes (2 of 2) per the guide's cited sources this declaration lists: optional versus required client certificates; unwanted versus approved definitions; plaintext versus authenticated TLS distribution; unrestricted versus tenant-scoped topic operations. Marking review ran 19 Bash blocks through bash -n and ShellCheck 0.11.0 with no findings, and an SC2086 canary produced its expected diagnostic. Stub-only Verify execution exercised argument dispatch and 32 guard refusals under bash -u, printing the corresponding refusal without external commands; valid substitutions reached only stubs. Any run recorded here of check 2's block covered an earlier form, without its check for a missing ss. Its current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by local stub runs in which its ss part exited 0, 3 and 2 with ss passing, failing and missing. In a clean shell the block's own status stayed its last command's, and under an inherited set -e the first command or part that failed ended the pasted block with its status. Both embedded Python programs parsed in an earlier form, without the status 3 exception handlers and check 7's status 3 arm for a non-object export, and neither current form was re-run; the TOML example and four INI key/value structures parsed, without native schema validation. The reduced-export overwrite guard reached a stub for an absent path and refused both an existing file and a dangling symlink. The bash -n, ShellCheck and stub runs recorded here covered the section 1 reduced-export block and the guarded blocks of checks 3 to 6 in an earlier form, whose overwrite and placeholder refusals exited with status 1; none was re-run on the current form, whose refusals exit with status 2. That earlier form of checks 5 and 6 also exited with status 1 after a failed positive control, a certificate-absent run that exited 0 or an unexpected Python exception, where the current form exits with status 3 unless check 6 already reported an unexpected allow, which keeps status 1. Seven reduced-export JSON fixtures printed the empty-sections success, not a definitions object, or review required for each of the five nonempty sections. Those fixture runs and the bash -n and ShellCheck runs of check 7 covered an earlier form, which exited with status 1 for a non-object export or an unreadable or malformed file; none was re-run on the current form, which exits with status 3 there and keeps status 1 for review required. These local results do not demonstrate broker behaviour. Native RabbitMQ configuration parsing was not run in the October 2026 marking review and remains an open gap. All original absence statements and local-check counts below are historical authoring records, not new host observations; the original test receipts were not reauthenticated.)
+## 5. Verify (REASONED: all checks 1-9, their fences, instructions, expected outcomes and authoring-record tables in this section; a live RabbitMQ stand-up opens a listener; the authoring host forbids that without an isolated network namespace, and none was available. No live exposed/fixed broker, external vantage, allowed administration/application/cluster peers, matching cookies, broker logs or multi-node TLS comparison was established. Per the guide's cited sources this declaration lists in four parts, the exposed and fixed outcomes are those stated at each step. The guide's cited sources this declaration lists (1 of 4): RabbitMQ access control, guest restrictions, interactive user creation, and resource permissions; RabbitMQ virtual hosts and logical isolation; RabbitMQ CLI user, vhost, permission, and tag commands; RabbitMQ management listeners, HTTPS, and roles. The guide's cited sources this declaration lists (2 of 4): RabbitMQ HTTP API authentication and endpoints; RabbitMQ TLS, peer verification, certificate usage, and verification depth; RabbitMQ networking, epmd lifecycle, private bindings, and distribution ports; RabbitMQ diagnostics, remote node selection, and authenticated ping. The guide's cited sources this declaration lists (3 of 4): RabbitMQ CLI authentication and Erlang cookie handling; RabbitMQ definitions imports, sensitive exports, and export transformations; RabbitMQ administration CLI v2 configuration and TLS flags; RabbitMQ inter-node TLS (distribution over TLS); Erlang/OTP 27 distribution over TLS; RabbitMQ queues, durability, and exclusive queue behaviour. The guide's cited sources this declaration lists (4 of 4): RabbitMQ channel exceptions and access-refused errors; Pika TLS context and client certificate example; Pika connection parameters; Pika blocking connection and channel methods; Pika authentication and authorization exceptions; curl password prompts, TLS validation, and diagnostic flags. The exposed and fixed outcomes (1 of 2) per the guide's cited sources this declaration lists: excessive grants and forbidden connections versus scoped grants and denied connections with successful authorized controls; wildcard or public listeners, plaintext AMQP and broad cookie modes versus private bindings without 5672 and owner-only cookies. The exposed and fixed outcomes (2 of 2) per the guide's cited sources this declaration lists: optional versus required client certificates; unwanted versus approved definitions; plaintext versus authenticated TLS distribution; unrestricted versus tenant-scoped topic operations. Marking review ran 19 Bash blocks through bash -n and ShellCheck 0.11.0 with no findings, and an SC2086 canary produced its expected diagnostic. Stub-only Verify execution exercised argument dispatch and 32 guard refusals under bash -u, printing the corresponding refusal without external commands; valid substitutions reached only stubs. Runs recorded here of check 2's block before November 2026 covered earlier forms. In November 2026 the current fences of checks 2, 3, 6 and 7 passed bash -n and ShellCheck 0.11.0 and ran in bash 5.3.9 against stub commands only, with no RabbitMQ, ss, epmd, nc or Python program reached. Check 2 exited 0 with every listing passing, 3 with ss, the RabbitMQ listing, epmd or the cookie stat failing or with epmd missing, and 2 with ss missing. Check 3's external fence exited 0 with every port refusing, 1 with 15671 or only 5672 connecting, and 2 with nc missing. Check 3's allowed-peer fence exited 0 with only the allowed ports connecting, 3 with 5671 refusing, 1 with 15672 or 5672 connecting, also 1 with 5671 refusing and 15672 connecting, and 2 with nc missing. Checks 6 and 7 exited 2 with python3 missing and otherwise kept a stub python3's status 0, 1 or 3, except that check 7 exited 3 when a listing failed and python3 exited 0. The same stubs gave each earlier fence its last command's status, so earlier check 2 exited 0 with ss missing and earlier check 3's allowed-peer fence exited 1 with every port as expected. Both embedded Python programs parsed in an earlier form, without the status 3 exception handlers and check 7's status 3 arm for a non-object export, and neither current form was re-run; the TOML example and four INI key/value structures parsed, without native schema validation. The reduced-export overwrite guard reached a stub for an absent path and refused both an existing file and a dangling symlink. The bash -n, ShellCheck and stub runs recorded here covered the section 1 reduced-export block and the guarded blocks of checks 3 to 6 in an earlier form, whose overwrite and placeholder refusals exited with status 1. On the current form, whose refusals exit with status 2, the November 2026 stub runs re-ran only the missing-tool refusals and the unreplaced-placeholder refusal of checks 3 and 6. That earlier form of checks 5 and 6 also exited with status 1 after a failed positive control, a certificate-absent run that exited 0 or an unexpected Python exception, where the current form exits with status 3 unless check 6 already reported an unexpected allow, which keeps status 1. Seven reduced-export JSON fixtures printed the empty-sections success, not a definitions object, or review required for each of the five nonempty sections. Those fixture runs covered an earlier form of check 7, which exited with status 1 for a non-object export or an unreadable or malformed file; none was re-run on the current form, which exits with status 3 there and keeps status 1 for review required. The November 2026 stub runs of check 7 replaced python3, so its program did not run. These local results do not demonstrate broker behaviour. Native RabbitMQ configuration parsing was not run in the October 2026 marking review and remains an open gap. All original absence statements and local-check counts below are historical authoring records, not new host observations; the original test receipts were not reauthenticated.)
 
 Historical authoring record: service behaviour was not demonstrated in the authoring environment. The original review recorded the nine service checks below as REASONED: RabbitMQ/Erlang binaries, `rabbitmqadmin`, Pika, Docker, and Podman were absent, and no broker or external peer test environment was supplied; this marking review does not reassert those historical host observations. Expected service outcomes remain REASONED from the Sources entries named in the section declaration.
 
@@ -35641,15 +35641,18 @@ Compare the exposed state's unrestricted `/` grant and excessive operator privil
 
 ```bash
 # Listener and cookie inventory; no RabbitMQ/Erlang broker, clients or peer fixtures. Expected outcomes and vendor sources are recorded in this section.
-# This fence has no single exit status of its own: read each part's output, including the ss part's refusal or failure line, not only the status.
-sudo rabbitmq-diagnostics -s listeners
-(                                       # a subshell, so the exits below end only this part: 2 if ss is not installed, 3 if ss fails, otherwise 0
-  command -v ss >/dev/null || { echo "ss is not installed here; not listing sockets"; exit 2; }
-  ss -tlnp || { echo "ss -tlnp exit $?: the listener inventory failed; inconclusive"; exit 3; }
+(                                       # one subshell, so the fence exits once: 2 if ss is not installed, 3 if any listing fails, otherwise 0
+  command -v ss >/dev/null || { echo "ss is not installed here; not listing anything"; exit 2; }
+  result=0
+  sudo rabbitmq-diagnostics -s listeners || { echo "the RabbitMQ listener listing failed; inconclusive"; result=3; }
+  ss -tlnp || { echo "ss -tlnp failed: the socket inventory is inconclusive"; result=3; }
+  epmd -names || { echo "epmd -names failed; inconclusive"; result=3; }
+  sudo stat -c '%a %U' /var/lib/rabbitmq/.erlang.cookie || { echo "the cookie file could not be read; inconclusive"; result=3; }
+  exit "$result"
 )
-epmd -names
-sudo stat -c '%a %U' /var/lib/rabbitmq/.erlang.cookie
 ```
+
+The fence exits with status 2 when `ss` is missing, before it lists anything, and with status 3 when any listing fails, including a missing `epmd` or `sudo`, or a `rabbitmq-diagnostics` that `sudo` cannot find. Status 0 means every listing ran, not that the inventory passed: read the output against the expectations below.
 
 Expect AMQPS on the selected private address at `5671`, HTTPS there at `15671`, HTTP only on `127.0.0.1:15672`, distribution on the private address at `25672`, and no plaintext AMQP listener on `5672`. epmd should bind privately and on loopback; `epmd -names` reports the registered distribution port, not epmd's interface bindings. Inspect all `ss` output, including IPv6 and additional plugin listeners. The exposed comparison has wildcard/public listeners or plaintext AMQP still enabled.
 
@@ -35668,16 +35671,23 @@ From an external non-peer host, target the broker's public address:
   [ "$#" -eq 1 ] || { echo "need exactly 1 public address; not probing"; exit 2; }
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute the public address; not probing"; exit 2 ;;
-    *)
-      for p in 4369 25672 15672 15671 5671; do
-        nc -vz -w 5 "$1" "$p"
-      done
-      # Removed plaintext AMQP is checked separately.
-      nc -vz -w 5 "$1" 5672
-    ;;
   esac
+  command -v nc >/dev/null || { echo "nc is not installed here; not probing"; exit 2; }
+  result=0
+  # 5672 is removed plaintext AMQP; every port here must refuse this host.
+  for p in 4369 25672 15672 15671 5671 5672; do
+    if nc -vz -w 5 "$1" "$p"; then
+      echo "FINDING: port $p accepted a connection from this non-peer host"
+      result=1
+    else
+      echo "port $p: no connection; read nc's message above, since a DNS or local error looks the same"
+    fi
+  done
+  exit "$result"
 )
 ```
+
+The fence exits with status 1 if any port accepted a connection and 0 if none did; a 0 counts only after you have read each `nc` message, as the paragraph after these probes says.
 
 From hosts allowed by the corresponding firewall rules, target the private address. Execute the cluster, application, and administration commands on their respective allowed hosts if those roles are separate:
 
@@ -35690,19 +35700,25 @@ From hosts allowed by the corresponding firewall rules, target the private addre
   [ "$#" -eq 1 ] || { echo "need exactly 1 private address; not probing"; exit 2; }
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute the private address; not probing"; exit 2 ;;
-    *)
-      # Run from an allowed cluster/CLI host.
-      for p in 4369 25672; do nc -vz -w 5 "$1" "$p"; done
-      # Run these from the respective allowed application and administration hosts.
-      nc -vz -w 5 "$1" 5671
-      nc -vz -w 5 "$1" 15671
-      # Neither listener should accept connections on the private interface.
-      nc -vz -w 5 "$1" 15672
-      nc -vz -w 5 "$1" 5672
-    ;;
   esac
+  command -v nc >/dev/null || { echo "nc is not installed here; not probing"; exit 2; }
+  result=0
+  # 4369 and 25672 from an allowed cluster/CLI host; 5671 and 15671 from the allowed application and administration hosts.
+  for p in 4369 25672 5671 15671; do
+    nc -vz -w 5 "$1" "$p" || { echo "allowed port $p did not connect from this host; inconclusive"; result=3; }
+  done
+  # Neither listener should accept connections on the private interface.
+  for p in 15672 5672; do
+    if nc -vz -w 5 "$1" "$p"; then
+      echo "FINDING: port $p accepted a connection on the private address"
+      result=1
+    fi
+  done
+  exit "$result"
 )
 ```
+
+The fence exits with status 1 if `15672` or `5672` accepted a connection, which outranks status 3 for an allowed port that did not connect, and otherwise 0. Where the roles are on separate hosts, an allowed port that this host is not meant to reach exits 3 here; read which port failed.
 
 From an allowed CLI host with its owner-only matching cookie file, also require an authenticated distribution connection to the same broker. Supply its actual node name, such as the deployed `rabbit@` name. This form assumes short node names; add `--longnames` for a deployment using long names. The documented [diagnostics ping](https://www.rabbitmq.com/docs/man/rabbitmq-diagnostics.8) checks authentication as well as reachability:
 
@@ -35827,6 +35843,7 @@ The positive control declares, binds, publishes, and retrieves a message as `app
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo "need hostname and existing ungranted vhost; not probing"; exit 2; }
+  command -v python3 >/dev/null || { echo "python3 is not installed here; not probing"; exit 2; }
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute the AMQP hostname; not probing"; exit 2 ;;
     *)
@@ -35955,7 +35972,7 @@ PY
 )
 ```
 
-Require the positive message round trip and observer authentication, then resource-specific `403 ACCESS_REFUSED` responses. Unknown-user and ungranted-vhost connection errors must have matching broker-log reasons; Pika's `Probable*` exception names are not proof by themselves. Unexpected exceptions are inconclusive, not authorization successes.
+Require the positive message round trip and observer authentication, then resource-specific `403 ACCESS_REFUSED` responses. Unknown-user and ungranted-vhost connection errors must have matching broker-log reasons; Pika's `Probable*` exception names are not proof by themselves. Unexpected exceptions are inconclusive, not authorization successes. The block exits with status 2, before prompting, when `python3` is missing.
 
 For the exposed comparison, use an isolated fixture with unrestricted application permissions in `app-prod` and the second existing vhost, and an observer with excessive resource grants. The same script should report unexpected allows for those operations. An unknown user should still be refused when authentication is working in either state. The fixed deployment must retain the positive operations while removing those unexpected allows. Reconnect between states.
 
@@ -35963,10 +35980,12 @@ For the exposed comparison, use an isolated fixture with unrestricted applicatio
 
 ```bash
 # Definitions provisioning and export; no RabbitMQ/Erlang broker, clients or peer fixtures. Expected outcomes and vendor sources are recorded in this section.
-sudo rabbitmqctl list_users
-sudo rabbitmqctl list_permissions -p 'app-prod'
-
-python3 - <<'PY'
+(                                       # one subshell, so the fence exits once with the status described below it
+  command -v python3 >/dev/null || { echo "python3 is not installed here; not checking"; exit 2; }
+  result=0
+  sudo rabbitmqctl list_users || { echo "the user listing failed; inconclusive"; result=3; }
+  sudo rabbitmqctl list_permissions -p 'app-prod' || { echo "the permission listing failed; inconclusive"; result=3; }
+  python3 - <<'PY'
 import json
 import os
 import sys
@@ -35994,11 +36013,18 @@ for field in ("users", "permissions", "topic_permissions",
         raise SystemExit("review required: non-empty " + field)
 print("Selected sensitive sections are absent or empty; review all other content.")
 PY
+  case $? in
+    0) ;;
+    1) result=1 ;;
+    *) result=3 ;;
+  esac
+  exit "$result"
+)
 ```
 
 Compare users and grants with the approved list, including absence of `guest`. For the exposed comparison, use a separately reviewed test fixture containing an unwanted test account or grant and confirm that the inventory detects it. Then repeat on another blank node with the approved file; importing over the first node is not reconciliation.
 
-Run section 1's reduced export and compare it with a private untransformed export from the same test broker containing known test users, vhost grants, topic permissions, and runtime parameters. The selected sections must be removed or empty in the reduced JSON. The local JSON check is deliberately conservative: any retained topic permissions or global parameters also require review. It exits with status 1 when a selected section requires review, and with status 3 when the export cannot be read or is not a definitions object. Review all remaining fields for secrets; empty selected sections do not establish that the whole document is safe to share. See [definitions import and export](https://www.rabbitmq.com/docs/definitions) and [exported definition contents](https://www.rabbitmq.com/docs/http-api-reference#get-apidefinitions).
+Run section 1's reduced export and compare it with a private untransformed export from the same test broker containing known test users, vhost grants, topic permissions, and runtime parameters. The selected sections must be removed or empty in the reduced JSON. The local JSON check is deliberately conservative: any retained topic permissions or global parameters also require review. The fence exits with status 1 when a selected section requires review, and with status 3 when the export cannot be read or is not a definitions object, or when a listing fails, including a missing `sudo` or a `rabbitmqctl` that `sudo` cannot find, and no section requires review. It exits with status 2, before listing anything, when `python3` is missing. Review all remaining fields for secrets; empty selected sections do not establish that the whole document is safe to share. See [definitions import and export](https://www.rabbitmq.com/docs/definitions) and [exported definition contents](https://www.rabbitmq.com/docs/http-api-reference#get-apidefinitions).
 
 **8. Inter-node and CLI distribution TLS - REASONED: no Erlang runtime, RabbitMQ broker, or multi-node cluster was available at authoring.** On an authorized test cluster with the section 6 configuration, from an authorized CLI host holding the matching cookie and substituting the deployed long node name for `rabbit@node1.internal`:
 
@@ -36023,8 +36049,9 @@ Local authoring checks, completed without a broker:
 
 | Check | Observed result |
 |---|---|
-| Bash parsing and ShellCheck | All runnable Bash blocks passed `bash -n` and ShellCheck 0.11.0; an intentional SC2086 canary confirmed that lint diagnostics were active. These runs covered the section 1 reduced-export block and the guarded blocks of checks 3 to 6 in an earlier form, whose overwrite and placeholder refusals exited with status 1, and were not re-run on the current form. They also covered the check 7 block in an earlier form, which exited with status 1 for an unreadable, malformed or non-object export, and were not re-run on its current form, which exits with status 3 there. |
-| Placeholder guards | 32 cases stopped locally under `bash -u`: unreplaced values, each empty value, embedded `REPLACE_WITH_*`, marker-only assignment, and omitted assignment with inherited non-marker arguments. These cases ran against an earlier form, whose placeholder refusals exited with status 1; none was re-run on the current form, whose placeholder refusals exit with status 2. |
+| Bash parsing and ShellCheck | All runnable Bash blocks passed `bash -n` and ShellCheck 0.11.0; an intentional SC2086 canary confirmed that lint diagnostics were active. These runs covered the section 1 reduced-export block and the guarded blocks of checks 3 to 6 in an earlier form, whose overwrite and placeholder refusals exited with status 1, and were not re-run on the current form. They also covered the check 7 block in an earlier form, which exited with status 1 for an unreadable, malformed or non-object export, and were not re-run on its current form, which exits with status 3 there. In November 2026 the current fences of checks 2, 3, 6 and 7 passed `bash -n` and ShellCheck 0.11.0. |
+| Stub exit statuses | In November 2026 the current fences of checks 2, 3, 6 and 7 ran in bash 5.3.9 against stub commands only, giving the statuses the section heading records; no broker, socket tool or Python program ran. |
+| Placeholder guards | 32 cases stopped locally under `bash -u`: unreplaced values, each empty value, embedded `REPLACE_WITH_*`, marker-only assignment, and omitted assignment with inherited non-marker arguments. These cases ran against an earlier form, whose placeholder refusals exited with status 1. In November 2026 only the unreplaced-value case was re-run, on the current fences of checks 3 and 6, and it exited with status 2. |
 | TOML | The example parsed with Python `tomllib`. |
 | Embedded Python | Both programs passed Python syntax parsing. Those runs covered an earlier form, without check 6's status 3 exception handler and check 7's status 3 arms for an unreadable, malformed or non-object export, and neither current form was re-run. |
 | RabbitMQ configuration | Key/value structure checked locally and settings traced to current vendor docs; native configuration/schema parsing remains unconfirmed because RabbitMQ and Erlang were absent at authoring. |
@@ -36116,6 +36143,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - RabbitMQ networking, epmd lifecycle, private bindings, and distribution ports: https://www.rabbitmq.com/docs/networking
 - RabbitMQ management plugin default port 15672 and the plain HTTP listener it starts when no management listener is configured (pinned tag v4.4.0). RabbitMQ management plugin sources: https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbitmq_management/src/rabbit_mgmt_app.erl#L23 and https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbitmq_management/src/rabbit_mgmt_app.erl#L102-L108. More RabbitMQ management plugin sources: https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbitmq_management/src/rabbit_mgmt_app.erl#L203-L208 and https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbitmq_management/src/rabbit_mgmt_app.erl#L234-L242
 - RabbitMQ management plugin extra listeners from `management.listeners.*`, added after the default listeners, with a port-only entry dropping the configured `ip`, and the HTTPS listener's `ip` as its bind address (pinned tag v4.4.0). RabbitMQ management listener sources: https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbitmq_management/src/rabbit_mgmt_app.erl#L134-L152 and https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbitmq_management/src/rabbit_mgmt_app.erl#L164-L177. More RabbitMQ management listener sources: https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbitmq_management/src/rabbit_mgmt_app.erl#L188-L201
+- RabbitMQ management TLS options: the HTTPS listener takes its own management SSL settings, and an extra TLS listener with no `management.ssl.*` settings falls back to the node's `ssl_options` without `verify` and `fail_if_no_peer_cert` (pinned tag v4.4.0). RabbitMQ management TLS sources: https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbitmq_management/src/rabbit_mgmt_app.erl#L184-L201 and https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbitmq_management/src/rabbit_mgmt_app.erl#L136-L147. More RabbitMQ management TLS sources: https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbitmq_web_dispatch/src/rabbit_web_dispatch_sup.erl#L135-L160
 - RabbitMQ Erlang distribution port: `RABBITMQ_NODE_PORT` (default 5672) plus 20000 unless `RABBITMQ_DIST_PORT` is set, pinned as both `inet_dist_listen_min` and `inet_dist_listen_max`, with each `RABBITMQ_*` variable falling back to its unprefixed form and an empty value treated as unset (pinned tag v4.4.0). RabbitMQ Erlang distribution port sources: https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbit_common/src/rabbit_env.erl#L1247-L1283 and https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbit_common/src/rabbit_env.erl#L2083-L2099. More RabbitMQ Erlang distribution port sources: https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbit_common/src/rabbit_env.erl#L361-L369
 - RabbitMQ `distribution.listener.port_range.min` and `.max` mapped to the Erlang kernel's `inet_dist_listen_min` and `inet_dist_listen_max` (pinned tag v4.4.0): https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbit/priv/schema/rabbit.schema#L2287-L2293
 - RabbitMQ CLI distribution port range `RABBITMQ_CTL_DIST_PORT_MIN` (default 35672) to `RABBITMQ_CTL_DIST_PORT_MAX` (default ten above it), each empty-as-unset and falling back to the unprefixed `CTL_DIST_PORT_MIN`/`CTL_DIST_PORT_MAX` (pinned tag v4.4.0): https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbit/scripts/rabbitmq-env#L143-L146
@@ -36177,6 +36205,7 @@ Claims (full source mapping in the JSON block below):
 - management-default (REASONED; source, management-source): v4.4.0 starts plain HTTP 15672 when no management listener is configured; with no address set it binds the IPv6 and IPv4 wildcards on dual stack, the IPv6 wildcard alone on single stack and the IPv4 wildcard on IPv4-only hosts; a 4.3 docs example includes management.tcp.ip = 0.0.0.0.
 - management-listeners (REASONED; source): v4.4.0 management.listeners.tcp and .ssl entries add listeners on top of the defaults, so default HTTP 15672 still starts; a port-only entry drops management.tcp.ip or management.ssl.ip and binds without an address limit.
 - management-ssl-ip (REASONED; source): At v4.4.0 management.ssl.ip limits the HTTPS listener to that address; without it, HTTPS binds the same wildcard addresses as the default HTTP listener.
+- management-tls-fallback (REASONED; source): At v4.4.0 HTTPS uses management.ssl.* settings; an extra TLS listener without them takes node ssl_options minus verify and fail_if_no_peer_cert.
 - management-auth (REASONED; docs): Management has separate TLS and RabbitMQ HTTP credentials; restrict admin networks and human access.
 - epmd (REASONED; docs): epmd defaults to 4369; ERL_EPMD_ADDRESS requires broker and epmd restart, or socket-unit changes; loopback remains.
 - distribution-port (REASONED; source, docs): Distribution defaults to node port plus 20000 (25672), pinned as equal kernel min and max; nonempty DIST_PORT replaces it; port_range keys map to the same kernel settings, with precedence not established.
@@ -36205,7 +36234,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-07",
   "documentation_checked": "2026-09",
-  "body_sha256": "98637f321fc1d5ed0c1279e2b157864a5fdf0f0d94813eca7b308e97fafcff73",
+  "body_sha256": "8eec974598094e2238a7528d2ebb9a1b55fc472a22658debbcc1e9b166ff76af",
   "components": {
     "source": {
       "name": "RabbitMQ source",
@@ -36232,7 +36261,10 @@ Claims (full source mapping in the JSON block below):
         "s38f7e5ca992d": "https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbit/src/rabbit_networking.erl#L775-L795",
         "s886babdfc3ec": "https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbitmq_management/priv/schema/rabbitmq_management.schema#L58-L60",
         "s85b75e716115": "https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbitmq_management/priv/schema/rabbitmq_management.schema#L104-L105",
-        "s256c6b44600f": "https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbitmq_management/priv/schema/rabbitmq_management.schema#L187-L203"
+        "s256c6b44600f": "https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbitmq_management/priv/schema/rabbitmq_management.schema#L187-L203",
+        "s030d55b65c4c": "https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbitmq_management/src/rabbit_mgmt_app.erl#L184-L201",
+        "s7fc1250bc999": "https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbitmq_management/src/rabbit_mgmt_app.erl#L136-L147",
+        "s971e77efe6d9": "https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbitmq_web_dispatch/src/rabbit_web_dispatch_sup.erl#L135-L160"
       }
     },
     "admin": {
@@ -36338,6 +36370,7 @@ Claims (full source mapping in the JSON block below):
     "management-default": {"text": "v4.4.0 starts plain HTTP 15672 when no management listener is configured; with no address set it binds the IPv6 and IPv4 wildcards on dual stack, the IPv6 wildcard alone on single stack and the IPv4 wildcard on IPv4-only hosts; a 4.3 docs example includes management.tcp.ip = 0.0.0.0.", "components": ["source", "management-source"], "sources": ["source:s3e14b93fd407", "source:sfcd87fb1a469", "source:s19c597b9b0c4", "source:s55fa6710ead4", "source:s176c9d9d819c", "source:s108676baa88f", "source:s5c31104b0807", "source:s38f7e5ca992d", "source:s886babdfc3ec", "management-source:s0aa37c76e851"], "status": "REASONED"},
     "management-listeners": {"text": "v4.4.0 management.listeners.tcp and .ssl entries add listeners on top of the defaults, so default HTTP 15672 still starts; a port-only entry drops management.tcp.ip or management.ssl.ip and binds without an address limit.", "components": ["source"], "sources": ["source:s256c6b44600f", "source:sfecb265794ac", "source:s7e312a375671", "source:sfcd87fb1a469"], "status": "REASONED"},
     "management-ssl-ip": {"text": "At v4.4.0 management.ssl.ip limits the HTTPS listener to that address; without it, HTTPS binds the same wildcard addresses as the default HTTP listener.", "components": ["source"], "sources": ["source:s85b75e716115", "source:s58bda198ac55", "source:s5c31104b0807", "source:s38f7e5ca992d", "source:s108676baa88f"], "status": "REASONED"},
+    "management-tls-fallback": {"text": "At v4.4.0 HTTPS uses management.ssl.* settings; an extra TLS listener without them takes node ssl_options minus verify and fail_if_no_peer_cert.", "components": ["source"], "sources": ["source:s030d55b65c4c", "source:s7fc1250bc999", "source:s971e77efe6d9"], "status": "REASONED"},
     "management-auth": {"text": "Management has separate TLS and RabbitMQ HTTP credentials; restrict admin networks and human access.", "components": ["docs"], "sources": ["docs:s021280c36c46", "docs:s59532e00cbad"], "status": "REASONED"},
     "epmd": {"text": "epmd defaults to 4369; ERL_EPMD_ADDRESS requires broker and epmd restart, or socket-unit changes; loopback remains.", "components": ["docs"], "sources": ["docs:sc3e3083ffb2f"], "status": "REASONED"},
     "distribution-port": {"text": "Distribution defaults to node port plus 20000 (25672), pinned as equal kernel min and max; nonempty DIST_PORT replaces it; port_range keys map to the same kernel settings, with precedence not established.", "components": ["source", "docs"], "sources": ["source:s70d7b769d1de", "source:s752f79a56561", "source:sc0a5d56dfcce", "source:s22313020f9fb", "docs:sc3e3083ffb2f"], "status": "REASONED"},

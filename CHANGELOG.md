@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-29
 
+- `rabbitmq.md`: qualified the management TLS statement with the v4.4.0 fallback for extra TLS listeners, citing pinned source lines. Verify checks 2, 3 and 7 now exit once with a classified status. Checks 6 and 7 exit 2 without python3 (#1481)
 - `ai-infra-services.md`: Docker port publishing now sources the direct-origin boundary of the browser identity-header Verify claim, qualified for gateway modes and direct routing. The MFA and identity-header units stay exempt until sources distinguish their outcomes (#1476).
 - nginx, Caddy and Traefik Verify blocks now write their size-check bodies in a private `mktemp -d` directory under `${TMPDIR:-/tmp}`, not fixed `/tmp` names. Traps remove it if the block is interrupted, and statuses are unchanged except that a readonly `sizedir` is now refused with 2 (#1475)
 - `tailscale.md`: the `policy-additive`, `tagged` and `bind` claims now say only what the cited Tailscale pages state, and mark the guide's own inferences. Tagged-device advice names Serve's app capabilities header (v1.92 or later), which carries only granted capabilities. `serve-tls` and `policy-additive` now also map to pages the guide already cites (#1474)
