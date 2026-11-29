@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-29
 
+- Closed seven medium gaps in the ClickHouse, nginx, Ollama and self-hosted CI runner guides, quoting a fetched vendor page for every new statement. ClickHouse and nginx explain their version bases; Ollama adds systemd and container hardening and scopes its pprof reading to v0.34.2. Runner guidance states that jobs get no isolation and covers secrets in job logs, with a Verify canary scan (#1471)
 - Replaced the `lighttpd.md` links to 28 git.lighttpd.net sources, which returned HTTP 403, with GitHub links at the same tag, path and line range. Those 28 sources get new ids derived from their new URLs. The `password-file` audit flag stays, but its hash-check fact now has a fetched source. (#1461)
 - Advice-label audit B21 covers the 59 census candidates in six guides. Counts (credited/labelled/split/flagged/unchanged) are `docker.md` 0/1/0/9/0, `egress-metadata.md` 0/3/0/7/0, `image-gen-uis.md` 0/0/0/9/0, `nomad-consul.md` 0/4/0/4/1, `code-server.md` 0/2/0/9/0 and `container-hardening.md` 2/3/0/5/0. Flagged ids and wording changes are listed in the pull request. (#1460)
 - Advice-label audit B23 under the source-credit ruling, census candidates credited/labelled/split/flagged/not-advice: `fronting-auth.md` 0/0/0/6/0, `lighttpd.md` 0/0/0/5/0, `vault.md` 0/0/0/6/0, `cloud-firewalls.md` 1/0/0/4/0, `cors.md` 0/0/0/2/0, `forgejo.md` 0/0/0/1/0. Flagged ids and wording changes are listed in the pull request. (#1459)
