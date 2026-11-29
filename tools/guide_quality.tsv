@@ -57,7 +57,7 @@ mfa.md	X	PARTIAL(M1)	?	?	?	n/a	?	?	?	?	?	SOLID	9f18cf389b2cb6ea64854d8320047a831
 minio.md	S	P	?	?	?	P	?	PARTIAL(F1)	PARTIAL(G1)	?	?	SOLID	2f5fc3e63f39ec70555fd333301f2abbbedededf9175b666d8b9f182222b13dc	2026-11-10	tool	current
 mlflow.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	955c235f0af3f28eb2b388886d814e71dc6cd8003a1df1632ced686a179c524f	2026-11-10	tool	current
 model-servers.md	C	P	?	?	?	P	?	?	PARTIAL(G1) ?(G2,G3)	?	?	SOLID	25df3106abde4cb18e1691ffb86857797e62e5e37dc5fbd0fc72df1b381634c1	2026-11-10	tool	current
-mongodb.md	S	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	5609ff082c989eb5815dc5e8591e5ffb290512666fb75ba522ddaa7352b7d3e9	2026-11-10	tool	current
+mongodb.md	S	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	d73359ad81c1a4f3dbadfb6c20c25e85eb311bf9bb4ac30956aa19f917d7aa2c	2026-11-10	tool	current
 mosquitto.md	S	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	2ee9badbff337d69d3a7962a63330af89e8d159424f8be5953910965d898b2ae	2026-11-10	tool	current
 mysql.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	3f6a3def7f80c236b15b35cef7058fd13c60db087602144ca7cd5802f29c314c	2026-11-10	tool	current
 n8n.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	5aaeb55ae9ca2c68e819f417bf159219ccddbf4cdba0456d48f9160a94dab27c	2026-11-10	tool	current
