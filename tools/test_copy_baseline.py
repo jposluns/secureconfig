@@ -3,7 +3,9 @@
 
 The copy script is loaded as a module and never run as __main__. Each case calls its main() on a
 fresh temporary tree: a fake repository root, a fake unpacked 9.9.9 folder holding LICENSE and its
-SHA256SUMS, and a gzip tar archive built here with tarfile. The module's ROOT, VERSION, UPSTREAM,
+SHA256SUMS, a gzip tar archive built here with tarfile, and a --hashes register whose baseline 9.9.9
+row carries that SHA256SUMS digest and no withdrawal (tools/test_copy_baseline_withdrawal.py holds
+the register cases). The module's ROOT, VERSION, UPSTREAM,
 ARCHIVE_SHA256, SUMS_SHA256, MAX_ARCHIVE_BYTES (1024), RUNTIME and BUILD_TOOLS are patched for each
 case. The clean run must copy LICENSE and write a pin naming the archive's digest. Every refusal must return 1, or exit 2
 for a missing --archive, print its reason without an exception escaping main(), and leave a
@@ -78,11 +80,16 @@ def fixture(base):
     sums = sums_bytes({"LICENSE": LICENSE})
     (folder / "SHA256SUMS").write_bytes(sums)
     good = build_tar({VERSION: None, MEMBER: sums, f"{VERSION}/LICENSE": LICENSE})
-    return {"base": base, "root": root, "folder": folder, "sums": sums, "good": good}
+    hashes = base / "hashes.txt"
+    hashes.write_text(f"# baseline\nbaseline  {VERSION}  2026-11-13  0000000  release  "
+                      f"sha256:{digest(sums)}\n", encoding="utf-8")
+    return {"base": base, "root": root, "folder": folder, "sums": sums, "good": good,
+            "hashes": hashes}
 
 
 def argv_for(fx, archive):
-    return ["--archive", str(archive), "--from", str(fx["folder"]), "--date", DATE]
+    return ["--hashes", str(fx["hashes"]), "--archive", str(archive), "--from", str(fx["folder"]),
+            "--date", DATE]
 
 
 def archive_case(make, patch_digest=True):
@@ -101,7 +108,8 @@ def missing_archive_file(fx):
 
 
 def no_archive_argument(fx):
-    return ["--from", str(fx["folder"]), "--date", DATE], "--archive", digest(fx["good"])
+    return (["--hashes", str(fx["hashes"]), "--from", str(fx["folder"]), "--date", DATE],
+            "--archive", digest(fx["good"]))
 
 
 # (description, prepare, expected result, text the output must hold besides the archive path).
