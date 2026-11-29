@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-29
 
+- The dig-based Verify blocks in transactional-email-posture.md and deployment-lifecycle.md now refuse a backslash in the names their reserved-name guard checks. The NXDOMAIN message for other lookups in transactional-email-posture.md no longer says a name has no record after printing one. In free-certificates.md, the CAA text now says an `issue` property naming letsencrypt.org with no parameters authorizes Let's Encrypt without the limit (#1463).
 - Advice audit of census claims, as credited/labelled/split/flagged/unchanged: `haproxy.md` 0/4/0/12/0, `host.md` 0/6/0/10/0, `memcached.md` 0/5/0/9/0. Also `transactional-email-posture.md` 1/3/0/11/2, `cloudflare.md` 0/5/0/9/0 and `free-certificates.md` 0/4/0/4/4. Flagged ids and wording changes are listed in the pull request. (#1453)
 
 ## 2026-11-28

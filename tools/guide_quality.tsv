@@ -17,7 +17,7 @@ common-mistakes.md	K	P	n/a	?	n/a	n/a	n/a	?	?	n/a	?	SOLID	b4a22108842595f276f0bbb
 connection-poolers.md	C	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	232f8f3ab303f153671ba3111e3f3d3b7e5f76f312b50be2649ce6634f475f8b	2026-11-10	tool	current
 container-hardening.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	3c3a2b0513e478f19b2145f53946ebf15d926f0b03fccd9949c36d107091d609	2026-11-10	tool	current
 cors.md	X	P	?	?	?	P	?	?	?	?	?	SOLID	c6a0500a972fc824695195870eca18b22423d61c291350f437f5a0bbb54dbbd2	2026-11-10	tool	current
-deployment-lifecycle.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	24b3729403b151be8133d29dcd0c5c8d949a2eb5d89064cdc8cbf375c5dafc0b	2026-11-10	tool	current
+deployment-lifecycle.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	4b41abe2a1a394860a47cf18e71b70e84a9c8073bc9f6d2c6ed68aa77445eb9c	2026-11-10	tool	current
 devops-uis.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	a1db82ab5efeec56ed0003606344ed3c9967b535dd2ffae96fb7895a554a6850	2026-11-10	tool	current
 docker.md	S	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	128c12413beacc44269da75cecdbd2c4d963031a7e496fa9745ff693ab3b6d19	2026-11-10	tool	current
 dotnet.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	d93c4663fcd348151476433feff5b65db1646d1133027149b6368e41fda366fb	2026-11-10	tool	current
@@ -26,7 +26,7 @@ elasticsearch.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	2c60af4adbf8b9d1bce7063240887664aa5
 exposure-index.md	K	PARTIAL(M1)	n/a	?	n/a	n/a	n/a	?	?	n/a	?	SOLID	fc349a850673721a26cba080af4cf06e4233e0237b66ebf0dc2a2fdd3ace12ca	2026-11-10	tool	current
 firebase-supabase.md	C	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	be9b0fbebde497b68f19c476b05c9fb00f73296a9afcbe2a56a427ad3258c80d	2026-11-10	tool	current
 forgejo.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	86482ffc965ef84ae4c6aee797f0082e78da6684d8607b790c4d8f1b1de4f8c1	2026-11-10	tool	current
-free-certificates.md	X	P	PARTIAL(A2,A4)	PARTIAL(B2,B3) ?(B1)	PARTIAL(C2,C4) ?(C3)	?(D2)	PARTIAL(E1,E2)	PARTIAL(F2) ?(F1)	PARTIAL(G2,G3) ?(G1)	P	?	SOLID	e4646e9c948f374956a7fcd640b232926c7e670c5cc087b3b18b2ae9266bc92b	2026-11-25	claude+agy-reconciled	current
+free-certificates.md	X	P	PARTIAL(A2,A4)	PARTIAL(B2,B3) ?(B1)	PARTIAL(C2,C4) ?(C3)	?(D2)	PARTIAL(E1,E2)	PARTIAL(F2) ?(F1)	PARTIAL(G2,G3) ?(G1)	P	?	SOLID	7ff4be8cf0467006a2a3433d120d93d485dfdb4b7a5a7681923e7b0e893d1652	2026-11-25	claude+agy-reconciled	current
 frontend-frameworks.md	C	P	PARTIAL(A1,A3,A4)	PARTIAL(B3,B4) ?(B1)	PARTIAL(C1,C4)	PARTIAL(D1) ?(D2)	PARTIAL(E1,E2)	PARTIAL(F2) ?(F1)	PARTIAL(G2) ?(G1)	PARTIAL(H2)	?	SOLID	2345eca53f04ae34f5cb5879fc90b3075e91c8e424a1c678812d14aeaac7c08b	2026-11-25	claude+agy-reconciled	current
 fronting-auth.md	X	P	?	?	?	P	?	?	?	?	?	SOLID	00e8961767c7787bf8311ba1318d61670007ca963403c31e7a009c9aad1b664c	2026-11-10	tool	current
 gitlab.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	6c2b6238596d344de534a079d1ccd6f3715c31be708e7a0fa83e234dbaec32fa	2026-11-10	tool	current
@@ -99,7 +99,7 @@ surrealdb.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	5c0f72010815d1ab578ade07942eb8f44676237
 tailscale.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	d8961ca1c8def372370d66b0622bba8500a0537f36581e1aea8494ebf3568c11	2026-11-10	tool	current
 time-series-metrics-stores.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	b18ec5016cf5967cefce53562caad8331513f75181adac1e3e3e69fbc59d37be	2026-11-10	tool	current
 traefik.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	68a57a292487e7116343504444c6caffc8b1193012efc01bfa56fdbe78e9e283	2026-11-10	tool	current
-transactional-email-posture.md	X	P	?	?	?	P	?	?	?	?	?	SOLID	2230e4600b8369158733e620f7beb98257aa5c3460b75d476a84ffcc450f68da	2026-11-10	tool	current
+transactional-email-posture.md	X	P	?	?	?	P	?	?	?	?	?	SOLID	34c306e5b12a304f567c7e8591631766a60c5eba525e066a8faad51fc0664724	2026-11-10	tool	current
 tunnels.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	f7fbd5b0e0f50a8ecb4c1ebe9a9dc2ca9cc280d381e21632adfdf1a45f5dfa74	2026-11-10	tool	current
 vault.md	S	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	7f83cac927c8195eb871f571af24533b70fcf72ce65f5fb0351d24a48c5d84b6	2026-11-10	tool	current
 vector-databases.md	C	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	05b31845e5800e942df0b9a0c96535584ce589f2fb96cda7fc48ff702e834ca8	2026-11-10	tool	current
