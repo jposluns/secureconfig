@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Kafka listener default 4.3.1, Kafka documentation 4.3, Kafka source 4.3.0, Kafka legacy authorization 3.9, and OpenSSL documentation 3.5; 2 further sources carry no recorded version. Metadata reviewed 2026-09-26; documentation checked September 2026. The guide records 41 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against Kafka listener default 4.3.1, Kafka documentation 4.3, Kafka source 4.3.0, Kafka legacy authorization 3.9, and OpenSSL documentation 3.5; 3 further sources carry no recorded version. Metadata reviewed 2026-09-26; documentation checked September 2026. The guide records 45 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -348,6 +348,56 @@ Redpanda implements the Kafka wire protocol, so the client-side and protocol-lev
 
 Check Redpanda's own references for listener separation, quotas, and logging; the Kafka server configuration additions above are not Redpanda configuration.
 
+## 9. Kafka Connect REST API and Schema Registry
+
+Kafka Connect workers and Confluent Schema Registry each serve their own HTTP API, configured by their own `listeners` setting rather than by the broker listeners above.
+
+Kafka Connect's REST API creates, reconfigures, and deletes connectors. The Kafka 4.3 Connect user guide warns: "By default, the REST API is unsecured and allows anyone that can access it to start and stop connectors. You should only directly expose the REST API to trusted users, otherwise it’s easy to gain arbitrary code execution on Connect workers." With no `listeners` set, the REST API runs on port 8083 over plain HTTP: the Kafka 4.3 default is `http://:8083`, and an empty hostname binds the default interface. In distributed mode, workers also forward requests to the leader over this API, so bind it to a private address the other workers can reach, and restrict it to those workers and the administrators who need it. Add to each worker's properties file, using that worker's own address and files:
+
+```properties
+listeners=https://10.0.0.31:8443
+admin.listeners=
+listeners.https.ssl.keystore.location=/var/private/ssl/connect.keystore.jks
+listeners.https.ssl.keystore.password=REPLACE_WITH_LONG_RANDOM_VALUE
+listeners.https.ssl.key.password=REPLACE_WITH_LONG_RANDOM_VALUE
+listeners.https.ssl.truststore.location=/var/private/ssl/connect.truststore.jks
+listeners.https.ssl.truststore.password=REPLACE_WITH_LONG_RANDOM_VALUE
+listeners.https.ssl.client.auth=required
+connector.client.config.override.policy=Allowlist
+```
+
+With the `listeners.https.` prefix, only the prefixed TLS options apply to the REST API; without it, the REST API uses the worker's `ssl.*` settings. Workers use the same options as HTTPS clients when they forward requests to each other, so with required client certificates, give each worker a certificate the other workers' truststores accept. `ssl.client.auth` defaults to `none`; `required` requires client authentication. The empty `admin.listeners` disables the admin REST API, which otherwise runs on the regular listeners and can set logger levels. The Kafka 4.3 Connect pages document no username/password setting for the REST API; `rest.extension.classes` (empty by default) loads `ConnectRestExtension` classes, which can inject filters for security. Human access goes behind MFA per [mfa.md](mfa.md). Protect the worker properties file like the files in step 2.
+
+By default, connectors can also override the configurations of the Kafka clients that Connect uses internally: `connector.client.config.override.policy` defaults to `All`, "meaning connector configurations can override all client properties". The user guide says: "Since Kafka 4.2.0, it’s recommended to set connector.client.config.override.policy to" `Allowlist`, which "will be the default from Kafka 5.0.0", and to "explicitly only allow configurations that you need to override". With `Allowlist`, list the overrides your connectors need in `connector.client.config.override.allowlist`. The fetched 4.3 configuration page names that setting but documents neither its format nor its default, so check it for your version before relying on it; if no connector needs overrides, the page's `None` policy disallows them. Do not allow class-loading settings unless only trusted users can reach the REST API. The user guide explains: "Keep in mind that configurations that can load classes such as sasl.jaas.config or sasl.login.class should only be allowed if only trusted users can access the REST API as they, by design, enable executing code on the Connect worker". See the [Connect REST API](https://kafka.apache.org/43/kafka-connect/user-guide/), the [Connect worker configuration reference](https://kafka.apache.org/43/configuration/kafka-connect-configs/), and the [tagged distribution example](https://github.com/apache/kafka/blob/4.3.0/config/connect-distributed.properties).
+
+Schema Registry's `listeners` default is `http://0.0.0.0:8081`, plain HTTP on the wildcard address. Confluent notes that relatively few services need access to it and they are likely internal, so restrict it with firewall rules, network segmentation, or both. Serve HTTPS only and require HTTP Basic authentication. In `schema-registry.properties`, using each instance's own address and files:
+
+```properties
+listeners=https://10.0.0.41:8081
+inter.instance.protocol=https
+ssl.keystore.location=/var/private/ssl/schema-registry.keystore.jks
+ssl.keystore.password=REPLACE_WITH_LONG_RANDOM_VALUE
+ssl.key.password=REPLACE_WITH_LONG_RANDOM_VALUE
+ssl.truststore.location=/var/private/ssl/schema-registry.truststore.jks
+ssl.truststore.password=REPLACE_WITH_LONG_RANDOM_VALUE
+authentication.method=BASIC
+authentication.roles=sr-user
+authentication.realm=SchemaRegistry-Props
+```
+
+`inter.instance.protocol` defaults to `http`; `https` makes instances call each other over HTTPS using the keystore and truststore settings. That setting is ignored when `inter.instance.listener.name` is also set: "If inter.instance.protocol and inter.instance.listener.name are both set, inter.instance.listener.name takes precedence". If you set `inter.instance.listener.name`, make sure the listener it names serves HTTPS. For a named listener, the configuration reference says to "set listener.protocol.map=INTERNAL:https so Schema Registry knows which scheme to use for the INTERNAL listener". For `host.name`, the reference says: "Make sure to set this if running Schema Registry with multiple nodes". It adds: "If host.name is set in a multi Schema Registry node environment, it must resolve to a valid location or URL from the other Schema Registry instance(s) to ensure communication between the nodes". To migrate a running cluster, Confluent's order is: add the HTTPS listener, set `inter.instance.protocol=https` on all nodes, then remove the HTTP listener from `listeners` on all nodes, with a rolling bounce after each step. An authenticated user must belong to at least one role in `authentication.roles`. `authentication.realm` must match a section of the JAAS file passed to the server with `-Djava.security.auth.login.config`; with the `PropertyFileLoginModule`, that section names the password file. Confluent recommends HTTPS with Basic authentication because the Basic protocol passes credentials in plain text. Protect the JAAS file, the password file, and the properties file like the files in step 2. Clients then set `basic.auth.credentials.source=USER_INFO` and `basic.auth.user.info` in their own protected configuration, with `schema.registry.url` pointing at the HTTPS listener. Authorization beyond role membership is provided through the Schema Registry Security Plugin for Confluent Platform, and "The Schema Registry security plugins require a Confluent Enterprise license". See the [Schema Registry configuration reference](https://docs.confluent.io/platform/current/schema-registry/installation/config.html) and [Secure Schema Registry](https://docs.confluent.io/platform/current/schema-registry/security/index.html); neither page states the Confluent Platform version it describes.
+
+The reachability checks in Verify take one `host:port` per run. Run them for every address and port these services publish, on each Connect worker and each Schema Registry instance:
+
+- Every entry in each worker's `listeners`, at every address on the host when the entry binds a wildcard. The configuration reference says: "Specify hostname as 0.0.0.0 to bind to all interfaces. Leave hostname empty to bind to default interface."
+- The old port 8083 on each worker after moving its REST API to 8443, and the new port 8443.
+- Any `admin.listeners` entry, if you give the admin REST API its own listener instead of disabling it.
+- Every `rest.advertised.host.name` and `rest.advertised.port` pair, and the listener `rest.advertised.listener` selects; these are what is "given out to other workers to connect to".
+- Every entry in each Schema Registry instance's `listeners`, including named listeners such as the configuration reference's own example `listeners=https://0.0.0.0:8081,INTERNAL://0.0.0.0:8082`, the old HTTP listener after migrating to HTTPS, and the `host.name` address.
+- Every IPv4 and IPv6 address on each host, because the defaults bind the default interface (Connect) or `0.0.0.0` (Schema Registry).
+
+These checks do not cover JMX or other management ports, the Kafka broker and controller listeners (checked earlier in this guide's Verify section), the Kafka client connections that Connect and Schema Registry make to the brokers, ports that connector plugins open, or whether either API enforces HTTPS, client certificates, Basic authentication or authorization.
+
 ## Verify
 
 REASONED: Service-comparison prerequisites and overall scope; live Kafka comparisons are unavailable because a Kafka deployment opens listeners, which the authoring host forbids without an isolated network namespace, and none was available. The authoring environment therefore has no Kafka broker or KRaft controller deployment, deployed node certificates, provisioned client principals, external test hosts, quota metrics or collected broker/controller logs. The locally executed stub, parser and certificate checks below do not demonstrate deployment exposure. The bash -n, ShellCheck, guard, stub and fixture-log runs below of the ten guarded blocks used an earlier form of those blocks, whose placeholder refusal arm left each subshell with status 0 and whose paste and value-count refusals exited with status 1. Those runs did not cover the current form, whose placeholder, paste and value-count refusals leave each subshell with status 2 and which the gate suite's bash -n and ShellCheck 0.11.0 passes cover. That earlier form also exited with status 1 after a failed control, check or cleanup that was not a finding, and its three blocks with temporary ACLs or topics stopped before their cleanup; the current form exits with status 3 after such a failure, and those three blocks run their cleanup before they exit. The marker round-trip, deny-by-default and topic-creation blocks changed again after those runs: every ACL removal now passes `--force`, the deny-by-default block removes its temporary topic ACL outside its probes whatever the positive control reports, and the topic-creation cleanup message changed; those runs did not cover that current form either. The listener-inventory and client TLS block changed again after those runs: it now checks `command -v ss` before running `ss -tlnp` and refuses with status 2 when `ss` is not installed, so those runs covered an earlier form of it, and its current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs. Expect exposed access and fixed enforcement as specified by each check, per the guide's cited Kafka security overview (Kafka 4.3 documentation).
@@ -355,7 +405,7 @@ This guide has not been demonstrated against a running Kafka cluster. The servic
 
 REASONED: exit status meanings, per CONTRIBUTING.md rule 6. A block that sets its exit status uses 0 for a pass, or for an observation the block cannot classify and says so; 1 for a finding; 2 for a guard refusal; and 3 for a failed or inconclusive check.
 
-REASONED: Historical local-run narrative; live Kafka comparisons require a Kafka broker or KRaft controller deployment, which opens listeners; the authoring host forbids that without an isolated network namespace, and none was available during marking review (October 2026). The original runs and tagged-parser comparison are not independently authenticated by this review. Local runs during marking review (October 2026) gave empty successful bash -n and ShellCheck 0.11.0 output for all ten Verify shell blocks, YAML OK, eleven properties lexical OK results and metadata JSON OK; six unsafe inputs per block printed not probing without stub calls. Substituted inputs reached stubs for service commands and grep over fixture logs for the logging block. The marking-review bash -n, ShellCheck, guard, stub and fixture-log runs of the ten guarded blocks used an earlier form of those blocks, whose placeholder refusal arm left each subshell with status 0 and whose paste and value-count refusals exited with status 1. Those runs did not cover the current form, whose placeholder, paste and value-count refusals leave each subshell with status 2 and which the gate suite's bash -n and ShellCheck 0.11.0 passes cover. That earlier form also exited with status 1 after a failed control, check or cleanup that was not a finding, and its three blocks with temporary ACLs or topics stopped before their cleanup; the current form exits with status 3 after such a failure, and those three blocks run their cleanup before they exit. The marker round-trip, deny-by-default and topic-creation blocks changed again after those runs: every ACL removal now passes `--force`, the deny-by-default block removes its temporary topic ACL outside its probes whatever the positive control reports, and the topic-creation cleanup message changed; those runs did not cover that current form either. The listener-inventory and client TLS block changed again after those runs: it now checks `command -v ss` before running `ss -tlnp` and refuses with status 2 when `ss` is not installed, so those runs covered an earlier form of it, and its current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs. No live enforcement was observed; the service expectations remain source reasoning per the guide's cited Kafka security overview (Kafka 4.3 documentation).
+REASONED: Historical local-run narrative; live Kafka comparisons require a Kafka broker or KRaft controller deployment, which opens listeners; the authoring host forbids that without an isolated network namespace, and none was available during marking review (October 2026). The original runs and tagged-parser comparison are not independently authenticated by this review. Local runs during marking review (October 2026) gave empty successful bash -n and ShellCheck 0.11.0 output for all ten Verify shell blocks that existed then, YAML OK, eleven properties lexical OK results and metadata JSON OK; six unsafe inputs per block printed not probing without stub calls. The two step 9 reachability blocks were added later, and their own November 2026 runs are recorded at those blocks. Substituted inputs reached stubs for service commands and grep over fixture logs for the logging block. The marking-review bash -n, ShellCheck, guard, stub and fixture-log runs of the ten guarded blocks used an earlier form of those blocks, whose placeholder refusal arm left each subshell with status 0 and whose paste and value-count refusals exited with status 1. Those runs did not cover the current form, whose placeholder, paste and value-count refusals leave each subshell with status 2 and which the gate suite's bash -n and ShellCheck 0.11.0 passes cover. That earlier form also exited with status 1 after a failed control, check or cleanup that was not a finding, and its three blocks with temporary ACLs or topics stopped before their cleanup; the current form exits with status 3 after such a failure, and those three blocks run their cleanup before they exit. The marker round-trip, deny-by-default and topic-creation blocks changed again after those runs: every ACL removal now passes `--force`, the deny-by-default block removes its temporary topic ACL outside its probes whatever the positive control reports, and the topic-creation cleanup message changed; those runs did not cover that current form either. The listener-inventory and client TLS block changed again after those runs: it now checks `command -v ss` before running `ss -tlnp` and refuses with status 2 when `ss` is not installed, so those runs covered an earlier form of it, and its current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs. No live enforcement was observed; the service expectations remain source reasoning per the guide's cited Kafka security overview (Kafka 4.3 documentation).
 Locally, the shell blocks passed `bash -n`, ShellCheck, and the repository's guard-convention scanner. YAML parsing, properties lexical checks, and the bracket-free SCRAM value's match against the tagged parser expression were checked. For each of the ten guarded blocks, six unsafe inputs were exercised: the original placeholder, an embedded placeholder, each angle bracket, an `example.com` hostname, and an empty value. All rejected without executing a probe. Isolated positive controls confirmed that a substituted value reaches each guard's intended arm. These are bounded local results, not a claim of aggregate bypass resistance or Kafka enforcement. The shell-block runs recorded in this paragraph, in marking review and in the original local pass, used an earlier form of the ten guarded blocks, whose placeholder refusal arm left each subshell with status 0 and whose paste and value-count refusals exited with status 1. Those runs did not cover the current form, whose placeholder, paste and value-count refusals leave each subshell with status 2 and which the gate suite's bash -n and ShellCheck 0.11.0 passes cover. That earlier form also exited with status 1 after a failed control, check or cleanup that was not a finding, and its three blocks with temporary ACLs or topics stopped before their cleanup; the current form exits with status 3 after such a failure, and those three blocks run their cleanup before they exit. The marker round-trip, deny-by-default and topic-creation blocks changed again after those runs: every ACL removal now passes `--force`, the deny-by-default block removes its temporary topic ACL outside its probes whatever the positive control reports, and the topic-creation cleanup message changed; those runs did not cover that current form either. If the original local pass also covered the step 3 cluster ID block and the step 4 grant removals, it covered earlier forms of both: the cluster ID block now formats storage inside an `if` instead of ending with `|| exit 1`, the grant removals now pass `--force`, and that pass did not cover either current form, which the gate suite's bash -n and ShellCheck 0.11.0 passes cover. The listener-inventory and client TLS block changed again after every run recorded in this paragraph: it now checks `command -v ss` before running `ss -tlnp` and refuses with status 2 when `ss` is not installed, so those runs covered an earlier form of it, and its current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs.
 
 REASONED: Whole-block substitution and network vantage; live Kafka comparisons are unavailable because a Kafka deployment opens listeners, which the authoring host forbids without an isolated network namespace, and none was available; the authoring environment therefore has no Kafka node network namespaces or second host for public IPv4/IPv6 and allowed/disallowed network comparisons. All ten blocks passed syntax/lint; six unsafe inputs printed not probing without stub calls, and wrong marker or value count exited 1. Those runs used an earlier form of the ten blocks, whose placeholder refusal arm left each subshell with status 0 and whose paste and value-count refusals exited with status 1. Those runs did not cover the current form, whose placeholder, paste and value-count refusals leave each subshell with status 2 and which the gate suite's bash -n and ShellCheck 0.11.0 passes cover. That earlier form also exited with status 1 after a failed control, check or cleanup that was not a finding, and its three blocks with temporary ACLs or topics stopped before their cleanup; the current form exits with status 3 after such a failure, and those three blocks run their cleanup before they exit. The marker round-trip, deny-by-default and topic-creation blocks changed again after those runs: every ACL removal now passes `--force`, the deny-by-default block removes its temporary topic ACL outside its probes whatever the positive control reports, and the topic-creation cleanup message changed; those runs did not cover that current form either. The listener-inventory and client TLS block changed again after those runs: it now checks `command -v ss` before running `ss -tlnp` and refuses with status 2 when `ss` is not installed, so those runs covered an earlier form of it, and its current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs. Expect exposed reachability versus blocked unauthorized paths with working authorized controls, per the guide's cited Listener configuration (controller listener, combined-node requirement, protocol map) (Kafka 4.3 documentation).
@@ -837,14 +887,147 @@ The block checks the DEBUG outcome. Repeat the same requests at INFO to establis
 )
 ```
 
+### Connect REST and Schema Registry reachability
+
+REASONED: scope and procedure of the reachability pair below; no Kafka Connect worker, Schema Registry instance, or host on an allowed or disallowed network exists in the authoring environment, because a Connect worker or Schema Registry deployment opens listeners, which the authoring host forbids without an isolated network namespace, and none was available. Run both blocks once for each `host:port` in step 9's coverage list, substituting inside the quotes on each `set --` line. First run the allowed-host block from a host that must reach the API, such as another worker, another Schema Registry instance or an administrator host. It exits 0 when the port answers or accepts the connection, and 3 when it gets no answer, because a stopped service, a wrong `host:port` and a host that is not actually allowed all look like a blocked port. Then run the disallowed-network block from a network that must not reach the API, answering `yes` on its `set --` line only if the allowed-host block exited 0 for the same `host:port`. In the exposed default, the disallowed network gets an HTTP status, or a connection the server accepts and then closes, stalls or answers with non-HTTP bytes; the block prints a finding and exits 1. In the fixed state, the disallowed network gets a refusal or a connect timeout. The block exits 0 only with `yes`, and only when curl reports a refused connection or a connect timeout that is not a name-resolution timeout; otherwise it exits 3 and says why. A DNS failure or resolver timeout, a local `No route to host` or `Network is unreachable`, and any other failure before a connection give 3, because they say nothing about filtering in front of the service. Expected outcomes follow the guide's cited Kafka Connect worker configuration reference (`listeners` default `http://:8083`, wildcard and empty-hostname binding) (Kafka 4.3 documentation), Schema Registry configuration reference (`listeners` default `http://0.0.0.0:8081`) and Secure Schema Registry (restrict access with firewall rules, network segmentation, or both).
+
+REASONED: local evidence for the two blocks below and its limits; no Connect worker, Schema Registry instance or second host was available, so no real Connect or Schema Registry response was observed and nobody has yet observed either block against a live service. In November 2026, bash -n and ShellCheck 0.11.0 exited 0 with no output for both blocks. A stub curl placed first on PATH by a test script gave these results. Guards, status 2 with no probe, on the allowed-host block: the unsubstituted placeholder, an embedded placeholder, each angle bracket, an empty value, a missing `set --` line, two values, a bare host, and an empty, non-numeric, 0, 65536 or six-digit port. Also refused with status 2 on that block: a URL with a scheme, a user part, a space, an unbracketed IPv6 address, a bracketed IPv6 address without a port, a missing host, `Example.COM`, `api.EXAMPLE.net`, `x.example.org.`, a missing curl, curl 7.74.0 or 7.9.8, and an unreadable curl version. On the disallowed-network block: the unsubstituted placeholders, an unsubstituted control answer, a control answer other than `yes` or `no`, a bare host, `SR.Example.Com`, a missing curl and curl 7.68.0. Allowed-host block: refusal, connect timeout, DNS failure and empty output gave 3; an accepted connection that closed, stalled or returned non-HTTP bytes, and HTTP 200 or 400, gave 0. The disallowed-network block was revised later in November 2026 to separate resolution and local routing failures. bash -n and ShellCheck 0.11.0 again exited 0 with no output, and a stub curl that reported version 8.5.0 and printed messages written for the test, not taken from a real curl, gave the following. `Connection refused` (exit 7) and `Connection timed out after 5001 milliseconds` (exit 28) gave 0 with `yes` and 3 with `no`. `Resolving timed out` (exit 28), `No route to host`, `Network is unreachable` and `Couldn't connect to server` (exit 7), a DNS failure (exit 6) and empty output gave 3. An empty reply after an accepted connection and HTTP 200 gave 1. The blocks separate "no connection" from "accepted connection" by curl's `%{time_connect}`, which they read as 0.000000 when no TCP connection completed; that reading comes from curl's write-out documentation, which is not among this guide's cited pages, and was exercised only with the stub. The message texts the disallowed-network block matches are this guide's reading of curl's wording, not taken from a cited page, and were exercised only with the stub; a curl that words a refusal or a connect timeout differently gets 3, never 0. Both blocks refuse with status 2 when curl is older than 7.75.0, which added `%{exitcode}` and `%{errormsg}`.
+
+REASONED: what the pair does not establish; the missing prerequisites are the live Connect worker, Schema Registry instance and network vantages named above. The `yes` answer is your own record that the allowed-host block passed, and the disallowed-network block cannot check it. A refusal or timeout describes this vantage only: a firewall on this host itself that drops the traffic looks the same as one in front of the service, and the block does not check that the name resolved to the address the allowed host reached, so give that address as an IP literal when split-horizon DNS is possible. Both blocks send plain HTTP, so they test reachability only: they do not show that a listener serves HTTPS only, requires client certificates, requires Basic authentication or authorizes requests, because the cited pages document no response for an unauthenticated Schema Registry request and a Connect client-certificate probe needs the TLS checks used for the broker listeners. A refusal or timeout from the disallowed network is still not proof of filtering; correlate it with network policy evidence, as for `INTERNAL` above.
+
+```bash
+# REASONED: allowed-host positive control for one Connect REST or Schema Registry host:port; no Connect worker, Schema Registry instance or allowed host exists in the authoring environment; bash -n, ShellCheck 0.11.0 and stub-curl runs only (November 2026)
+(
+  set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_API_HOST:PORT'
+  [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
+  shift
+  [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+  case "$1" in
+    *REPLACE_WITH_*|*'<'*|*'>'*|*/*|*@*|*' '*|*'?'*|*'#'*|"")
+      echo "substitute one API host:port inside the quotes on the set -- line; not probing"; exit 2 ;;
+  esac
+  case "$1" in
+    \[*\]:*) set -- "$1" "${1##*\]:}" ;;
+    *:*:*|*\[*|*\]*|:*) echo "give host:port, with an IPv6 address in brackets; not probing"; exit 2 ;;
+    *:*) set -- "$1" "${1##*:}" ;;
+    *) echo "give host:port with a numeric port; not probing"; exit 2 ;;
+  esac
+  case "$2" in
+    ''|*[!0123456789]*|??????*) echo "the port must be a number from 1 to 65535; not probing"; exit 2 ;;
+  esac
+  if [ "$2" -lt 1 ] || [ "$2" -gt 65535 ]; then
+    echo "the port must be a number from 1 to 65535; not probing"; exit 2
+  fi
+  set -- "$1" "$2" "$(printf '%s' "${1%:*}" | tr '[:upper:]' '[:lower:]')"
+  [ -n "$3" ] || { echo "could not read the host name; not probing"; exit 2; }
+  case "${3%.}" in
+    example.com|*.example.com|example.net|*.example.net|example.org|*.example.org)
+      echo "example.com, example.net and example.org are documentation names; substitute your own host; not probing"; exit 2 ;;
+  esac
+  command -v curl >/dev/null 2>&1 || { echo "curl is not installed; not probing"; exit 2; }
+  set -- "$1" "$2" "$3" "$(curl --version 2>/dev/null)"
+  case "${4#curl }" in
+    [0123456].*|7.[0123456789].*|7.[0123456][0123456789].*|7.7[01234].*)
+      echo "this curl is older than 7.75.0, which added %{exitcode} and %{errormsg}; not probing"; exit 2 ;;
+    [123456789]*.[0123456789]*) ;;
+    *) echo "could not read the curl version; not probing"; exit 2 ;;
+  esac
+  set -- "$1" "$(curl -q -g -s -o /dev/null --noproxy '*' --connect-timeout 5 --max-time 20 \
+    -w '%{http_code} %{time_connect} %{exitcode} err=%{errormsg}' "http://$1/")"
+  echo "allowed-host result for $1: $2"
+  case "$2" in
+    '000 0'[.,]'000000 7 '*|'000 0'[.,]'000000 28 '*)
+      echo "INCONCLUSIVE: no answer from this allowed host. The service may be stopped, the host:port may be wrong, or this host may not be allowed after all. A no-answer from a disallowed network cannot count as fixed until this control passes"; exit 3 ;;
+    '000 0'[.,]'000000 '*)
+      echo "INCONCLUSIVE: DNS, local or other curl failure before any connection; inspect the diagnostic"; exit 3 ;;
+    '000 '*)
+      echo "CONTROL PASSED: the port accepted a TCP connection from this allowed host but returned no HTTP status (expected for a plain-HTTP request to a TLS listener)"; exit 0 ;;
+    [0123456789][0123456789][0123456789]' '*)
+      echo "CONTROL PASSED: the port answered this allowed host with an HTTP status; this pair does not check HTTPS-only serving or authentication"; exit 0 ;;
+    *)
+      echo "INCONCLUSIVE: curl produced no parsable result; inspect the diagnostic"; exit 3 ;;
+  esac
+)
+```
+
+```bash
+# REASONED: disallowed-network reachability of one Connect REST or Schema Registry host:port; no Connect worker, Schema Registry instance or second host on a disallowed network exists in the authoring environment; bash -n, ShellCheck 0.11.0 and stub-curl runs only (November 2026)
+(
+  set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_API_HOST:PORT' 'REPLACE_WITH_yes_OR_no'
+  [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
+  shift
+  [ "$#" -eq 2 ] || { echo "the set -- line needs exactly 2 values; not probing"; exit 2; }
+  case "$1" in
+    *REPLACE_WITH_*|*'<'*|*'>'*|*/*|*@*|*' '*|*'?'*|*'#'*|"")
+      echo "substitute one API host:port inside the quotes on the set -- line; not probing"; exit 2 ;;
+  esac
+  case "$2" in
+    yes|no) ;;
+    *) echo "answer yes or no on the set -- line: did the allowed-host block exit 0 for this same host:port?; not probing"; exit 2 ;;
+  esac
+  case "$1" in
+    \[*\]:*) set -- "$1" "$2" "${1##*\]:}" ;;
+    *:*:*|*\[*|*\]*|:*) echo "give host:port, with an IPv6 address in brackets; not probing"; exit 2 ;;
+    *:*) set -- "$1" "$2" "${1##*:}" ;;
+    *) echo "give host:port with a numeric port; not probing"; exit 2 ;;
+  esac
+  case "$3" in
+    ''|*[!0123456789]*|??????*) echo "the port must be a number from 1 to 65535; not probing"; exit 2 ;;
+  esac
+  if [ "$3" -lt 1 ] || [ "$3" -gt 65535 ]; then
+    echo "the port must be a number from 1 to 65535; not probing"; exit 2
+  fi
+  set -- "$1" "$2" "$3" "$(printf '%s' "${1%:*}" | tr '[:upper:]' '[:lower:]')"
+  [ -n "$4" ] || { echo "could not read the host name; not probing"; exit 2; }
+  case "${4%.}" in
+    example.com|*.example.com|example.net|*.example.net|example.org|*.example.org)
+      echo "example.com, example.net and example.org are documentation names; substitute your own host; not probing"; exit 2 ;;
+  esac
+  command -v curl >/dev/null 2>&1 || { echo "curl is not installed; not probing"; exit 2; }
+  set -- "$1" "$2" "$3" "$4" "$(curl --version 2>/dev/null)"
+  case "${5#curl }" in
+    [0123456].*|7.[0123456789].*|7.[0123456][0123456789].*|7.7[01234].*)
+      echo "this curl is older than 7.75.0, which added %{exitcode} and %{errormsg}; not probing"; exit 2 ;;
+    [123456789]*.[0123456789]*) ;;
+    *) echo "could not read the curl version; not probing"; exit 2 ;;
+  esac
+  set -- "$1" "$2" "$(curl -q -g -s -o /dev/null --noproxy '*' --connect-timeout 5 --max-time 20 \
+    -w '%{http_code} %{time_connect} %{exitcode} err=%{errormsg}' "http://$1/")"
+  echo "disallowed-network result for $1: $3"
+  case "$3" in
+    '000 0'[.,]'000000 7 '*|'000 0'[.,]'000000 28 '*)
+      case "$3" in
+        *Resolv*|*resolv*)
+          echo "INCONCLUSIVE: name resolution did not finish here, so this host:port was never tried and this is no evidence of filtering. Fix name resolution from here, or give the address the allowed-host block reached"; exit 3 ;;
+        '000 0'[.,]'000000 7 '*'Connection refused'*|'000 0'[.,]'000000 28 '*) ;;
+        *)
+          echo "INCONCLUSIVE: no connection, but curl does not report a refusal (for example no route to host or an unreachable network on this host, or a curl that words a refusal differently), and a local routing failure looks the same; inspect the diagnostic"; exit 3 ;;
+      esac
+      if [ "$2" = yes ]; then
+        echo "No answer from here. This counts as fixed only because you confirmed that the same host:port answered the allowed-host block; it describes this vantage only, so correlate it with network policy evidence"; exit 0
+      fi
+      echo "INCONCLUSIVE: no answer from here, but a stopped service, a wrong host:port and a filtered port look the same. Run the allowed-host block for this host:port; this counts as fixed only if the port answered there"; exit 3 ;;
+    '000 0'[.,]'000000 '*)
+      echo "INCONCLUSIVE: DNS, local or other curl failure before any connection; inspect the diagnostic"; exit 3 ;;
+    '000 '*)
+      echo "FINDING: the port accepted a TCP connection from a network that must not reach this API"; exit 1 ;;
+    [0123456789][0123456789][0123456789]' '*)
+      echo "FINDING: an HTTP status came back from a network that must not reach this API"; exit 1 ;;
+    *)
+      echo "INCONCLUSIVE: curl produced no parsable result; inspect the diagnostic"; exit 3 ;;
+  esac
+)
+```
+
 ### REASONED service checks
 
-REASONED: Service-check inventory and evidence boundary; live Kafka comparisons are unavailable because a Kafka deployment opens listeners, which the authoring host forbids without an isolated network namespace, and none was available. The authoring environment therefore has no Kafka broker or KRaft controller deployment, deployed node certificates, provisioned client principals, external test hosts, quota metrics or collected broker/controller logs. Ten blocks passed syntax/lint; unsafe inputs printed not probing, stub comparisons exercised the documented branches, and local certificate verification accepted/rejected matching/wrong hostnames. The syntax/lint, guard and stub runs used an earlier form of the ten blocks, whose placeholder refusal arm left each subshell with status 0 and whose paste and value-count refusals exited with status 1. Those runs did not cover the current form, whose placeholder, paste and value-count refusals leave each subshell with status 2 and which the gate suite's bash -n and ShellCheck 0.11.0 passes cover. That earlier form also exited with status 1 after a failed control, check or cleanup that was not a finding, and its three blocks with temporary ACLs or topics stopped before their cleanup; the current form exits with status 3 after such a failure, and those three blocks run their cleanup before they exit. The marker round-trip, deny-by-default and topic-creation blocks changed again after those runs: every ACL removal now passes `--force`, the deny-by-default block removes its temporary topic ACL outside its probes whatever the positive control reports, and the topic-creation cleanup message changed; those runs did not cover that current form either. The listener-inventory and client TLS block changed again after those runs: it now checks `command -v ss` before running `ss -tlnp` and refuses with status 2 when `ss` is not installed, so those runs covered an earlier form of it, and its current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs. Expect the exposed/fixed outcomes listed in the table, per the guide's cited Kafka security overview (Kafka 4.3 documentation); real listeners, identities, quotas, quorum and logs remain unobserved.
+REASONED: Service-check inventory and evidence boundary; live Kafka comparisons are unavailable because a Kafka deployment opens listeners, which the authoring host forbids without an isolated network namespace, and none was available. The authoring environment therefore has no Kafka broker or KRaft controller deployment, deployed node certificates, provisioned client principals, external test hosts, quota metrics or collected broker/controller logs. Ten blocks passed syntax/lint in runs that predate the two step 9 reachability blocks, whose own runs are recorded under their heading above; unsafe inputs printed not probing, stub comparisons exercised the documented branches, and local certificate verification accepted/rejected matching/wrong hostnames. The syntax/lint, guard and stub runs used an earlier form of the ten blocks, whose placeholder refusal arm left each subshell with status 0 and whose paste and value-count refusals exited with status 1. Those runs did not cover the current form, whose placeholder, paste and value-count refusals leave each subshell with status 2 and which the gate suite's bash -n and ShellCheck 0.11.0 passes cover. That earlier form also exited with status 1 after a failed control, check or cleanup that was not a finding, and its three blocks with temporary ACLs or topics stopped before their cleanup; the current form exits with status 3 after such a failure, and those three blocks run their cleanup before they exit. The marker round-trip, deny-by-default and topic-creation blocks changed again after those runs: every ACL removal now passes `--force`, the deny-by-default block removes its temporary topic ACL outside its probes whatever the positive control reports, and the topic-creation cleanup message changed; those runs did not cover that current form either. The listener-inventory and client TLS block changed again after those runs: it now checks `command -v ss` before running `ss -tlnp` and refuses with status 2 when `ss` is not installed, so those runs covered an earlier form of it, and its current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs. Expect the exposed/fixed outcomes listed in the table, per the guide's cited Kafka security overview (Kafka 4.3 documentation); real listeners, identities, quotas, quorum and logs remain unobserved.
 The checks below remain REASONED from the cited Kafka documentation and pinned sources. No live service behavior is claimed.
 
 | Scope | Exposed/fixed checks and prerequisites | Status |
 | --- | --- | --- |
-| Kafka controls | REASONED: Entire service-check inventory; live Kafka comparisons are unavailable because a Kafka deployment opens listeners, which the authoring host forbids without an isolated network namespace, and none was available. The authoring environment therefore has no Kafka broker or KRaft controller deployment, deployed node certificates, provisioned client principals, external test hosts, quota metrics or collected broker/controller logs. Ten blocks passed bash -n and ShellCheck 0.11.0; six unsafe inputs per block printed not probing without stub calls. Stub comparisons printed findings for accepted unauthorized operations and the intended denial messages for fixed responses; fixture logs matched or reported missing records. Those bash -n, ShellCheck, guard, stub and fixture-log runs used an earlier form of the ten blocks, whose placeholder refusal arm left each subshell with status 0 and whose paste and value-count refusals exited with status 1. Those runs did not cover the current form, whose placeholder, paste and value-count refusals leave each subshell with status 2 and which the gate suite's bash -n and ShellCheck 0.11.0 passes cover. That earlier form also exited with status 1 after a failed control, check or cleanup that was not a finding, and its three blocks with temporary ACLs or topics stopped before their cleanup; the current form exits with status 3 after such a failure, and those three blocks run their cleanup before they exit. The marker round-trip, deny-by-default and topic-creation blocks changed again after those runs: every ACL removal now passes `--force`, the deny-by-default block removes its temporary topic ACL outside its probes whatever the positive control reports, and the topic-creation cleanup message changed; those runs did not cover that current form either. The listener-inventory and client TLS block changed again after those runs: it now checks `command -v ss` before running `ss -tlnp` and refuses with status 2 when `ss` is not installed, so those runs covered an earlier form of it, and its current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs. Local OpenSSL printed OK/hostname mismatch. Expect the exposed/fixed outcomes detailed above; live network, Kafka, quorum, quota and log-generation evidence remains unavailable, per the guide's cited sources (part 1 of 2): Kafka security overview (Kafka 4.3 documentation); Authorization and ACLs (`allow.everyone.if.no.acl.found`, resource-pattern-type) (Kafka 4.3 documentation). The guide's cited sources for the same expectation and evidence limit as part 1 (part 2 of 2): Kafka monitoring and quota-throttle metrics (Kafka 4.3 documentation); and StandardAuthorizer audit levels and message fields, tagged 4.3.0. Run every REASONED check above on a pinned Kafka deployment. Cover (part 1 of 3): namespace inventory and real IPv4/IPv6 exposure; client TLS and plaintext refusal; correct and wrong SCRAM credentials; marker round trip; authenticated low-user topic denial with no matching ACL; writer/reader separation and application-create denial with administrator success. The run on that pinned Kafka deployment is to cover (part 2 of 3): allowed/disallowed networks for each listener; valid, missing, and untrusted internal certificates; healthy replication and controller quorum after bootstrap; producer, consumer, request-time, and conditional partition-mutation quotas with matched bounded workloads and throttle metrics. The run on that pinned Kafka deployment is to cover (part 3 of 3): simultaneous-connection and connection-creation limits while internal traffic remains healthy; and INFO/DEBUG authorization records collected from brokers and controllers, plus authentication-failure records. Record commands, versions, diagnostics, matched positive controls, and cleanup. Configuration inspection alone does not demonstrate service behavior. | REASONED from the cited documentation and pinned sources; service behavior is not demonstrated. |
+| Kafka controls | REASONED: Entire service-check inventory; live Kafka comparisons are unavailable because a Kafka deployment opens listeners, which the authoring host forbids without an isolated network namespace, and none was available. The authoring environment therefore has no Kafka broker or KRaft controller deployment, deployed node certificates, provisioned client principals, external test hosts, quota metrics or collected broker/controller logs. Ten blocks passed bash -n and ShellCheck 0.11.0 in runs that predate the two step 9 reachability blocks; six unsafe inputs per block printed not probing without stub calls. Stub comparisons printed findings for accepted unauthorized operations and the intended denial messages for fixed responses; fixture logs matched or reported missing records. Those bash -n, ShellCheck, guard, stub and fixture-log runs used an earlier form of the ten blocks, whose placeholder refusal arm left each subshell with status 0 and whose paste and value-count refusals exited with status 1. Those runs did not cover the current form, whose placeholder, paste and value-count refusals leave each subshell with status 2 and which the gate suite's bash -n and ShellCheck 0.11.0 passes cover. That earlier form also exited with status 1 after a failed control, check or cleanup that was not a finding, and its three blocks with temporary ACLs or topics stopped before their cleanup; the current form exits with status 3 after such a failure, and those three blocks run their cleanup before they exit. The marker round-trip, deny-by-default and topic-creation blocks changed again after those runs: every ACL removal now passes `--force`, the deny-by-default block removes its temporary topic ACL outside its probes whatever the positive control reports, and the topic-creation cleanup message changed; those runs did not cover that current form either. The listener-inventory and client TLS block changed again after those runs: it now checks `command -v ss` before running `ss -tlnp` and refuses with status 2 when `ss` is not installed, so those runs covered an earlier form of it, and its current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs. Local OpenSSL printed OK/hostname mismatch. Expect the exposed/fixed outcomes detailed above; live network, Kafka, quorum, quota and log-generation evidence remains unavailable, per the guide's cited sources (part 1 of 2): Kafka security overview (Kafka 4.3 documentation); Authorization and ACLs (`allow.everyone.if.no.acl.found`, resource-pattern-type) (Kafka 4.3 documentation). The guide's cited sources for the same expectation and evidence limit as part 1 (part 2 of 2): Kafka monitoring and quota-throttle metrics (Kafka 4.3 documentation); and StandardAuthorizer audit levels and message fields, tagged 4.3.0. Run every REASONED check above on a pinned Kafka deployment. Cover (part 1 of 3): namespace inventory and real IPv4/IPv6 exposure; client TLS and plaintext refusal; correct and wrong SCRAM credentials; marker round trip; authenticated low-user topic denial with no matching ACL; writer/reader separation and application-create denial with administrator success. The run on that pinned Kafka deployment is to cover (part 2 of 3): allowed/disallowed networks for each listener; valid, missing, and untrusted internal certificates; healthy replication and controller quorum after bootstrap; producer, consumer, request-time, and conditional partition-mutation quotas with matched bounded workloads and throttle metrics. The run on that pinned Kafka deployment is to cover (part 3 of 3): simultaneous-connection and connection-creation limits while internal traffic remains healthy; and INFO/DEBUG authorization records collected from brokers and controllers, plus authentication-failure records. Record commands, versions, diagnostics, matched positive controls, and cleanup. Configuration inspection alone does not demonstrate service behavior. | REASONED from the cited documentation and pinned sources; service behavior is not demonstrated. |
+| Connect REST and Schema Registry reachability | REASONED: allowed-host and disallowed-network reachability of every Connect REST and Schema Registry address and port in step 9's coverage list; the authoring environment has no Connect worker, Schema Registry instance, or host on an allowed or disallowed network. Exposed: from the disallowed network, any HTTP status or accepted connection prints a finding with status 1. Fixed: the allowed-host block exits 0 and the disallowed network gets a refusal or connect timeout, which exits 0 only when the reader answers `yes` for that control and 3 otherwise. bash -n, ShellCheck 0.11.0 and stub-curl runs only (November 2026), per the guide's cited Kafka Connect worker configuration reference (Kafka 4.3 documentation) and Schema Registry configuration reference. HTTPS-only serving, client certificates, Basic authentication and authorization are not checked. | REASONED from the cited documentation; service behavior is not demonstrated. |
 
 ## Common mistakes
 
@@ -899,6 +1082,11 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - OpenSSL file-based private-key passphrases: https://docs.openssl.org/3.5/man1/openssl-passphrase-options/
 - Kafka `LISTENERS_DEFAULT = "PLAINTEXT://:9092"` (pinned tag 4.3.1): https://github.com/apache/kafka/blob/4.3.1/server/src/main/java/org/apache/kafka/network/SocketServerConfigs.java#L64
 - Kafka defines the `listeners` config with that default (pinned tag 4.3.1): https://github.com/apache/kafka/blob/4.3.1/server/src/main/java/org/apache/kafka/network/SocketServerConfigs.java#L156
+- Kafka Connect REST API, default port 8083, `listeners.https.` prefix, worker forwarding, `admin.listeners`, the unsecured-REST-API warning and the `connector.client.config.override.policy` recommendation (Kafka 4.3 documentation, checked November 2026): https://kafka.apache.org/43/kafka-connect/user-guide/
+- Kafka Connect worker configuration reference (`listeners` default port 8083 and binding, `admin.listeners`, `rest.advertised.*`, `rest.extension.classes`, `ssl.client.auth`, `connector.client.config.override.policy` default `All`) (Kafka 4.3 documentation, checked November 2026): https://kafka.apache.org/43/configuration/kafka-connect-configs/
+- Distribution Connect worker configuration and commented REST listener example, tagged 4.3.0, checked November 2026: https://github.com/apache/kafka/blob/4.3.0/config/connect-distributed.properties
+- Schema Registry configuration reference: `listeners` default port 8081 and named-listener example, `inter.instance.protocol`, `inter.instance.listener.name` precedence, `listener.protocol.map` and `host.name`. Rolling documentation; the page states no Confluent Platform version, and its breadcrumb links to Confluent Platform 8.4 (checked November 2026): https://docs.confluent.io/platform/current/schema-registry/installation/config.html
+- Secure Schema Registry: network restriction, HTTPS listeners, HTTP-to-HTTPS migration, Basic authentication, and the Security Plugin's Confluent Enterprise licence requirement. Rolling documentation; the page states no Confluent Platform version, and its breadcrumb links to Confluent Platform 8.4 (checked November 2026): https://docs.confluent.io/platform/current/schema-registry/security/index.html
 
 
 <!-- version-basis:start -->
@@ -921,6 +1109,7 @@ Components (recorded basis):
 - kafka-design: Apache Kafka issue tracker and KIPs (unknown)
 - redpanda: Redpanda documentation (unknown)
 - openssl: OpenSSL documentation (3.5)
+- confluent: Confluent Schema Registry documentation (unknown)
 
 Claims (full source mapping in the JSON block below):
 
@@ -965,13 +1154,17 @@ Claims (full source mapping in the JSON block below):
 - verify-inspection (REASONED; docs, source): Guide advice: inspect matching ACLs, user/client quotas and every broker's effective limits. Listings do not establish enforcement.
 - verify-quota (REASONED; docs, source): Matched bounded producer runs must deliver records and discriminate nonzero throttle metrics; other limits need separate workloads.
 - verify-logs (REASONED; source, docs): Matched INFO/DEBUG requests need correlated denial/allow records; missing denial means collection failed.
+- connect-rest (REASONED; docs, source): Connect REST defaults to http://:8083 and carries worker forwarding; the 4.3 guide warns that anyone who can reach it can start connectors and gain code execution. Guide advice: bind it privately, serve HTTPS with listeners.https-prefixed TLS and required client certificates, and disable admin.listeners. The 4.3 pages document rest.extension.classes, not a built-in password setting.
+- connect-override-policy (REASONED; docs): connector.client.config.override.policy defaults to All, letting connectors override all client properties. Since Kafka 4.2.0 the Connect guide recommends Allowlist, allowing only the overrides needed; class-loading settings such as sasl.jaas.config enable code execution on the worker.
+- schema-registry (REASONED; confluent): Schema Registry listeners default to http://0.0.0.0:8081. Guide advice: restrict it by network, serve HTTPS only with inter.instance.protocol=https (inter.instance.listener.name takes precedence when set), set host.name on multi-node clusters, and require BASIC authentication, which Confluent recommends with HTTPS. The pages state no Confluent Platform version.
+- verify-http-apis (REASONED; docs, confluent): For each Connect REST and Schema Registry address and port, an allowed host must reach it. From a disallowed network, any HTTP status or accepted connection is a finding; a refusal or connect timeout counts as fixed only after that allowed-host control passed, never a DNS or local routing failure, and still needs network policy correlation.
 
 ````json
 {
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "167627b086a0840043a709f03e20c9269ed04efb59e43992afa81ae3446fb3e2",
+  "body_sha256": "07dc1d19b20b0d789a3d7d94f0ef80d6ab57a8d9210decdd0cab329330f7413f",
   "components": {
     "default": {
       "name": "Kafka listener default",
@@ -1000,7 +1193,9 @@ Claims (full source mapping in the JSON block below):
         "sbe7bcb0772dd": "https://kafka.apache.org/43/configuration/consumer-configs/",
         "s8e46d7864976": "https://kafka.apache.org/43/configuration/admin-configs/",
         "sc76c88a31320": "https://kafka.apache.org/43/security/security-overview/",
-        "s4d4a39897877": "https://kafka.apache.org/43/operations/monitoring/"
+        "s4d4a39897877": "https://kafka.apache.org/43/operations/monitoring/",
+        "s53d51e2f4561": "https://kafka.apache.org/43/kafka-connect/user-guide/",
+        "sea0d4f9db94e": "https://kafka.apache.org/43/configuration/kafka-connect-configs/"
       }
     },
     "source": {
@@ -1019,7 +1214,8 @@ Claims (full source mapping in the JSON block below):
         "s50461fdc2c6e": "https://github.com/apache/kafka/blob/4.3.0/tools/src/main/java/org/apache/kafka/tools/consumer/ConsoleConsumer.java",
         "s0f1e046e30fd": "https://github.com/apache/kafka/blob/4.3.0/tools/src/main/java/org/apache/kafka/tools/TopicCommand.java",
         "se259d0150b9c": "https://github.com/apache/kafka/blob/4.3.0/tools/src/main/java/org/apache/kafka/tools/ProducerPerformance.java",
-        "sf40d74b6484b": "https://github.com/apache/kafka/blob/4.3.0/tools/src/main/java/org/apache/kafka/tools/AclCommand.java"
+        "sf40d74b6484b": "https://github.com/apache/kafka/blob/4.3.0/tools/src/main/java/org/apache/kafka/tools/AclCommand.java",
+        "s833f3bef0188": "https://github.com/apache/kafka/blob/4.3.0/config/connect-distributed.properties"
       }
     },
     "legacy": {
@@ -1051,6 +1247,14 @@ Claims (full source mapping in the JSON block below):
       "sources": {
         "s6338b4e2e47d": "https://docs.openssl.org/3.5/man1/openssl-s_client/",
         "sccd4f8550707": "https://docs.openssl.org/3.5/man1/openssl-passphrase-options/"
+      }
+    },
+    "confluent": {
+      "name": "Confluent Schema Registry documentation",
+      "basis": "unknown",
+      "sources": {
+        "s822bc965565f": "https://docs.confluent.io/platform/current/schema-registry/installation/config.html",
+        "s8db42a0af1d4": "https://docs.confluent.io/platform/current/schema-registry/security/index.html"
       }
     }
   },
@@ -1095,7 +1299,11 @@ Claims (full source mapping in the JSON block below):
     "verify-create": {"text": "Guide advice: application creation must be denied while administrator creation succeeds; inspect old literal Create grants too.", "components": ["docs", "source"], "sources": ["docs:sd24b0c4f4311", "docs:sd350211459d4", "source:s0f1e046e30fd"], "status": "REASONED", "verify": [7]},
     "verify-inspection": {"text": "Guide advice: inspect matching ACLs, user/client quotas and every broker's effective limits. Listings do not establish enforcement.", "components": ["docs", "source"], "sources": ["docs:sd24b0c4f4311", "docs:s580ea02caa84", "docs:sd350211459d4", "source:sf7d512582608"], "status": "REASONED", "verify": [8]},
     "verify-quota": {"text": "Matched bounded producer runs must deliver records and discriminate nonzero throttle metrics; other limits need separate workloads.", "components": ["docs", "source"], "sources": ["docs:sc61f06541d5d", "docs:s4d4a39897877", "source:se259d0150b9c"], "status": "REASONED", "verify": [9]},
-    "verify-logs": {"text": "Matched INFO/DEBUG requests need correlated denial/allow records; missing denial means collection failed.", "components": ["source", "docs"], "sources": ["source:sa25d406ac801", "source:s2252053e1108", "docs:s1eed378849f6"], "status": "REASONED", "verify": [10]}
+    "verify-logs": {"text": "Matched INFO/DEBUG requests need correlated denial/allow records; missing denial means collection failed.", "components": ["source", "docs"], "sources": ["source:sa25d406ac801", "source:s2252053e1108", "docs:s1eed378849f6"], "status": "REASONED", "verify": [10]},
+    "connect-rest": {"text": "Connect REST defaults to http://:8083 and carries worker forwarding; the 4.3 guide warns that anyone who can reach it can start connectors and gain code execution. Guide advice: bind it privately, serve HTTPS with listeners.https-prefixed TLS and required client certificates, and disable admin.listeners. The 4.3 pages document rest.extension.classes, not a built-in password setting.", "components": ["docs", "source"], "sources": ["docs:s53d51e2f4561", "docs:sea0d4f9db94e", "source:s833f3bef0188"], "status": "REASONED"},
+    "connect-override-policy": {"text": "connector.client.config.override.policy defaults to All, letting connectors override all client properties. Since Kafka 4.2.0 the Connect guide recommends Allowlist, allowing only the overrides needed; class-loading settings such as sasl.jaas.config enable code execution on the worker.", "components": ["docs"], "sources": ["docs:s53d51e2f4561", "docs:sea0d4f9db94e"], "status": "REASONED"},
+    "schema-registry": {"text": "Schema Registry listeners default to http://0.0.0.0:8081. Guide advice: restrict it by network, serve HTTPS only with inter.instance.protocol=https (inter.instance.listener.name takes precedence when set), set host.name on multi-node clusters, and require BASIC authentication, which Confluent recommends with HTTPS. The pages state no Confluent Platform version.", "components": ["confluent"], "sources": ["confluent:s822bc965565f", "confluent:s8db42a0af1d4"], "status": "REASONED"},
+    "verify-http-apis": {"text": "For each Connect REST and Schema Registry address and port, an allowed host must reach it. From a disallowed network, any HTTP status or accepted connection is a finding; a refusal or connect timeout counts as fixed only after that allowed-host control passed, never a DNS or local routing failure, and still needs network policy correlation.", "components": ["docs", "confluent"], "sources": ["docs:s53d51e2f4561", "docs:sea0d4f9db94e", "confluent:s822bc965565f", "confluent:s8db42a0af1d4"], "status": "REASONED", "verify": [11, 12]}
   }
 }
 ````

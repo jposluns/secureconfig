@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against MongoDB bind source r8.0.32 and MongoDB documentation 8.0; 1 further source is pinned to a commit and 3 carry no recorded version. Metadata reviewed 2026-09-27; documentation checked September 2026. The guide records 81 claims: 1 demonstrated by a check that ran; 80 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
+Written against MongoDB bind source r8.0.32 and MongoDB documentation 8.0; 1 further source is pinned to a commit and 3 carry no recorded version. Metadata reviewed 2026-09-27; documentation checked September 2026. The guide records 88 claims: 1 demonstrated by a check that ran; 87 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -120,6 +120,23 @@ db.getSiblingDB("REPLACE_WITH_APP_DB").updateUser(
 Keep an administrative recovery path while changing restrictions. Incompatible restrictions inherited through multiple roles can prevent a user from authenticating. See [updateUser authentication restrictions](https://www.mongodb.com/docs/manual/reference/method/db.updateuser/).
 
 MFA: the wire protocol has no TOTP dialogue in Community edition; x.509 client-certificate authentication adds a possession factor held by the connecting machine for direct connections, stronger than a password alone but not MFA for a person. Put human paths to the host, including SSH and admin UIs, behind MFA per [mfa.md](mfa.md). Community supports [SCRAM and x.509 authentication](https://www.mongodb.com/docs/manual/administration/security-checklist/).
+
+### Cap incoming connections
+
+Tier 2. Community and Enterprise; the MongoDB 8.0 configuration reference marks no edition restriction on this setting, unlike its Enterprise-only options.
+
+Each incoming connection uses two file descriptors and a thread in `mongod` or `mongos`, and low operating-system limits can lead to failed connections and loss of service. Merge a cap into the existing `net` mapping, substituting a whole number for the placeholder:
+
+```yaml
+net:
+  maxIncomingConnections: REPLACE_WITH_CONNECTION_LIMIT
+```
+
+`net.maxIncomingConnections` is the maximum number of simultaneous connections that `mongos` or `mongod` accepts, and it has no effect if it is higher than the operating system's configured maximum connection tracking threshold. Do not set it too low: the configuration reference warns that you may then encounter errors during normal application operation. The `mongod` reference documents a `--maxConns` command-line option for `mongod` alone, in nearly the same words, except that it says you will encounter those errors; this guide keeps the setting in the configuration file. For a `mongos` whose client creates multiple connections and lets them time out rather than closing them, MongoDB advises a value slightly higher than the maximum number of connections that the client creates, or the maximum size of the connection pool. The cap is an addition to the private bind, firewall rules and authorization, not a replacement for them.
+
+At the time of writing, the MongoDB 8.0 configuration reference marks this setting as changed in version 8.0.16 (and 7.0.31) and gives its default as `(RLIMIT_NOFILE / 2) * 0.8` on Linux and 1,000,000 on Windows. On Linux the value must be less than or equal to `(RLIMIT_NOFILE / 2) * 0.8`, a bound computed from the process's open-file limit; if you set a larger value, MongoDB uses the default instead. See the [maxIncomingConnections option](https://www.mongodb.com/docs/v8.0/reference/configuration-options/#mongodb-setting-net.maxIncomingConnections) and the [`--maxConns` option](https://www.mongodb.com/docs/v8.0/reference/program/mongod/#std-option-mongod.--maxConns).
+
+MongoDB recommends an open-files (`-n`) limit of 64000 and a processes/threads (`-u`) limit of 64000 for `mongod` and `mongos`, and generates a startup warning when the open-files limit is under 64000. A service file installed through a package manager such as `yum` or `apt` already contains these values. For another systemd service, set `LimitNOFILE=64000` and `LimitNPROC=64000` in the `[Service]` section of its service file, then restart the service; changed limits apply only after the process restarts. See [UNIX ulimit settings](https://www.mongodb.com/docs/v8.0/reference/ulimit/#recommended-ulimit-settings).
 
 ## 2. Enable TLS
 
@@ -655,6 +672,134 @@ Create a Queryable Encryption collection with an `encryptedFields` definition an
 | --- | --- | --- |
 | Service behavior | REASONED: deployment-comparison inventory; a live MongoDB stand-up opens a listener; the authoring host forbids that without an isolated network namespace, and none was available. Local Bash and JavaScript syntax checks exited 0, shell and JavaScript guard fixtures rejected unchanged placeholders, and stub dispatch tested argument construction only. Those Bash runs covered earlier forms of the listener, connection and storage-encryption blocks, whose connection guard refusals exited with status 1, and the shell guard fixtures and stub dispatch were not repeated. On the current forms, whose connection guard refusals exit with status 2 and whose listener, connection and log checks exit 0, 1 or 3, the repository gate suite's bash -n and ShellCheck 0.11.0 checks run on the listener and storage-encryption blocks. The listener block's current form is also covered by local stub runs with ss passing, failing and missing, as recorded under Listener exposure; only those gate checks run on the storage-encryption block. Those checks ran on the connection block's previous form, which had no `mongosh` guard, and neither was re-run on its current form. The comparisons specified in this row remain unobserved, per the guide's cited sources (part 1 of 3): MongoDB security checklist and Community authentication support; Configure TLS and client-certificate validation; Create custom roles and understand their scope; Update users and apply authentication restrictions. The guide's cited sources for the same unobserved comparisons as part 1 (part 2 of 3): Register and authenticate x.509 client identities; Internal membership authentication and certificate requirements; MongoDB 8.0 Enterprise auditing; MongoDB 8.0 server parameters (auditAuthorizationSuccess, redactClientLogData). The guide's cited sources for the same unobserved comparisons as part 1 (part 3 of 3): MongoDB 8.0 encryption at rest; MongoDB 8.0 configure encryption and KMIP procedure; MongoDB 8.0 client-side field level encryption; MongoDB 8.0 Queryable Encryption. REASONED from the cited MongoDB documentation; not demonstrated | On an authorized isolated deployment with MongoDB binaries, certificates, listener-inspection permission, and permitted/excluded source hosts, demonstrate (part 1 of 2): exposed versus fixed listener binding, plaintext/TLS behavior, unauthenticated collection access with a valid client certificate, collection-role allows and denials. The same demonstration on that authorized isolated deployment is to cover (part 2 of 2): user source/listener restrictions, registered/unregistered/missing client-certificate cases, membership credentials, and member/router source restrictions. Record commands, versions, responses, and positive controls. The sections 5 to 9 controls are also REASONED: on an authorized MongoDB Enterprise deployment with an audit destination, encryption keys or a KMIP endpoint, and an encryption-capable driver, additionally demonstrate (part 1 of 2): audit records for authentication and authorization events with auditAuthorizationSuccess off and on, diagnostic-log redaction of a canary value. The same demonstration on that authorized MongoDB Enterprise deployment is to cover (part 2 of 2): encrypted versus plaintext storage fixtures under local-key and KMIP configurations, and CSFLE and Queryable Encryption field ciphertext with a permitted encrypted query and a rejected plaintext write. |
 
+### Connection cap, open-file and process limits (REASONED: connection cap, open-file and process limits of each running mongod and mongos, read from its command line, the configuration file that command line names (read through the process's own root directory) and /proc limits. No MongoDB binaries or authorized deployment were available to the drafting pass, which had no network access and no authorization to run containers, so the installed Podman could not obtain or run a MongoDB image. Locally, Bash parsing and ShellCheck 0.11.0 exited 0 without diagnostics. The block exited 3 on the drafting host, where no mongod or mongos runs. A copy with its /proc paths redirected to fixture files, with a stub ps, returned the expected status in 23 of 23 cases, including an unset cap (1), a commented-out cap (1), a cap with a trailing comment under net (0), a cap above the Linux bound (1), soft limits below 64000 (1), and an unreadable configuration file, an unrecognized form or a missing process (3). After a revision in November 2026, 11 further fixture cases returned the expected status, including a cap of 030000 or 09000 from the flag or the file (3), a single-dash -maxConns (3), a cap file present only outside the process's root (3) and a ps that printed a process and then failed (3). No real mongod or mongos has been observed with this block, per the guide's cited MongoDB 8.0 net.maxIncomingConnections setting, defaults and Linux bound; MongoDB 8.0 mongod --maxConns option; MongoDB 8.0 UNIX ulimit settings and /proc limits.)
+
+**REASONED:** no `mongod` or `mongos` process, MongoDB binaries or authorized deployment is available; the block ran only against fixture files.
+
+Run on every Linux database and router host, as root or as the account that runs MongoDB, so the block can read the configuration file:
+
+```bash
+# REASONED: connection cap and process limits of running mongod and mongos; no MongoDB process or authorized deployment. Expected outcomes and MongoDB 8.0 sources follow.
+(                                       # a subshell, so the exits below end only the subshell
+  for t in ps awk tr; do
+    command -v "$t" >/dev/null || { echo "$t is not installed here; not checking"; exit 2; }
+  done
+  set -- "$(ps -C mongod,mongos -o pid= -o comm=; printf '\n%s' "$?")"   # ps output, then its exit status
+  [ "${1##*$'\n'}" = 0 ] || { echo "INCONCLUSIVE: ps exited ${1##*$'\n'}, as it does when no mongod or mongos runs or when it fails; not checking"; exit 3; }
+  printf '%s\n' "${1%$'\n'*}" | {
+    found=0; result=0                   # 1 (a finding) outranks 3 (inconclusive), which outranks 0
+    finding() { echo "FINDING: $*"; result=1; }
+    unsure() { echo "INCONCLUSIVE: $*"; [ "$result" -eq 1 ] || result=3; }
+    while read -r pid name; do
+      [ -n "$pid" ] || continue         # the blank line left after the ps output
+      found=1; p="$name $pid"
+      # Process limits: soft Max open files ($4) and soft Max processes ($3)
+      nofile=$(awk '/^Max open files/ {print $4}' "/proc/$pid/limits" 2>/dev/null) || nofile=
+      nproc=$(awk '/^Max processes/ {print $3}' "/proc/$pid/limits" 2>/dev/null) || nproc=
+      case "$nofile" in
+        ""|*[!0123456789]*) unsure "$p: could not read a numeric soft Max open files from /proc/$pid/limits"; nofile= ;;
+        *) if [ "$nofile" -lt 64000 ]; then finding "$p: soft open-file limit $nofile is below 64000"
+           else echo "$p: soft open-file limit $nofile"; fi ;;
+      esac
+      case "$nproc" in
+        unlimited) echo "$p: soft process limit unlimited" ;;
+        ""|*[!0123456789]*) unsure "$p: could not read soft Max processes from /proc/$pid/limits" ;;
+        *) if [ "$nproc" -lt 64000 ]; then finding "$p: soft process limit $nproc is below 64000"
+           else echo "$p: soft process limit $nproc"; fi ;;
+      esac
+      # Command line: --maxConns and the configuration file named by --config or -f
+      cmd=$(tr '\0' '\n' 2>/dev/null < "/proc/$pid/cmdline") && [ -n "$cmd" ] \
+        || { unsure "$p: could not read /proc/$pid/cmdline"; continue; }
+      opts=$(printf '%s\n' "$cmd" | awk '
+        want == "m" { print "m " $0; want = ""; next }
+        want == "c" { print "c " $0; want = ""; next }
+        want == "x" { want = ""; next }
+        $0 == "--maxConns" { want = "m"; next }
+        /^--maxConns=/ { print "m " substr($0, 12); next }
+        $0 == "--config" || $0 == "-f" { want = "c"; next }
+        /^--config=/ { print "c " substr($0, 10); next }
+        $0 == "--configExpand" { want = "x"; next }
+        /^--configExpand=/ { next }
+        /^--?(maxC|conf)/ || /^-f./ { print "bad option " $0 }
+        END { if (want != "") print "bad option without a value" }')
+      flag=; conf=; bad=
+      while IFS= read -r line; do
+        case "$line" in
+          "m "*) if [ -z "$flag" ] || [ "$flag" = "${line#m }" ]; then flag=${line#m }; else bad="$bad; conflicting --maxConns"; fi ;;
+          "c "*) if [ -z "$conf" ] || [ "$conf" = "${line#c }" ]; then conf=${line#c }; else bad="$bad; more than one configuration file"; fi ;;
+          "bad "*) bad="$bad; ${line#bad }" ;;
+        esac
+      done <<EOF
+$opts
+EOF
+      [ -z "$bad" ] || { unsure "$p: command line not understood (${bad#; })"; continue; }
+      case "$flag" in
+        "") ;;
+        *[!0123456789]*|??????????*) unsure "$p: --maxConns value $flag is not a whole number this block can compare"; continue ;;
+      esac
+      # Configuration file, read through /proc/PID/root so a containerized process's own file is read: net.maxIncomingConnections; comment lines and comments after a value do not count
+      file='unset'
+      if [ -n "$conf" ]; then
+        case "$conf" in
+          /*) ;;
+          *) unsure "$p: configuration file path $conf is relative; read it yourself"; continue ;;
+        esac
+        [ -r "/proc/$pid/root$conf" ] || { unsure "$p: cannot read configuration file $conf through /proc/$pid/root (try again as a user that can)"; continue; }
+        file=$(awk '
+          { line = $0; sub(/\r$/, "", line) }
+          line ~ /^ *\t/ { amb = amb " tab-indented line " NR; next }
+          { if (match(line, /(^|[ \t])#/)) line = substr(line, 1, RSTART - 1); sub(/[ \t]+$/, "", line) }
+          line ~ /__(exec|rest)/ { amb = amb " expansion directive line " NR }
+          line == "" { next }
+          { match(line, /^ */); ind = RLENGTH }
+          ind == 0 { innet = 0 }
+          ind == 0 && line == "net:" { if (seen) amb = amb " second net mapping line " NR; seen = 1; innet = 1; child = -1; next }
+          innet && child < 0 { child = ind }
+          innet && ind == child && line ~ /^ *maxIncomingConnections:/ {
+            v = line; sub(/^ *maxIncomingConnections:[ ]*/, "", v)
+            if (v !~ /^[0123456789]+$/ || length(v) > 9) amb = amb " value not a whole number line " NR
+            else if (n != "") amb = amb " repeated key line " NR
+            else n = v
+            next }
+          line ~ /maxIncomingConnections/ { amb = amb " unrecognized form line " NR }
+          END { if (amb != "") print "ambiguous:" amb; else if (n != "") print "set " n; else print "unset" }' "/proc/$pid/root$conf") \
+          || { unsure "$p: failed to read configuration file $conf"; continue; }
+      fi
+      case "$file" in
+        "set "*) cap=${file#set } ;;
+        unset) cap= ;;
+        *) unsure "$p: configuration file $conf: $file"; continue ;;
+      esac
+      if [ -n "$flag" ] && [ -n "$cap" ] && [ "$flag" != "$cap" ]; then
+        unsure "$p: --maxConns $flag and net.maxIncomingConnections $cap differ"; continue
+      fi
+      [ -n "$cap" ] || cap=$flag
+      if [ -z "$cap" ]; then
+        finding "$p: neither net.maxIncomingConnections nor --maxConns is set, so no cap of your choosing applies"; continue
+      fi
+      case "$cap" in
+        0?*) unsure "$p: connection cap $cap has a leading zero, and the cited pages do not say how MongoDB reads it; read it yourself"; continue ;;
+      esac
+      if [ "$cap" -eq 0 ]; then unsure "$p: connection cap 0 has no documented meaning"; continue; fi
+      [ -n "$nofile" ] || { unsure "$p: connection cap $cap set, but the open-file limit needed to compare it is unknown"; continue; }
+      if [ $((cap * 10)) -gt $((nofile * 4)) ]; then
+        finding "$p: connection cap $cap exceeds (RLIMIT_NOFILE / 2) * 0.8 for soft limit $nofile, so MongoDB uses the default instead"
+      else
+        echo "$p: connection cap $cap is within (RLIMIT_NOFILE / 2) * 0.8 for soft limit $nofile"
+      fi
+    done
+    [ "$found" -eq 1 ] || { echo "INCONCLUSIVE: no running mongod or mongos process found"; exit 3; }
+    exit "$result"
+  }
+)
+```
+
+Read every line. For each running `mongod` and `mongos`, the block reports a finding (status 1) when neither `--maxConns` on its command line nor `net.maxIncomingConnections` in the configuration file named by its `--config` or `-f` option sets a cap. It also reports a finding when a cap is above `(RLIMIT_NOFILE / 2) * 0.8` for the process's soft open-file limit, since MongoDB then uses the default instead, and when the soft `Max open files` or `Max processes` limit is under 64000. A cap no higher than that bound, with both soft limits at 64000 or more, is the fixed state (status 0). The block counts a commented-out line as unset, and it accepts the key only as a direct child of a block-style `net:` mapping, with or without a trailing comment. It reads the configuration file through `/proc/PID/root`, so a process in a container is judged by its own file, not a host file at the same path. It treats these as inconclusive (status 3): `ps` exiting non-zero (which also happens when no matching process runs), an unreadable `/proc` entry or configuration file, a relative configuration path, and an unrecognized option, including a single-dash `-maxConns` or `-config` form. It also treats these as inconclusive: a cap written with a leading zero, a flow-style or quoted form, a duplicate key or `net` mapping, an expansion directive, and a `--maxConns` that differs from the file. The block reads the soft limits because those are the limits enforced for the process, and it reads `/proc/PID/limits`, the per-process limits object MongoDB documents for Linux only. See [recommended ulimit settings](https://www.mongodb.com/docs/v8.0/reference/ulimit/#recommended-ulimit-settings), [the /proc file system](https://www.mongodb.com/docs/v8.0/reference/ulimit/#proc-file-system) and the [maxIncomingConnections option](https://www.mongodb.com/docs/v8.0/reference/configuration-options/#mongodb-setting-net.maxIncomingConnections).
+
+REASONED: limits of this block, by reading the cited pages rather than by a run. It reads the configuration file as it is now, so a file edited after the process started can differ from what the process loaded; restart the service after any change before you rely on the result. It does not read the operating system's connection tracking threshold, above which the setting has no effect, or the hard limits. The `-u` limit is matched to the `Max processes` line of `/proc/PID/limits`, the Linux name for that limit; the MongoDB page does not name the line. Reading the file through `/proc/PID/root` is Linux behaviour that this guide relies on; the MongoDB pages do not describe it. The MongoDB pages cited here do not say which source wins when `--maxConns` and the file disagree, or how a value with a leading zero is read, so the block does not choose.
+
+REASONED: manual enforcement check from the cited configuration reference; no deployment was available to run it. To test the cap itself, use an isolated test deployment. Set `net.maxIncomingConnections` to a small value N, below the Linux bound, restart the service, and hold N + 1 `mongosh` sessions open to it at the same time, for example the connection block's `tls` mode in N + 1 terminals. Then remove the setting, restart, and repeat. Without the cap, all N + 1 sessions connect. With the cap, at least one must fail to connect, because each session needs a connection and the server accepts at most N simultaneous connections. Other connections to the same server, such as those between replica-set members, can make a session fail before the last one; that does not change the comparison. Because a value above the Linux bound is replaced by the default, a configuration file that shows the setting does not prove that the running process enforces it. See the [maxIncomingConnections option](https://www.mongodb.com/docs/v8.0/reference/configuration-options/#mongodb-setting-net.maxIncomingConnections).
+
 ## 5. Enable Enterprise auditing with deliberate event coverage
 
 MongoDB Enterprise provides an auditing facility for `mongod` and `mongos`; MongoDB Community has no equivalent, and the diagnostic log is not a substitute. Without a configured destination, no audit records are produced. Configure a destination on every process, including each shard and config-server member, since one unaudited process leaves a gap. See [MongoDB 8.0 auditing](https://www.mongodb.com/docs/v8.0/core/auditing/).
@@ -802,6 +947,9 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - MongoDB 8.0 CSFLE encryption algorithms: https://www.mongodb.com/docs/v8.0/core/csfle/fundamentals/encryption-algorithms/
 - MongoDB 8.0 release notes (Queryable Encryption range queries): https://www.mongodb.com/docs/v8.0/release-notes/8.0/
 - MongoDB 8.0 compatibility notes (rangePreview removal): https://www.mongodb.com/docs/v8.0/release-notes/8.0-compatibility/
+- MongoDB 8.0 net.maxIncomingConnections setting, defaults and Linux bound (checked November 2026): https://www.mongodb.com/docs/v8.0/reference/configuration-options/
+- MongoDB 8.0 mongod --maxConns option (checked November 2026): https://www.mongodb.com/docs/v8.0/reference/program/mongod/
+- MongoDB 8.0 UNIX ulimit settings and /proc limits (checked November 2026): https://www.mongodb.com/docs/v8.0/reference/ulimit/
 - Bash file-creation mask: https://www.gnu.org/software/bash/manual/html_node/Bourne-Shell-Builtins.html
 - Bash redirection and noclobber behavior: https://www.gnu.org/software/bash/manual/bash.html
 
@@ -909,13 +1057,20 @@ Claims (full source mapping in the JSON block below):
 - qe-topology (REASONED; v8): QE supports replica sets and sharded clusters, not standalone servers.
 - qe-range-preview (REASONED; v8): rangePreview was removed in 8.0; do not carry legacy rangePreview recipes forward.
 - audit-other-events (REASONED; v8): With MongoDB 8.0 Enterprise/Atlas auditing enabled and the filter permitting them, authentication, schema (DDL) and replica-set events are recorded independently of auditAuthorizationSuccess.
+- connection-cap (REASONED; v8): net.maxIncomingConnections caps simultaneous connections that mongos or mongod accepts and has no effect above the OS's configured maximum connection tracking threshold; too low a value may cause errors during normal operation. The mongod reference documents --maxConns for mongod only, saying errors will occur. Guide advice: the cap adds to the private bind, firewalls and authorization.
+- connection-default (REASONED; v8): At the time of writing, the MongoDB 8.0 reference marks the setting changed in 8.0.16 and 7.0.31 and gives defaults of (RLIMIT_NOFILE / 2) * 0.8 on Linux and 1,000,000 on Windows; on Linux a value above that bound is replaced by the default.
+- connection-mongos-sizing (REASONED; v8): For a mongos whose client creates multiple connections and lets them time out rather than closing them, set the cap slightly above the client's maximum connections or the maximum connection-pool size.
+- open-file-limits (REASONED; v8): Each incoming connection uses two file descriptors and a thread. MongoDB 8.0 recommends open-files and processes/threads limits of 64000 for mongod and mongos, warns at startup below 64000 open files, and states that low limits can lead to failed connections and loss of service.
+- open-file-systemd (REASONED; v8): Package-manager service files already contain the recommended limits; another systemd service sets LimitNOFILE=64000 and LimitNPROC=64000 in its Service section, and changed limits apply only after the process restarts.
+- verify-connection-limits (REASONED; v8): Guide advice: per running mongod and mongos, read the cap from --maxConns and the --config or -f file, and soft Max open files and Max processes from /proc/PID/limits. Unset cap, cap above (RLIMIT_NOFILE / 2) * 0.8, or a soft limit under 64000 is exposed; else fixed. A commented-out line counts as unset; unreadable input or an unrecognized form is inconclusive.
+- verify-connection-cap (REASONED; v8): Guide advice: in an isolated fixture with the cap N below the Linux bound, hold N + 1 mongosh sessions open; all connect without the cap and at least one must fail with it. A value above the bound is replaced by the default, so a configuration file alone does not prove enforcement.
 
 ````json
 {
   "schema": 1,
   "checked": "2026-09-27",
   "documentation_checked": "2026-09",
-  "body_sha256": "9f94e39edb256e8359ceb54fe891cf2ce658b9da83a3d7d9c2679da97e398702",
+  "body_sha256": "987ae535f6b8b51fa7abebec8bb10b2f2f170b92663f7fc0b5563ca68014f786",
   "components": {
     "bind": {
       "name": "MongoDB bind source",
@@ -951,7 +1106,8 @@ Claims (full source mapping in the JSON block below):
         "sc9621a9507cc": "https://www.mongodb.com/docs/v8.0/administration/monitoring/",
         "sb5d5b8d3dfa1": "https://www.mongodb.com/docs/v8.0/core/csfle/fundamentals/encryption-algorithms/",
         "s43213b00956d": "https://www.mongodb.com/docs/v8.0/release-notes/8.0/",
-        "s09f3af996812": "https://www.mongodb.com/docs/v8.0/release-notes/8.0-compatibility/"
+        "s09f3af996812": "https://www.mongodb.com/docs/v8.0/release-notes/8.0-compatibility/",
+        "s92684a640f70": "https://www.mongodb.com/docs/v8.0/reference/ulimit/"
       }
     },
     "docker": {
@@ -1099,7 +1255,14 @@ Claims (full source mapping in the JSON block below):
     "qe-client": {"text": "Automatic QE uses autoEncryption with key-vault namespace, KMS providers and local encryptedFieldsMap; Community explicit QE uses bypassQueryAnalysis: true and ClientEncryption.", "components": ["v8"], "sources": ["v8:se55ecf8e7f85", "v8:s47b976aa1f45"], "status": "REASONED"},
     "qe-topology": {"text": "QE supports replica sets and sharded clusters, not standalone servers.", "components": ["v8"], "sources": ["v8:s1d229cb03243"], "status": "REASONED"},
     "qe-range-preview": {"text": "rangePreview was removed in 8.0; do not carry legacy rangePreview recipes forward.", "components": ["v8"], "sources": ["v8:s09f3af996812"], "status": "REASONED"},
-    "audit-other-events": {"text": "With MongoDB 8.0 Enterprise/Atlas auditing enabled and the filter permitting them, authentication, schema (DDL) and replica-set events are recorded independently of auditAuthorizationSuccess.", "components": ["v8"], "sources": ["v8:s6f1f3f56616d", "v8:s9e86819e68db", "v8:s1f3040d0fe4c"], "status": "REASONED"}
+    "audit-other-events": {"text": "With MongoDB 8.0 Enterprise/Atlas auditing enabled and the filter permitting them, authentication, schema (DDL) and replica-set events are recorded independently of auditAuthorizationSuccess.", "components": ["v8"], "sources": ["v8:s6f1f3f56616d", "v8:s9e86819e68db", "v8:s1f3040d0fe4c"], "status": "REASONED"},
+    "connection-cap": {"text": "net.maxIncomingConnections caps simultaneous connections that mongos or mongod accepts and has no effect above the OS's configured maximum connection tracking threshold; too low a value may cause errors during normal operation. The mongod reference documents --maxConns for mongod only, saying errors will occur. Guide advice: the cap adds to the private bind, firewalls and authorization.", "components": ["v8"], "sources": ["v8:see769a1a1e2b", "v8:s4ffa7b653364"], "status": "REASONED"},
+    "connection-default": {"text": "At the time of writing, the MongoDB 8.0 reference marks the setting changed in 8.0.16 and 7.0.31 and gives defaults of (RLIMIT_NOFILE / 2) * 0.8 on Linux and 1,000,000 on Windows; on Linux a value above that bound is replaced by the default.", "components": ["v8"], "sources": ["v8:see769a1a1e2b"], "status": "REASONED"},
+    "connection-mongos-sizing": {"text": "For a mongos whose client creates multiple connections and lets them time out rather than closing them, set the cap slightly above the client's maximum connections or the maximum connection-pool size.", "components": ["v8"], "sources": ["v8:see769a1a1e2b"], "status": "REASONED"},
+    "open-file-limits": {"text": "Each incoming connection uses two file descriptors and a thread. MongoDB 8.0 recommends open-files and processes/threads limits of 64000 for mongod and mongos, warns at startup below 64000 open files, and states that low limits can lead to failed connections and loss of service.", "components": ["v8"], "sources": ["v8:s92684a640f70"], "status": "REASONED"},
+    "open-file-systemd": {"text": "Package-manager service files already contain the recommended limits; another systemd service sets LimitNOFILE=64000 and LimitNPROC=64000 in its Service section, and changed limits apply only after the process restarts.", "components": ["v8"], "sources": ["v8:s92684a640f70"], "status": "REASONED"},
+    "verify-connection-limits": {"text": "Guide advice: per running mongod and mongos, read the cap from --maxConns and the --config or -f file, and soft Max open files and Max processes from /proc/PID/limits. Unset cap, cap above (RLIMIT_NOFILE / 2) * 0.8, or a soft limit under 64000 is exposed; else fixed. A commented-out line counts as unset; unreadable input or an unrecognized form is inconclusive.", "components": ["v8"], "sources": ["v8:see769a1a1e2b", "v8:s4ffa7b653364", "v8:s92684a640f70"], "status": "REASONED", "verify": [4]},
+    "verify-connection-cap": {"text": "Guide advice: in an isolated fixture with the cap N below the Linux bound, hold N + 1 mongosh sessions open; all connect without the cap and at least one must fail with it. A value above the bound is replaced by the default, so a configuration file alone does not prove enforcement.", "components": ["v8"], "sources": ["v8:see769a1a1e2b"], "status": "REASONED"}
   }
 }
 ````

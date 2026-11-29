@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Kubernetes kubelet/kubeadm source v1.37.1, Envoy Gateway v1.9.1, cert-manager Gateway support minimum 1.15, and GKE new-cluster read-only-port boundary 1.32; 1 further source is pinned to a commit and 12 carry no recorded version. Metadata reviewed 2026-09-27; documentation checked September 2026. The guide records 50 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against Kubernetes kubelet/kubeadm source v1.37.1, Kubernetes security and encryption documentation v1.37, Envoy Gateway v1.9.1, cert-manager Gateway support minimum 1.15, and GKE new-cluster read-only-port boundary 1.32; 1 further source is pinned to a commit and 12 carry no recorded version. Metadata reviewed 2026-09-27; documentation checked September 2026. The guide records 57 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -183,6 +183,8 @@ For SSO, the same `SecurityPolicy` takes an `oidc` block (`provider.issuer`, `cl
 - Expose workloads through the Gateway only; the Service Envoy Gateway creates for it in `envoy-gateway-system` is the one `LoadBalancer` in the cluster.
 - Databases stay `type: ClusterIP` (the default) and never get a route; NetworkPolicies limit which pods reach them, and their guides' TLS and auth still apply inside the cluster ([postgresql.md](postgresql.md), [mysql.md](mysql.md), [redis.md](redis.md), [mongodb.md](mongodb.md)).
 - Store credentials in Secrets (or an external secrets operator), not ConfigMaps or env literals in manifests committed to git ([secrets.md](secrets.md)).
+- Grant RBAC at the namespace level where possible, with RoleBindings rather than ClusterRoleBindings, and avoid wildcard permissions, which cover object types created later as well as those that exist now. Keep `cluster-admin` for where it is specifically needed, and do not add users to the `system:masters` group: its members bypass every RBAC check, and removing bindings cannot revoke that access.
+- A pod that does not call the Kubernetes API does not need the ServiceAccount credentials Kubernetes mounts into it by default. Set `automountServiceAccountToken: false` on its ServiceAccount or in the Pod spec, where the Pod's value takes precedence. A workload that needs a token can still mount one; bind its ServiceAccount to a Role that holds only the permissions it uses.
 
 ## 5. The control plane is a separate exposure
 
@@ -212,7 +214,7 @@ provider credentials the plugin depends on confers nothing. Usually, not always:
 to the process", so a plugin can be handed its own credentials right there in the file. Read the whole
 block before you decide it is only a pointer. Open yours and find out which kind it is before you decide
 how to handle it. Treat the credential-bearing kind as a secret ([secrets.md](secrets.md)), scope every
-kubeconfig with RBAC rather than handing out cluster-admin, and prefer the plugin form.
+kubeconfig with RBAC, as section 4 describes, rather than handing out cluster-admin, and prefer the plugin form.
 
 **Self-managed clusters expose more ports.** Kubernetes documents the control plane's inbound ports as
 6443 for the API server, 2379 and 2380 for etcd, 10250 for the kubelet API, 10259 for the scheduler and
@@ -237,6 +239,54 @@ the literal written here. Keep issuance narrow rather than absolute, because kub
 `etcd-healthcheck-client` certificate of its own and backups need one too; the rule is that you should
 be able to name every holder. A firewall rule in front of an etcd still listening on `0.0.0.0` is one
 misconfiguration away from the same outcome.
+
+**Encrypt Secrets at rest, preferably through a KMS.** The kube-apiserver's `--encryption-provider-config`
+flag names "The file containing configuration for encryption providers to be used for storing secrets in
+etcd". Without that flag there is no encryption at rest, and the same holds when the file lists
+`identity` first, because the first provider encrypts every write and `identity` "does not encrypt stored
+data and provides no additional confidentiality protection". The other providers are not equally strong.
+The Kubernetes provider table rates `kms` v2 "Strongest" and `secretbox` "Strong". It rates `aescbc`
+"Weak" and says it is "Not recommended due to CBC's vulnerability to padding oracle attacks". For
+`aesgcm` it says the key "Must be rotated every 200,000 writes", and calls it "Not recommended for use
+except when an automated key rotation scheme is implemented". Use KMS v2. Kubernetes' v1.37
+documentation calls KMS v1 "deprecated (since Kubernetes v1.28) and disabled by default (since
+Kubernetes v1.29)". If you cannot run a KMS plugin, `secretbox` is the next choice, though the table
+notes that it "Uses relatively new encryption technologies that may not be considered acceptable in
+environments that require high levels of review". Do not use `aescbc`, and use `aesgcm` only with
+automated key rotation. The local `aescbc`, `aesgcm` and `secretbox` providers keep their keys in the
+configuration file on the control-plane host, which "protects against an etcd compromise, but it fails
+to protect against a host compromise". With KMS v2 the key encryption key stays in a remote KMS, reached
+through a plugin that runs on the same hosts as the API server; for a cloud provider's plugin, follow
+that provider's instructions. A minimal file for Secrets:
+
+```yaml
+apiVersion: apiserver.config.k8s.io/v1
+kind: EncryptionConfiguration
+resources:
+  - resources:
+      - secrets
+    providers:
+      - kms:
+          apiVersion: v2
+          name: myKmsPlugin                             # cannot be changed once set
+          endpoint: unix:///var/run/kms-provider.sock   # your KMS plugin's socket
+          timeout: 3s
+      - identity: {}   # reads Secrets still stored in plain text; remove it only after checking that every Secret is encrypted
+```
+
+Use the same file on every control-plane host and restart each API server. Encryption happens on write,
+so Secrets stored before the change stay in plain text until they are rewritten. As an administrator who
+can read and write all Secrets, run `kubectl get secrets --all-namespaces -o json | kubectl replace -f -`.
+Kubernetes says: "If an error occurs due to a conflicting write, retry the command. It is safe to run
+that command more than once." Rerun it until it completes without an error. Do not remove `identity`
+yet. Removing it "prevents the API server from retrieving resources that are marked as encrypted at
+rest, but are actually stored in the clear", so first, in the page's words, "you must ensure that all
+those resources in this cluster really are encrypted at rest. Check this before you carry on with the
+next steps." Read existing Secrets straight out of etcd, as the fourth Verify block below does for its
+test Secret, and confirm that each stored form starts with a `k8s:enc:` prefix and not with readable
+data. Then remove the `identity` line and restart each API server in turn, which "prevents the API
+server from accessing a plain-text Secret, even by accident". A local provider's file holds key
+material, so if you use one, only the user who runs the kube-apiserver should be able to read that file.
 
 **The kubelet's defaults depend on how it is configured.** At Kubernetes v1.37.1
 (commit `f78e722310e50bcaca9276be22276d9e91d91308`), the legacy command-line defaults are
@@ -596,6 +646,100 @@ end all produce the same result, and because an allowlist that admits one networ
 still an allowlist that admits it. Run it from more than one place before you believe it, and read the
 allowed ranges out of the provider's own configuration rather than inferring them from a probe.
 
+REASONED: following block; Secrets encryption at rest in etcd and the strength of the provider that stored it, per the guide's cited Kubernetes encrypting confidential data at rest, using a KMS provider for data encryption and kube-apiserver reference (Kubernetes v1.37 documentation). No Kubernetes cluster, control-plane host or etcd is available. On the form shown, bash -n and ShellCheck 0.11.0 exited 0 without diagnostics. Then 15 stub runs on 2026-11-29 under Bash 5.3.9, with kubectl and etcdctl stubbed, gave the statuses its comments describe. They gave 0 for a `k8s:enc:kms:v2:` or `k8s:enc:secretbox:v1:` prefix, 0 with a printed warning for `k8s:enc:aesgcm:v1:` and `k8s:enc:kms:v1:`, 1 for `k8s:enc:aescbc:v1:` and for stored output holding the readable `mydata`. They gave 3 for an unrecognized `k8s:enc:` prefix, empty output, a failing etcdctl, a failing create, a failing delete after a pass and an interrupt sent during the create, and 2 with kubectl absent from PATH. A failing delete after a finding kept status 1. Every run that reached the create also ran the delete. Bash warned of an ignored null byte on the stubbed binary output, and the checks still classified it. No live run was made. In the exposed state the stored Secret holds the readable value, since by default the API server stores plain-text representations of resources in etcd, or carries the `k8s:enc:aescbc:v1:` prefix of a provider the Kubernetes table rates "Weak"; in the fixed state its stored form is "prefixed with k8s:enc:kms:v2: for KMS v2". The `aescbc`, `kms` v1 and `kms` v2 prefixes are quoted from the cited pages; the `secretbox` and `aesgcm` prefixes follow the same documented pattern and are not quoted there, so a different real prefix would exit 3, not 0. The block tests only the API server that handled its create, so it cannot detect another control-plane host that does not encrypt unless you also compare each host's `--encryption-provider-config` file. It writes one new Secret only, so it does not show that Secrets written before encryption were rewritten as section 5 describes.
+
+```bash
+# Run this on a control-plane host where kubectl reaches the cluster and etcdctl reaches etcd. The
+# certificate paths and the /registry prefix are kubeadm's and the API server's defaults, as in the
+# Kubernetes example; adjust them to your cluster. Run it in a fresh shell. It creates a throwaway
+# Secret, reads its stored form straight out of etcd, and deletes the Secret again on every exit,
+# Ctrl-C included. It tests only the API server that handled its kubectl create: with several
+# control-plane hosts, also compare the --encryption-provider-config file on every control-plane
+# host. Otherwise it cannot detect a host that does not encrypt.
+# Status: 0 for KMS v2 or secretbox, and for aesgcm or KMS v1, which it prints a warning for and does
+# not classify; 1 for plain text or aescbc; 2 when a tool is missing; 3 when a step failed, the
+# test Secret could not be deleted, or the stored form is unrecognized.
+(
+  set +e                                # errexit off here, so a failed step is classified below instead of ending the block
+  command -v kubectl > /dev/null || { echo "kubectl is not on PATH; not probing"; exit 2; }
+  command -v etcdctl > /dev/null || { echo "etcdctl is not on PATH; not probing"; exit 2; }
+  # On any exit, and on Ctrl-C, delete the test Secret. A failed delete turns the status into 3 unless it is a finding (1).
+  trap 'set -- "$?"; kubectl delete secret secureconfig-enc-check -n default > /dev/null || { echo "kubectl delete secret failed; if secureconfig-enc-check exists in namespace default, delete it by hand"; [ "$1" -eq 1 ] || set -- 3; }; exit "$1"' EXIT
+  trap 'exit 3' INT TERM HUP
+  # guard-conventions: allow a dummy value written only to test how Secrets are stored, not a credential
+  kubectl create secret generic secureconfig-enc-check -n default --from-literal=mykey=mydata > /dev/null ||
+    { echo "kubectl create secret exit $?; inconclusive"; exit 3; }
+  # Bash may warn here that it ignored a null byte: that is the stored binary form, and the checks below still read it.
+  set -- "$(if ETCDCTL_API=3 etcdctl --cacert=/etc/kubernetes/pki/etcd/ca.crt --cert=/etc/kubernetes/pki/etcd/server.crt --key=/etc/kubernetes/pki/etcd/server.key get /registry/secrets/default/secureconfig-enc-check; then printf '\n0'; else printf '\n%s' "$?"; fi)"
+  case "${1##*$'\n'}" in
+    0) ;;
+    *) echo "etcdctl exit ${1##*$'\n'}; inconclusive"; exit 3 ;;
+  esac
+  case "${1%$'\n'*}" in
+    *k8s:enc:kms:v2:*) echo "stored encrypted by a KMS v2 provider"; exit 0 ;;
+    *k8s:enc:secretbox:v1:*) echo "stored encrypted by secretbox, rated Strong; its key sits on the control-plane host, and section 5 prefers KMS v2"; exit 0 ;;
+    *k8s:enc:aescbc:v1:*) echo "FINDING: stored encrypted by aescbc, which Kubernetes rates Weak and does not recommend"; exit 1 ;;
+    *k8s:enc:aesgcm:v1:*) echo "WARNING, not classified: stored encrypted by aesgcm, whose key must be rotated every 200,000 writes; confirm that automated key rotation is in place"; exit 0 ;;
+    *k8s:enc:kms:v1:*) echo "WARNING, not classified: stored encrypted by KMS v1, which Kubernetes deprecates; move to KMS v2"; exit 0 ;;
+    *k8s:enc:*) echo "stored with a k8s:enc: prefix this block does not recognize; inconclusive"; exit 3 ;;
+    *mydata*) echo "FINDING: the Secret is stored in etcd in plain text"; exit 1 ;;
+    *) echo "etcd returned no recognizable stored form for the Secret; inconclusive"; exit 3 ;;
+  esac
+)
+```
+
+REASONED: following block; least-privilege RBAC and ServiceAccount token automounting, per the guide's cited Kubernetes RBAC good practices, using RBAC authorization and configure service accounts for Pods (Kubernetes v1.37 documentation), and kubectl JSONPath. No Kubernetes cluster is available. On the form shown, bash -n and ShellCheck 0.11.0 exited 0 without diagnostics, and 7 stub runs on 2026-11-29 under Bash 5.3.9, with kubectl stubbed, gave the statuses its comments describe: 0 with all four listings printed, 3 for an empty binding listing, a failed binding, role or pod listing and a role listing with no wildcard, and 2 with kubectl absent from PATH. The stub printed each role's rules as a JSON list; that kubectl prints `{.rules}` in that form was not observed here, and if it does not, the wildcard listing comes back empty and the block exits 3, not 0. The block lists and does not classify, because only you know which subjects should hold cluster-admin, which roles need a wildcard and which pods call the API. Its positive controls rest on the `system:masters` group, which "is bound to the "cluster-admin" super-user role by the default bindings", and on the default `cluster-admin` ClusterRole carrying wildcard rules, which the cited pages describe as allowing "super-user access to perform any action on any resource" without quoting its rules. No live run was made. In the exposed state a subject other than the `system:masters` group holds cluster-admin through a ClusterRoleBinding, or through a RoleBinding, where it "gives full control over every resource in the role binding's namespace". It is also exposed when a role you did not intend carries a wildcard, or when a pod that never calls the API shows `automountServiceAccountToken` as false neither on itself nor on its ServiceAccount. In the fixed state every cluster-admin subject and every wildcard role is one you can name, and those pods show false.
+
+```bash
+# Run this where kubectl reaches the cluster with rights to list ClusterRoleBindings, RoleBindings,
+# ClusterRoles, Roles, pods and ServiceAccounts in every namespace. It prints four listings and does
+# not classify them: the ClusterRoleBindings and RoleBindings whose roleRef names cluster-admin, the
+# ClusterRoles and Roles with "*" in their rules, each pod's automountServiceAccountToken, and each
+# ServiceAccount's. It exits 3 if a listing failed, if no cluster-admin binding names system:masters,
+# or if no role carries a wildcard (the default cluster-admin ClusterRole does), and 0 otherwise.
+(
+  set +e                                # errexit off here, so a failed listing is folded into the status below instead of ending the block
+  command -v kubectl > /dev/null || { echo "kubectl is not on PATH; not listing"; exit 2; }
+  command -v grep > /dev/null || { echo "grep is not on PATH; not listing"; exit 2; }
+  command -v cut > /dev/null || { echo "cut is not on PATH; not listing"; exit 2; }
+  set -- 0                              # the block's status so far: 3 if any listing or positive control failed, otherwise 0
+  # 1. Bindings to cluster-admin, cluster-wide and per namespace: kind, namespace (blank for a
+  # ClusterRoleBinding), name, roleRef kind, subject kinds, subject names. A RoleBinding to the
+  # ClusterRole cluster-admin gives full control of its namespace. A roleRef kind of Role is a
+  # namespaced Role that happens to be named cluster-admin.
+  set -- "$1" "$(kubectl get clusterrolebindings,rolebindings --all-namespaces -o jsonpath='{range .items[?(@.roleRef.name=="cluster-admin")]}{.kind}{"\t"}{.metadata.namespace}{"\t"}{.metadata.name}{"\t"}{.roleRef.kind}{"\t"}{.subjects[*].kind}{"\t"}{.subjects[*].name}{"\n"}{end}'; printf '\n%s' "$?")"
+  case "${2##*$'\n'}" in
+    0) printf '%s\n' "${2%$'\n'*}"
+       case "${2%$'\n'*}" in
+         *system:masters*) set -- "$1" ;;
+         *) echo "no cluster-admin binding names system:masters, which the default bindings bind to it; inconclusive"; set -- 3 ;;
+       esac ;;
+    *) echo "kubectl get clusterrolebindings,rolebindings exit ${2##*$'\n'}; inconclusive"; set -- 3 ;;
+  esac
+  # 2. Roles and ClusterRoles with "*" in apiGroups, resources, verbs or another rule field: kind,
+  # namespace (blank for a ClusterRole), name. Read a role's rules with kubectl get and its name.
+  set -- "$1" "$(kubectl get clusterroles,roles --all-namespaces -o jsonpath='{range .items[*]}{.kind}{"\t"}{.metadata.namespace}{"\t"}{.metadata.name}{"\t"}{.rules}{"\n"}{end}'; printf '\n%s' "$?")"
+  case "${2##*$'\n'}" in
+    0) set -- "$1" "$(printf '%s\n' "${2%$'\n'*}" | grep -F '"*"' | cut -f 1-3)"
+       case "$2" in
+         "") echo "no role carries a wildcard, not even the default cluster-admin ClusterRole; inconclusive"; set -- 3 ;;
+         *) printf '%s\n' "$2"; set -- "$1" ;;
+       esac ;;
+    *) echo "kubectl get clusterroles,roles exit ${2##*$'\n'}; inconclusive"; set -- 3 ;;
+  esac
+  # 3. Each pod's ServiceAccount and its own automountServiceAccountToken: blank when the Pod does not set it,
+  # so the ServiceAccount's value below applies. A pod that never calls the API should show false here or
+  # run under a ServiceAccount that shows false.
+  kubectl get pods --all-namespaces -o jsonpath='{range .items[*]}{.metadata.namespace}{"\t"}{.metadata.name}{"\t"}{.spec.serviceAccountName}{"\t"}{.spec.automountServiceAccountToken}{"\n"}{end}' ||
+    { echo "kubectl get pods exit $?; inconclusive"; set -- 3; }
+  # 4. Each ServiceAccount's automountServiceAccountToken.
+  kubectl get serviceaccounts --all-namespaces -o jsonpath='{range .items[*]}{.metadata.namespace}{"\t"}{.metadata.name}{"\t"}{.automountServiceAccountToken}{"\n"}{end}' ||
+    { echo "kubectl get serviceaccounts exit $?; inconclusive"; set -- 3; }
+  echo "block exit $1; the listings are not classified, so read them against section 4"
+  exit "$1"
+)
+```
+
 ## Sources (checked September 2026)
 
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
@@ -620,7 +764,12 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Kubernetes command-line and configuration references (usage context; the legacy port constant 10255 is pinned above in pkg/cluster/ports/ports.go): https://kubernetes.io/docs/reference/command-line-tools-reference/kubelet/ ; https://kubernetes.io/docs/reference/config-api/kubelet-config.v1beta1/
 - Amazon EKS AMI node bootstrap, the default `KubeletConfiguration` it writes (`Anonymous.Enabled: false`, `Mode: "Webhook"`, `ReadOnlyPort: 0`): https://github.com/awslabs/amazon-eks-ami/blob/6caf8311a3c6a8da71ac7e5e83f9c2e06287039a/nodeadm/internal/kubelet/config.go
 - Kubernetes kubeconfig API reference (`ExecConfig`, whose `env` "defines additional environment variables to expose to the process"): https://kubernetes.io/docs/reference/config-api/kubeconfig.v1/
-- Kubernetes encrypting confidential data at rest ("By default, the API server stores plain-text representations of resources into etcd, with no at-rest encryption"): https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/
+- Kubernetes encrypting confidential data at rest: "By default, the API server stores plain-text representations of resources into etcd, with no at-rest encryption". Rechecked November 2026, when the page documented Kubernetes v1.37, for `--encryption-provider-config`, provider order, the provider strength table, rewriting existing Secrets, the check before removing `identity` and the `k8s:enc:` prefix in etcd: https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/
+- Kubernetes v1.37 documentation, using a KMS provider for data encryption (checked November 2026; KMS v2 recommended, KMS v1 deprecated since v1.28 and disabled by default since v1.29, the `kms` fields `apiVersion`, `name`, `endpoint` and `timeout`, and the `k8s:enc:kms:v2:` prefix): https://kubernetes.io/docs/tasks/administer-cluster/kms-provider/
+- Kubernetes v1.37 kube-apiserver reference (checked November 2026; `--encryption-provider-config`, `--etcd-prefix` default `/registry`): https://kubernetes.io/docs/reference/command-line-tools-reference/kube-apiserver/ ; API server configuration API v1 (`EncryptionConfiguration`, `KMSConfiguration`): https://kubernetes.io/docs/reference/config-api/apiserver-config.v1/
+- Kubernetes v1.37 RBAC documentation (checked November 2026): RBAC good practices (least privilege, wildcards, `system:masters`, `automountServiceAccountToken: false`): https://kubernetes.io/docs/concepts/security/rbac-good-practices/
+- Kubernetes v1.37 RBAC documentation (checked November 2026): using RBAC authorization (Role, RoleBinding, `roleRef`, the default `cluster-admin` binding to `system:masters`, `cluster-admin` in a RoleBinding): https://kubernetes.io/docs/reference/access-authn-authz/rbac/
+- Kubernetes v1.37 service account documentation (checked November 2026): configure service accounts for Pods (opting out of automounting, the Pod spec taking precedence): https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/ ; service accounts (credentials provided by default): https://kubernetes.io/docs/concepts/security/service-accounts/
 - Kubernetes, operating etcd clusters, including securing communication and limiting access ("Access to etcd is equivalent to root permission in the cluster"): https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/
 - GKE, disable the kubelet read-only port (disabled by default only in new clusters running 1.32 or later): https://docs.cloud.google.com/kubernetes-engine/docs/how-to/disable-kubelet-readonly-port
 - Amazon EKS cluster endpoint access ("[b]y default, this API server endpoint is public to the internet"; private endpoint DNS, "resolved by public DNS servers to a private IP address from the VPC"): https://docs.aws.amazon.com/eks/latest/userguide/cluster-endpoint.html
@@ -645,6 +794,7 @@ Components (recorded basis):
 
 - kubelet: Kubernetes kubelet/kubeadm source (v1.37.1)
 - kubernetes: Kubernetes documentation (unknown)
+- kubernetes-security: Kubernetes security and encryption documentation (v1.37)
 - gateway: Gateway API documentation (unknown)
 - envoy: Envoy Gateway (v1.9.1)
 - cert-manager: cert-manager Gateway support minimum (1.15)
@@ -678,6 +828,8 @@ Claims (full source mapping in the JSON block below):
 - external-auth (REASONED; authelia, envoy-rolling): Authelia is an authorization endpoint, not a traffic proxy; Envoy extAuth.http targets its Service and /api/authz/ext-authz/.
 - workload-exposure (REASONED; envoy-rolling, kubernetes): Guide advice: expose workloads only through the Gateway LoadBalancer; keep databases on ClusterIP without routes and enforce pod access with NetworkPolicies plus database TLS/auth.
 - secrets (REASONED; kubernetes): Guide advice: store credentials in Secrets or an external operator, not committed ConfigMaps or environment literals; kubeconfigs containing credentials also need secret handling.
+- rbac-least-privilege (REASONED; kubernetes-security): Guide advice: grant RBAC with namespaced RoleBindings where possible, avoid wildcards, reserve cluster-admin, and keep users out of system:masters, whose members bypass RBAC and cannot be revoked by removing bindings.
+- sa-automount (REASONED; kubernetes-security): Pods get their ServiceAccount credentials by default. Guide advice: set automountServiceAccountToken false on the ServiceAccount or Pod for workloads that do not call the API; the Pod value takes precedence.
 - eks-endpoint (REASONED; eks): EKS API defaults public. The Amazon EKS documentation says "You can, optionally, use the list of public access CIDRs to control access to the public endpoint". Guide advice: restrict public CIDRs or use private access. Private-only endpoints can resolve publicly to private VPC addresses.
 - gke-endpoints (REASONED; gke): GKE authorized networks constrain IP-based access, not its separately IAM-gated DNS endpoint. Guide advice: inspect both and disable unused DNS access.
 - aks-endpoint (REASONED; aks): Guide advice: restrict AKS API access with authorized IP ranges. Workload Gateway protection does not secure the control plane.
@@ -685,6 +837,9 @@ Claims (full source mapping in the JSON block below):
 - api-port (REASONED; kubernetes, eks): API server commonly uses 6443, but providers may use 443. Guide advice: use the complete kubeconfig endpoint and its actual port.
 - etcd-ports (REASONED; kubernetes): etcd client/peer defaults are 2379/2380. The Kubernetes etcd documentation recommends granting permission only to nodes that require etcd access. Guide advice: require certificates, restrict holders and private access, and retain loopback listeners used by the local API server.
 - etcd-storage (REASONED; kubernetes): API resources default to plaintext storage in etcd; valid client certificates are the boundary and etcd access is equivalent to cluster root.
+- etcd-encryption (REASONED; kubernetes, kubernetes-security): Without kube-apiserver --encryption-provider-config, or with identity as the first provider, Secrets have no encryption at rest. Guide advice: use the same EncryptionConfiguration on every control-plane host.
+- etcd-kms (REASONED; kubernetes-security, kubernetes): Kubernetes v1.37 documentation rates kms v2 Strongest, secretbox Strong and aescbc Weak, says aesgcm keys must be rotated every 200,000 writes, and recommends KMS v2; KMS v1 is deprecated since v1.28 and disabled by default since v1.29. Local provider keys sit in the file on the control-plane host.
+- etcd-rewrite (REASONED; kubernetes, kubernetes-security): Encryption applies on write. Guide advice: replace all Secrets through the API, retrying after a conflicting write, confirm in etcd that all are encrypted, then remove the identity fallback and restart each API server so plain-text Secrets can no longer be read.
 - scheduler-port (REASONED; kubernetes): Scheduler default 10259 must remain restricted to cluster clients.
 - controller-port (REASONED; kubernetes): Controller-manager default 10257 must remain restricted to cluster clients.
 - proxy-port (REASONED; kubernetes): Worker kube-proxy health default 10256 needs separate node exposure checks.
@@ -713,13 +868,15 @@ Claims (full source mapping in the JSON block below):
 - verify-api-http (REASONED; curl, eks): Any HTTP status with curl exit 0 means answered; exit 60 means a TLS peer answered, 7 failed connect, 28 is ambiguous timeout and 6 is DNS failure, not privacy proof.
 - verify-node-scan (REASONED; kubernetes, nmap): Guide advice: scan control-plane hosts first and every public node address in both families. Workers alone miss API/etcd and separate etcd hosts are absent from kubectl nodes.
 - verify-kubelet (REASONED; kubelet): Guide advice: untrusted clients should reach neither kubelet port after isolation, while authorized clients still reach 10250. readOnlyPort=0 should leave no 10255 listener even for authorized clients.
+- verify-etcd-encryption (REASONED; kubernetes, kubernetes-security): Guide advice: write a throwaway Secret through one API server and read it from etcd; kms v2 or secretbox passes, aescbc or a readable value is a finding, and aesgcm or KMS v1 prints a warning. It tests one API server, so compare each host's config; existing Secrets are not checked.
+- verify-rbac (REASONED; kubernetes-security, kubernetes): Guide advice: list ClusterRoleBindings and RoleBindings to cluster-admin, which by default binds system:masters, roles with wildcard rules, and each pod and ServiceAccount automountServiceAccountToken value; the block reports without classifying.
 
 ````json
 {
   "schema": 1,
   "checked": "2026-09-27",
   "documentation_checked": "2026-09",
-  "body_sha256": "bf36aa1e93a06600f0936c65e9a8a9e9787b11d97e9effec5b671b3183fad6f8",
+  "body_sha256": "93dc4330c4f59af7e2a3cfcae20baa5afb4e61e4c26da3000f84309b39eb0179",
   "components": {
     "kubelet": {
       "name": "Kubernetes kubelet/kubeadm source",
@@ -756,6 +913,19 @@ Claims (full source mapping in the JSON block below):
         "s01f081fed0ff": "https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/",
         "s49a29258961b": "https://kubernetes.io/docs/reference/access-authn-authz/kubelet-authn-authz/",
         "s04f0c3099fd7": "https://kubernetes.io/docs/reference/kubectl/jsonpath/"
+      }
+    },
+    "kubernetes-security": {
+      "name": "Kubernetes security and encryption documentation",
+      "basis": "v1.37",
+      "sources": {
+        "sddb9f9864e3e": "https://kubernetes.io/docs/tasks/administer-cluster/kms-provider/",
+        "sfadbdf5f206a": "https://kubernetes.io/docs/reference/command-line-tools-reference/kube-apiserver/",
+        "sbe08b642ca6e": "https://kubernetes.io/docs/reference/config-api/apiserver-config.v1/",
+        "sf9926ce80696": "https://kubernetes.io/docs/concepts/security/rbac-good-practices/",
+        "s6be4067ddcf7": "https://kubernetes.io/docs/reference/access-authn-authz/rbac/",
+        "sa6b522d38bd9": "https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/",
+        "s2e4cf2b58418": "https://kubernetes.io/docs/concepts/security/service-accounts/"
       }
     },
     "gateway": {
@@ -894,6 +1064,8 @@ Claims (full source mapping in the JSON block below):
     "external-auth": {"text": "Authelia is an authorization endpoint, not a traffic proxy; Envoy extAuth.http targets its Service and /api/authz/ext-authz/.", "components": ["authelia", "envoy-rolling"], "sources": ["authelia:s0cb4f49871b5", "authelia:scfa9e2cc2ef5", "envoy-rolling:s100049c74adf"], "status": "REASONED"},
     "workload-exposure": {"text": "Guide advice: expose workloads only through the Gateway LoadBalancer; keep databases on ClusterIP without routes and enforce pod access with NetworkPolicies plus database TLS/auth.", "components": ["envoy-rolling", "kubernetes"], "sources": ["envoy-rolling:s9ad0f418b20b", "kubernetes:sca23283c5a9b"], "status": "REASONED"},
     "secrets": {"text": "Guide advice: store credentials in Secrets or an external operator, not committed ConfigMaps or environment literals; kubeconfigs containing credentials also need secret handling.", "components": ["kubernetes"], "sources": ["kubernetes:se41a53ea6778", "kubernetes:sae633285120e"], "status": "REASONED"},
+    "rbac-least-privilege": {"text": "Guide advice: grant RBAC with namespaced RoleBindings where possible, avoid wildcards, reserve cluster-admin, and keep users out of system:masters, whose members bypass RBAC and cannot be revoked by removing bindings.", "components": ["kubernetes-security"], "sources": ["kubernetes-security:sf9926ce80696", "kubernetes-security:s6be4067ddcf7"], "status": "REASONED"},
+    "sa-automount": {"text": "Pods get their ServiceAccount credentials by default. Guide advice: set automountServiceAccountToken false on the ServiceAccount or Pod for workloads that do not call the API; the Pod value takes precedence.", "components": ["kubernetes-security"], "sources": ["kubernetes-security:sa6b522d38bd9", "kubernetes-security:s2e4cf2b58418", "kubernetes-security:sf9926ce80696"], "status": "REASONED"},
     "eks-endpoint": {"text": "EKS API defaults public. The Amazon EKS documentation says \"You can, optionally, use the list of public access CIDRs to control access to the public endpoint\". Guide advice: restrict public CIDRs or use private access. Private-only endpoints can resolve publicly to private VPC addresses.", "components": ["eks"], "sources": ["eks:s9724ce882930"], "status": "REASONED"},
     "gke-endpoints": {"text": "GKE authorized networks constrain IP-based access, not its separately IAM-gated DNS endpoint. Guide advice: inspect both and disable unused DNS access.", "components": ["gke"], "sources": ["gke:s0f44d89575ed"], "status": "REASONED"},
     "aks-endpoint": {"text": "Guide advice: restrict AKS API access with authorized IP ranges. Workload Gateway protection does not secure the control plane.", "components": ["aks"], "sources": ["aks:s897dd27ab9a1"], "status": "REASONED"},
@@ -901,6 +1073,9 @@ Claims (full source mapping in the JSON block below):
     "api-port": {"text": "API server commonly uses 6443, but providers may use 443. Guide advice: use the complete kubeconfig endpoint and its actual port.", "components": ["kubernetes", "eks"], "sources": ["kubernetes:sd59fb2f35cd7", "eks:s9724ce882930"], "status": "REASONED"},
     "etcd-ports": {"text": "etcd client/peer defaults are 2379/2380. The Kubernetes etcd documentation recommends granting permission only to nodes that require etcd access. Guide advice: require certificates, restrict holders and private access, and retain loopback listeners used by the local API server.", "components": ["kubernetes"], "sources": ["kubernetes:sd59fb2f35cd7", "kubernetes:s01f081fed0ff"], "status": "REASONED"},
     "etcd-storage": {"text": "API resources default to plaintext storage in etcd; valid client certificates are the boundary and etcd access is equivalent to cluster root.", "components": ["kubernetes"], "sources": ["kubernetes:sae633285120e", "kubernetes:s01f081fed0ff"], "status": "REASONED"},
+    "etcd-encryption": {"text": "Without kube-apiserver --encryption-provider-config, or with identity as the first provider, Secrets have no encryption at rest. Guide advice: use the same EncryptionConfiguration on every control-plane host.", "components": ["kubernetes", "kubernetes-security"], "sources": ["kubernetes:sae633285120e", "kubernetes-security:sfadbdf5f206a"], "status": "REASONED"},
+    "etcd-kms": {"text": "Kubernetes v1.37 documentation rates kms v2 Strongest, secretbox Strong and aescbc Weak, says aesgcm keys must be rotated every 200,000 writes, and recommends KMS v2; KMS v1 is deprecated since v1.28 and disabled by default since v1.29. Local provider keys sit in the file on the control-plane host.", "components": ["kubernetes-security", "kubernetes"], "sources": ["kubernetes-security:sddb9f9864e3e", "kubernetes-security:sbe08b642ca6e", "kubernetes:sae633285120e"], "status": "REASONED"},
+    "etcd-rewrite": {"text": "Encryption applies on write. Guide advice: replace all Secrets through the API, retrying after a conflicting write, confirm in etcd that all are encrypted, then remove the identity fallback and restart each API server so plain-text Secrets can no longer be read.", "components": ["kubernetes", "kubernetes-security"], "sources": ["kubernetes:sae633285120e", "kubernetes-security:sddb9f9864e3e"], "status": "REASONED"},
     "scheduler-port": {"text": "Scheduler default 10259 must remain restricted to cluster clients.", "components": ["kubernetes"], "sources": ["kubernetes:sd59fb2f35cd7"], "status": "REASONED"},
     "controller-port": {"text": "Controller-manager default 10257 must remain restricted to cluster clients.", "components": ["kubernetes"], "sources": ["kubernetes:sd59fb2f35cd7"], "status": "REASONED"},
     "proxy-port": {"text": "Worker kube-proxy health default 10256 needs separate node exposure checks.", "components": ["kubernetes"], "sources": ["kubernetes:sd59fb2f35cd7"], "status": "REASONED"},
@@ -928,7 +1103,9 @@ Claims (full source mapping in the JSON block below):
     "verify-api-tcp": {"text": "Outside allowed ranges, nc success proves something accepted TCP. Guide advice: corroborate failed probes with provider ranges and multiple vantage points.", "components": ["kubernetes", "eks"], "sources": ["kubernetes:sd59fb2f35cd7", "eks:s9724ce882930"], "status": "REASONED", "verify": [2]},
     "verify-api-http": {"text": "Any HTTP status with curl exit 0 means answered; exit 60 means a TLS peer answered, 7 failed connect, 28 is ambiguous timeout and 6 is DNS failure, not privacy proof.", "components": ["curl", "eks"], "sources": ["curl:s7d4a6e627b1b", "eks:s9724ce882930"], "status": "REASONED", "verify": [2]},
     "verify-node-scan": {"text": "Guide advice: scan control-plane hosts first and every public node address in both families. Workers alone miss API/etcd and separate etcd hosts are absent from kubectl nodes.", "components": ["kubernetes", "nmap"], "sources": ["kubernetes:sd59fb2f35cd7", "kubernetes:s01f081fed0ff", "nmap:sb7d0e7eb5141", "nmap:s1818abeb3f92", "nmap:s79c95712dd8d"], "status": "REASONED", "verify": [1, 3]},
-    "verify-kubelet": {"text": "Guide advice: untrusted clients should reach neither kubelet port after isolation, while authorized clients still reach 10250. readOnlyPort=0 should leave no 10255 listener even for authorized clients.", "components": ["kubelet"], "sources": ["kubelet:s98cf98130201", "kubelet:s3fc405855b4a"], "status": "REASONED", "verify": [3]}
+    "verify-kubelet": {"text": "Guide advice: untrusted clients should reach neither kubelet port after isolation, while authorized clients still reach 10250. readOnlyPort=0 should leave no 10255 listener even for authorized clients.", "components": ["kubelet"], "sources": ["kubelet:s98cf98130201", "kubelet:s3fc405855b4a"], "status": "REASONED", "verify": [3]},
+    "verify-etcd-encryption": {"text": "Guide advice: write a throwaway Secret through one API server and read it from etcd; kms v2 or secretbox passes, aescbc or a readable value is a finding, and aesgcm or KMS v1 prints a warning. It tests one API server, so compare each host's config; existing Secrets are not checked.", "components": ["kubernetes", "kubernetes-security"], "sources": ["kubernetes:sae633285120e", "kubernetes-security:sddb9f9864e3e", "kubernetes-security:sfadbdf5f206a"], "status": "REASONED", "verify": [4]},
+    "verify-rbac": {"text": "Guide advice: list ClusterRoleBindings and RoleBindings to cluster-admin, which by default binds system:masters, roles with wildcard rules, and each pod and ServiceAccount automountServiceAccountToken value; the block reports without classifying.", "components": ["kubernetes-security", "kubernetes"], "sources": ["kubernetes-security:s6be4067ddcf7", "kubernetes-security:sf9926ce80696", "kubernetes-security:sa6b522d38bd9", "kubernetes:s04f0c3099fd7"], "status": "REASONED", "verify": [5]}
   }
 }
 ````
