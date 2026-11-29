@@ -7226,7 +7226,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Keycloak Admin CLI 26.8.2, Keycloak source 26.8.2, Keycloak release records 26.8.2, authentik source version/2026.8.5, authentik Redis removal 2025.10, and curl documentation curl-8_23_0; 1 further source is pinned to a commit and 4 carry no recorded version. Metadata reviewed 2026-11-05; documentation checked September 2026. The guide records 78 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against Keycloak Admin CLI 26.8.2, Keycloak source 26.8.2, Keycloak release records 26.8.2, authentik source version/2026.8.5, authentik Redis removal 2025.10, and curl documentation curl-8_23_0; 1 further source is pinned to a commit and 4 carry no recorded version. Metadata reviewed 2026-11-05; documentation checked September 2026. The guide records 82 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -7361,6 +7361,8 @@ Enrolling a factor is not the same as requiring one. In Keycloak the requirement
 
 Two realm settings outlive everything above and neither is touched by it. Keycloak states that "Brute force detection is disabled by default. Enable this feature to protect against brute force attacks", and it is a realm setting rather than a deployment one, so a hardened deployment still accepts unlimited password guesses until you turn it on. And redirect URIs are worth a deliberate pass. Keycloak allows a wildcard at the end of a pattern, which is narrower than it sounds and still widens the set of destinations a token can be sent to; a bare `*` widens it to everything, for anyone who can reach the authorization endpoint, which is everyone. Register exact URIs per [oidc-integration.md](https://github.com/jposluns/secureconfig/blob/main/oidc-integration.md), and treat every wildcard as something you chose rather than something you inherited.
 
+authentik's equivalents are a stage, a policy and a provider field. At `version/2026.8.5`, the password stage's `failed_attempts_before_cancel` defaults to 5, and its help text says what that limit does and what it does not: "How many attempts a user has before the flow is canceled. To lock the user out, use a reputation policy and a user_write stage." The Reputation policy's `check_ip` and `check_username` both default to true and its `threshold` defaults to -5. It sums the stored scores that match the client IP authentik's middleware reports, the request user's username, or both, and passes when `score <= self.threshold`, so a pass means a score at or below the threshold, not above it. The cited files do not show what lowers a score, so this guide's reading that a low score is a poor reputation, and that a binding which reads a pass as permission would admit the clients it was meant to stop, is inference. Nor do they show which binding turns a pass into a refusal, so bind the policy and the lockout into the authentication flow you deploy and test them as the Verify section describes. Each OAuth2 redirect URI entry has a matching mode, `strict` ("Strict URL comparison") or `regex` ("Regular Expression URL matching"). Use `strict` and register exact URIs. authentik's documentation at the same tag adds two cautions. "If you leave the **Redirect URIs** field empty when creating a provider and application, authentik saves the redirect URI used the first time a user opens the application", so fill the field before the application is reachable. And "When using regular expressions, remember that a period (`.`) matches any single character. To match a literal period in a URL, escape it as `\.`." The cited files define the modes but not the comparison, so whether a `regex` entry must match the whole redirect URI is not established; if you use one, anchor it at both ends with `^` and `$` (this guide's advice).
+
 Keycloak's release records for 26.7.5 and 26.8.1 list security fixes that bear on this section. The 26.8.2 record, published on 2026-11-05, has an empty body, so whether 26.8.2 fixes security issues is not established. Keycloak 26.8.1 fixes CVE-2026-94218, "2FA setup enforcement bypass via /realms/{realm}/login-actions/restart", and CVE-2026-96445, "Conditional OTP trusts skip headers on untrusted proxy paths". This guide infers from those titles that on earlier releases an enforced second factor can be bypassed under conditions the records do not describe. The records give only the titles, so what each bypass needs, and whether either fix is in a 26.7.x release, are not established. CVE-2026-96445's title also names untrusted proxy paths, which bears on section 3's forwarded-header advice; whether overwriting the headers at the proxy, or setting `--proxy-trusted-addresses`, prevents it is not established. Keycloak 26.7.5 fixes CVE-2026-16103, "Incomplete fix for CVE-2026-9798 (Keycloak CIBA brute-force lockout bypass at token redemption)", and CVE-2026-88770, "Device Authorization Grant issues tokens to brute-force-locked accounts (sibling of CVE-2026-9798)", which bear on the brute force detection above. The 26.8.0, 26.8.1 and 26.8.2 records do not list those two, so whether those releases contain both fixes is not established. Run Keycloak 26.8.1 or later. The 26.7.5, 26.8.0 and 26.8.1 records list 36 other security-fix entries, which this guide assesses bear on no statement it makes; one more 26.8.1 entry under that heading is a flaky-test fix.
 
 ## 7. authentik has no equivalent to `hostname-admin`
@@ -7386,6 +7388,8 @@ REASONED: authentik setup-flow comparison per the cited pinned root redirect, se
 REASONED: network-boundary comparison per the cited shipped Compose publications at version/2026.8.5; no isolated exposed fixture or untrusted test client is available in the authoring environment, so neither reachability state was observed. For the network boundary, compare section 1's shipped publications with the loopback replacement using step 1 below. In the isolated exposed fixture, an untrusted test client can reach the setup route; with the loopback mappings and public proxy route closed, that client must not reach it, while the local browser still can. Retain this positive control so a stopped service cannot pass as an effective restriction. Confirm that neither configuration publishes 9300; its wildcard listener inside the container remains a separate monitoring-network boundary.
 
 REASONED: authentik replacement-route design from the pinned core, OAuth2 provider, OAuth2 app configuration, root URL, app registry, installed-app settings, API mount and flow files; no deployed authentik route was probed. For authentik, substitute the deployed application's OAuth2 discovery URL as the positive control and confirm that its issuer matches the configured global or per-provider value. Check that an untrusted client cannot reach the chosen administration route while an allowed administrator can. Check the administration API surface you choose to restrict separately: an untrusted client must be refused while an authorized administrator on the allowed network can complete an API request. Do not refuse the whole API prefix without tracing login dependencies; confirm that an ordinary user can still complete login. The pinned OAuth2 file defines the per-application discovery suffix and `/if/admin/` is a core route. The pinned OAuth2 app configuration mounts `authentik.providers.oauth2.urls` at `application/o/` and `authentik.providers.oauth2.urls_root` at the root. The pinned settings install that app and name `authentik.root.urls` as the root URL configuration, which mounts each installed authentik app's mountpoints under the web path, so the discovery URL is `<web path>application/o/<slug:application_slug>/.well-known/openid-configuration`, which is `/application/o/<slug:application_slug>/.well-known/openid-configuration` with the default web path `/`. These files place the route in authentik's URL configuration; they do not show that a deployed instance answers it, so the discovery-URL and issuer check above remains the positive control. Section 7's cited files place the v3 router at `<web path>api/v3/`, which is `/api/v3/` with the default web path `/`, and register the flow executor under it at `flows/executor/<slug:flow_slug>/` with `AllowAny`. This guide infers that end-user flow execution uses the API prefix and that refusing the whole prefix would break login, because the flow interface calls `flowsExecutorGet`, which this guide takes to be the generated client method for that operation. No deployed login was observed. The Keycloak-route exclusion in the comments of the steps 2 to 5 fence below is this guide's inference from the fetched authentik route files, not a proof of every mounted route. For authentik, that fence's comments say to request the application's discovery URL in step 2 and to put its expected issuer on the `set --` line, so this discovery-URL and issuer check is the fence's positive control there too.
+
+REASONED: authentik brute-force and redirect-URI checks per the cited version/2026.8.5 password-stage, Reputation policy and OAuth2 provider models and the OAuth2 provider documentation at that tag; no authentik deployment is available in the authoring environment, so none of these outcomes was observed. On a disposable instance with a test user, run the authentication flow you deploy and submit wrong passwords from one test client. With the password stage alone, this guide expects the flow to be canceled after `failed_attempts_before_cancel` failures (5 by default) and a fresh flow to accept further guesses, because the stage's help text calls that limit a cancellation and points to a reputation policy and a user_write stage for lockout; that is the exposed state. With your Reputation policy and lockout bound into the flow, once the threshold you set is reached, further attempts for that username, or from that client while `check_ip` is on, must be refused, while a second test user on another client still logs in as the positive control. For redirect URIs, send an authorization request with the provider's client ID and a `redirect_uri` that copies a registered one but replaces one of its periods with another character. Against a `regex` entry with an unescaped period, the documentation's statement that a period matches any single character leads this guide to expect authentik to accept it and redirect there, which is the exposed state; against a `strict` entry, or a pattern whose periods are escaped, it must be refused, while the exact registered URI still completes as the positive control. A refusal counts as the fixed state only when its positive control succeeds in the same run. A failed positive control, a request that errors or times out, or a stopped instance is inconclusive, never the fixed state. Also confirm in each provider's settings that its Redirect URIs field is not empty. The cited files hold the field defaults and matching modes but not the comparison code or the refusal response, so the exact refusal, and what a suffix appended to a registered URI does against a `regex` entry, are not established.
 
 REASONED: host listener inventory (step 1) in the following block, per the Keycloak listener and cache-port documentation, the pinned authentik listener defaults and the authentik Redis removal notes cited below; the authoring host has no isolated network namespace for listeners and ran neither identity provider, so no listener table was observed. The block exits 2 with `ss is not installed here; not listing sockets` when `ss` is missing, 3 when `ss -tlnp` fails, and otherwise 0, leaving every listener for you to judge against the ports in its comment, because whether 6379 matters depends on your authentik version and the host table does not show a container's own namespace.
 
@@ -7717,6 +7721,10 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - authentik `version/2026.8.5` OAuth2 provider discovery suffix (checked November 2026): https://github.com/goauthentik/authentik/blob/version/2026.8.5/authentik/providers/oauth2/urls.py#L53-L63
 - authentik `version/2026.8.5` global and per-provider issuer modes (checked November 2026): https://github.com/goauthentik/authentik/blob/version/2026.8.5/authentik/providers/oauth2/models.py#L115-L122
 - authentik `version/2026.8.5` issuer URL construction (checked November 2026): https://github.com/goauthentik/authentik/blob/version/2026.8.5/authentik/providers/oauth2/models.py#L365-L378
+- authentik `version/2026.8.5` password stage `failed_attempts_before_cancel` default and its help text on cancellation versus lockout, L48-L54 (checked November 2026): https://github.com/goauthentik/authentik/blob/version/2026.8.5/authentik/stages/password/models.py
+- authentik `version/2026.8.5` Reputation policy `check_ip`, `check_username` and `threshold` defaults and its pass condition, L28-L63 (checked November 2026): https://github.com/goauthentik/authentik/blob/version/2026.8.5/authentik/policies/reputation/models.py
+- authentik `version/2026.8.5` OAuth2 redirect-URI matching modes `strict` and `regex`, the redirect URI entry and the Redirect URIs field, L125-L148 and L245-L248 (checked November 2026): https://github.com/goauthentik/authentik/blob/version/2026.8.5/authentik/providers/oauth2/models.py
+- authentik `version/2026.8.5` OAuth2 provider documentation on redirect URIs, including the empty-field first-use behaviour and the regular-expression period caution, L87-L95 (checked November 2026): https://github.com/goauthentik/authentik/blob/version/2026.8.5/website/docs/add-secure-apps/providers/oauth2/index.mdx
 - authentik `version/2026.8.5` application URL mounting and web path (checked November 2026): https://github.com/goauthentik/authentik/blob/version/2026.8.5/authentik/root/urls.py#L18-L48
 - authentik `version/2026.8.5` OAuth2 provider app mountpoints, `urls` at `application/o/` and `urls_root` at the root (checked November 2026): https://github.com/goauthentik/authentik/blob/version/2026.8.5/authentik/providers/oauth2/apps.py#L12-L15
 - authentik `version/2026.8.5` app registry iteration over installed `authentik` app configurations (checked November 2026): https://github.com/goauthentik/authentik/blob/version/2026.8.5/authentik/lib/utils/reflection.py#L46-L52
@@ -7831,6 +7839,10 @@ Claims (full source mapping in the JSON block below):
 - keycloak-mfa (REASONED; keycloak, keycloak-source): Enrol administrator TOTP or WebAuthn and require the factor in the realm authentication flow. When Keycloak's default conditional 2FA sub-flow is reached, it asks for OTP if the user has a configured OTP credential; a successful Cookie execution skips the sub-flow, and passwordless WebAuthn authentication can avoid 2FA. Its WebAuthn Authenticator execution is disabled by default. A Required second factor can instead be enrolled during authentication without proving possession of a preexisting factor, so test an administrator with no registered factor and inspect the flow.
 - brute-force-default (REASONED; keycloak): Keycloak brute-force detection is disabled by default and must be enabled per realm.
 - redirect-wildcards (REASONED; keycloak): Keycloak permits trailing redirect-URI wildcards and bare *; deliberately register exact URIs instead.
+- authentik-password-attempts (REASONED; authentik): At version/2026.8.5, the password stage's failed_attempts_before_cancel defaults to 5. Its help text says the flow is canceled after that many attempts and that locking the user out takes a reputation policy and a user_write stage, so the limit alone is not a lockout.
+- authentik-reputation-policy (REASONED; authentik): At version/2026.8.5, the Reputation policy defaults check_ip and check_username to true and threshold to -5, and passes when the summed stored score for the client IP, username or both is at or below the threshold; this guide reads a low score as poor reputation. What lowers a score and which binding turns a pass into a refusal are not established; bind and test it in the flow.
+- authentik-redirect-uris (REASONED; authentik): At version/2026.8.5, each OAuth2 redirect URI has a strict or regex matching mode. Guide advice: use strict with exact URIs. The documentation says an empty Redirect URIs field saves the first redirect URI used and that a regex period matches any character unless escaped. Whether regex matching covers the whole URI is not established; anchor patterns at both ends (guide advice).
+- verify-authentik-lockout-redirects (REASONED; authentik): Guide advice: repeated wrong passwords must be refused once the bound Reputation policy and lockout apply, not merely restart the flow, while another user logs in; a redirect_uri with a registered period replaced must be refused by strict or escaped entries while the exact URI completes; no Redirect URIs field is empty. Not observed.
 - docker-socket (REASONED; authentik-docs, authentik): authentik Compose mounts the worker Docker socket for outpost management. The authentik documentation says a Docker Socket Proxy, or removing the mount and managing outposts manually, can reduce the socket's security risks. Guide advice: use a socket proxy or remove the mount and manage outposts manually.
 - cache-ports (REASONED; keycloak): Keycloak cache transport uses 7800 and failure detection 57800; TCP stacks enable TLS by default but still need private reachability.
 - redis-history (REASONED; redis-removal): Redis 6379 is relevant to older authentik: tasks moved in 2025.8 and remaining uses in 2025.10, which removes Redis entirely.
@@ -7884,7 +7896,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-05",
   "documentation_checked": "2026-09",
-  "body_sha256": "543d8a5b4557637b97fe616045836f6d407398a8cd3427420974f7b2ca51b4d0",
+  "body_sha256": "f817b39a0c3eb327b41759fe843d332b473bd1c16671af43b4addfee65e22148",
   "components": {
     "keycloak-admin-cli": {
       "name": "Keycloak Admin CLI",
@@ -8035,7 +8047,11 @@ Claims (full source mapping in the JSON block below):
         "s3d8996ccb579": "https://github.com/goauthentik/authentik/blob/version/2026.8.5/authentik/lib/config.py#L86-L111",
         "s82a97fe0acf2": "https://github.com/goauthentik/authentik/blob/version/2026.8.5/lifecycle/container/proxy.Dockerfile#L29-L42",
         "s9082a2dbb6c5": "https://github.com/goauthentik/authentik/blob/version/2026.8.5/lifecycle/container/proxy.Dockerfile#L51-L78",
-        "s4a31ab9f5ec9": "https://github.com/goauthentik/authentik/blob/version/2026.8.5/src/outpost/proxy/mod.rs#L44-L119"
+        "s4a31ab9f5ec9": "https://github.com/goauthentik/authentik/blob/version/2026.8.5/src/outpost/proxy/mod.rs#L44-L119",
+        "s53c34f90e75c": "https://github.com/goauthentik/authentik/blob/version/2026.8.5/authentik/stages/password/models.py",
+        "s6942c341041f": "https://github.com/goauthentik/authentik/blob/version/2026.8.5/authentik/policies/reputation/models.py",
+        "s4f1435dd996c": "https://github.com/goauthentik/authentik/blob/version/2026.8.5/authentik/providers/oauth2/models.py",
+        "s525345d777dc": "https://github.com/goauthentik/authentik/blob/version/2026.8.5/website/docs/add-secure-apps/providers/oauth2/index.mdx"
       }
     },
     "redis-removal": {
@@ -8140,6 +8156,10 @@ Claims (full source mapping in the JSON block below):
     "keycloak-mfa": {"text": "Enrol administrator TOTP or WebAuthn and require the factor in the realm authentication flow. When Keycloak's default conditional 2FA sub-flow is reached, it asks for OTP if the user has a configured OTP credential; a successful Cookie execution skips the sub-flow, and passwordless WebAuthn authentication can avoid 2FA. Its WebAuthn Authenticator execution is disabled by default. A Required second factor can instead be enrolled during authentication without proving possession of a preexisting factor, so test an administrator with no registered factor and inspect the flow.", "components": ["keycloak", "keycloak-source"], "sources": ["keycloak:sefec90245fa1", "keycloak-source:sff5c9a23ec46", "keycloak-source:se54a2a6e7d47", "keycloak-source:s277571a617ec", "keycloak-source:sdc09746a23d8", "keycloak-source:sde43d0e31c0f", "keycloak-source:s6e859a060525", "keycloak-source:s3f7c345f457f"], "status": "REASONED"},
     "brute-force-default": {"text": "Keycloak brute-force detection is disabled by default and must be enabled per realm.", "components": ["keycloak"], "sources": ["keycloak:sefec90245fa1"], "status": "REASONED"},
     "redirect-wildcards": {"text": "Keycloak permits trailing redirect-URI wildcards and bare *; deliberately register exact URIs instead.", "components": ["keycloak"], "sources": ["keycloak:sefec90245fa1"], "status": "REASONED"},
+    "authentik-password-attempts": {"text": "At version/2026.8.5, the password stage's failed_attempts_before_cancel defaults to 5. Its help text says the flow is canceled after that many attempts and that locking the user out takes a reputation policy and a user_write stage, so the limit alone is not a lockout.", "components": ["authentik"], "sources": ["authentik:s53c34f90e75c"], "status": "REASONED"},
+    "authentik-reputation-policy": {"text": "At version/2026.8.5, the Reputation policy defaults check_ip and check_username to true and threshold to -5, and passes when the summed stored score for the client IP, username or both is at or below the threshold; this guide reads a low score as poor reputation. What lowers a score and which binding turns a pass into a refusal are not established; bind and test it in the flow.", "components": ["authentik"], "sources": ["authentik:s6942c341041f", "authentik:s53c34f90e75c"], "status": "REASONED"},
+    "authentik-redirect-uris": {"text": "At version/2026.8.5, each OAuth2 redirect URI has a strict or regex matching mode. Guide advice: use strict with exact URIs. The documentation says an empty Redirect URIs field saves the first redirect URI used and that a regex period matches any character unless escaped. Whether regex matching covers the whole URI is not established; anchor patterns at both ends (guide advice).", "components": ["authentik"], "sources": ["authentik:s4f1435dd996c", "authentik:s525345d777dc"], "status": "REASONED"},
+    "verify-authentik-lockout-redirects": {"text": "Guide advice: repeated wrong passwords must be refused once the bound Reputation policy and lockout apply, not merely restart the flow, while another user logs in; a redirect_uri with a registered period replaced must be refused by strict or escaped entries while the exact URI completes; no Redirect URIs field is empty. Not observed.", "components": ["authentik"], "sources": ["authentik:s53c34f90e75c", "authentik:s6942c341041f", "authentik:s4f1435dd996c", "authentik:s525345d777dc"], "status": "REASONED"},
     "docker-socket": {"text": "authentik Compose mounts the worker Docker socket for outpost management. The authentik documentation says a Docker Socket Proxy, or removing the mount and managing outposts manually, can reduce the socket's security risks. Guide advice: use a socket proxy or remove the mount and manage outposts manually.", "components": ["authentik-docs", "authentik"], "sources": ["authentik-docs:sb44156cde339", "authentik:scc60a0e302d1"], "status": "REASONED"},
     "cache-ports": {"text": "Keycloak cache transport uses 7800 and failure detection 57800; TCP stacks enable TLS by default but still need private reachability.", "components": ["keycloak"], "sources": ["keycloak:s44e24ad4e579"], "status": "REASONED"},
     "redis-history": {"text": "Redis 6379 is relevant to older authentik: tasks moved in 2025.8 and remaining uses in 2025.10, which removes Redis entirely.", "components": ["redis-removal"], "sources": ["redis-removal:seaa0a9896153"], "status": "REASONED"},
@@ -22035,7 +22055,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against PHP native configuration 8.x, PHP production template 8.4 and 8.3, Laravel 12.x, fail2ban 1.1.1, and curl manual 7.75.0; 2 further sources carry no recorded version. Metadata reviewed 2026-10-18; documentation checked September 2026. The guide records 65 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against PHP native configuration 8.x, PHP production template 8.4 and 8.3, Laravel 12.x, fail2ban 1.1.1, and curl manual 7.75.0; 2 further sources carry no recorded version. Metadata reviewed 2026-10-18; documentation checked September 2026. The guide records 66 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -22044,6 +22064,8 @@ PHP normally runs behind a web server (Apache with php-fpm or mod_php, nginx or 
 ## 1. Keep php-fpm private
 
 `listen` is mandatory per pool. Prefer a Unix socket when the web server is on the same host; with TCP, list the allowed clients, because `listen.allowed_clients` is unset by default and then accepts any address. In containers, never publish the FPM port on the host.
+
+Do not serve production traffic with PHP's built-in web server (`php -S`). The PHP manual warns that it "is designed to aid application development", "is not intended to be a full-featured web server" and "should not be used on a public network", and that it "runs only one single-threaded process, so PHP applications will stall if a request is blocked." The same page says that as of PHP 7.4.0 it "can be configured to fork multiple workers in order to test code that requires multiple concurrent requests", through the `PHP_CLI_SERVER_WORKERS` environment variable. Setting that variable does not lift the warnings above. Run PHP through php-fpm behind the web server as below.
 
 ```ini
 ; /etc/php/*/fpm/pool.d/www.conf
@@ -22432,7 +22454,7 @@ REASONED: Laravel exception-route comparison. A live Laravel deployment stand-up
 
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
 
-- PHP FPM configuration (`listen`, `listen.allowed_clients`, `listen.owner`) (PHP 8.x): https://www.php.net/manual/en/install.fpm.configuration.php
+- PHP FPM configuration (`listen`, `listen.allowed_clients`, `listen.owner`) (PHP 8.x) (checked November 2026): https://www.php.net/manual/en/install.fpm.configuration.php
 - PHP session runtime configuration (PHP 8.x): https://www.php.net/manual/en/session.configuration.php
 - PHP `session_regenerate_id()`: https://www.php.net/manual/en/function.session-regenerate-id.php
 - fail2ban 1.1.1 jail filter and logpath options (checked October 2026): https://github.com/fail2ban/fail2ban/blob/1.1.1/man/jail.conf.5#L187-L200
@@ -22460,7 +22482,8 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - PHP execution and input limits (`max_execution_time`, `max_input_time`, `max_input_vars`) (PHP 8.x): https://www.php.net/manual/en/info.configuration.php
 - PHP upload-limit interactions and pitfalls: https://www.php.net/manual/en/features.file-upload.common-pitfalls.php
 - PHP session security and lifetime management: https://www.php.net/manual/en/session.security.ini.php
-- PHP command-line inspection (`--ini`, `-i`, `-r`): https://www.php.net/manual/en/features.commandline.options.php
+- PHP command-line inspection (`--ini`, `-i`, `-r`) and the `-S` built-in web server option: https://www.php.net/manual/en/features.commandline.options.php
+- PHP built-in web server (development use only, single-threaded unless `PHP_CLI_SERVER_WORKERS` is set) (checked November 2026): https://www.php.net/manual/en/features.commandline.webserver.php
 - PHP controlled warning fixture (`trigger_error`): https://www.php.net/manual/en/function.trigger-error.php
 - Laravel 12.x configuration and environment-file security: https://laravel.com/framework/docs/12.x/configuration
 - Laravel 12.x file storage (private local disk and public storage link): https://laravel.com/framework/docs/12.x/filesystem
@@ -22495,6 +22518,7 @@ Claims (full source mapping in the JSON block below):
 - fpm-private (REASONED; php8): FPM requires listen per pool; exposed FastCGI permits code execution. The PHP manual says when the web server runs on the same host, a Unix socket should be preferred, and in container setups, the FPM service should not publish its port on the host. Guide advice: use a Unix socket or loopback TCP 9000; never publish container FPM.
 - fpm-clients (REASONED; php8): listen.allowed_clients defaults unset, accepting any address; explicitly allow loopback for TCP.
 - fpm-socket (REASONED; php8): Unix socket access uses listen.owner, listen.group and listen.mode, default 0660.
+- builtin-server (REASONED; php): The PHP manual says the built-in web server (php -S) is designed to aid application development, is not intended to be a full-featured web server and should not be used on a public network. It runs one single-threaded process unless PHP_CLI_SERVER_WORKERS (PHP 7.4.0+) forks workers for testing. Guide advice: never serve production traffic with it.
 - cookie-secure (REASONED; php8): Native session.cookie_secure defaults 0. Guide advice: enable it.
 - cookie-httponly (REASONED; php8): Native session.cookie_httponly defaults 0. Guide advice: enable it.
 - cookie-samesite (REASONED; php8): Native session.cookie_samesite defaults empty. Guide advice: choose Lax or Strict.
@@ -22563,7 +22587,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-18",
   "documentation_checked": "2026-09",
-  "body_sha256": "a8383b357b0a8facc60ddd0c55a80258e04bc8237434244c525401a8d845ead7",
+  "body_sha256": "dc18d8ab3a38e02187597e1298aa38caec2eb3e1d84ce5f49b60536393959cc8",
   "components": {
     "php8": {
       "name": "PHP native configuration",
@@ -22615,6 +22639,7 @@ Claims (full source mapping in the JSON block below):
       "sources": {
         "s09fdbeba0867": "https://www.php.net/manual/en/curl.constants.php",
         "s5840a5a0a848": "https://www.php.net/manual/en/features.commandline.options.php",
+        "s9aaf20593939": "https://www.php.net/manual/en/features.commandline.webserver.php",
         "s3cbc65590d52": "https://www.php.net/manual/en/features.file-upload.common-pitfalls.php",
         "s6f3e55d536e7": "https://www.php.net/manual/en/filesystem.configuration.php",
         "s50f85ff4fbd1": "https://www.php.net/manual/en/function.password-hash.php",
@@ -22652,6 +22677,7 @@ Claims (full source mapping in the JSON block below):
     "fpm-private": {"text": "FPM requires listen per pool; exposed FastCGI permits code execution. The PHP manual says when the web server runs on the same host, a Unix socket should be preferred, and in container setups, the FPM service should not publish its port on the host. Guide advice: use a Unix socket or loopback TCP 9000; never publish container FPM.", "components": ["php8"], "sources": ["php8:s2e692b7c86a6"], "status": "REASONED"},
     "fpm-clients": {"text": "listen.allowed_clients defaults unset, accepting any address; explicitly allow loopback for TCP.", "components": ["php8"], "sources": ["php8:s2e692b7c86a6"], "status": "REASONED"},
     "fpm-socket": {"text": "Unix socket access uses listen.owner, listen.group and listen.mode, default 0660.", "components": ["php8"], "sources": ["php8:s2e692b7c86a6"], "status": "REASONED"},
+    "builtin-server": {"text": "The PHP manual says the built-in web server (php -S) is designed to aid application development, is not intended to be a full-featured web server and should not be used on a public network. It runs one single-threaded process unless PHP_CLI_SERVER_WORKERS (PHP 7.4.0+) forks workers for testing. Guide advice: never serve production traffic with it.", "components": ["php"], "sources": ["php:s9aaf20593939", "php:s5840a5a0a848"], "status": "REASONED"},
     "cookie-secure": {"text": "Native session.cookie_secure defaults 0. Guide advice: enable it.", "components": ["php8"], "sources": ["php8:s000e155a7b25"], "status": "REASONED"},
     "cookie-httponly": {"text": "Native session.cookie_httponly defaults 0. Guide advice: enable it.", "components": ["php8"], "sources": ["php8:s000e155a7b25"], "status": "REASONED"},
     "cookie-samesite": {"text": "Native session.cookie_samesite defaults empty. Guide advice: choose Lax or Strict.", "components": ["php8"], "sources": ["php8:s000e155a7b25"], "status": "REASONED"},
@@ -28152,7 +28178,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against MySQL reference 8.4, 8.0, 9.7, and 26.7, MySQL Docker package mysql-8.4.9, and MariaDB package source mariadb-11.8.9; 2 further sources are pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-09-26; documentation checked September 2026. The guide records 55 claims: 2 demonstrated by a check that ran; 53 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
+Written against MySQL reference 8.4, 8.0, 9.7, and 26.7, MySQL Docker package mysql-8.4.9, and MariaDB package source mariadb-11.8.9; 2 further sources are pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-09-26; documentation checked September 2026. The guide records 58 claims: 2 demonstrated by a check that ran; 56 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -28503,11 +28529,21 @@ The existing `batch` account's `REQUIRE X509` also needs a client certificate an
 
 Apply the same MariaDB client substitution when appropriate. Restrict access to the private key. A CA file alone does not satisfy `REQUIRE X509`. [MySQL client certificates](https://dev.mysql.com/doc/refman/8.4/en/using-encrypted-connections.html), [MariaDB certificate options](https://mariadb.com/docs/server/clients-and-utilities/mariadb-client/mariadb-command-line-client).
 
-## 5. Verify
+## 5. Audit logging
+
+An audit trail records who connected and which account and schema changes were made. This section covers MariaDB's audit plugin only. It does not cover MySQL Enterprise Audit: the MySQL documentation pages for it could not be retrieved when this section was written, so this guide states nothing about its availability, options or defaults.
+
+MariaDB's audit plugin, `server_audit`, records server activity, including connections, queries and table access. Install, load and enable it as MariaDB's audit plugin documentation describes. This guide gives no install, load or enable statement: the documentation page it checked is an index of subpages, and the variable names that turn logging on and select events are not spelled out in full on the pages it checked. [MariaDB audit plugin](https://mariadb.com/docs/server/reference/plugins/mariadb-audit-plugin).
+
+From reading the plugin source at MariaDB 11.8.9: logging is off by default, and an empty event set, the default, logs every event class. The classes are `CONNECT`, `QUERY`, `TABLE`, `QUERY_DDL`, `QUERY_DML`, `QUERY_DCL` and `QUERY_DML_NO_SELECT`. `CONNECT` records connections, including failed attempts as `FAILED_CONNECT`; `QUERY_DCL` covers account and privilege statements such as `CREATE USER`, `GRANT` and `REVOKE`. `server_audit_incl_users` and `server_audit_excl_users` take comma-separated lists of users to monitor or to exclude; leave the exclusion list empty unless policy requires otherwise.
+
+By default the plugin writes to a file named `server_audit.log` (syslog is the alternative output on non-Windows builds), and `server_audit_file_path` sets the path to the log file. If the file cannot be created, the plugin turns logging off and reports the error in the `server_audit_last_error` status variable. Keep the log readable only by the service and authorized operators: it records query text, and the source masks password text only in recognized forms, such as `IDENTIFIED BY` in `CREATE USER`, `ALTER USER` and `GRANT`. Source for this paragraph and the previous one: [MariaDB 11.8.9 audit plugin source](https://github.com/MariaDB/server/blob/mariadb-11.8.9/plugin/server_audit/server_audit.c).
+
+## 6. Verify
 
 REASONED: service scope for every check in this section, from the authoring limitations recorded in this paragraph and the vendor documentation cited at each check below. Service behavior below is **REASONED, not demonstrated**. The authoring environment has a read-only filesystem, no MySQL/MariaDB client or server binaries, no Docker/Podman runtime, and no supplied writable deployment or database credentials. No available authorized environment could reproduce the exposed and fixed service states.
 
-DEMONSTRATED: the local shell and guard checks recorded in this paragraph, re-run at marking time: all seven blocks passed bash -n (Bash 5.3.9) and ShellCheck 0.11.0, guard-only runs under bash -u rejected 25 invalid cases across the five guarded blocks with their not-connecting messages, and each guard dispatched one valid case to a local stub command; no database client or server ran. The bash -n, ShellCheck and guard-only runs recorded in this paragraph, at marking time and originally, covered the five guarded blocks in an earlier form, whose guard refusals exited with status 1 where those of the current form exit with status 2, and the listener block also before its `ss` presence check and its status 3 for a failed `ss`. The current form of all seven blocks is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes, and that of the listener block also by local bash -n and stub runs with `ss` present, failing and missing. That earlier form of the two section 5 blocks with a positive control also exited with status 1 after a failed positive control, where the current form exits with status 3. At marking time, all seven shell blocks passed `bash -n` and ShellCheck. Guard-only execution under `bash -u` rejected 119 tested invalid-input cases across the five guarded blocks, including an empty value in every argument position, embedded placeholders, angle brackets, example hostnames, missing/wrong markers, and incorrect argument counts. Each guard also accepted one valid dispatch case. These tests exercised guards only; no database behavior was simulated.
+DEMONSTRATED: the local shell and guard checks recorded in this paragraph, re-run at marking time: all seven blocks passed bash -n (Bash 5.3.9) and ShellCheck 0.11.0, guard-only runs under bash -u rejected 25 invalid cases across the five guarded blocks with their not-connecting messages, and each guard dispatched one valid case to a local stub command; no database client or server ran. The bash -n, ShellCheck and guard-only runs recorded in this paragraph, at marking time and originally, covered the five guarded blocks in an earlier form, whose guard refusals exited with status 1 where those of the current form exit with status 2, and the listener block also before its `ss` presence check and its status 3 for a failed `ss`. The current form of all seven blocks is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes, and that of the listener block also by local bash -n and stub runs with `ss` present, failing and missing. That earlier form of the two section 6 blocks with a positive control also exited with status 1 after a failed positive control, where the current form exits with status 3. At marking time, all seven shell blocks passed `bash -n` and ShellCheck. Guard-only execution under `bash -u` rejected 119 tested invalid-input cases across the five guarded blocks, including an empty value in every argument position, embedded placeholders, angle brackets, example hostnames, missing/wrong markers, and incorrect argument counts. Each guard also accepted one valid dispatch case. These tests exercised guards only; no database behavior was simulated.
 
 DEMONSTRATED: the in-memory INI parse recorded in this paragraph, re-run at marking time against both states: all five INI fragments parsed with Python 3.14.4 configparser in strict mode (`ConfigParser(strict=True)`, other arguments at their defaults). The control fragments in that marking-time re-run against both states used the same parser and options: a control fragment repeating `require_secure_transport` under `[mysqld]` was rejected with DuplicateOptionError, and a control fragment placing that option before any section header was rejected with MissingSectionHeaderError. Vendor option acceptance stays with the reasoned native checks, as stated. All five INI fragments parsed with an in-memory INI parser. This checks basic structure, not vendor option acceptance. Native configuration parsing and restart behavior remain REASONED because the server binaries and writable deployment are unavailable.
 
@@ -28808,8 +28844,24 @@ Verification scope:
 
 | Check scope | Status | Deployment comparison and prerequisites |
 | --- | --- | --- |
-| Service checks | REASONED from the cited MySQL and MariaDB documentation; not demonstrated | Provide isolated writable MySQL 8.4 and MariaDB 10.11/11.4 deployments, compatible clients, administrative access, certificates, files, and disposable accounts/tables. Demonstrate exposed and fixed outcomes for TLS and account requirements, listeners, scoped grants, cleanup, file loading, and password policies; run restart tests. Record versions, requests, positive controls, refusals, and observed outcomes. |
+| Service checks | REASONED from the cited MySQL and MariaDB documentation and MariaDB source; not demonstrated | Provide isolated writable MySQL 8.4 and MariaDB 10.11/11.4 deployments, compatible clients, administrative access, certificates, files, and disposable accounts/tables. Demonstrate exposed and fixed outcomes for TLS and account requirements, listeners, scoped grants, cleanup, file loading, password policies, and MariaDB audit logging; run restart tests. Record versions, requests, positive controls, refusals, and observed outcomes. |
 | Native configuration checks | Not run; retained local work | Run native configuration checks with the applicable MySQL 8.4 and MariaDB 10.11/11.4 binaries and fixtures. |
+
+### Audit logging (REASONED: MariaDB audit-plugin comparison from the cited 11.8.9 plugin source; no MariaDB server or writable deployment.)
+
+**REASONED: missing a MariaDB server with the audit plugin installed, administrative credentials, a disposable account, and read access to the audit log.**
+
+Through an administrative session on MariaDB:
+
+```sql
+-- REASONED: audit-plugin status from the cited MariaDB 11.8.9 plugin source; no MariaDB server in the authoring environment.
+SHOW GLOBAL STATUS LIKE 'server_audit%';
+SHOW GLOBAL VARIABLES LIKE 'server_audit%';
+```
+
+In the fixed state, `server_audit_active` reports `ON`, `server_audit_current_log` names the expected file, `server_audit_writes_failed` is `0`, and `server_audit_last_error` is empty. `server_audit_incl_users` and `server_audit_excl_users` are both empty unless a list is deliberate, and the row for the plugin's event set is empty or includes both `CONNECT` and `QUERY_DCL`. The source describes the include list as a "Comma separated list of users to monitor", so a non-empty include list narrows the log to the users it names. Its event filter is `events == 0 || (events & MASK)`, so an empty set logs every class and a non-empty set logs only the classes it names. Every one of those rows must be present and read as stated. A missing row, a different value, an error from either statement, a session that did not connect, or output you did not read in full is not the fixed state. These statements show the running server's values, not the configuration it will start with next time, so repeat them after a restart before reading them as the fixed state. In the exposed state, either no `server_audit` rows appear because the plugin is not installed, or `server_audit_active` reports `OFF`, which is what the 11.8.9 source's logging-off default leaves. A log path the plugin cannot create also leaves logging off, with the error in `server_audit_last_error`. [MariaDB 11.8.9 audit plugin source](https://github.com/MariaDB/server/blob/mariadb-11.8.9/plugin/server_audit/server_audit.c).
+
+For a behavioral comparison, make one login attempt for a disposable account with a wrong password, then, as the administrator, create and drop a second disposable account. With logging on and an event set that is empty or includes `CONNECT` and `QUERY_DCL`, the log gains a `FAILED_CONNECT` record for the attempt and `QUERY` records for both statements; with logging off, it gains neither. Only the presence of all three new records counts as the fixed state. A missing record while `server_audit_active` is `ON` points to the event or user settings. An unreadable log file, or a login that fails for a reason other than the password, is inconclusive, never the fixed state. [MariaDB 11.8.9 audit plugin source](https://github.com/MariaDB/server/blob/mariadb-11.8.9/plugin/server_audit/server_audit.c).
 
 ## Common mistakes
 
@@ -28904,6 +28956,8 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - MariaDB protocol differences: https://mariadb.com/docs/server/reference/clientserver-protocol/mariadb-protocol-differences-with-mysql
 - MariaDB startup troubleshooting: https://mariadb.com/docs/server/server-management/starting-and-stopping-mariadb/what-to-do-if-mariadb-doesnt-start
 - MariaDB systemd socket activation: https://mariadb.com/docs/server/server-management/starting-and-stopping-mariadb/systemd/configuring
+- MariaDB audit plugin overview (checked November 2026): https://mariadb.com/docs/server/reference/plugins/mariadb-audit-plugin
+- MariaDB audit plugin `server_audit` defaults, event classes, status variables, log-file failure handling and password masking (pinned tag mariadb-11.8.9) (checked November 2026): https://github.com/MariaDB/server/blob/mariadb-11.8.9/plugin/server_audit/server_audit.c
 
 
 <!-- version-basis:start -->
@@ -28984,6 +29038,9 @@ Claims (full source mapping in the JSON block below):
 - verify-weak (REASONED; mysql, maria): Weak password accepted without validation must be rejected with validation while a fresh compliant password succeeds under the same auth plugin.
 - verify-reuse (REASONED; mysql, maria): After two compliant passwords, reuse of the first must fail only with recorded protection; a third fresh password must succeed.
 - visibility (REASONED; mysql): SHOW DATABASES visibility follows privileges and can broaden through global grants; hiding names is not an access boundary.
+- maria-audit (REASONED; maria, mpackage): MariaDB server_audit records connections, queries and table access. From 11.8.9 source reading, logging defaults off, an empty event set logs every class, and output defaults to file server_audit.log. Install, load and enable syntax is not given. MySQL Enterprise Audit is not covered.
+- maria-audit-file (REASONED; mpackage): From 11.8.9 source reading, an uncreatable server_audit log file turns logging off and sets server_audit_last_error; the log holds query text with only recognized password forms masked, so restrict access to it.
+- verify-maria-audit (REASONED; mpackage): Fixed MariaDB shows server_audit_active ON, zero write failures, empty last error, include and exclude lists empty unless deliberate, and an event set empty or holding CONNECT and QUERY_DCL; a wrong-password login yields FAILED_CONNECT and CREATE/DROP USER yield QUERY records only while logging is on. Not observed.
 - local-guards (DEMONSTRATED; mysql, maria): Historical invalid-input and valid-dispatch checks tested guards only, in an earlier form whose guard refusals exited with status 1; the current form was not re-run, and no database behavior was simulated.
 - local-ini (DEMONSTRATED; mysql, maria): Historical in-memory INI parsing checked structure only; native configuration acceptance and restart behavior remain unobserved.
 
@@ -28992,7 +29049,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "3f6a3def7f80c236b15b35cef7058fd13c60db087602144ca7cd5802f29c314c",
+  "body_sha256": "4f2a164e181f8667b6990926f7c49296a5632213fc4df3e48eab995ad92cdc43",
   "components": {
     "mysql": {
       "name": "MySQL reference",
@@ -29076,7 +29133,8 @@ Claims (full source mapping in the JSON block below):
         "s4fda00559270": "https://github.com/MariaDB/server/blob/mariadb-11.8.9/sql/mysqld.cc#L2436-L2439",
         "sbd05d481e581": "https://github.com/MariaDB/server/blob/mariadb-11.8.9/sql/mysqld.cc#L2482-L2493",
         "s4afb7d28204b": "https://github.com/MariaDB/server/blob/mariadb-11.8.9/sql/mysqld.cc#L2540-L2552",
-        "sb92c4a37622f": "https://github.com/MariaDB/server/blob/mariadb-11.8.9/support-files/rpm/server.cnf#L40"
+        "sb92c4a37622f": "https://github.com/MariaDB/server/blob/mariadb-11.8.9/support-files/rpm/server.cnf#L40",
+        "s99459f1be1cd": "https://github.com/MariaDB/server/blob/mariadb-11.8.9/plugin/server_audit/server_audit.c"
       }
     },
     "image": {
@@ -29121,7 +29179,8 @@ Claims (full source mapping in the JSON block below):
         "s141c472ec645": "https://mariadb.com/docs/server/server-management/starting-and-stopping-mariadb/systemd/configuring",
         "sf8dd7e9be0a6": "https://mariadb.com/docs/server/security/user-account-management/roles/roles_overview",
         "sc0f88b0f035f": "https://mariadb.com/docs/server/reference/sql-statements/administrative-sql-statements/show/show-grants",
-        "s38f56f9ab3a3": "https://mariadb.com/docs/server/reference/system-tables/the-mysql-database-tables/mysql-db-table"
+        "s38f56f9ab3a3": "https://mariadb.com/docs/server/reference/system-tables/the-mysql-database-tables/mysql-db-table",
+        "s8e7831afbb27": "https://mariadb.com/docs/server/reference/plugins/mariadb-audit-plugin"
       }
     },
     "mimage": {
@@ -29193,6 +29252,9 @@ Claims (full source mapping in the JSON block below):
     "verify-weak": {"text": "Weak password accepted without validation must be rejected with validation while a fresh compliant password succeeds under the same auth plugin.", "components": ["mysql", "maria"], "sources": ["mysql:sd3caefce406e", "maria:s9e17c3adbc4f", "maria:s1e467414669c"], "status": "REASONED"},
     "verify-reuse": {"text": "After two compliant passwords, reuse of the first must fail only with recorded protection; a third fresh password must succeed.", "components": ["mysql", "maria"], "sources": ["mysql:sf95e18b15977", "maria:sf9fb4aa4058e"], "status": "REASONED"},
     "visibility": {"text": "SHOW DATABASES visibility follows privileges and can broaden through global grants; hiding names is not an access boundary.", "components": ["mysql"], "sources": ["mysql:s72c17cae9130"], "status": "REASONED"},
+    "maria-audit": {"text": "MariaDB server_audit records connections, queries and table access. From 11.8.9 source reading, logging defaults off, an empty event set logs every class, and output defaults to file server_audit.log. Install, load and enable syntax is not given. MySQL Enterprise Audit is not covered.", "components": ["maria", "mpackage"], "sources": ["maria:s8e7831afbb27", "mpackage:s99459f1be1cd"], "status": "REASONED"},
+    "maria-audit-file": {"text": "From 11.8.9 source reading, an uncreatable server_audit log file turns logging off and sets server_audit_last_error; the log holds query text with only recognized password forms masked, so restrict access to it.", "components": ["mpackage"], "sources": ["mpackage:s99459f1be1cd"], "status": "REASONED"},
+    "verify-maria-audit": {"text": "Fixed MariaDB shows server_audit_active ON, zero write failures, empty last error, include and exclude lists empty unless deliberate, and an event set empty or holding CONNECT and QUERY_DCL; a wrong-password login yields FAILED_CONNECT and CREATE/DROP USER yield QUERY records only while logging is on. Not observed.", "components": ["mpackage"], "sources": ["mpackage:s99459f1be1cd"], "status": "REASONED"},
     "local-guards": {"text": "Historical invalid-input and valid-dispatch checks tested guards only, in an earlier form whose guard refusals exited with status 1; the current form was not re-run, and no database behavior was simulated.", "components": ["mysql", "maria"], "sources": ["mysql:s156681123604", "maria:s368aa92bc449"], "status": "DEMONSTRATED", "evidence": "Each guard also accepted one valid dispatch case. These tests exercised guards only; no database behavior was simulated."},
     "local-ini": {"text": "Historical in-memory INI parsing checked structure only; native configuration acceptance and restart behavior remain unobserved.", "components": ["mysql", "maria"], "sources": ["mysql:s58e2db31fec2", "maria:sa80a8ed71629"], "status": "DEMONSTRATED", "evidence": "All five INI fragments parsed with an in-memory INI parser. This checks basic structure, not vendor option acceptance."}
   }
@@ -44262,7 +44324,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Datasette container generator (pinned to a commit), sqlite-web package 0.8.1, sqlite-web tagged implementation 0.8.1, datasette-auth-passwords 1.1.1, datasette-write 0.4, Docker localhost-publication boundary 28.0.0, and curl minimum write-out version 7.75.0; 3 further sources are pinned to a commit and 11 carry no recorded version. Metadata reviewed 2026-09-27; documentation checked September 2026. The guide records 55 claims: 18 demonstrated by a check that ran; 37 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
+Written against Datasette container generator (pinned to a commit), sqlite-web package 0.8.1, sqlite-web tagged implementation 0.8.1, datasette-auth-passwords 1.1.1, datasette-write 0.4, Docker localhost-publication boundary 28.0.0, and curl minimum write-out version 7.75.0; 3 further sources are pinned to a commit and 12 carry no recorded version. Metadata reviewed 2026-09-27; documentation checked September 2026. The guide records 58 claims: 18 demonstrated by a check that ran; 40 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -44339,6 +44401,10 @@ Queries default to a one-second time limit and at most 1,000 returned rows at a 
 Core `hash_urls` was removed in 0.61. Its replacement, `datasette-hashed-urls`, provides content-hash URLs for caching, not secrecy or authorization; omit it from this private-data baseline.
 
 Datasette uses `asgi-csrf`, comparing the `ds_csrftoken` cookie with a `csrftoken` form field or `x-csrftoken` header. Preserve that protection for write-capable routes and review plugins using `skip_csrf`. It does not restrict anonymous reads.
+
+Datasette signs secure values such as cookies with a secret, which the stable settings reference says can be passed with `--secret` or the `DATASETTE_SECRET` environment variable. Its default authentication plugin looks for a signed `ds_actor` cookie, which is also how the root login works. Without a configured secret, Datasette creates one at startup that resets on every restart, so authentication cookies do not stay valid; the baseline above sets none. In this guide's reasoning, anyone who holds the secret can sign a `ds_actor` cookie naming any actor, including root; the cited pages do not state this. Where sign-ins must survive restarts or redeploys, set a secret and treat it as a credential per [secrets.md](https://github.com/jposluns/secureconfig/blob/main/secrets.md): generate it randomly, as the settings reference does with Python's `secrets.token_hex(32)`, and keep it out of metadata, repositories and shared output. Also in this guide's reasoning, prefer `DATASETTE_SECRET` to `--secret` for `serve`, because a command-line value is readable in the process's argument list by other local accounts, while an environment value is readable by the same account and root.
+
+The settings reference says `datasette package` and `datasette publish` generate a new secret on each deploy, and that a secret passed with `--secret` can be reused across deploys. At the pinned commit, `make_dockerfile()` sets `DATASETTE_SECRET` from its `secret` parameter and renders each environment entry as an `ENV` line, so the Dockerfile carries a line beginning `ENV DATASETTE_SECRET`. Docker documents that `ENV` values persist when a container is run from the image and can be viewed with `docker inspect`. In this guide's reasoning, anyone who can pull or inspect such an image can read the secret, so limit access to the image to accounts trusted with root on the deployment. Verify section D inspects an image to find the entry. See the settings, authentication, CLI, pinned generator and Dockerfile `ENV` passages in Sources.
 
 Keep plugin secrets out of public metadata through the documented environment or file indirection. Handle root login URLs and credential files per [secrets.md](https://github.com/jposluns/secureconfig/blob/main/secrets.md).
 
@@ -44533,6 +44599,12 @@ DEMONSTRATED: local guard limits on 2026-10-05 in private /dev/shm scratch with 
 
 **REASONED:** the cited vendor documentation is the basis for what the loopback runs could not show: a wildcard bind and container publications, an external vantage against direct origins and provider hostnames, the identity-aware-proxy pattern, and `ss` run as root.
 
+### D. Datasette signing secret in an image
+
+REASONED: image inspection per the guide's cited Dockerfile reference and pinned Datasette generator (caf238aac86ebe370959b25384d6e05f6a1e2359); no container runtime or built Datasette image is available in the authoring environment, so this check has not run. It is an inventory of one image, not a check of a fixed deployment. Where it runs: on a host whose Docker client can read the image, as an account already trusted with the secret, because the output shows it. Command: `docker image inspect`, with the image's name, tag or ID as its only argument. The Dockerfile reference says "To view an image's labels, use the `docker image inspect` command. You can use the `--format` option to show just the labels;" and gives `--format='{{json .Config.Labels}}'` as its example. It also says that values set with `ENV` "will persist when a container is run from the resulting image. You can view the values using `docker inspect`". In this guide's reading, `docker image inspect` reads images only, so a container with the same name is not inspected. The output includes every `ENV` value, the signing secret among them. So run the command in a terminal whose output is not recorded, logged or shared, and do not paste the output anywhere.
+
+REASONED: outcome reading for the inspection above, from the cited pinned generator and Dockerfile reference; not observed, because no container runtime is available. Exposed: the image's environment values include an entry whose name is exactly `DATASETTE_SECRET`. That each entry shows as its name followed directly by `=` and its value is this guide's inference from the `ENV` and `docker run --env <key>=<value>` forms on the Dockerfile reference; no cited page shows the output. A longer name that only contains it, such as `X_DATASETTE_SECRET`, is not that entry. Anyone who can inspect or pull such an image can read the signing secret. Every image the pinned generator builds carries the entry, so for those images the fix is limiting who can pull or inspect them, which this check cannot test. Inventory result for this one image only: the command exits 0, you read its output in full, and it lists the image's environment values with none named exactly `DATASETTE_SECRET`. That says nothing about other images, the image history or how the running service receives its secret, so also check the Dockerfile or build configuration that produced the image. Inconclusive, never a pass: an error or non-zero exit, empty output, output you did not read in full, or output that shows no environment values at all, because that cannot be told from a read that missed them. The cited page's `--format` example reads `.Config.Labels`, but no cited page names the field that holds environment values, so this guide gives no `--format` template, and the full output, values included, is what you read.
+
 ## Sources (checked September 2026)
 
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
@@ -44541,9 +44613,9 @@ Applicability checked on 2026-09-18: Datasette stable documentation then listed 
 
 Every URL listed below was fetched during authoring, except the sqlite-web 0.8.1 tag entries, which were checked against the locally extracted tag snapshot in October 2026, and the sudo sudoers manual entry, which was checked against the file at its tag on 2026-10-31. This list also records the source-fetch review.
 
-- Datasette CLI reference (rolling documentation, checked September 2026): https://docs.datasette.io/en/stable/cli-reference.html
-- Datasette authentication and permissions (rolling documentation, checked September 2026): https://docs.datasette.io/en/stable/authentication.html
-- Datasette settings (rolling documentation, checked September 2026): https://docs.datasette.io/en/stable/settings.html
+- Datasette CLI reference (rolling documentation, checked September 2026; `serve` `--secret` option rechecked November 2026): https://docs.datasette.io/en/stable/cli-reference.html
+- Datasette authentication and permissions (rolling documentation, checked September 2026; signed `ds_actor` cookie passage rechecked November 2026): https://docs.datasette.io/en/stable/authentication.html
+- Datasette settings (rolling documentation, checked September 2026; secret configuration and publish secret passages rechecked November 2026): https://docs.datasette.io/en/stable/settings.html
 - Datasette SQL queries and writable canned queries (rolling documentation, checked September 2026): https://docs.datasette.io/en/stable/sql_queries.html
 - Datasette JSON API and CORS (rolling documentation, checked September 2026): https://docs.datasette.io/en/stable/json_api.html
 - Datasette introspection routes (rolling documentation, checked September 2026): https://docs.datasette.io/en/stable/introspection.html
@@ -44578,6 +44650,7 @@ Every URL listed below was fetched during authoring, except the sqlite-web 0.8.1
 - SQLite serverless architecture and filesystem access: https://www.sqlite.org/serverless.html
 - SQLite URI semantics: https://www.sqlite.org/uri.html
 - Docker port publishing (Docker's pre-28.0.0 localhost-publication caveat): https://docs.docker.com/engine/network/port-publishing/
+- Dockerfile reference ENV persistence and `docker image inspect` (rolling documentation, checked November 2026): https://docs.docker.com/reference/dockerfile/#env
 - Cloud Run container contract: https://docs.cloud.google.com/run/docs/container-contract
 - nginx HTTPS configuration: https://nginx.org/en/docs/http/configuring_https_servers.html
 - nginx Basic authentication: https://nginx.org/en/docs/http/ngx_http_auth_basic_module.html
@@ -44626,6 +44699,7 @@ Components (recorded basis):
 - caddy-docs: Caddy documentation (rolling) (unknown)
 - curl: curl minimum write-out version (7.75.0)
 - ss: ss documentation (unknown)
+- dockerfile-docs: Dockerfile reference (rolling) (unknown)
 
 Claims (full source mapping in the JSON block below):
 
@@ -44684,13 +44758,16 @@ Claims (full source mapping in the JSON block below):
 - web-readonly-config (REASONED; web, web-source, sqlite): --read-only opens SQLite with mode=ro and reduces exposure to reads; it does not authenticate callers.
 - cors-policy (REASONED; datasette-docs): --cors permits cross-origin JSON access and should be omitted unless intended; its absence does not authenticate requests.
 - query-pages (REASONED; datasette-docs): Queries return at most 1,000 rows at a time by default; pagination retrieves more, so that limit is not a confidentiality boundary.
+- signing-secret (REASONED; datasette-docs): Stable Datasette docs: a secret signs secure values such as cookies, including the signed ds_actor cookie behind default authentication and root login; --secret or DATASETTE_SECRET sets it, else one created at startup resets on restart. Guide inference: its holder can forge a ds_actor cookie for any actor. Guide advice: treat it as a credential and prefer the environment variable to argv.
+- secret-image (REASONED; ds-container, datasette-docs, dockerfile-docs): Stable Datasette docs: package and publish generate a secret per deploy. At the pinned commit, make_dockerfile sets DATASETTE_SECRET from secret and writes it as a Dockerfile ENV line; Docker documents that ENV values persist in containers and are viewable with docker inspect. Guide inference: whoever can inspect or pull the image can read the secret. Guide advice: restrict such images.
+- verify-secret (REASONED; ds-container, dockerfile-docs): Guide advice: run docker image inspect on one image where output is unrecorded; an environment entry named exactly DATASETTE_SECRET is the finding, an error, empty or unread output, or no environment values is inconclusive, and absence is an inventory result for that image only. Every image the pinned generator builds carries the entry. Not run.
 
 ````json
 {
   "schema": 1,
   "checked": "2026-09-27",
   "documentation_checked": "2026-09",
-  "body_sha256": "8734d65a4ef88bab6df5ebccf5119204abb6d3948ddc607833cbe65919afc999",
+  "body_sha256": "e871f3c9db0703c41996bc39754d7702cc42395b182377383bef6c2cf8cd2e69",
   "components": {
     "ds-container": {
       "name": "Datasette container generator",
@@ -44864,6 +44941,13 @@ Claims (full source mapping in the JSON block below):
       "sources": {
         "sfc58f455acfa": "https://man7.org/linux/man-pages/man8/ss.8.html"
       }
+    },
+    "dockerfile-docs": {
+      "name": "Dockerfile reference (rolling)",
+      "basis": "unknown",
+      "sources": {
+        "sec7a3789cbd2": "https://docs.docker.com/reference/dockerfile/#env"
+      }
     }
   },
   "claims": {
@@ -44921,7 +45005,10 @@ Claims (full source mapping in the JSON block below):
     "web-auth-config": {"text": "In tagged sqlite-web 0.8.1, a nonempty shared password requires -P/--password; SQLITE_WEB_PASSWORD is read only inside that option branch, and an unset or empty variable leads to a prompt. The shared login supplies no per-table roles.", "components": ["web", "web-source", "web-tag-source"], "sources": ["web:s91f8591a5f84", "web-source:s13d71c0a8cb2", "web-tag-source:s1626cd0d975f", "web-tag-source:s8c12f9aab57c", "web-tag-source:s30bba3ce63c6"], "status": "REASONED"},
     "web-readonly-config": {"text": "--read-only opens SQLite with mode=ro and reduces exposure to reads; it does not authenticate callers.", "components": ["web", "web-source", "sqlite"], "sources": ["web:s91f8591a5f84", "web-source:s13d71c0a8cb2", "sqlite:s4e4e320abf5b"], "status": "REASONED"},
     "cors-policy": {"text": "--cors permits cross-origin JSON access and should be omitted unless intended; its absence does not authenticate requests.", "components": ["datasette-docs"], "sources": ["datasette-docs:s96c8e6562139"], "status": "REASONED"},
-    "query-pages": {"text": "Queries return at most 1,000 rows at a time by default; pagination retrieves more, so that limit is not a confidentiality boundary.", "components": ["datasette-docs"], "sources": ["datasette-docs:se154b0fa47dd", "datasette-docs:s824eb176fda7"], "status": "REASONED"}
+    "query-pages": {"text": "Queries return at most 1,000 rows at a time by default; pagination retrieves more, so that limit is not a confidentiality boundary.", "components": ["datasette-docs"], "sources": ["datasette-docs:se154b0fa47dd", "datasette-docs:s824eb176fda7"], "status": "REASONED"},
+    "signing-secret": {"text": "Stable Datasette docs: a secret signs secure values such as cookies, including the signed ds_actor cookie behind default authentication and root login; --secret or DATASETTE_SECRET sets it, else one created at startup resets on restart. Guide inference: its holder can forge a ds_actor cookie for any actor. Guide advice: treat it as a credential and prefer the environment variable to argv.", "components": ["datasette-docs"], "sources": ["datasette-docs:se154b0fa47dd", "datasette-docs:s878851fd8eac", "datasette-docs:sb0aae2446988"], "status": "REASONED"},
+    "secret-image": {"text": "Stable Datasette docs: package and publish generate a secret per deploy. At the pinned commit, make_dockerfile sets DATASETTE_SECRET from secret and writes it as a Dockerfile ENV line; Docker documents that ENV values persist in containers and are viewable with docker inspect. Guide inference: whoever can inspect or pull the image can read the secret. Guide advice: restrict such images.", "components": ["ds-container", "datasette-docs", "dockerfile-docs"], "sources": ["ds-container:sffebbc2c5528", "datasette-docs:se154b0fa47dd", "dockerfile-docs:sec7a3789cbd2"], "status": "REASONED"},
+    "verify-secret": {"text": "Guide advice: run docker image inspect on one image where output is unrecorded; an environment entry named exactly DATASETTE_SECRET is the finding, an error, empty or unread output, or no environment values is inconclusive, and absence is an inventory result for that image only. Every image the pinned generator builds carries the entry. Not run.", "components": ["ds-container", "dockerfile-docs"], "sources": ["ds-container:sffebbc2c5528", "dockerfile-docs:sec7a3789cbd2"], "status": "REASONED"}
   }
 }
 ````
@@ -65779,7 +65866,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against node_exporter v1.12.1, Alertmanager v0.34.1, Pushgateway v1.11.3, Jaeger v2.21.0, Loki v3.7.8, Exporter toolkit v0.17.1, OpenTelemetry configtls v1.66.0, and OpenTelemetry basicauth extension v0.160.0, plus 1 more recorded basis; 3 further sources are pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-10-20; documentation checked September 2026. The guide records 102 claims: 14 demonstrated by a check that ran; 88 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
+Written against node_exporter v1.12.1, Alertmanager v0.34.1, Pushgateway v1.11.3, Jaeger v2.21.0, Loki v3.7.8, Exporter toolkit v0.17.1, OpenTelemetry configtls v1.66.0, and OpenTelemetry basicauth extension v0.160.0, plus 2 more recorded bases; 4 further sources are pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-10-20; documentation checked September 2026. The guide records 108 claims: 14 demonstrated by a check that ran; 94 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -65863,6 +65950,17 @@ On the v0.34.1 loopback run with no web configuration, each of these succeeded w
   component, suggests blocking the mutating paths at a reverse proxy to prevent CSRF, and setting CORS
   headers there for the read-only ones. The README warns not to load-balance
   Prometheus-to-Alertmanager traffic. Point Prometheus at every Alertmanager instead.
+- **Receiver secrets:** keep passwords, tokens, API keys and webhook URLs out of `alertmanager.yml`.
+  The v0.34.1 configuration reference types these fields `<secret>` ("a regular string that is a
+  secret, such as a password") or `<tmpl_secret>`. Most have a file-reading twin that the reference
+  calls mutually exclusive with the inline value, for example `smtp_auth_password_file`,
+  `auth_password_file`, `webhook_url_file`, `api_key_file`, `routing_key_file`, `bot_token_file` and
+  `url_file`. In `http_config` the twins are `basic_auth.password_file`,
+  `authorization.credentials_file` and `oauth2.client_secret_file`. Put each secret in its own file,
+  readable only by the Alertmanager user, and reference it through the `_file` field. For SNS, the
+  reference says that when `access_key` and `secret_key` are blank "the environment variables
+  `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` are used", and calls `role_arn` "an alternative to
+  using AWS API keys". Check each secret field you use for its `_file` form.
 
 ## Pushgateway
 
@@ -65942,8 +66040,81 @@ leave `tls` out and the password crosses the network in cleartext. That wiring i
 documentation does not describe it, so re-test it after an upgrade. Keep the gRPC query port on
 loopback unless a client needs it: its server configuration also has an `auth` setting, which was
 not demonstrated here. Remove `mcp` from `ai` if nothing uses it. For per-user login, front the UI with an
-authenticating proxy per [fronting-auth.md](https://github.com/jposluns/secureconfig/blob/main/fronting-auth.md). Collector receivers that must accept
-spans from other hosts need their own authenticator, as described for the OpenTelemetry Collector in
+authenticating proxy per [fronting-auth.md](https://github.com/jposluns/secureconfig/blob/main/fronting-auth.md).
+
+The collector receivers need the same care. In the official image, `JAEGER_LISTEN_HOST=0.0.0.0` puts
+every receiver listed above on every interface, with neither TLS nor authentication. In the v2.21.0
+all-in-one config that variable sets the host of 13 listeners: the receivers on 4317, 4318, 14250,
+14268, 9411 and UDP 6831 and 6832, remote sampling on 5778 and 5779, health on 13133, expvar on
+27777, zpages on 27778 and metrics on 8888. The query ports 16686 and 16685 have no endpoint in that
+config, so the variable does not move them; restrict them as the section above says. The same config
+also lists a `grpc` entry with no endpoint under the `healthcheckv2` extension; whether and where it
+listens is not established by the pages this guide cites, and this guide's checks do not cover it.
+Outside a container, leave `JAEGER_LISTEN_HOST` unset, so the all-in-one's `localhost` fallback applies
+to all 13, or set it to a private address. In a container, publish only the ports you need, each on a
+private host address, per [docker.md](https://github.com/jposluns/secureconfig/blob/main/docker.md); every port you publish is reachable wherever that
+host address is. To bind listeners one at a time, run with your own `--config` and give each one an
+explicit `endpoint`. Or override a value with `--set`, which the configuration page offers as "handy
+when running the all-in-one role that relies on a built-in config". Its example is
+`--set=receivers.otlp.protocols.grpc.endpoint=0.0.0.0:4317`; use a private address instead of
+`0.0.0.0`. Each `--set` moves only the value it names. In the official image, each of those 13
+listeners that you do not override stays on `0.0.0.0`, so override all 13, or set
+`JAEGER_LISTEN_HOST` itself to a private address.
+
+Remove what you do not use. The all-in-one pipeline is `receivers: [otlp, jaeger, zipkin]`. The OTLP
+receiver README says "A protocol can be disabled by simply not specifying it in the list of
+protocols", and the Jaeger receiver README says "A protocol must be named under the `protocols` object
+for the jaeger receiver to start". For the UDP protocols, `thrift_binary` (6832) and `thrift_compact`
+(6831), that README lists only queue, packet-size, worker and socket-buffer options. Drop them unless
+a legacy client needs them, and then keep them on a private address.
+
+A receiver that must accept spans from other hosts needs TLS and an authenticator. The OTLP receiver
+README lists the gRPC, HTTP, TLS and auth helper settings, and both the HTTP and gRPC server
+configurations include `tls` and `auth`. The `basicauth` README's own example puts
+`authenticator: basicauth/server` on the OTLP HTTP receiver. In a `tls` block, `client_ca_file` sets
+`RequireAndVerifyClientCert`, per configtls. Jaeger's security page lists TLS with mTLS for HTTP and
+gRPC from SDKs to the collector. The Jaeger receiver README names only the gRPC and TLS helpers for
+its protocols, and this guide gives no TLS or authentication configuration for the Jaeger receiver's
+`grpc` (14250) or `thrift_http` (14268), or for Zipkin (9411). Remove those receivers, or keep their
+ports on a private address that only trusted senders can reach.
+
+```yaml
+extensions:
+  basicauth/server:
+    htpasswd:
+      file: /etc/jaeger/htpasswd
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 10.0.0.5:4317      # a private address
+        tls:
+          cert_file: /etc/jaeger/tls/server.crt
+          key_file: /etc/jaeger/tls/server.key
+          # client_ca_file: /etc/jaeger/tls/clients-ca.crt   # requires verified client certificates
+        auth:
+          authenticator: basicauth/server
+      http:
+        endpoint: 10.0.0.5:4318
+        tls:
+          cert_file: /etc/jaeger/tls/server.crt
+          key_file: /etc/jaeger/tls/server.key
+        auth:
+          authenticator: basicauth/server
+service:
+  extensions: [basicauth/server, jaeger_storage, jaeger_query]  # keep your other extensions
+  pipelines:
+    traces:
+      receivers: [otlp]              # jaeger and zipkin removed
+      processors: [batch]
+      exporters: [jaeger_storage_exporter]
+```
+
+None of this receiver configuration was run for this guide. The TLS and authenticator wiring follows
+the pinned OpenTelemetry documentation, not a Jaeger test, and the Zipkin receiver's options were not
+checked. The Verify section checks the receivers' private bind only, not their TLS or authenticator
+settings. Each SDK or collector that sends spans then needs matching credentials or a client
+certificate, as described for the OpenTelemetry Collector in
 [llm-observability.md](https://github.com/jposluns/secureconfig/blob/main/llm-observability.md).
 
 ## Grafana Loki
@@ -66512,6 +66683,23 @@ There are two fixes, and you can use both:
   client". Keep Loki itself reachable only from that proxy. See [nginx.md](https://github.com/jposluns/secureconfig/blob/main/nginx.md) and
   [fronting-auth.md](https://github.com/jposluns/secureconfig/blob/main/fronting-auth.md).
 
+Keep object-store credentials out of the Loki configuration file. In v3.7.8 the S3 settings
+`access_key_id`, `secret_access_key` and `session_token` are plain `<string>` fields. The storage
+page's S3 example also puts the key pair in the URL
+(`s3://<access_key>:<uri-encoded-secret-access-key>@<region>`). Two documented alternatives avoid
+writing them down. The first is identity-based access. The storage page says "If you don't wish to
+hard-code S3 credentials, you can also configure an EC2 instance role", which leaves only
+`s3: s3://region` and `bucketnames` under `storage_config.aws`. For GCS, a blank `service_account`
+means "most services will fall back to GCP's Application Default Credentials (ADC) strategy", and the
+page notes that "GCP recommends Workload Identity Federation instead of a service account key". Azure
+has `use_managed_identity` and `use_federated_token`, both default `false`. The second is environment
+expansion: start Loki with `-config.expand-env=true` and write `${VAR}` in place of the value. Each
+reference "is replaced at startup by the value of the environment variable", and "References to
+undefined variables are replaced by empty strings unless you specify a default value or custom error
+text", so an unset variable silently becomes an empty credential. Expansion keeps the secret out of
+the file, not out of the process. `GET /config` exposes the loaded configuration, and whether it masks
+these fields was not checked here, so the listener restrictions above still apply.
+
 ## Verify
 
 REASONED: following block; this introduction and the TCP and UDP listener inventory below for every port it names, per the guide's cited node_exporter v1.12.1 source, Alertmanager v0.34.1 README, Pushgateway v1.11.3 README, Jaeger v2.21.0 ports, dskit pinned wildcard listener construction and sudo sudoers manual, secure_path entries. No second host and no isolated network namespace were available, so no wildcard bind was observed. During marking review (October 2026) the block passed bash -n under bash 5.3.9, and its two commands, run without sudo on the review host as ss -tlnp and ss -ulnp (iproute2 6.19.0), accepted their flags and showed none of the named TCP or UDP ports listening, with an empty process column, so they tested no target; the sudo form was not run. That review covered an earlier form of the block, two top-level commands with no exit status of their own; the current form, which runs both in a subshell that exits 2 before either inventory when ss is not installed, 1 for a named port on a wildcard address and 3 when either inventory fails, is covered by the repository gate suite's bash -n and ShellCheck 0.11.0 passes. Stub runs of the current form (October 2026, bash 5.3.9, with sudo and ss replaced by stubs, under inherited set -e, a readonly variable and a declare -i variable) exited 0 with a passing ss that listed only loopback binds, 3 with a failing ss, and 2 with no ss on PATH, printing "ss is not installed here; not listing sockets" once. Where sudoers sets `secure_path`, sudo looks `ss` up in that path instead of your PATH, so the `command -v ss` check can refuse although sudo would find `ss`, or pass and then end with status 3 when sudo cannot run it. Exposed, a listed port shows a wildcard bind; fixed, loopback or a private address. The non-Loki loopback HTTP runs on 127.0.0.1 against the versions named at the top
@@ -66644,6 +66832,10 @@ from your own account's view of the process.
 )
 ```
 
+### Jaeger receiver binding (REASONED: private-bind check for Jaeger v2.21.0 receivers per the cited all-in-one configuration and the listener inventory block above; no Jaeger deployment in the authoring environment)
+
+REASONED: private-bind check for the Jaeger v2.21.0 receivers, per the guide's cited all-in-one configuration and the TCP and UDP listener inventory block at the start of this section; no Jaeger deployment is available in the authoring environment, so this check has not run against a receiver. On the receiver host, while Jaeger is running, run that inventory block and read every line it lists. Exposed: a receiver port (TCP 4317, 4318, 14250, 14268 or 9411, or UDP 6831 or 6832) is listed on `*`, `0.0.0.0` or `[::]`, and the block prints a `FINDING` line and exits 1. That is what the official image's `JAEGER_LISTEN_HOST=0.0.0.0` gives each of the 13 listeners it sets. Fixed only when every receiver port you kept is listed, each on an address in your private ranges, and no receiver port is listed on a wildcard address. The block flags wildcard binds but not a bind to a public address, and its `FINDING` line does not name the port, so compare each listed address yourself; an exit 1 caused only by another service's port does not change this reading. Inconclusive, never the fixed state: exit 2 or 3, any line saying an inventory failed or awk could not read a table, a kept receiver port missing from the listing, an exit 0 with nothing listed, or a Jaeger process that is not running, because a stopped receiver lists nothing. For the same reason, a receiver port that another host cannot reach does not confirm a private bind. This check does not cover the `healthcheckv2` `grpc` entry, which has no endpoint in the cited config, or the receivers' TLS and authenticator settings.
+
 ## Sources (checked September 2026)
 
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
@@ -66655,6 +66847,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Alertmanager v0.34.1 README (cluster listen address, TCP and UDP, load-balancing warning): https://github.com/prometheus/alertmanager/blob/v0.34.1/README.md
 - Alertmanager v0.34.1 HTTPS and gossip TLS (`--web.config.file`, `--cluster.tls-config`): https://github.com/prometheus/alertmanager/blob/v0.34.1/docs/https.md
 - Alertmanager v0.34.1 management API (`/-/reload`): https://github.com/prometheus/alertmanager/blob/v0.34.1/docs/management_api.md
+- Alertmanager v0.34.1 configuration (`<secret>` placeholder, receiver `_file` fields, `password_file`, `credentials_file`, `client_secret_file`, `sigv4` fallback) (checked November 2026): https://github.com/prometheus/alertmanager/blob/v0.34.1/docs/configuration.md
 - Pushgateway v1.11.3 README (port 9091, TLS and basic auth scope, DELETE, admin API): https://github.com/prometheus/pushgateway/blob/v1.11.3/README.md
 - Pushgateway v1.11.3 source (admin and lifecycle flags, pprof route): https://github.com/prometheus/pushgateway/blob/v1.11.3/main.go
 - Jaeger 2.21 configuration (`JAEGER_LISTEN_HOST`, `jaeger_query` endpoints): https://github.com/jaegertracing/documentation/blob/4d150659ee4ed3ccc69253ec77c368392f59e625/content/docs/v2/2.21/deployment/configuration.md
@@ -66666,7 +66859,13 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Jaeger v2.21.0 release notes (v1 HTTP endpoints removed): https://github.com/jaegertracing/jaeger/releases/tag/v2.21.0
 - OpenTelemetry Collector configtls v1.66.0, as pinned by Jaeger v2.21.0 (`cert_file`, `key_file`): https://github.com/open-telemetry/opentelemetry-collector/blob/cd3455cf3a7f672208140b1ebb1581c542b2b0ed/config/configtls/README.md
 - OpenTelemetry Collector contrib v0.160.0 basicauth extension (`htpasswd`, `authenticator`): https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.160.0/extension/basicauthextension/README.md
+- OpenTelemetry Collector OTLP receiver at commit cd3455cf3a7f672208140b1ebb1581c542b2b0ed, the commit of this guide's configtls entry (protocol disabling, gRPC, HTTP, TLS and auth helpers) (checked November 2026): https://github.com/open-telemetry/opentelemetry-collector/blob/cd3455cf3a7f672208140b1ebb1581c542b2b0ed/receiver/otlpreceiver/README.md
+- OpenTelemetry Collector confighttp at commit cd3455cf3a7f672208140b1ebb1581c542b2b0ed (server `tls` and `auth`) (checked November 2026): https://github.com/open-telemetry/opentelemetry-collector/blob/cd3455cf3a7f672208140b1ebb1581c542b2b0ed/config/confighttp/README.md
+- OpenTelemetry Collector configgrpc at commit cd3455cf3a7f672208140b1ebb1581c542b2b0ed (server `tls` and `auth`) (checked November 2026): https://github.com/open-telemetry/opentelemetry-collector/blob/cd3455cf3a7f672208140b1ebb1581c542b2b0ed/config/configgrpc/README.md
+- OpenTelemetry Collector contrib v0.160.0 Jaeger receiver (protocols start only when named, UDP options, gRPC and TLS helpers) (checked November 2026): https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.160.0/receiver/jaegerreceiver/README.md
 - Loki v3.7.8 authentication (no built-in auth, tenancy header, mTLS, nginx tenant header): https://github.com/grafana/loki/blob/v3.7.8/docs/sources/operations/authentication.md
+- Loki v3.7.8 configuration reference (`-config.expand-env`, `${VAR}` expansion, S3 and Azure credential fields) (checked November 2026): https://github.com/grafana/loki/blob/v3.7.8/docs/sources/shared/configuration.md
+- Loki v3.7.8 storage (S3 URL credentials, EC2 instance role, GCS ADC and Workload Identity Federation note) (checked November 2026): https://github.com/grafana/loki/blob/v3.7.8/docs/sources/configure/storage.md
 - Loki v3.7.8 HTTP API (`/config`, `/flush`, `/ingester/shutdown`, deletion): https://github.com/grafana/loki/blob/v3.7.8/docs/sources/reference/loki-http-api.md
 - Loki v3.7.8 `auth.enabled` default and fake tenant: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L150-L162
 - Loki v3.7.8 common config (`common.replication-factor` default 3): https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/common/common.go
@@ -67102,6 +67301,8 @@ Components (recorded basis):
 - security: Prometheus security model (a0d29881382ad1ea20597d34fc4229984b326576)
 - tls: OpenTelemetry configtls (v1.66.0)
 - basic: OpenTelemetry basicauth extension (v0.160.0)
+- otel-core: OpenTelemetry Collector core (cd3455cf3a7f672208140b1ebb1581c542b2b0ed)
+- jaeger-receiver: OpenTelemetry Jaeger receiver (v0.160.0)
 - dskit: dskit (8d1c6d34bb5a42b04caa982d68403c5a643bb742)
 - go: Go documentation (unknown)
 - curl: curl (curl-8_14_1)
@@ -67121,6 +67322,7 @@ Claims (full source mapping in the JSON block below):
 - alert-gossip-off (DEMONSTRATED; alert): An empty --cluster.listen-address disabled both gossip socket protocols in the loopback run.
 - alert-gossip-tls (REASONED; alert): HA gossip is plaintext without experimental --cluster.tls-config. Guide advice: restrict it to peers and configure server/client TLS sections.
 - alert-proxy (REASONED; security, alert): Guide advice: proxy mutating routes/CORS to reduce CSRF. The Alertmanager README says to send Prometheus traffic to every Alertmanager rather than load-balancing it.
+- alert-secret-files (REASONED; alert): The v0.34.1 reference types receiver credentials as secrets and offers mutually exclusive _file fields for most. Guide advice: reference per-secret files instead of inline values; sigv4 can use environment credentials or role_arn.
 - push-bind (REASONED; push, security): Pushgateway defaults :9091; reachable users can forge trusted series, particularly with honor_labels.
 - push-write (DEMONSTRATED; push): Anonymous loopback POST wrote a series visible on metrics; an anonymous DELETE of the group returned 202.
 - push-pprof (DEMONSTRATED; push): Anonymous loopback GET /debug/pprof/ returned 200.
@@ -67140,6 +67342,9 @@ Claims (full source mapping in the JSON block below):
 - jaeger-basic (DEMONSTRATED; jaeger, basic): Query basicauth/server with htpasswd rejected absent/wrong credentials on services, UI and MCP; correct credentials returned 200.
 - jaeger-tls (DEMONSTRATED; jaeger, tls): Query HTTP TLS cert_file/key_file gave HTTPS 401/200 and plaintext 400; inferred wiring was tested locally and needs upgrade retesting.
 - jaeger-grpc (REASONED; jaeger, jaeger-docs): Query gRPC auth exists but was not demonstrated. Guide advice: restrict it, authenticate remote collectors separately and front human UI access.
+- jaeger-receiver-bind (REASONED; jaeger, jaeger-docs): The image's 0.0.0.0 puts the 13 listeners the all-in-one config binds to JAEGER_LISTEN_HOST, receivers included, on every interface without TLS or auth. Guide advice: leave it unset or private outside containers, or set every endpoint via --config or --set; each --set moves only the value it names.
+- jaeger-receiver-prune (REASONED; otel-core, jaeger-receiver, jaeger): Unlisted OTLP and Jaeger receiver protocols are not served; the Jaeger receiver README lists only queue, packet, worker and buffer options for UDP Thrift. Guide advice: remove unused receivers and protocols.
+- jaeger-receiver-auth (REASONED; otel-core, basic, tls, jaeger-docs): OTLP receiver HTTP/gRPC servers accept tls and auth; basicauth's README shows an OTLP HTTP authenticator; client_ca_file requires verified client certificates. Receiver wiring was not run.
 - loki-listeners (REASONED; loki, dskit, go): From source reading and Go's net.Listen documentation, empty TCP listen addresses yield wildcard HTTP 3100 and gRPC 9095; IPv4/IPv6 depends on Go/OS support.
 - loki-samples (REASONED; loki): Local sample uses gRPC 9096/auth_enabled false; production Docker config uses wildcard 3100/9095/auth_enabled true.
 - memberlist-bind (REASONED; loki, dskit): With the memberlist store, TCP gossip defaults 0.0.0.0:7946; an empty list selects wildcard and an empty list entry is invalid.
@@ -67204,19 +67409,21 @@ Claims (full source mapping in the JSON block below):
 - loki-grpc-services (REASONED; loki): From source reading, Loki's init functions register gRPC services only on the main server, some only when enabled: distributor and ingester Pusher, ingester Querier and StreamData, pattern, ingest limits, frontend, scheduler, ruler, compactor, job queue, bloom gateway, index gateway and bloom planner. A non-test search finds their callers only in Loki's own clients and a stream generator tool.
 - loki-grpc-tls (REASONED; dskit, loki): Inferred from dskit's server TLS source, gRPC TLS requires compatible TLS on every internal client; local users can reach plaintext loopback and, per Loki's authentication documentation, mTLS does not supply tenant headers.
 - loki-proxy (REASONED; loki): An authenticating proxy must overwrite X-Scope-OrgID with its identity and be the only caller that can reach Loki.
+- loki-store-secrets (REASONED; loki): In v3.7.8 S3 keys are plain config strings. Guide advice: prefer instance-role, ADC or managed-identity access, or -config.expand-env=true with ${VAR}; undefined variables become empty strings and expansion does not keep values out of the process.
 - verify-inventory (REASONED; node, alert, push, jaeger, dskit): Guide advice: inventory every TCP/UDP listener. Wildcard defaults, all Loki listeners and off-host isolation were not observed.
 - verify-external (REASONED; security, toolkit, jaeger-docs): External 200 exposes unauthenticated HTTP; HTTPS 401 shows auth, not isolation. Guide advice: confirm connection failures and a permitted positive control.
 - verify-loki (REASONED; loki, curl): A tenant-header rejection is not authentication. Guide advice: repeat with an arbitrary X-Scope-OrgID and test both families, gRPC and internal RPCs.
 - verify-basic (DEMONSTRATED; node, push, alert, jaeger, toolkit): Loopback HTTPS GETs on node/Pushgateway metrics, Alertmanager status and Jaeger v3 services gave no-credential 401 and credentialed 200. The runs covered an earlier form, whose guard refusals ended with status 0 and whose results set no exit status; gate bash -n and ShellCheck passes cover the current form.
 - verify-loki-mtls (REASONED; loki, dskit): Guide advice: authorized HTTP mTLS should succeed, untrusted/missing client certs fail handshake and plaintext fail. No Loki listener/TLS run occurred.
 - verify-secret (REASONED; toolkit, curl): Basic-auth stdin closes argv exposure only; shell history, tracing and your own account's view of the process can still leak the password.
+- verify-receiver-bind (REASONED; jaeger): Guide advice: rerun the listener inventory on the receiver host while Jaeger runs; a receiver port on a wildcard address is exposure, fixed needs every kept receiver port listed on a private address, and an inventory failure, missing port, empty listing or stopped process is inconclusive. Receiver TLS and auth are not checked. Not run.
 
 ````json
 {
   "schema": 1,
   "checked": "2026-10-20",
   "documentation_checked": "2026-09",
-  "body_sha256": "32e14f1a79d27336795cf4b6f82bf674e7591e2364b8b08677159a5b7d49603d",
+  "body_sha256": "80c31dc4b6e2b57b13b6aea90c1fa9cff342e9c5c4ab03bb107f730780d6145c",
   "components": {
     "node": {
       "name": "node_exporter",
@@ -67232,7 +67439,8 @@ Claims (full source mapping in the JSON block below):
       "sources": {
         "s0fd66cba968e": "https://github.com/prometheus/alertmanager/blob/v0.34.1/README.md",
         "s120d6ecf3fcd": "https://github.com/prometheus/alertmanager/blob/v0.34.1/docs/https.md",
-        "s2f25ecba24e9": "https://github.com/prometheus/alertmanager/blob/v0.34.1/docs/management_api.md"
+        "s2f25ecba24e9": "https://github.com/prometheus/alertmanager/blob/v0.34.1/docs/management_api.md",
+        "s2456061e2919": "https://github.com/prometheus/alertmanager/blob/v0.34.1/docs/configuration.md"
       }
     },
     "push": {
@@ -67579,7 +67787,9 @@ Claims (full source mapping in the JSON block below):
         "s40b82e4c0abc": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/server.go#L725-L728",
         "sf01b2f9a53a9": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/stream.go#L482-L495",
         "s2157d4c926e7": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/envconfig/envconfig.go#L62-L69",
-        "s16dba5c6e972": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/server.go#L1803-L1808"
+        "s16dba5c6e972": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/server.go#L1803-L1808",
+        "s29bbf7b1a4d1": "https://github.com/grafana/loki/blob/v3.7.8/docs/sources/shared/configuration.md",
+        "s29bda7bdcb06": "https://github.com/grafana/loki/blob/v3.7.8/docs/sources/configure/storage.md"
       }
     },
     "jaeger-docs": {
@@ -67616,6 +67826,22 @@ Claims (full source mapping in the JSON block below):
       "basis": "v0.160.0",
       "sources": {
         "s881d8805b6c6": "https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.160.0/extension/basicauthextension/README.md"
+      }
+    },
+    "otel-core": {
+      "name": "OpenTelemetry Collector core",
+      "basis": "cd3455cf3a7f672208140b1ebb1581c542b2b0ed",
+      "sources": {
+        "sc9df94ffd98e": "https://github.com/open-telemetry/opentelemetry-collector/blob/cd3455cf3a7f672208140b1ebb1581c542b2b0ed/receiver/otlpreceiver/README.md",
+        "s70dcb19a6836": "https://github.com/open-telemetry/opentelemetry-collector/blob/cd3455cf3a7f672208140b1ebb1581c542b2b0ed/config/confighttp/README.md",
+        "s0d8d7965bf32": "https://github.com/open-telemetry/opentelemetry-collector/blob/cd3455cf3a7f672208140b1ebb1581c542b2b0ed/config/configgrpc/README.md"
+      }
+    },
+    "jaeger-receiver": {
+      "name": "OpenTelemetry Jaeger receiver",
+      "basis": "v0.160.0",
+      "sources": {
+        "sda1e92f33ca0": "https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.160.0/receiver/jaegerreceiver/README.md"
       }
     },
     "dskit": {
@@ -67701,6 +67927,7 @@ Claims (full source mapping in the JSON block below):
     "alert-gossip-off": {"text": "An empty --cluster.listen-address disabled both gossip socket protocols in the loopback run.", "components": ["alert"], "sources": ["alert:s0fd66cba968e"], "status": "DEMONSTRATED", "evidence": "On a loopback run with it empty, Alertmanager held no TCP or UDP socket on 9094."},
     "alert-gossip-tls": {"text": "HA gossip is plaintext without experimental --cluster.tls-config. Guide advice: restrict it to peers and configure server/client TLS sections.", "components": ["alert"], "sources": ["alert:s120d6ecf3fcd"], "status": "REASONED"},
     "alert-proxy": {"text": "Guide advice: proxy mutating routes/CORS to reduce CSRF. The Alertmanager README says to send Prometheus traffic to every Alertmanager rather than load-balancing it.", "components": ["security", "alert"], "sources": ["security:s3ffe42e99660", "alert:s0fd66cba968e"], "status": "REASONED"},
+    "alert-secret-files": {"text": "The v0.34.1 reference types receiver credentials as secrets and offers mutually exclusive _file fields for most. Guide advice: reference per-secret files instead of inline values; sigv4 can use environment credentials or role_arn.", "components": ["alert"], "sources": ["alert:s2456061e2919"], "status": "REASONED"},
     "push-bind": {"text": "Pushgateway defaults :9091; reachable users can forge trusted series, particularly with honor_labels.", "components": ["push", "security"], "sources": ["push:s5c9f9745f42d", "security:s3ffe42e99660"], "status": "REASONED"},
     "push-write": {"text": "Anonymous loopback POST wrote a series visible on metrics; an anonymous DELETE of the group returned 202.", "components": ["push"], "sources": ["push:s5c9f9745f42d"], "status": "DEMONSTRATED", "evidence": "an unauthenticated `POST /metrics/job/demo` returned `200` and the series appeared on `/metrics`. An unauthenticated `DELETE` of the group returned `202`."},
     "push-pprof": {"text": "Anonymous loopback GET /debug/pprof/ returned 200.", "components": ["push"], "sources": ["push:s17fa4021d868"], "status": "DEMONSTRATED", "evidence": "it answered `200`"},
@@ -67720,6 +67947,9 @@ Claims (full source mapping in the JSON block below):
     "jaeger-basic": {"text": "Query basicauth/server with htpasswd rejected absent/wrong credentials on services, UI and MCP; correct credentials returned 200.", "components": ["jaeger", "basic"], "sources": ["jaeger:sc6f47d82b947", "basic:s881d8805b6c6"], "status": "DEMONSTRATED", "evidence": "`/api/v3/services`, the UI and the MCP endpoint each returned `401` without credentials and `401` with a wrong password. Each returned `200` with the right credentials."},
     "jaeger-tls": {"text": "Query HTTP TLS cert_file/key_file gave HTTPS 401/200 and plaintext 400; inferred wiring was tested locally and needs upgrade retesting.", "components": ["jaeger", "tls"], "sources": ["jaeger:sc6f47d82b947", "tls:s11d519172812"], "status": "DEMONSTRATED", "evidence": "HTTPS without credentials got `401`, HTTPS with them `200`, and plain HTTP `400`"},
     "jaeger-grpc": {"text": "Query gRPC auth exists but was not demonstrated. Guide advice: restrict it, authenticate remote collectors separately and front human UI access.", "components": ["jaeger", "jaeger-docs"], "sources": ["jaeger:sc6f47d82b947", "jaeger-docs:s4969c5ffaa59"], "status": "REASONED"},
+    "jaeger-receiver-bind": {"text": "The image's 0.0.0.0 puts the 13 listeners the all-in-one config binds to JAEGER_LISTEN_HOST, receivers included, on every interface without TLS or auth. Guide advice: leave it unset or private outside containers, or set every endpoint via --config or --set; each --set moves only the value it names.", "components": ["jaeger", "jaeger-docs"], "sources": ["jaeger:sb0d71eec9578", "jaeger:s5619bba2be59", "jaeger-docs:s2c0a96684979"], "status": "REASONED"},
+    "jaeger-receiver-prune": {"text": "Unlisted OTLP and Jaeger receiver protocols are not served; the Jaeger receiver README lists only queue, packet, worker and buffer options for UDP Thrift. Guide advice: remove unused receivers and protocols.", "components": ["otel-core", "jaeger-receiver", "jaeger"], "sources": ["otel-core:sc9df94ffd98e", "jaeger-receiver:sda1e92f33ca0", "jaeger:s5619bba2be59"], "status": "REASONED"},
+    "jaeger-receiver-auth": {"text": "OTLP receiver HTTP/gRPC servers accept tls and auth; basicauth's README shows an OTLP HTTP authenticator; client_ca_file requires verified client certificates. Receiver wiring was not run.", "components": ["otel-core", "basic", "tls", "jaeger-docs"], "sources": ["otel-core:sc9df94ffd98e", "otel-core:s70dcb19a6836", "otel-core:s0d8d7965bf32", "basic:s881d8805b6c6", "tls:s11d519172812", "jaeger-docs:s4969c5ffaa59"], "status": "REASONED"},
     "loki-listeners": {"text": "From source reading and Go's net.Listen documentation, empty TCP listen addresses yield wildcard HTTP 3100 and gRPC 9095; IPv4/IPv6 depends on Go/OS support.", "components": ["loki", "dskit", "go"], "sources": ["loki:s9fd7d8bd80e3", "dskit:sb19d54a19636", "dskit:s7848c6311aee", "go:s37204ff1b27c"], "status": "REASONED"},
     "loki-samples": {"text": "Local sample uses gRPC 9096/auth_enabled false; production Docker config uses wildcard 3100/9095/auth_enabled true.", "components": ["loki"], "sources": ["loki:s924fd8ffd310", "loki:s985dfb0ea97c"], "status": "REASONED"},
     "memberlist-bind": {"text": "With the memberlist store, TCP gossip defaults 0.0.0.0:7946; an empty list selects wildcard and an empty list entry is invalid.", "components": ["loki", "dskit"], "sources": ["loki:s33f320afa73a", "dskit:s23d81aeedf07", "dskit:s4d546b0d82d4"], "status": "REASONED"},
@@ -67784,12 +68014,14 @@ Claims (full source mapping in the JSON block below):
     "loki-grpc-services": {"text": "From source reading, Loki's init functions register gRPC services only on the main server, some only when enabled: distributor and ingester Pusher, ingester Querier and StreamData, pattern, ingest limits, frontend, scheduler, ruler, compactor, job queue, bloom gateway, index gateway and bloom planner. A non-test search finds their callers only in Loki's own clients and a stream generator tool.", "components": ["loki"], "sources": ["loki:s9f316e1a5fef", "loki:sc2b013001317", "loki:s6b2a91bbd70f", "loki:sd4bf25cf533c", "loki:s6804d0b9ca37", "loki:saa25f09d653e", "loki:s2b784ff2e354", "loki:s1f38431776f2", "loki:s11c2c89339af", "loki:seaa8a690e518", "loki:s4a0aa7492160", "loki:s9a1dda234f64", "loki:sa19fa92e5d02", "loki:s61e16a1ac1f0", "loki:s6ae16575c268", "loki:s82a976e6b93c", "loki:s47c05209cd31", "loki:sc2705694b8c1", "loki:s34e985ffc25f", "loki:scdd1efa4b625", "loki:s9637e24d4a76", "loki:sfbbe8d6f0c8b", "loki:sb7905b55bf8a", "loki:sde152f1440c8", "loki:s158db2e4f90c", "loki:s5391a2d500b5", "loki:s2c42813fbbc1", "loki:s19b349e08fd1", "loki:s8c054d8b740d", "loki:sfca9a77e69b1", "loki:s9de56a5b8b27", "loki:s61779f8269a0"], "status": "REASONED"},
     "loki-grpc-tls": {"text": "Inferred from dskit's server TLS source, gRPC TLS requires compatible TLS on every internal client; local users can reach plaintext loopback and, per Loki's authentication documentation, mTLS does not supply tenant headers.", "components": ["dskit", "loki"], "sources": ["dskit:sd35a28be4391", "loki:s70975c2655fa"], "status": "REASONED"},
     "loki-proxy": {"text": "An authenticating proxy must overwrite X-Scope-OrgID with its identity and be the only caller that can reach Loki.", "components": ["loki"], "sources": ["loki:s70975c2655fa"], "status": "REASONED"},
+    "loki-store-secrets": {"text": "In v3.7.8 S3 keys are plain config strings. Guide advice: prefer instance-role, ADC or managed-identity access, or -config.expand-env=true with ${VAR}; undefined variables become empty strings and expansion does not keep values out of the process.", "components": ["loki"], "sources": ["loki:s29bbf7b1a4d1", "loki:s29bda7bdcb06"], "status": "REASONED"},
     "verify-inventory": {"text": "Guide advice: inventory every TCP/UDP listener. Wildcard defaults, all Loki listeners and off-host isolation were not observed.", "components": ["node", "alert", "push", "jaeger", "dskit"], "sources": ["node:s896899f5a500", "alert:s0fd66cba968e", "push:s5c9f9745f42d", "jaeger:s5619bba2be59", "dskit:sb19d54a19636", "dskit:s23d81aeedf07"], "status": "REASONED", "verify": [1]},
     "verify-external": {"text": "External 200 exposes unauthenticated HTTP; HTTPS 401 shows auth, not isolation. Guide advice: confirm connection failures and a permitted positive control.", "components": ["security", "toolkit", "jaeger-docs"], "sources": ["security:s3ffe42e99660", "toolkit:sbb86207a38e5", "jaeger-docs:s4969c5ffaa59"], "status": "REASONED", "verify": [2]},
     "verify-loki": {"text": "A tenant-header rejection is not authentication. Guide advice: repeat with an arbitrary X-Scope-OrgID and test both families, gRPC and internal RPCs.", "components": ["loki", "curl"], "sources": ["loki:s70975c2655fa", "loki:s057e686b00bb", "curl:s3db522258e44"], "status": "REASONED", "verify": [2]},
     "verify-basic": {"text": "Loopback HTTPS GETs on node/Pushgateway metrics, Alertmanager status and Jaeger v3 services gave no-credential 401 and credentialed 200. The runs covered an earlier form, whose guard refusals ended with status 0 and whose results set no exit status; gate bash -n and ShellCheck passes cover the current form.", "components": ["node", "push", "alert", "jaeger", "toolkit"], "sources": ["node:s896899f5a500", "push:s5c9f9745f42d", "alert:s120d6ecf3fcd", "jaeger:sc6f47d82b947", "toolkit:sbb86207a38e5"], "status": "DEMONSTRATED", "evidence": "The loopback runs gave exactly that pair over HTTPS for GETs of node_exporter `/metrics`, Pushgateway `/metrics`, Alertmanager `/api/v2/status` and Jaeger `/api/v3/services`.", "verify": [3]},
     "verify-loki-mtls": {"text": "Guide advice: authorized HTTP mTLS should succeed, untrusted/missing client certs fail handshake and plaintext fail. No Loki listener/TLS run occurred.", "components": ["loki", "dskit"], "sources": ["loki:s70975c2655fa", "dskit:sd35a28be4391"], "status": "REASONED"},
-    "verify-secret": {"text": "Basic-auth stdin closes argv exposure only; shell history, tracing and your own account's view of the process can still leak the password.", "components": ["toolkit", "curl"], "sources": ["toolkit:sbb86207a38e5", "curl:s5e1383feef7d", "curl:s82a34ee18632"], "status": "REASONED"}
+    "verify-secret": {"text": "Basic-auth stdin closes argv exposure only; shell history, tracing and your own account's view of the process can still leak the password.", "components": ["toolkit", "curl"], "sources": ["toolkit:sbb86207a38e5", "curl:s5e1383feef7d", "curl:s82a34ee18632"], "status": "REASONED"},
+    "verify-receiver-bind": {"text": "Guide advice: rerun the listener inventory on the receiver host while Jaeger runs; a receiver port on a wildcard address is exposure, fixed needs every kept receiver port listed on a private address, and an inventory failure, missing port, empty listing or stopped process is inconclusive. Receiver TLS and auth are not checked. Not run.", "components": ["jaeger"], "sources": ["jaeger:s5619bba2be59"], "status": "REASONED"}
   }
 }
 ````
