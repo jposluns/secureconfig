@@ -15301,7 +15301,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Kubernetes kubelet/kubeadm source v1.37.1, Envoy Gateway v1.9.1, cert-manager Gateway support minimum 1.15, and GKE new-cluster read-only-port boundary 1.32; 1 further source is pinned to a commit and 12 carry no recorded version. Metadata reviewed 2026-09-27; documentation checked September 2026. The guide records 50 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against Kubernetes kubelet/kubeadm source v1.37.1, Kubernetes security and encryption documentation v1.37, Envoy Gateway v1.9.1, cert-manager Gateway support minimum 1.15, and GKE new-cluster read-only-port boundary 1.32; 1 further source is pinned to a commit and 12 carry no recorded version. Metadata reviewed 2026-09-27; documentation checked September 2026. The guide records 57 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -15466,6 +15466,8 @@ For SSO, the same `SecurityPolicy` takes an `oidc` block (`provider.issuer`, `cl
 - Expose workloads through the Gateway only; the Service Envoy Gateway creates for it in `envoy-gateway-system` is the one `LoadBalancer` in the cluster.
 - Databases stay `type: ClusterIP` (the default) and never get a route; NetworkPolicies limit which pods reach them, and their guides' TLS and auth still apply inside the cluster ([postgresql.md](https://github.com/jposluns/secureconfig/blob/main/postgresql.md), [mysql.md](https://github.com/jposluns/secureconfig/blob/main/mysql.md), [redis.md](https://github.com/jposluns/secureconfig/blob/main/redis.md), [mongodb.md](https://github.com/jposluns/secureconfig/blob/main/mongodb.md)).
 - Store credentials in Secrets (or an external secrets operator), not ConfigMaps or env literals in manifests committed to git ([secrets.md](https://github.com/jposluns/secureconfig/blob/main/secrets.md)).
+- Grant RBAC at the namespace level where possible, with RoleBindings rather than ClusterRoleBindings, and avoid wildcard permissions, which cover object types created later as well as those that exist now. Keep `cluster-admin` for where it is specifically needed, and do not add users to the `system:masters` group: its members bypass every RBAC check, and removing bindings cannot revoke that access.
+- A pod that does not call the Kubernetes API does not need the ServiceAccount credentials Kubernetes mounts into it by default. Set `automountServiceAccountToken: false` on its ServiceAccount or in the Pod spec, where the Pod's value takes precedence. A workload that needs a token can still mount one; bind its ServiceAccount to a Role that holds only the permissions it uses.
 
 ## 5. The control plane is a separate exposure
 
@@ -15495,7 +15497,7 @@ provider credentials the plugin depends on confers nothing. Usually, not always:
 to the process", so a plugin can be handed its own credentials right there in the file. Read the whole
 block before you decide it is only a pointer. Open yours and find out which kind it is before you decide
 how to handle it. Treat the credential-bearing kind as a secret ([secrets.md](https://github.com/jposluns/secureconfig/blob/main/secrets.md)), scope every
-kubeconfig with RBAC rather than handing out cluster-admin, and prefer the plugin form.
+kubeconfig with RBAC, as section 4 describes, rather than handing out cluster-admin, and prefer the plugin form.
 
 **Self-managed clusters expose more ports.** Kubernetes documents the control plane's inbound ports as
 6443 for the API server, 2379 and 2380 for etcd, 10250 for the kubelet API, 10259 for the scheduler and
@@ -15520,6 +15522,54 @@ the literal written here. Keep issuance narrow rather than absolute, because kub
 `etcd-healthcheck-client` certificate of its own and backups need one too; the rule is that you should
 be able to name every holder. A firewall rule in front of an etcd still listening on `0.0.0.0` is one
 misconfiguration away from the same outcome.
+
+**Encrypt Secrets at rest, preferably through a KMS.** The kube-apiserver's `--encryption-provider-config`
+flag names "The file containing configuration for encryption providers to be used for storing secrets in
+etcd". Without that flag there is no encryption at rest, and the same holds when the file lists
+`identity` first, because the first provider encrypts every write and `identity` "does not encrypt stored
+data and provides no additional confidentiality protection". The other providers are not equally strong.
+The Kubernetes provider table rates `kms` v2 "Strongest" and `secretbox` "Strong". It rates `aescbc`
+"Weak" and says it is "Not recommended due to CBC's vulnerability to padding oracle attacks". For
+`aesgcm` it says the key "Must be rotated every 200,000 writes", and calls it "Not recommended for use
+except when an automated key rotation scheme is implemented". Use KMS v2. Kubernetes' v1.37
+documentation calls KMS v1 "deprecated (since Kubernetes v1.28) and disabled by default (since
+Kubernetes v1.29)". If you cannot run a KMS plugin, `secretbox` is the next choice, though the table
+notes that it "Uses relatively new encryption technologies that may not be considered acceptable in
+environments that require high levels of review". Do not use `aescbc`, and use `aesgcm` only with
+automated key rotation. The local `aescbc`, `aesgcm` and `secretbox` providers keep their keys in the
+configuration file on the control-plane host, which "protects against an etcd compromise, but it fails
+to protect against a host compromise". With KMS v2 the key encryption key stays in a remote KMS, reached
+through a plugin that runs on the same hosts as the API server; for a cloud provider's plugin, follow
+that provider's instructions. A minimal file for Secrets:
+
+```yaml
+apiVersion: apiserver.config.k8s.io/v1
+kind: EncryptionConfiguration
+resources:
+  - resources:
+      - secrets
+    providers:
+      - kms:
+          apiVersion: v2
+          name: myKmsPlugin                             # cannot be changed once set
+          endpoint: unix:///var/run/kms-provider.sock   # your KMS plugin's socket
+          timeout: 3s
+      - identity: {}   # reads Secrets still stored in plain text; remove it only after checking that every Secret is encrypted
+```
+
+Use the same file on every control-plane host and restart each API server. Encryption happens on write,
+so Secrets stored before the change stay in plain text until they are rewritten. As an administrator who
+can read and write all Secrets, run `kubectl get secrets --all-namespaces -o json | kubectl replace -f -`.
+Kubernetes says: "If an error occurs due to a conflicting write, retry the command. It is safe to run
+that command more than once." Rerun it until it completes without an error. Do not remove `identity`
+yet. Removing it "prevents the API server from retrieving resources that are marked as encrypted at
+rest, but are actually stored in the clear", so first, in the page's words, "you must ensure that all
+those resources in this cluster really are encrypted at rest. Check this before you carry on with the
+next steps." Read existing Secrets straight out of etcd, as the fourth Verify block below does for its
+test Secret, and confirm that each stored form starts with a `k8s:enc:` prefix and not with readable
+data. Then remove the `identity` line and restart each API server in turn, which "prevents the API
+server from accessing a plain-text Secret, even by accident". A local provider's file holds key
+material, so if you use one, only the user who runs the kube-apiserver should be able to read that file.
 
 **The kubelet's defaults depend on how it is configured.** At Kubernetes v1.37.1
 (commit `f78e722310e50bcaca9276be22276d9e91d91308`), the legacy command-line defaults are
@@ -15879,6 +15929,108 @@ end all produce the same result, and because an allowlist that admits one networ
 still an allowlist that admits it. Run it from more than one place before you believe it, and read the
 allowed ranges out of the provider's own configuration rather than inferring them from a probe.
 
+REASONED: following block; Secrets encryption at rest in etcd and the strength of the provider that stored it, per the guide's cited Kubernetes encrypting confidential data at rest, using a KMS provider for data encryption and kube-apiserver reference (Kubernetes v1.37 documentation). No Kubernetes cluster, control-plane host or etcd is available. On the form shown, bash -n and ShellCheck 0.11.0 exited 0 without diagnostics. Then 19 stub runs on 2026-11-29 under Bash 5.3.9, with kubectl and etcdctl stubbed and the stub kubectl refusing to create a Secret that already existed, gave the statuses its comments describe. They gave 0 for a `k8s:enc:kms:v2:` or `k8s:enc:secretbox:v1:` prefix, 0 with a printed warning for `k8s:enc:aesgcm:v1:` and `k8s:enc:kms:v1:`, 1 for `k8s:enc:aescbc:v1:` and for stored output holding the readable `mydata`. They gave 3 for an unrecognized `k8s:enc:` prefix, empty output, a failing etcdctl, a failing create, an existing Secret of the same name, a failing delete after a pass, three Ctrl-C interrupts during the create and one during the etcdctl read, and 2 with kubectl or etcdctl absent from PATH. A failing delete after a finding kept status 1. Only the runs whose own create had succeeded ran the delete. The existing Secret was left unchanged, with and without an interrupt, and an interrupt after the stub create had taken effect left that Secret in place and printed a note to delete it by hand. The same 19 cases on the block's previous form, which set its delete trap before the create, deleted the existing Secret, with and without an interrupt. Bash warned of an ignored null byte on the stubbed binary output, and the checks still classified it. No live run was made. In the exposed state the stored Secret holds the readable value, since by default the API server stores plain-text representations of resources in etcd, or carries the `k8s:enc:aescbc:v1:` prefix of a provider the Kubernetes table rates "Weak"; in the fixed state its stored form is "prefixed with k8s:enc:kms:v2: for KMS v2". The `aescbc`, `kms` v1 and `kms` v2 prefixes are quoted from the cited pages; the `secretbox` and `aesgcm` prefixes follow the same documented pattern and are not quoted there, so a different real prefix would exit 3, not 0. The block tests only the API server that handled its create, so it cannot detect another control-plane host that does not encrypt unless you also compare each host's `--encryption-provider-config` file. It writes one new Secret only, so it does not show that Secrets written before encryption were rewritten as section 5 describes.
+
+```bash
+# Run this on a control-plane host where kubectl reaches the cluster and etcdctl reaches etcd. The
+# certificate paths and the /registry prefix are kubeadm's and the API server's defaults, as in the
+# Kubernetes example; adjust them to your cluster. Run it in a fresh shell. It creates a throwaway
+# Secret, reads its stored form straight out of etcd, and deletes that Secret again on every exit,
+# Ctrl-C included, once its own kubectl create has succeeded. It never deletes a Secret it did not
+# create: if secureconfig-enc-check already exists in namespace default, the create fails and the
+# block exits 3 without touching it. It tests only the API server that handled its kubectl create:
+# with several control-plane hosts, also compare the --encryption-provider-config file on every
+# control-plane host. Otherwise it cannot detect a host that does not encrypt.
+# Status: 0 for KMS v2 or secretbox, and for aesgcm or KMS v1, which it prints a warning for and does
+# not classify; 1 for plain text or aescbc; 2 when a tool is missing; 3 when a step failed, the
+# test Secret could not be deleted, or the stored form is unrecognized.
+(
+  set +e                                # errexit off here, so a failed step is classified below instead of ending the block
+  command -v kubectl > /dev/null || { echo "kubectl is not on PATH; not probing"; exit 2; }
+  command -v etcdctl > /dev/null || { echo "etcdctl is not on PATH; not probing"; exit 2; }
+  created=0                             # 1 only once this block's own create has succeeded; the EXIT trap deletes nothing otherwise
+  # On any exit, and on Ctrl-C, delete the test Secret if this block created it. A failed delete turns the status into 3 unless it is a finding (1).
+  # An exit while the create runs deletes nothing, because the block cannot tell whether the create took effect; it prints a note instead.
+  trap 'set -- "$?"; if [ "$created" = 1 ]; then kubectl delete secret secureconfig-enc-check -n default > /dev/null || { echo "kubectl delete secret failed; delete secureconfig-enc-check in namespace default by hand"; [ "$1" -eq 1 ] || set -- 3; }; elif [ "$created" = during ]; then echo "stopped during kubectl create; if secureconfig-enc-check now exists in namespace default and did not before this block ran, delete it by hand"; fi; exit "$1"' EXIT
+  trap 'exit 3' INT TERM HUP
+  created=during
+  # guard-conventions: allow a dummy value written only to test how Secrets are stored, not a credential
+  kubectl create secret generic secureconfig-enc-check -n default --from-literal=mykey=mydata > /dev/null ||
+    { set -- "$?"; created=0; echo "kubectl create secret exit $1; this block deleted nothing, so a secureconfig-enc-check that already existed in namespace default is untouched; inconclusive"; exit 3; }
+  created=1
+  # Bash may warn here that it ignored a null byte: that is the stored binary form, and the checks below still read it.
+  set -- "$(if ETCDCTL_API=3 etcdctl --cacert=/etc/kubernetes/pki/etcd/ca.crt --cert=/etc/kubernetes/pki/etcd/server.crt --key=/etc/kubernetes/pki/etcd/server.key get /registry/secrets/default/secureconfig-enc-check; then printf '\n0'; else printf '\n%s' "$?"; fi)"
+  case "${1##*$'\n'}" in
+    0) ;;
+    *) echo "etcdctl exit ${1##*$'\n'}; inconclusive"; exit 3 ;;
+  esac
+  case "${1%$'\n'*}" in
+    *k8s:enc:kms:v2:*) echo "stored encrypted by a KMS v2 provider"; exit 0 ;;
+    *k8s:enc:secretbox:v1:*) echo "stored encrypted by secretbox, rated Strong; its key sits on the control-plane host, and section 5 prefers KMS v2"; exit 0 ;;
+    *k8s:enc:aescbc:v1:*) echo "FINDING: stored encrypted by aescbc, which Kubernetes rates Weak and does not recommend"; exit 1 ;;
+    *k8s:enc:aesgcm:v1:*) echo "WARNING, not classified: stored encrypted by aesgcm, whose key must be rotated every 200,000 writes; confirm that automated key rotation is in place"; exit 0 ;;
+    *k8s:enc:kms:v1:*) echo "WARNING, not classified: stored encrypted by KMS v1, which Kubernetes deprecates; move to KMS v2"; exit 0 ;;
+    *k8s:enc:*) echo "stored with a k8s:enc: prefix this block does not recognize; inconclusive"; exit 3 ;;
+    *mydata*) echo "FINDING: the Secret is stored in etcd in plain text"; exit 1 ;;
+    *) echo "etcd returned no recognizable stored form for the Secret; inconclusive"; exit 3 ;;
+  esac
+)
+```
+
+REASONED: following block; least-privilege RBAC and ServiceAccount token automounting, per the guide's cited Kubernetes RBAC good practices, using RBAC authorization and configure service accounts for Pods (Kubernetes v1.37 documentation), and kubectl JSONPath. No Kubernetes cluster is available. The form shown filters the bindings with `awk` under `pipefail`. On that form, bash -n and ShellCheck 0.11.0 exited 0 without diagnostics, and 7 stub runs on 2026-11-29 under Bash 5.3.9, with kubectl stubbed, gave the statuses its comments describe: 0 with all four listings printed, 3 for an empty binding listing, a failed binding, role or pod listing and a role listing with no wildcard, and 2 with kubectl absent from PATH. In 4 further stub runs the binding listing kept exactly the rows whose roleRef name is cluster-admin, leaving out `cluster-admin-lite` and `xcluster-admin`, and the block read kubectl exit statuses 0, 1 and 5 unchanged although kubectl printed rows each time. The stub printed the binding rows with the roleRef name first, as the jsonpath template asks; kubectl's own output for that template was not observed here. A binding whose name or roleRef name holds a tab or a line break can add a row of its own to the binding listing and satisfy the `system:masters` check, so confirm each listed row with `kubectl get` before you rely on it. The stub printed each role's rules as a JSON list; that kubectl prints `{.rules}` in that form was not observed here, and if it does not, the wildcard listing comes back empty and the block exits 3, not 0. The block lists and does not classify, because only you know which subjects should hold cluster-admin, which roles need a wildcard and which pods call the API. Its positive controls rest on the `system:masters` group, which "is bound to the "cluster-admin" super-user role by the default bindings", and on the default `cluster-admin` ClusterRole carrying wildcard rules, which the cited pages describe as allowing "super-user access to perform any action on any resource" without quoting its rules. No live run was made. In the exposed state a subject other than the `system:masters` group holds cluster-admin through a ClusterRoleBinding, or through a RoleBinding, where it "gives full control over every resource in the role binding's namespace". It is also exposed when a role you did not intend carries a wildcard, or when a pod that never calls the API shows `automountServiceAccountToken` as false neither on itself nor on its ServiceAccount. In the fixed state every cluster-admin subject and every wildcard role is one you can name, and those pods show false.
+
+```bash
+# Run this where kubectl reaches the cluster with rights to list ClusterRoleBindings, RoleBindings,
+# ClusterRoles, Roles, pods and ServiceAccounts in every namespace. It prints four listings and does
+# not classify them: the ClusterRoleBindings and RoleBindings whose roleRef names cluster-admin, the
+# ClusterRoles and Roles with "*" in their rules, each pod's automountServiceAccountToken, and each
+# ServiceAccount's. It exits 2 if kubectl, grep, cut or awk is missing, 3 if a listing failed, if no
+# cluster-admin binding names system:masters, or if no role carries a wildcard (the default
+# cluster-admin ClusterRole does), and 0 otherwise.
+(
+  set +e                                # errexit off here, so a failed listing is folded into the status below instead of ending the block
+  command -v kubectl > /dev/null || { echo "kubectl is not on PATH; not listing"; exit 2; }
+  command -v grep > /dev/null || { echo "grep is not on PATH; not listing"; exit 2; }
+  command -v cut > /dev/null || { echo "cut is not on PATH; not listing"; exit 2; }
+  command -v awk > /dev/null || { echo "awk is not on PATH; not listing"; exit 2; }
+  set -- 0                              # the block's status so far: 3 if any listing or positive control failed, otherwise 0
+  # 1. Bindings to cluster-admin, cluster-wide and per namespace: kind, namespace (blank for a
+  # ClusterRoleBinding), name, roleRef kind, subject kinds, subject names. A RoleBinding to the
+  # ClusterRole cluster-admin gives full control of its namespace. A roleRef kind of Role is a
+  # namespaced Role that happens to be named cluster-admin.
+  set -- "$1" "$(set -o pipefail; kubectl get clusterrolebindings,rolebindings --all-namespaces -o jsonpath='{range .items[*]}{.roleRef.name}{"\t"}{.kind}{"\t"}{.metadata.namespace}{"\t"}{.metadata.name}{"\t"}{.roleRef.kind}{"\t"}{.subjects[*].kind}{"\t"}{.subjects[*].name}{"\n"}{end}' | awk -F '\t' '$1 == "cluster-admin"' | cut -f 2-; printf '\n%s' "$?")"
+  case "${2##*$'\n'}" in
+    0) printf '%s\n' "${2%$'\n'*}"
+       case "${2%$'\n'*}" in
+         *system:masters*) set -- "$1" ;;
+         *) echo "no cluster-admin binding names system:masters, which the default bindings bind to it; inconclusive"; set -- 3 ;;
+       esac ;;
+    *) echo "kubectl get clusterrolebindings,rolebindings exit ${2##*$'\n'}; inconclusive"; set -- 3 ;;
+  esac
+  # 2. Roles and ClusterRoles with "*" in apiGroups, resources, verbs or another rule field: kind,
+  # namespace (blank for a ClusterRole), name. Read a role's rules with kubectl get and its name.
+  set -- "$1" "$(kubectl get clusterroles,roles --all-namespaces -o jsonpath='{range .items[*]}{.kind}{"\t"}{.metadata.namespace}{"\t"}{.metadata.name}{"\t"}{.rules}{"\n"}{end}'; printf '\n%s' "$?")"
+  case "${2##*$'\n'}" in
+    0) set -- "$1" "$(printf '%s\n' "${2%$'\n'*}" | grep -F '"*"' | cut -f 1-3)"
+       case "$2" in
+         "") echo "no role carries a wildcard, not even the default cluster-admin ClusterRole; inconclusive"; set -- 3 ;;
+         *) printf '%s\n' "$2"; set -- "$1" ;;
+       esac ;;
+    *) echo "kubectl get clusterroles,roles exit ${2##*$'\n'}; inconclusive"; set -- 3 ;;
+  esac
+  # 3. Each pod's ServiceAccount and its own automountServiceAccountToken: blank when the Pod does not set it,
+  # so the ServiceAccount's value below applies. A pod that never calls the API should show false here or
+  # run under a ServiceAccount that shows false.
+  kubectl get pods --all-namespaces -o jsonpath='{range .items[*]}{.metadata.namespace}{"\t"}{.metadata.name}{"\t"}{.spec.serviceAccountName}{"\t"}{.spec.automountServiceAccountToken}{"\n"}{end}' ||
+    { echo "kubectl get pods exit $?; inconclusive"; set -- 3; }
+  # 4. Each ServiceAccount's automountServiceAccountToken.
+  kubectl get serviceaccounts --all-namespaces -o jsonpath='{range .items[*]}{.metadata.namespace}{"\t"}{.metadata.name}{"\t"}{.automountServiceAccountToken}{"\n"}{end}' ||
+    { echo "kubectl get serviceaccounts exit $?; inconclusive"; set -- 3; }
+  echo "block exit $1; the listings are not classified, so read them against section 4"
+  exit "$1"
+)
+```
+
 ## Sources (checked September 2026)
 
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
@@ -15903,7 +16055,12 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Kubernetes command-line and configuration references (usage context; the legacy port constant 10255 is pinned above in pkg/cluster/ports/ports.go): https://kubernetes.io/docs/reference/command-line-tools-reference/kubelet/ ; https://kubernetes.io/docs/reference/config-api/kubelet-config.v1beta1/
 - Amazon EKS AMI node bootstrap, the default `KubeletConfiguration` it writes (`Anonymous.Enabled: false`, `Mode: "Webhook"`, `ReadOnlyPort: 0`): https://github.com/awslabs/amazon-eks-ami/blob/6caf8311a3c6a8da71ac7e5e83f9c2e06287039a/nodeadm/internal/kubelet/config.go
 - Kubernetes kubeconfig API reference (`ExecConfig`, whose `env` "defines additional environment variables to expose to the process"): https://kubernetes.io/docs/reference/config-api/kubeconfig.v1/
-- Kubernetes encrypting confidential data at rest ("By default, the API server stores plain-text representations of resources into etcd, with no at-rest encryption"): https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/
+- Kubernetes encrypting confidential data at rest: "By default, the API server stores plain-text representations of resources into etcd, with no at-rest encryption". Rechecked November 2026, when the page documented Kubernetes v1.37, for `--encryption-provider-config`, provider order, the provider strength table, rewriting existing Secrets, the check before removing `identity` and the `k8s:enc:` prefix in etcd: https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/
+- Kubernetes v1.37 documentation, using a KMS provider for data encryption (checked November 2026; KMS v2 recommended, KMS v1 deprecated since v1.28 and disabled by default since v1.29, the `kms` fields `apiVersion`, `name`, `endpoint` and `timeout`, and the `k8s:enc:kms:v2:` prefix): https://kubernetes.io/docs/tasks/administer-cluster/kms-provider/
+- Kubernetes v1.37 kube-apiserver reference (checked November 2026; `--encryption-provider-config`, `--etcd-prefix` default `/registry`): https://kubernetes.io/docs/reference/command-line-tools-reference/kube-apiserver/ ; API server configuration API v1 (`EncryptionConfiguration`, `KMSConfiguration`): https://kubernetes.io/docs/reference/config-api/apiserver-config.v1/
+- Kubernetes v1.37 RBAC documentation (checked November 2026): RBAC good practices (least privilege, wildcards, `system:masters`, `automountServiceAccountToken: false`): https://kubernetes.io/docs/concepts/security/rbac-good-practices/
+- Kubernetes v1.37 RBAC documentation (checked November 2026): using RBAC authorization (Role, RoleBinding, `roleRef`, the default `cluster-admin` binding to `system:masters`, `cluster-admin` in a RoleBinding): https://kubernetes.io/docs/reference/access-authn-authz/rbac/
+- Kubernetes v1.37 service account documentation (checked November 2026): configure service accounts for Pods (opting out of automounting, the Pod spec taking precedence): https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/ ; service accounts (credentials provided by default): https://kubernetes.io/docs/concepts/security/service-accounts/
 - Kubernetes, operating etcd clusters, including securing communication and limiting access ("Access to etcd is equivalent to root permission in the cluster"): https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/
 - GKE, disable the kubelet read-only port (disabled by default only in new clusters running 1.32 or later): https://docs.cloud.google.com/kubernetes-engine/docs/how-to/disable-kubelet-readonly-port
 - Amazon EKS cluster endpoint access ("[b]y default, this API server endpoint is public to the internet"; private endpoint DNS, "resolved by public DNS servers to a private IP address from the VPC"): https://docs.aws.amazon.com/eks/latest/userguide/cluster-endpoint.html
@@ -15928,6 +16085,7 @@ Components (recorded basis):
 
 - kubelet: Kubernetes kubelet/kubeadm source (v1.37.1)
 - kubernetes: Kubernetes documentation (unknown)
+- kubernetes-security: Kubernetes security and encryption documentation (v1.37)
 - gateway: Gateway API documentation (unknown)
 - envoy: Envoy Gateway (v1.9.1)
 - cert-manager: cert-manager Gateway support minimum (1.15)
@@ -15961,6 +16119,8 @@ Claims (full source mapping in the JSON block below):
 - external-auth (REASONED; authelia, envoy-rolling): Authelia is an authorization endpoint, not a traffic proxy; Envoy extAuth.http targets its Service and /api/authz/ext-authz/.
 - workload-exposure (REASONED; envoy-rolling, kubernetes): Guide advice: expose workloads only through the Gateway LoadBalancer; keep databases on ClusterIP without routes and enforce pod access with NetworkPolicies plus database TLS/auth.
 - secrets (REASONED; kubernetes): Guide advice: store credentials in Secrets or an external operator, not committed ConfigMaps or environment literals; kubeconfigs containing credentials also need secret handling.
+- rbac-least-privilege (REASONED; kubernetes-security): Guide advice: grant RBAC with namespaced RoleBindings where possible, avoid wildcards, reserve cluster-admin, and keep users out of system:masters, whose members bypass RBAC and cannot be revoked by removing bindings.
+- sa-automount (REASONED; kubernetes-security): Pods get their ServiceAccount credentials by default. Guide advice: set automountServiceAccountToken false on the ServiceAccount or Pod for workloads that do not call the API; the Pod value takes precedence.
 - eks-endpoint (REASONED; eks): EKS API defaults public. The Amazon EKS documentation says "You can, optionally, use the list of public access CIDRs to control access to the public endpoint". Guide advice: restrict public CIDRs or use private access. Private-only endpoints can resolve publicly to private VPC addresses.
 - gke-endpoints (REASONED; gke): GKE authorized networks constrain IP-based access, not its separately IAM-gated DNS endpoint. Guide advice: inspect both and disable unused DNS access.
 - aks-endpoint (REASONED; aks): Guide advice: restrict AKS API access with authorized IP ranges. Workload Gateway protection does not secure the control plane.
@@ -15968,6 +16128,9 @@ Claims (full source mapping in the JSON block below):
 - api-port (REASONED; kubernetes, eks): API server commonly uses 6443, but providers may use 443. Guide advice: use the complete kubeconfig endpoint and its actual port.
 - etcd-ports (REASONED; kubernetes): etcd client/peer defaults are 2379/2380. The Kubernetes etcd documentation recommends granting permission only to nodes that require etcd access. Guide advice: require certificates, restrict holders and private access, and retain loopback listeners used by the local API server.
 - etcd-storage (REASONED; kubernetes): API resources default to plaintext storage in etcd; valid client certificates are the boundary and etcd access is equivalent to cluster root.
+- etcd-encryption (REASONED; kubernetes, kubernetes-security): Without kube-apiserver --encryption-provider-config, or with identity as the first provider, Secrets have no encryption at rest. Guide advice: use the same EncryptionConfiguration on every control-plane host.
+- etcd-kms (REASONED; kubernetes-security, kubernetes): Kubernetes v1.37 documentation rates kms v2 Strongest, secretbox Strong and aescbc Weak, says aesgcm keys must be rotated every 200,000 writes, and recommends KMS v2; KMS v1 is deprecated since v1.28 and disabled by default since v1.29. Local provider keys sit in the file on the control-plane host.
+- etcd-rewrite (REASONED; kubernetes, kubernetes-security): Encryption applies on write. Guide advice: replace all Secrets through the API, retrying after a conflicting write, confirm in etcd that all are encrypted, then remove the identity fallback and restart each API server so plain-text Secrets can no longer be read.
 - scheduler-port (REASONED; kubernetes): Scheduler default 10259 must remain restricted to cluster clients.
 - controller-port (REASONED; kubernetes): Controller-manager default 10257 must remain restricted to cluster clients.
 - proxy-port (REASONED; kubernetes): Worker kube-proxy health default 10256 needs separate node exposure checks.
@@ -15996,13 +16159,15 @@ Claims (full source mapping in the JSON block below):
 - verify-api-http (REASONED; curl, eks): Any HTTP status with curl exit 0 means answered; exit 60 means a TLS peer answered, 7 failed connect, 28 is ambiguous timeout and 6 is DNS failure, not privacy proof.
 - verify-node-scan (REASONED; kubernetes, nmap): Guide advice: scan control-plane hosts first and every public node address in both families. Workers alone miss API/etcd and separate etcd hosts are absent from kubectl nodes.
 - verify-kubelet (REASONED; kubelet): Guide advice: untrusted clients should reach neither kubelet port after isolation, while authorized clients still reach 10250. readOnlyPort=0 should leave no 10255 listener even for authorized clients.
+- verify-etcd-encryption (REASONED; kubernetes, kubernetes-security): Guide advice: write a throwaway Secret through one API server and read it from etcd; kms v2 or secretbox passes, aescbc or a readable value is a finding, and aesgcm or KMS v1 prints a warning. It tests one API server, so compare each host's config; existing Secrets are not checked.
+- verify-rbac (REASONED; kubernetes-security, kubernetes): Guide advice: list ClusterRoleBindings and RoleBindings to cluster-admin, which by default binds system:masters, roles with wildcard rules, and each pod and ServiceAccount automountServiceAccountToken value; the block reports without classifying.
 
 ````json
 {
   "schema": 1,
   "checked": "2026-09-27",
   "documentation_checked": "2026-09",
-  "body_sha256": "bf36aa1e93a06600f0936c65e9a8a9e9787b11d97e9effec5b671b3183fad6f8",
+  "body_sha256": "fbfb839d6dbc02c917fbef8aad3d1e6bcac5154a743a462dfbfdb8c55f7dfc9e",
   "components": {
     "kubelet": {
       "name": "Kubernetes kubelet/kubeadm source",
@@ -16039,6 +16204,19 @@ Claims (full source mapping in the JSON block below):
         "s01f081fed0ff": "https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/",
         "s49a29258961b": "https://kubernetes.io/docs/reference/access-authn-authz/kubelet-authn-authz/",
         "s04f0c3099fd7": "https://kubernetes.io/docs/reference/kubectl/jsonpath/"
+      }
+    },
+    "kubernetes-security": {
+      "name": "Kubernetes security and encryption documentation",
+      "basis": "v1.37",
+      "sources": {
+        "sddb9f9864e3e": "https://kubernetes.io/docs/tasks/administer-cluster/kms-provider/",
+        "sfadbdf5f206a": "https://kubernetes.io/docs/reference/command-line-tools-reference/kube-apiserver/",
+        "sbe08b642ca6e": "https://kubernetes.io/docs/reference/config-api/apiserver-config.v1/",
+        "sf9926ce80696": "https://kubernetes.io/docs/concepts/security/rbac-good-practices/",
+        "s6be4067ddcf7": "https://kubernetes.io/docs/reference/access-authn-authz/rbac/",
+        "sa6b522d38bd9": "https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/",
+        "s2e4cf2b58418": "https://kubernetes.io/docs/concepts/security/service-accounts/"
       }
     },
     "gateway": {
@@ -16177,6 +16355,8 @@ Claims (full source mapping in the JSON block below):
     "external-auth": {"text": "Authelia is an authorization endpoint, not a traffic proxy; Envoy extAuth.http targets its Service and /api/authz/ext-authz/.", "components": ["authelia", "envoy-rolling"], "sources": ["authelia:s0cb4f49871b5", "authelia:scfa9e2cc2ef5", "envoy-rolling:s100049c74adf"], "status": "REASONED"},
     "workload-exposure": {"text": "Guide advice: expose workloads only through the Gateway LoadBalancer; keep databases on ClusterIP without routes and enforce pod access with NetworkPolicies plus database TLS/auth.", "components": ["envoy-rolling", "kubernetes"], "sources": ["envoy-rolling:s9ad0f418b20b", "kubernetes:sca23283c5a9b"], "status": "REASONED"},
     "secrets": {"text": "Guide advice: store credentials in Secrets or an external operator, not committed ConfigMaps or environment literals; kubeconfigs containing credentials also need secret handling.", "components": ["kubernetes"], "sources": ["kubernetes:se41a53ea6778", "kubernetes:sae633285120e"], "status": "REASONED"},
+    "rbac-least-privilege": {"text": "Guide advice: grant RBAC with namespaced RoleBindings where possible, avoid wildcards, reserve cluster-admin, and keep users out of system:masters, whose members bypass RBAC and cannot be revoked by removing bindings.", "components": ["kubernetes-security"], "sources": ["kubernetes-security:sf9926ce80696", "kubernetes-security:s6be4067ddcf7"], "status": "REASONED"},
+    "sa-automount": {"text": "Pods get their ServiceAccount credentials by default. Guide advice: set automountServiceAccountToken false on the ServiceAccount or Pod for workloads that do not call the API; the Pod value takes precedence.", "components": ["kubernetes-security"], "sources": ["kubernetes-security:sa6b522d38bd9", "kubernetes-security:s2e4cf2b58418", "kubernetes-security:sf9926ce80696"], "status": "REASONED"},
     "eks-endpoint": {"text": "EKS API defaults public. The Amazon EKS documentation says \"You can, optionally, use the list of public access CIDRs to control access to the public endpoint\". Guide advice: restrict public CIDRs or use private access. Private-only endpoints can resolve publicly to private VPC addresses.", "components": ["eks"], "sources": ["eks:s9724ce882930"], "status": "REASONED"},
     "gke-endpoints": {"text": "GKE authorized networks constrain IP-based access, not its separately IAM-gated DNS endpoint. Guide advice: inspect both and disable unused DNS access.", "components": ["gke"], "sources": ["gke:s0f44d89575ed"], "status": "REASONED"},
     "aks-endpoint": {"text": "Guide advice: restrict AKS API access with authorized IP ranges. Workload Gateway protection does not secure the control plane.", "components": ["aks"], "sources": ["aks:s897dd27ab9a1"], "status": "REASONED"},
@@ -16184,6 +16364,9 @@ Claims (full source mapping in the JSON block below):
     "api-port": {"text": "API server commonly uses 6443, but providers may use 443. Guide advice: use the complete kubeconfig endpoint and its actual port.", "components": ["kubernetes", "eks"], "sources": ["kubernetes:sd59fb2f35cd7", "eks:s9724ce882930"], "status": "REASONED"},
     "etcd-ports": {"text": "etcd client/peer defaults are 2379/2380. The Kubernetes etcd documentation recommends granting permission only to nodes that require etcd access. Guide advice: require certificates, restrict holders and private access, and retain loopback listeners used by the local API server.", "components": ["kubernetes"], "sources": ["kubernetes:sd59fb2f35cd7", "kubernetes:s01f081fed0ff"], "status": "REASONED"},
     "etcd-storage": {"text": "API resources default to plaintext storage in etcd; valid client certificates are the boundary and etcd access is equivalent to cluster root.", "components": ["kubernetes"], "sources": ["kubernetes:sae633285120e", "kubernetes:s01f081fed0ff"], "status": "REASONED"},
+    "etcd-encryption": {"text": "Without kube-apiserver --encryption-provider-config, or with identity as the first provider, Secrets have no encryption at rest. Guide advice: use the same EncryptionConfiguration on every control-plane host.", "components": ["kubernetes", "kubernetes-security"], "sources": ["kubernetes:sae633285120e", "kubernetes-security:sfadbdf5f206a"], "status": "REASONED"},
+    "etcd-kms": {"text": "Kubernetes v1.37 documentation rates kms v2 Strongest, secretbox Strong and aescbc Weak, says aesgcm keys must be rotated every 200,000 writes, and recommends KMS v2; KMS v1 is deprecated since v1.28 and disabled by default since v1.29. Local provider keys sit in the file on the control-plane host.", "components": ["kubernetes-security", "kubernetes"], "sources": ["kubernetes-security:sddb9f9864e3e", "kubernetes-security:sbe08b642ca6e", "kubernetes:sae633285120e"], "status": "REASONED"},
+    "etcd-rewrite": {"text": "Encryption applies on write. Guide advice: replace all Secrets through the API, retrying after a conflicting write, confirm in etcd that all are encrypted, then remove the identity fallback and restart each API server so plain-text Secrets can no longer be read.", "components": ["kubernetes", "kubernetes-security"], "sources": ["kubernetes:sae633285120e", "kubernetes-security:sddb9f9864e3e"], "status": "REASONED"},
     "scheduler-port": {"text": "Scheduler default 10259 must remain restricted to cluster clients.", "components": ["kubernetes"], "sources": ["kubernetes:sd59fb2f35cd7"], "status": "REASONED"},
     "controller-port": {"text": "Controller-manager default 10257 must remain restricted to cluster clients.", "components": ["kubernetes"], "sources": ["kubernetes:sd59fb2f35cd7"], "status": "REASONED"},
     "proxy-port": {"text": "Worker kube-proxy health default 10256 needs separate node exposure checks.", "components": ["kubernetes"], "sources": ["kubernetes:sd59fb2f35cd7"], "status": "REASONED"},
@@ -16211,7 +16394,9 @@ Claims (full source mapping in the JSON block below):
     "verify-api-tcp": {"text": "Outside allowed ranges, nc success proves something accepted TCP. Guide advice: corroborate failed probes with provider ranges and multiple vantage points.", "components": ["kubernetes", "eks"], "sources": ["kubernetes:sd59fb2f35cd7", "eks:s9724ce882930"], "status": "REASONED", "verify": [2]},
     "verify-api-http": {"text": "Any HTTP status with curl exit 0 means answered; exit 60 means a TLS peer answered, 7 failed connect, 28 is ambiguous timeout and 6 is DNS failure, not privacy proof.", "components": ["curl", "eks"], "sources": ["curl:s7d4a6e627b1b", "eks:s9724ce882930"], "status": "REASONED", "verify": [2]},
     "verify-node-scan": {"text": "Guide advice: scan control-plane hosts first and every public node address in both families. Workers alone miss API/etcd and separate etcd hosts are absent from kubectl nodes.", "components": ["kubernetes", "nmap"], "sources": ["kubernetes:sd59fb2f35cd7", "kubernetes:s01f081fed0ff", "nmap:sb7d0e7eb5141", "nmap:s1818abeb3f92", "nmap:s79c95712dd8d"], "status": "REASONED", "verify": [1, 3]},
-    "verify-kubelet": {"text": "Guide advice: untrusted clients should reach neither kubelet port after isolation, while authorized clients still reach 10250. readOnlyPort=0 should leave no 10255 listener even for authorized clients.", "components": ["kubelet"], "sources": ["kubelet:s98cf98130201", "kubelet:s3fc405855b4a"], "status": "REASONED", "verify": [3]}
+    "verify-kubelet": {"text": "Guide advice: untrusted clients should reach neither kubelet port after isolation, while authorized clients still reach 10250. readOnlyPort=0 should leave no 10255 listener even for authorized clients.", "components": ["kubelet"], "sources": ["kubelet:s98cf98130201", "kubelet:s3fc405855b4a"], "status": "REASONED", "verify": [3]},
+    "verify-etcd-encryption": {"text": "Guide advice: write a throwaway Secret through one API server and read it from etcd; kms v2 or secretbox passes, aescbc or a readable value is a finding, and aesgcm or KMS v1 prints a warning. It tests one API server, so compare each host's config; existing Secrets are not checked.", "components": ["kubernetes", "kubernetes-security"], "sources": ["kubernetes:sae633285120e", "kubernetes-security:sddb9f9864e3e", "kubernetes-security:sfadbdf5f206a"], "status": "REASONED", "verify": [4]},
+    "verify-rbac": {"text": "Guide advice: list ClusterRoleBindings and RoleBindings to cluster-admin, which by default binds system:masters, roles with wildcard rules, and each pod and ServiceAccount automountServiceAccountToken value; the block reports without classifying.", "components": ["kubernetes-security", "kubernetes"], "sources": ["kubernetes-security:s6be4067ddcf7", "kubernetes-security:sf9926ce80696", "kubernetes-security:sa6b522d38bd9", "kubernetes:s04f0c3099fd7"], "status": "REASONED", "verify": [5]}
   }
 }
 ````
@@ -29286,7 +29471,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against MongoDB bind source r8.0.32 and MongoDB documentation 8.0; 1 further source is pinned to a commit and 3 carry no recorded version. Metadata reviewed 2026-09-27; documentation checked September 2026. The guide records 81 claims: 1 demonstrated by a check that ran; 80 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
+Written against MongoDB bind source r8.0.32 and MongoDB documentation 8.0; 1 further source is pinned to a commit and 3 carry no recorded version. Metadata reviewed 2026-09-27; documentation checked September 2026. The guide records 88 claims: 1 demonstrated by a check that ran; 87 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -29388,6 +29573,23 @@ db.getSiblingDB("REPLACE_WITH_APP_DB").updateUser(
 Keep an administrative recovery path while changing restrictions. Incompatible restrictions inherited through multiple roles can prevent a user from authenticating. See [updateUser authentication restrictions](https://www.mongodb.com/docs/manual/reference/method/db.updateuser/).
 
 MFA: the wire protocol has no TOTP dialogue in Community edition; x.509 client-certificate authentication adds a possession factor held by the connecting machine for direct connections, stronger than a password alone but not MFA for a person. Put human paths to the host, including SSH and admin UIs, behind MFA per [mfa.md](https://github.com/jposluns/secureconfig/blob/main/mfa.md). Community supports [SCRAM and x.509 authentication](https://www.mongodb.com/docs/manual/administration/security-checklist/).
+
+### Cap incoming connections
+
+Tier 2. Community and Enterprise; the MongoDB 8.0 configuration reference marks no edition restriction on this setting, unlike its Enterprise-only options.
+
+Each incoming connection uses two file descriptors and a thread in `mongod` or `mongos`, and low operating-system limits can lead to failed connections and loss of service. Merge a cap into the existing `net` mapping, substituting a whole number for the placeholder:
+
+```yaml
+net:
+  maxIncomingConnections: REPLACE_WITH_CONNECTION_LIMIT
+```
+
+`net.maxIncomingConnections` is the maximum number of simultaneous connections that `mongos` or `mongod` accepts, and it has no effect if it is higher than the operating system's configured maximum connection tracking threshold. Do not set it too low: the configuration reference warns that you may then encounter errors during normal application operation. The `mongod` reference documents a `--maxConns` command-line option for `mongod` alone, in nearly the same words, except that it says you will encounter those errors; this guide keeps the setting in the configuration file. For a `mongos` whose client creates multiple connections and lets them time out rather than closing them, MongoDB advises a value slightly higher than the maximum number of connections that the client creates, or the maximum size of the connection pool. The cap is an addition to the private bind, firewall rules and authorization, not a replacement for them.
+
+At the time of writing, the MongoDB 8.0 configuration reference marks this setting as changed in version 8.0.16 (and 7.0.31) and gives its default as `(RLIMIT_NOFILE / 2) * 0.8` on Linux and 1,000,000 on Windows. On Linux the value must be less than or equal to `(RLIMIT_NOFILE / 2) * 0.8`, a bound computed from the process's open-file limit; if you set a larger value, MongoDB uses the default instead. See the [maxIncomingConnections option](https://www.mongodb.com/docs/v8.0/reference/configuration-options/#mongodb-setting-net.maxIncomingConnections) and the [`--maxConns` option](https://www.mongodb.com/docs/v8.0/reference/program/mongod/#std-option-mongod.--maxConns).
+
+MongoDB recommends an open-files (`-n`) limit of 64000 and a processes/threads (`-u`) limit of 64000 for `mongod` and `mongos`, and generates a startup warning when the open-files limit is under 64000. A service file installed through a package manager such as `yum` or `apt` already contains these values. For another systemd service, set `LimitNOFILE=64000` and `LimitNPROC=64000` in the `[Service]` section of its service file, then restart the service; changed limits apply only after the process restarts. See [UNIX ulimit settings](https://www.mongodb.com/docs/v8.0/reference/ulimit/#recommended-ulimit-settings).
 
 ## 2. Enable TLS
 
@@ -29923,6 +30125,134 @@ Create a Queryable Encryption collection with an `encryptedFields` definition an
 | --- | --- | --- |
 | Service behavior | REASONED: deployment-comparison inventory; a live MongoDB stand-up opens a listener; the authoring host forbids that without an isolated network namespace, and none was available. Local Bash and JavaScript syntax checks exited 0, shell and JavaScript guard fixtures rejected unchanged placeholders, and stub dispatch tested argument construction only. Those Bash runs covered earlier forms of the listener, connection and storage-encryption blocks, whose connection guard refusals exited with status 1, and the shell guard fixtures and stub dispatch were not repeated. On the current forms, whose connection guard refusals exit with status 2 and whose listener, connection and log checks exit 0, 1 or 3, the repository gate suite's bash -n and ShellCheck 0.11.0 checks run on the listener and storage-encryption blocks. The listener block's current form is also covered by local stub runs with ss passing, failing and missing, as recorded under Listener exposure; only those gate checks run on the storage-encryption block. Those checks ran on the connection block's previous form, which had no `mongosh` guard, and neither was re-run on its current form. The comparisons specified in this row remain unobserved, per the guide's cited sources (part 1 of 3): MongoDB security checklist and Community authentication support; Configure TLS and client-certificate validation; Create custom roles and understand their scope; Update users and apply authentication restrictions. The guide's cited sources for the same unobserved comparisons as part 1 (part 2 of 3): Register and authenticate x.509 client identities; Internal membership authentication and certificate requirements; MongoDB 8.0 Enterprise auditing; MongoDB 8.0 server parameters (auditAuthorizationSuccess, redactClientLogData). The guide's cited sources for the same unobserved comparisons as part 1 (part 3 of 3): MongoDB 8.0 encryption at rest; MongoDB 8.0 configure encryption and KMIP procedure; MongoDB 8.0 client-side field level encryption; MongoDB 8.0 Queryable Encryption. REASONED from the cited MongoDB documentation; not demonstrated | On an authorized isolated deployment with MongoDB binaries, certificates, listener-inspection permission, and permitted/excluded source hosts, demonstrate (part 1 of 2): exposed versus fixed listener binding, plaintext/TLS behavior, unauthenticated collection access with a valid client certificate, collection-role allows and denials. The same demonstration on that authorized isolated deployment is to cover (part 2 of 2): user source/listener restrictions, registered/unregistered/missing client-certificate cases, membership credentials, and member/router source restrictions. Record commands, versions, responses, and positive controls. The sections 5 to 9 controls are also REASONED: on an authorized MongoDB Enterprise deployment with an audit destination, encryption keys or a KMIP endpoint, and an encryption-capable driver, additionally demonstrate (part 1 of 2): audit records for authentication and authorization events with auditAuthorizationSuccess off and on, diagnostic-log redaction of a canary value. The same demonstration on that authorized MongoDB Enterprise deployment is to cover (part 2 of 2): encrypted versus plaintext storage fixtures under local-key and KMIP configurations, and CSFLE and Queryable Encryption field ciphertext with a permitted encrypted query and a rejected plaintext write. |
 
+### Connection cap, open-file and process limits (REASONED: connection cap, open-file and process limits of each running mongod and mongos, read from its command line, the configuration file that command line names (read through the process's own root directory) and /proc limits. No MongoDB binaries or authorized deployment were available to the drafting pass, which had no network access and no authorization to run containers, so the installed Podman could not obtain or run a MongoDB image. Locally, on the block's current form, Bash parsing and ShellCheck 0.11.0 exited 0 without diagnostics in November 2026. The block exited 3 on a local host where no mongod or mongos runs. A copy with its /proc paths pointed at fixture files and a stub ps returned the expected status in 16 of 16 cases: an unset cap (1), a commented-out cap (1), a cap with a trailing comment under net (0), a cap above the Linux bound (1), a soft open-file limit and a soft process limit below 64000 (1 each), and an unreadable configuration file, an unrecognized form and a missing process (3 each). The other 7 cases were a cap of 030000 and one of 09000, each from the flag and from the file (3), a single-dash -maxConns (3), a cap file present only outside the process's root (3) and a ps that printed a process and then failed (3). In 5 more fixture runs, `--configsvr`, `--configdb` with a separate value and `--configdb=` with a value, each beside a readable configuration file, returned 0, and an argument with a planted value joined to `-f` or `--conf` returned 3 without printing that value. The block still prints the value after `--maxConns` when it is not a whole number, and the path after `--config` or `-f` when that path is relative or cannot be read, so do not paste its output where those values must not appear. No real mongod or mongos has been observed with this block, per the guide's cited MongoDB 8.0 net.maxIncomingConnections setting, defaults and Linux bound; MongoDB 8.0 mongod --maxConns option; MongoDB 8.0 UNIX ulimit settings and /proc limits.)
+
+**REASONED:** no `mongod` or `mongos` process, MongoDB binaries or authorized deployment is available; the block ran only against fixture files.
+
+Run on every Linux database and router host, as root or as the account that runs MongoDB, so the block can read the configuration file:
+
+```bash
+# REASONED: connection cap and process limits of running mongod and mongos; no MongoDB process or authorized deployment. Expected outcomes and MongoDB 8.0 sources follow.
+(                                       # a subshell, so the exits below end only the subshell
+  for t in ps awk tr; do
+    command -v "$t" >/dev/null || { echo "$t is not installed here; not checking"; exit 2; }
+  done
+  set -- "$(ps -C mongod,mongos -o pid= -o comm=; printf '\n%s' "$?")"   # ps output, then its exit status
+  [ "${1##*$'\n'}" = 0 ] || { echo "INCONCLUSIVE: ps exited ${1##*$'\n'}, as it does when no mongod or mongos runs or when it fails; not checking"; exit 3; }
+  printf '%s\n' "${1%$'\n'*}" | {
+    found=0; result=0                   # 1 (a finding) outranks 3 (inconclusive), which outranks 0
+    finding() { echo "FINDING: $*"; result=1; }
+    unsure() { echo "INCONCLUSIVE: $*"; [ "$result" -eq 1 ] || result=3; }
+    while read -r pid name; do
+      [ -n "$pid" ] || continue         # the blank line left after the ps output
+      found=1; p="$name $pid"
+      # Process limits: soft Max open files ($4) and soft Max processes ($3)
+      nofile=$(awk '/^Max open files/ {print $4}' "/proc/$pid/limits" 2>/dev/null) || nofile=
+      nproc=$(awk '/^Max processes/ {print $3}' "/proc/$pid/limits" 2>/dev/null) || nproc=
+      case "$nofile" in
+        ""|*[!0123456789]*) unsure "$p: could not read a numeric soft Max open files from /proc/$pid/limits"; nofile= ;;
+        *) if [ "$nofile" -lt 64000 ]; then finding "$p: soft open-file limit $nofile is below 64000"
+           else echo "$p: soft open-file limit $nofile"; fi ;;
+      esac
+      case "$nproc" in
+        unlimited) echo "$p: soft process limit unlimited" ;;
+        ""|*[!0123456789]*) unsure "$p: could not read soft Max processes from /proc/$pid/limits" ;;
+        *) if [ "$nproc" -lt 64000 ]; then finding "$p: soft process limit $nproc is below 64000"
+           else echo "$p: soft process limit $nproc"; fi ;;
+      esac
+      # Command line: --maxConns and the configuration file named by --config or -f
+      cmd=$(tr '\0' '\n' 2>/dev/null < "/proc/$pid/cmdline") && [ -n "$cmd" ] \
+        || { unsure "$p: could not read /proc/$pid/cmdline"; continue; }
+      opts=$(printf '%s\n' "$cmd" | awk '
+        want == "m" { print "m " $0; want = ""; next }
+        want == "c" { print "c " $0; want = ""; next }
+        want == "x" { want = ""; next }
+        $0 == "--maxConns" { want = "m"; next }
+        /^--maxConns=/ { print "m " substr($0, 12); next }
+        $0 == "--config" || $0 == "-f" { want = "c"; next }
+        /^--config=/ { print "c " substr($0, 10); next }
+        $0 == "--configExpand" { want = "x"; next }
+        /^--configExpand=/ { next }
+        (/^--?(maxC|conf)/ && !/^--(configsvr|configdb)(=|$)/) || /^-f./ { print "bad option at argument " NR }
+        END { if (want != "") print "bad option without a value" }')
+      flag=; conf=; bad=
+      while IFS= read -r line; do
+        case "$line" in
+          "m "*) if [ -z "$flag" ] || [ "$flag" = "${line#m }" ]; then flag=${line#m }; else bad="$bad; conflicting --maxConns"; fi ;;
+          "c "*) if [ -z "$conf" ] || [ "$conf" = "${line#c }" ]; then conf=${line#c }; else bad="$bad; more than one configuration file"; fi ;;
+          "bad "*) bad="$bad; ${line#bad }" ;;
+        esac
+      done <<EOF
+$opts
+EOF
+      [ -z "$bad" ] || { unsure "$p: command line not understood (${bad#; })"; continue; }
+      case "$flag" in
+        "") ;;
+        *[!0123456789]*|??????????*) unsure "$p: --maxConns value $flag is not a whole number this block can compare"; continue ;;
+      esac
+      # Configuration file, read through /proc/PID/root so a containerized process's own file is read: net.maxIncomingConnections; comment lines and comments after a value do not count
+      file='unset'
+      if [ -n "$conf" ]; then
+        case "$conf" in
+          /*) ;;
+          *) unsure "$p: configuration file path $conf is relative; read it yourself"; continue ;;
+        esac
+        [ -r "/proc/$pid/root$conf" ] || { unsure "$p: cannot read configuration file $conf through /proc/$pid/root (try again as a user that can)"; continue; }
+        file=$(awk '
+          { line = $0; sub(/\r$/, "", line) }
+          line ~ /^ *\t/ { amb = amb " tab-indented line " NR; next }
+          { if (match(line, /(^| |\t)#/)) line = substr(line, 1, RSTART - 1); sub(/( |\t)+$/, "", line) }
+          line ~ /__(exec|rest)/ { amb = amb " expansion directive line " NR }
+          line == "" { next }
+          { match(line, /^ */); ind = RLENGTH }
+          ind == 0 { innet = 0 }
+          ind == 0 && line == "net:" { if (seen) amb = amb " second net mapping line " NR; seen = 1; innet = 1; child = -1; next }
+          innet && child < 0 { child = ind }
+          innet && ind == child && line ~ /^ *maxIncomingConnections:/ {
+            v = line; sub(/^ *maxIncomingConnections:[ ]*/, "", v)
+            if (v !~ /^[0123456789]+$/ || length(v) > 9) amb = amb " value not a whole number line " NR
+            else if (n != "") amb = amb " repeated key line " NR
+            else n = v
+            next }
+          line ~ /maxIncomingConnections/ { amb = amb " unrecognized form line " NR }
+          END { if (amb != "") print "ambiguous:" amb; else if (n != "") print "set " n; else print "unset" }' "/proc/$pid/root$conf") \
+          || { unsure "$p: failed to read configuration file $conf"; continue; }
+      fi
+      case "$file" in
+        "set "*) cap=${file#set } ;;
+        unset) cap= ;;
+        *) unsure "$p: configuration file $conf: $file"; continue ;;
+      esac
+      if [ -n "$flag" ] && [ -n "$cap" ] && [ "$flag" != "$cap" ]; then
+        unsure "$p: --maxConns $flag and net.maxIncomingConnections $cap differ"; continue
+      fi
+      [ -n "$cap" ] || cap=$flag
+      if [ -z "$cap" ]; then
+        finding "$p: neither net.maxIncomingConnections nor --maxConns is set, so no cap of your choosing applies"; continue
+      fi
+      case "$cap" in
+        0?*) unsure "$p: connection cap $cap has a leading zero, and the cited pages do not say how MongoDB reads it; read it yourself"; continue ;;
+      esac
+      if [ "$cap" -eq 0 ]; then unsure "$p: connection cap 0 has no documented meaning"; continue; fi
+      [ -n "$nofile" ] || { unsure "$p: connection cap $cap set, but the open-file limit needed to compare it is unknown"; continue; }
+      if [ $((cap * 10)) -gt $((nofile * 4)) ]; then
+        finding "$p: connection cap $cap exceeds (RLIMIT_NOFILE / 2) * 0.8 for soft limit $nofile, so MongoDB uses the default instead"
+      else
+        echo "$p: connection cap $cap is within (RLIMIT_NOFILE / 2) * 0.8 for soft limit $nofile"
+      fi
+    done
+    [ "$found" -eq 1 ] || { echo "INCONCLUSIVE: no running mongod or mongos process found"; exit 3; }
+    exit "$result"
+  }
+)
+```
+
+Read every line. For each running `mongod` and `mongos`, the block reports a finding (status 1) when neither `--maxConns` on its command line nor `net.maxIncomingConnections` in the configuration file named by its `--config` or `-f` option sets a cap. It also reports a finding when a cap is above `(RLIMIT_NOFILE / 2) * 0.8` for the process's soft open-file limit, since MongoDB then uses the default instead, and when the soft `Max open files` or `Max processes` limit is under 64000. A cap no higher than that bound, with both soft limits at 64000 or more, is the fixed state (status 0). The block counts a commented-out line as unset, and it accepts the key only as a direct child of a block-style `net:` mapping, with or without a trailing comment. It reads the configuration file through `/proc/PID/root`, so a process in a container is judged by its own file, not a host file at the same path. It treats these as inconclusive (status 3): `ps` exiting non-zero (which also happens when no matching process runs), an unreadable `/proc` entry or configuration file, a relative configuration path, and an unrecognized option, including a single-dash `-maxConns` or `-config` form. It also treats these as inconclusive: a cap written with a leading zero, a flow-style or quoted form, a duplicate key or `net` mapping, an expansion directive, and a `--maxConns` that differs from the file. The block reads the soft limits because those are the limits enforced for the process, and it reads `/proc/PID/limits`, the per-process limits object MongoDB documents for Linux only. See [recommended ulimit settings](https://www.mongodb.com/docs/v8.0/reference/ulimit/#recommended-ulimit-settings), [the /proc file system](https://www.mongodb.com/docs/v8.0/reference/ulimit/#proc-file-system) and the [maxIncomingConnections option](https://www.mongodb.com/docs/v8.0/reference/configuration-options/#mongodb-setting-net.maxIncomingConnections).
+
+REASONED: limits of this block, by reading the cited pages rather than by a run. It reads the configuration file as it is now, so a file edited after the process started can differ from what the process loaded; restart the service after any change before you rely on the result. It does not read the operating system's connection tracking threshold, above which the setting has no effect, or the hard limits. The `-u` limit is matched to the `Max processes` line of `/proc/PID/limits`, the Linux name for that limit; the MongoDB page does not name the line. Reading the file through `/proc/PID/root` is Linux behaviour that this guide relies on; the MongoDB pages do not describe it. The MongoDB pages cited here do not say which source wins when `--maxConns` and the file disagree, or how a value with a leading zero is read, so the block does not choose.
+
+REASONED: manual enforcement check from the cited configuration reference; no deployment was available to run it. To test the cap itself, use an isolated test deployment. Set `net.maxIncomingConnections` to a small value N, below the Linux bound, restart the service, and hold N + 1 `mongosh` sessions open to it at the same time, for example the connection block's `tls` mode in N + 1 terminals. Then remove the setting, restart, and repeat. Without the cap, all N + 1 sessions connect. With the cap, at least one must fail to connect, because each session needs a connection and the server accepts at most N simultaneous connections. Other connections to the same server, such as those between replica-set members, can make a session fail before the last one; that does not change the comparison. Because a value above the Linux bound is replaced by the default, a configuration file that shows the setting does not prove that the running process enforces it. See the [maxIncomingConnections option](https://www.mongodb.com/docs/v8.0/reference/configuration-options/#mongodb-setting-net.maxIncomingConnections).
+
 ## 5. Enable Enterprise auditing with deliberate event coverage
 
 MongoDB Enterprise provides an auditing facility for `mongod` and `mongos`; MongoDB Community has no equivalent, and the diagnostic log is not a substitute. Without a configured destination, no audit records are produced. Configure a destination on every process, including each shard and config-server member, since one unaudited process leaves a gap. See [MongoDB 8.0 auditing](https://www.mongodb.com/docs/v8.0/core/auditing/).
@@ -30070,6 +30400,9 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - MongoDB 8.0 CSFLE encryption algorithms: https://www.mongodb.com/docs/v8.0/core/csfle/fundamentals/encryption-algorithms/
 - MongoDB 8.0 release notes (Queryable Encryption range queries): https://www.mongodb.com/docs/v8.0/release-notes/8.0/
 - MongoDB 8.0 compatibility notes (rangePreview removal): https://www.mongodb.com/docs/v8.0/release-notes/8.0-compatibility/
+- MongoDB 8.0 net.maxIncomingConnections setting, defaults and Linux bound (checked November 2026): https://www.mongodb.com/docs/v8.0/reference/configuration-options/
+- MongoDB 8.0 mongod --maxConns option (checked November 2026): https://www.mongodb.com/docs/v8.0/reference/program/mongod/
+- MongoDB 8.0 UNIX ulimit settings and /proc limits (checked November 2026): https://www.mongodb.com/docs/v8.0/reference/ulimit/
 - Bash file-creation mask: https://www.gnu.org/software/bash/manual/html_node/Bourne-Shell-Builtins.html
 - Bash redirection and noclobber behavior: https://www.gnu.org/software/bash/manual/bash.html
 
@@ -30177,13 +30510,20 @@ Claims (full source mapping in the JSON block below):
 - qe-topology (REASONED; v8): QE supports replica sets and sharded clusters, not standalone servers.
 - qe-range-preview (REASONED; v8): rangePreview was removed in 8.0; do not carry legacy rangePreview recipes forward.
 - audit-other-events (REASONED; v8): With MongoDB 8.0 Enterprise/Atlas auditing enabled and the filter permitting them, authentication, schema (DDL) and replica-set events are recorded independently of auditAuthorizationSuccess.
+- connection-cap (REASONED; v8): net.maxIncomingConnections caps simultaneous connections that mongos or mongod accepts and has no effect above the OS's configured maximum connection tracking threshold; too low a value may cause errors during normal operation. The mongod reference documents --maxConns for mongod only, saying errors will occur. Guide advice: the cap adds to the private bind, firewalls and authorization.
+- connection-default (REASONED; v8): At the time of writing, the MongoDB 8.0 reference marks the setting changed in 8.0.16 and 7.0.31 and gives defaults of (RLIMIT_NOFILE / 2) * 0.8 on Linux and 1,000,000 on Windows; on Linux a value above that bound is replaced by the default.
+- connection-mongos-sizing (REASONED; v8): For a mongos whose client creates multiple connections and lets them time out rather than closing them, set the cap slightly above the client's maximum connections or the maximum connection-pool size.
+- open-file-limits (REASONED; v8): Each incoming connection uses two file descriptors and a thread. MongoDB 8.0 recommends open-files and processes/threads limits of 64000 for mongod and mongos, warns at startup below 64000 open files, and states that low limits can lead to failed connections and loss of service.
+- open-file-systemd (REASONED; v8): Package-manager service files already contain the recommended limits; another systemd service sets LimitNOFILE=64000 and LimitNPROC=64000 in its Service section, and changed limits apply only after the process restarts.
+- verify-connection-limits (REASONED; v8): Guide advice: per running mongod and mongos, read the cap from --maxConns and the --config or -f file, and soft Max open files and Max processes from /proc/PID/limits. Unset cap, cap above (RLIMIT_NOFILE / 2) * 0.8, or a soft limit under 64000 is exposed; else fixed. A commented-out line counts as unset; unreadable input or an unrecognized form is inconclusive.
+- verify-connection-cap (REASONED; v8): Guide advice: in an isolated fixture with the cap N below the Linux bound, hold N + 1 mongosh sessions open; all connect without the cap and at least one must fail with it. A value above the bound is replaced by the default, so a configuration file alone does not prove enforcement.
 
 ````json
 {
   "schema": 1,
   "checked": "2026-09-27",
   "documentation_checked": "2026-09",
-  "body_sha256": "9f94e39edb256e8359ceb54fe891cf2ce658b9da83a3d7d9c2679da97e398702",
+  "body_sha256": "d73359ad81c1a4f3dbadfb6c20c25e85eb311bf9bb4ac30956aa19f917d7aa2c",
   "components": {
     "bind": {
       "name": "MongoDB bind source",
@@ -30219,7 +30559,8 @@ Claims (full source mapping in the JSON block below):
         "sc9621a9507cc": "https://www.mongodb.com/docs/v8.0/administration/monitoring/",
         "sb5d5b8d3dfa1": "https://www.mongodb.com/docs/v8.0/core/csfle/fundamentals/encryption-algorithms/",
         "s43213b00956d": "https://www.mongodb.com/docs/v8.0/release-notes/8.0/",
-        "s09f3af996812": "https://www.mongodb.com/docs/v8.0/release-notes/8.0-compatibility/"
+        "s09f3af996812": "https://www.mongodb.com/docs/v8.0/release-notes/8.0-compatibility/",
+        "s92684a640f70": "https://www.mongodb.com/docs/v8.0/reference/ulimit/"
       }
     },
     "docker": {
@@ -30367,7 +30708,14 @@ Claims (full source mapping in the JSON block below):
     "qe-client": {"text": "Automatic QE uses autoEncryption with key-vault namespace, KMS providers and local encryptedFieldsMap; Community explicit QE uses bypassQueryAnalysis: true and ClientEncryption.", "components": ["v8"], "sources": ["v8:se55ecf8e7f85", "v8:s47b976aa1f45"], "status": "REASONED"},
     "qe-topology": {"text": "QE supports replica sets and sharded clusters, not standalone servers.", "components": ["v8"], "sources": ["v8:s1d229cb03243"], "status": "REASONED"},
     "qe-range-preview": {"text": "rangePreview was removed in 8.0; do not carry legacy rangePreview recipes forward.", "components": ["v8"], "sources": ["v8:s09f3af996812"], "status": "REASONED"},
-    "audit-other-events": {"text": "With MongoDB 8.0 Enterprise/Atlas auditing enabled and the filter permitting them, authentication, schema (DDL) and replica-set events are recorded independently of auditAuthorizationSuccess.", "components": ["v8"], "sources": ["v8:s6f1f3f56616d", "v8:s9e86819e68db", "v8:s1f3040d0fe4c"], "status": "REASONED"}
+    "audit-other-events": {"text": "With MongoDB 8.0 Enterprise/Atlas auditing enabled and the filter permitting them, authentication, schema (DDL) and replica-set events are recorded independently of auditAuthorizationSuccess.", "components": ["v8"], "sources": ["v8:s6f1f3f56616d", "v8:s9e86819e68db", "v8:s1f3040d0fe4c"], "status": "REASONED"},
+    "connection-cap": {"text": "net.maxIncomingConnections caps simultaneous connections that mongos or mongod accepts and has no effect above the OS's configured maximum connection tracking threshold; too low a value may cause errors during normal operation. The mongod reference documents --maxConns for mongod only, saying errors will occur. Guide advice: the cap adds to the private bind, firewalls and authorization.", "components": ["v8"], "sources": ["v8:see769a1a1e2b", "v8:s4ffa7b653364"], "status": "REASONED"},
+    "connection-default": {"text": "At the time of writing, the MongoDB 8.0 reference marks the setting changed in 8.0.16 and 7.0.31 and gives defaults of (RLIMIT_NOFILE / 2) * 0.8 on Linux and 1,000,000 on Windows; on Linux a value above that bound is replaced by the default.", "components": ["v8"], "sources": ["v8:see769a1a1e2b"], "status": "REASONED"},
+    "connection-mongos-sizing": {"text": "For a mongos whose client creates multiple connections and lets them time out rather than closing them, set the cap slightly above the client's maximum connections or the maximum connection-pool size.", "components": ["v8"], "sources": ["v8:see769a1a1e2b"], "status": "REASONED"},
+    "open-file-limits": {"text": "Each incoming connection uses two file descriptors and a thread. MongoDB 8.0 recommends open-files and processes/threads limits of 64000 for mongod and mongos, warns at startup below 64000 open files, and states that low limits can lead to failed connections and loss of service.", "components": ["v8"], "sources": ["v8:s92684a640f70"], "status": "REASONED"},
+    "open-file-systemd": {"text": "Package-manager service files already contain the recommended limits; another systemd service sets LimitNOFILE=64000 and LimitNPROC=64000 in its Service section, and changed limits apply only after the process restarts.", "components": ["v8"], "sources": ["v8:s92684a640f70"], "status": "REASONED"},
+    "verify-connection-limits": {"text": "Guide advice: per running mongod and mongos, read the cap from --maxConns and the --config or -f file, and soft Max open files and Max processes from /proc/PID/limits. Unset cap, cap above (RLIMIT_NOFILE / 2) * 0.8, or a soft limit under 64000 is exposed; else fixed. A commented-out line counts as unset; unreadable input or an unrecognized form is inconclusive.", "components": ["v8"], "sources": ["v8:see769a1a1e2b", "v8:s4ffa7b653364", "v8:s92684a640f70"], "status": "REASONED", "verify": [4]},
+    "verify-connection-cap": {"text": "Guide advice: in an isolated fixture with the cap N below the Linux bound, hold N + 1 mongosh sessions open; all connect without the cap and at least one must fail with it. A value above the bound is replaced by the default, so a configuration file alone does not prove enforcement.", "components": ["v8"], "sources": ["v8:see769a1a1e2b"], "status": "REASONED"}
   }
 }
 ````
@@ -36524,7 +36872,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Kafka listener default 4.3.1, Kafka documentation 4.3, Kafka source 4.3.0, Kafka legacy authorization 3.9, and OpenSSL documentation 3.5; 2 further sources carry no recorded version. Metadata reviewed 2026-09-26; documentation checked September 2026. The guide records 41 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against Kafka listener default 4.3.1, Kafka documentation 4.3, Kafka source 4.3.0, Kafka legacy authorization 3.9, and OpenSSL documentation 3.5; 3 further sources carry no recorded version. Metadata reviewed 2026-09-26; documentation checked September 2026. The guide records 45 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -36854,6 +37202,56 @@ Redpanda implements the Kafka wire protocol, so the client-side and protocol-lev
 
 Check Redpanda's own references for listener separation, quotas, and logging; the Kafka server configuration additions above are not Redpanda configuration.
 
+## 9. Kafka Connect REST API and Schema Registry
+
+Kafka Connect workers and Confluent Schema Registry each serve their own HTTP API, configured by their own `listeners` setting rather than by the broker listeners above.
+
+Kafka Connect's REST API creates, reconfigures, and deletes connectors. The Kafka 4.3 Connect user guide warns: "By default, the REST API is unsecured and allows anyone that can access it to start and stop connectors. You should only directly expose the REST API to trusted users, otherwise it’s easy to gain arbitrary code execution on Connect workers." With no `listeners` set, the REST API runs on port 8083 over plain HTTP: the Kafka 4.3 default is `http://:8083`, and an empty hostname binds the default interface. In distributed mode, workers also forward requests to the leader over this API, so bind it to a private address the other workers can reach, and restrict it to those workers and the administrators who need it. Add to each worker's properties file, using that worker's own address and files:
+
+```properties
+listeners=https://10.0.0.31:8443
+admin.listeners=
+listeners.https.ssl.keystore.location=/var/private/ssl/connect.keystore.jks
+listeners.https.ssl.keystore.password=REPLACE_WITH_LONG_RANDOM_VALUE
+listeners.https.ssl.key.password=REPLACE_WITH_LONG_RANDOM_VALUE
+listeners.https.ssl.truststore.location=/var/private/ssl/connect.truststore.jks
+listeners.https.ssl.truststore.password=REPLACE_WITH_LONG_RANDOM_VALUE
+listeners.https.ssl.client.auth=required
+connector.client.config.override.policy=Allowlist
+```
+
+With the `listeners.https.` prefix, only the prefixed TLS options apply to the REST API; without it, the REST API uses the worker's `ssl.*` settings. Workers use the same options as HTTPS clients when they forward requests to each other, so with required client certificates, give each worker a certificate the other workers' truststores accept. `ssl.client.auth` defaults to `none`; `required` requires client authentication. The empty `admin.listeners` disables the admin REST API, which otherwise runs on the regular listeners and can set logger levels. The Kafka 4.3 Connect pages document no username/password setting for the REST API; `rest.extension.classes` (empty by default) loads `ConnectRestExtension` classes, which can inject filters for security. Human access goes behind MFA per [mfa.md](https://github.com/jposluns/secureconfig/blob/main/mfa.md). Protect the worker properties file like the files in step 2.
+
+By default, connectors can also override the configurations of the Kafka clients that Connect uses internally: `connector.client.config.override.policy` defaults to `All`, "meaning connector configurations can override all client properties". The user guide says: "Since Kafka 4.2.0, it’s recommended to set connector.client.config.override.policy to" `Allowlist`, which "will be the default from Kafka 5.0.0", and to "explicitly only allow configurations that you need to override". With `Allowlist`, list the overrides your connectors need in `connector.client.config.override.allowlist`. The fetched 4.3 configuration page names that setting but documents neither its format nor its default, so check it for your version before relying on it; if no connector needs overrides, the page's `None` policy disallows them. Do not allow class-loading settings unless only trusted users can reach the REST API. The user guide explains: "Keep in mind that configurations that can load classes such as sasl.jaas.config or sasl.login.class should only be allowed if only trusted users can access the REST API as they, by design, enable executing code on the Connect worker". See the [Connect REST API](https://kafka.apache.org/43/kafka-connect/user-guide/), the [Connect worker configuration reference](https://kafka.apache.org/43/configuration/kafka-connect-configs/), and the [tagged distribution example](https://github.com/apache/kafka/blob/4.3.0/config/connect-distributed.properties).
+
+Schema Registry's `listeners` default is `http://0.0.0.0:8081`, plain HTTP on the wildcard address. Confluent notes that relatively few services need access to it and they are likely internal, so restrict it with firewall rules, network segmentation, or both. Serve HTTPS only and require HTTP Basic authentication. In `schema-registry.properties`, using each instance's own address and files:
+
+```properties
+listeners=https://10.0.0.41:8081
+inter.instance.protocol=https
+ssl.keystore.location=/var/private/ssl/schema-registry.keystore.jks
+ssl.keystore.password=REPLACE_WITH_LONG_RANDOM_VALUE
+ssl.key.password=REPLACE_WITH_LONG_RANDOM_VALUE
+ssl.truststore.location=/var/private/ssl/schema-registry.truststore.jks
+ssl.truststore.password=REPLACE_WITH_LONG_RANDOM_VALUE
+authentication.method=BASIC
+authentication.roles=sr-user
+authentication.realm=SchemaRegistry-Props
+```
+
+`inter.instance.protocol` defaults to `http`; `https` makes instances call each other over HTTPS using the keystore and truststore settings. That setting is ignored when `inter.instance.listener.name` is also set: "If inter.instance.protocol and inter.instance.listener.name are both set, inter.instance.listener.name takes precedence". If you set `inter.instance.listener.name`, make sure the listener it names serves HTTPS. For a named listener, the configuration reference says to "set listener.protocol.map=INTERNAL:https so Schema Registry knows which scheme to use for the INTERNAL listener". For `host.name`, the reference says: "Make sure to set this if running Schema Registry with multiple nodes". It adds: "If host.name is set in a multi Schema Registry node environment, it must resolve to a valid location or URL from the other Schema Registry instance(s) to ensure communication between the nodes". To migrate a running cluster, Confluent's order is: add the HTTPS listener, set `inter.instance.protocol=https` on all nodes, then remove the HTTP listener from `listeners` on all nodes, with a rolling bounce after each step. An authenticated user must belong to at least one role in `authentication.roles`. `authentication.realm` must match a section of the JAAS file passed to the server with `-Djava.security.auth.login.config`; with the `PropertyFileLoginModule`, that section names the password file. Confluent recommends HTTPS with Basic authentication because the Basic protocol passes credentials in plain text. Protect the JAAS file, the password file, and the properties file like the files in step 2. Clients then set `basic.auth.credentials.source=USER_INFO` and `basic.auth.user.info` in their own protected configuration, with `schema.registry.url` pointing at the HTTPS listener. Authorization beyond role membership is provided through the Schema Registry Security Plugin for Confluent Platform, and "The Schema Registry security plugins require a Confluent Enterprise license". See the [Schema Registry configuration reference](https://docs.confluent.io/platform/current/schema-registry/installation/config.html) and [Secure Schema Registry](https://docs.confluent.io/platform/current/schema-registry/security/index.html); neither page states the Confluent Platform version it describes.
+
+The reachability checks in Verify take one `host:port` per run. Run them for every address and port these services publish, on each Connect worker and each Schema Registry instance:
+
+- Every entry in each worker's `listeners`, at every address on the host when the entry binds a wildcard. The configuration reference says: "Specify hostname as 0.0.0.0 to bind to all interfaces. Leave hostname empty to bind to default interface."
+- The old port 8083 on each worker after moving its REST API to 8443, and the new port 8443.
+- Any `admin.listeners` entry, if you give the admin REST API its own listener instead of disabling it.
+- Every `rest.advertised.host.name` and `rest.advertised.port` pair, and the listener `rest.advertised.listener` selects; these are what is "given out to other workers to connect to".
+- Every entry in each Schema Registry instance's `listeners`, including named listeners such as the configuration reference's own example `listeners=https://0.0.0.0:8081,INTERNAL://0.0.0.0:8082`, the old HTTP listener after migrating to HTTPS, and the `host.name` address.
+- Every IPv4 and IPv6 address on each host, because the defaults bind the default interface (Connect) or `0.0.0.0` (Schema Registry).
+
+These checks do not cover JMX or other management ports, the Kafka broker and controller listeners (checked earlier in this guide's Verify section), the Kafka client connections that Connect and Schema Registry make to the brokers, ports that connector plugins open, or whether either API enforces HTTPS, client certificates, Basic authentication or authorization.
+
 ## Verify
 
 REASONED: Service-comparison prerequisites and overall scope; live Kafka comparisons are unavailable because a Kafka deployment opens listeners, which the authoring host forbids without an isolated network namespace, and none was available. The authoring environment therefore has no Kafka broker or KRaft controller deployment, deployed node certificates, provisioned client principals, external test hosts, quota metrics or collected broker/controller logs. The locally executed stub, parser and certificate checks below do not demonstrate deployment exposure. The bash -n, ShellCheck, guard, stub and fixture-log runs below of the ten guarded blocks used an earlier form of those blocks, whose placeholder refusal arm left each subshell with status 0 and whose paste and value-count refusals exited with status 1. Those runs did not cover the current form, whose placeholder, paste and value-count refusals leave each subshell with status 2 and which the gate suite's bash -n and ShellCheck 0.11.0 passes cover. That earlier form also exited with status 1 after a failed control, check or cleanup that was not a finding, and its three blocks with temporary ACLs or topics stopped before their cleanup; the current form exits with status 3 after such a failure, and those three blocks run their cleanup before they exit. The marker round-trip, deny-by-default and topic-creation blocks changed again after those runs: every ACL removal now passes `--force`, the deny-by-default block removes its temporary topic ACL outside its probes whatever the positive control reports, and the topic-creation cleanup message changed; those runs did not cover that current form either. The listener-inventory and client TLS block changed again after those runs: it now checks `command -v ss` before running `ss -tlnp` and refuses with status 2 when `ss` is not installed, so those runs covered an earlier form of it, and its current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs. Expect exposed access and fixed enforcement as specified by each check, per the guide's cited Kafka security overview (Kafka 4.3 documentation).
@@ -36861,10 +37259,10 @@ This guide has not been demonstrated against a running Kafka cluster. The servic
 
 REASONED: exit status meanings, per CONTRIBUTING.md rule 6. A block that sets its exit status uses 0 for a pass, or for an observation the block cannot classify and says so; 1 for a finding; 2 for a guard refusal; and 3 for a failed or inconclusive check.
 
-REASONED: Historical local-run narrative; live Kafka comparisons require a Kafka broker or KRaft controller deployment, which opens listeners; the authoring host forbids that without an isolated network namespace, and none was available during marking review (October 2026). The original runs and tagged-parser comparison are not independently authenticated by this review. Local runs during marking review (October 2026) gave empty successful bash -n and ShellCheck 0.11.0 output for all ten Verify shell blocks, YAML OK, eleven properties lexical OK results and metadata JSON OK; six unsafe inputs per block printed not probing without stub calls. Substituted inputs reached stubs for service commands and grep over fixture logs for the logging block. The marking-review bash -n, ShellCheck, guard, stub and fixture-log runs of the ten guarded blocks used an earlier form of those blocks, whose placeholder refusal arm left each subshell with status 0 and whose paste and value-count refusals exited with status 1. Those runs did not cover the current form, whose placeholder, paste and value-count refusals leave each subshell with status 2 and which the gate suite's bash -n and ShellCheck 0.11.0 passes cover. That earlier form also exited with status 1 after a failed control, check or cleanup that was not a finding, and its three blocks with temporary ACLs or topics stopped before their cleanup; the current form exits with status 3 after such a failure, and those three blocks run their cleanup before they exit. The marker round-trip, deny-by-default and topic-creation blocks changed again after those runs: every ACL removal now passes `--force`, the deny-by-default block removes its temporary topic ACL outside its probes whatever the positive control reports, and the topic-creation cleanup message changed; those runs did not cover that current form either. The listener-inventory and client TLS block changed again after those runs: it now checks `command -v ss` before running `ss -tlnp` and refuses with status 2 when `ss` is not installed, so those runs covered an earlier form of it, and its current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs. No live enforcement was observed; the service expectations remain source reasoning per the guide's cited Kafka security overview (Kafka 4.3 documentation).
-Locally, the shell blocks passed `bash -n`, ShellCheck, and the repository's guard-convention scanner. YAML parsing, properties lexical checks, and the bracket-free SCRAM value's match against the tagged parser expression were checked. For each of the ten guarded blocks, six unsafe inputs were exercised: the original placeholder, an embedded placeholder, each angle bracket, an `example.com` hostname, and an empty value. All rejected without executing a probe. Isolated positive controls confirmed that a substituted value reaches each guard's intended arm. These are bounded local results, not a claim of aggregate bypass resistance or Kafka enforcement. The shell-block runs recorded in this paragraph, in marking review and in the original local pass, used an earlier form of the ten guarded blocks, whose placeholder refusal arm left each subshell with status 0 and whose paste and value-count refusals exited with status 1. Those runs did not cover the current form, whose placeholder, paste and value-count refusals leave each subshell with status 2 and which the gate suite's bash -n and ShellCheck 0.11.0 passes cover. That earlier form also exited with status 1 after a failed control, check or cleanup that was not a finding, and its three blocks with temporary ACLs or topics stopped before their cleanup; the current form exits with status 3 after such a failure, and those three blocks run their cleanup before they exit. The marker round-trip, deny-by-default and topic-creation blocks changed again after those runs: every ACL removal now passes `--force`, the deny-by-default block removes its temporary topic ACL outside its probes whatever the positive control reports, and the topic-creation cleanup message changed; those runs did not cover that current form either. If the original local pass also covered the step 3 cluster ID block and the step 4 grant removals, it covered earlier forms of both: the cluster ID block now formats storage inside an `if` instead of ending with `|| exit 1`, the grant removals now pass `--force`, and that pass did not cover either current form, which the gate suite's bash -n and ShellCheck 0.11.0 passes cover. The listener-inventory and client TLS block changed again after every run recorded in this paragraph: it now checks `command -v ss` before running `ss -tlnp` and refuses with status 2 when `ss` is not installed, so those runs covered an earlier form of it, and its current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs.
+REASONED: Historical local-run narrative; live Kafka comparisons require a Kafka broker or KRaft controller deployment, which opens listeners; the authoring host forbids that without an isolated network namespace, and none was available during marking review (October 2026). The original runs and tagged-parser comparison are not independently authenticated by this review. Local runs during marking review (October 2026) gave empty successful bash -n and ShellCheck 0.11.0 output for all ten Verify shell blocks that existed then, YAML OK, eleven properties lexical OK results and metadata JSON OK; six unsafe inputs per block printed not probing without stub calls. Substituted inputs reached stubs for service commands and grep over fixture logs for the logging block. The marking-review bash -n, ShellCheck, guard, stub and fixture-log runs of the ten guarded blocks used an earlier form of those blocks, whose placeholder refusal arm left each subshell with status 0 and whose paste and value-count refusals exited with status 1. Those runs did not cover the current form, whose placeholder, paste and value-count refusals leave each subshell with status 2 and which the gate suite's bash -n and ShellCheck 0.11.0 passes cover. That earlier form also exited with status 1 after a failed control, check or cleanup that was not a finding, and its three blocks with temporary ACLs or topics stopped before their cleanup; the current form exits with status 3 after such a failure, and those three blocks run their cleanup before they exit. The marker round-trip, deny-by-default and topic-creation blocks changed again after those runs: every ACL removal now passes `--force`, the deny-by-default block removes its temporary topic ACL outside its probes whatever the positive control reports, and the topic-creation cleanup message changed; those runs did not cover that current form either. The listener-inventory and client TLS block changed again after those runs: it now checks `command -v ss` before running `ss -tlnp` and refuses with status 2 when `ss` is not installed, so those runs covered an earlier form of it, and its current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs. The two step 9 reachability blocks were added later, and their own November 2026 runs are recorded at those blocks. No live enforcement was observed; the service expectations remain source reasoning per the guide's cited Kafka security overview (Kafka 4.3 documentation).
+Locally, the shell blocks that predate the two step 9 reachability blocks passed `bash -n`, ShellCheck, and the repository's guard-convention scanner. YAML parsing, properties lexical checks, and the bracket-free SCRAM value's match against the tagged parser expression were checked. For each of the ten guarded blocks, six unsafe inputs were exercised: the original placeholder, an embedded placeholder, each angle bracket, an `example.com` hostname, and an empty value. All rejected without executing a probe. Isolated positive controls confirmed that a substituted value reaches each guard's intended arm. These are bounded local results, not a claim of aggregate bypass resistance or Kafka enforcement. The shell-block runs recorded in this paragraph, in marking review and in the original local pass, used an earlier form of the ten guarded blocks, whose placeholder refusal arm left each subshell with status 0 and whose paste and value-count refusals exited with status 1. Those runs did not cover the current form, whose placeholder, paste and value-count refusals leave each subshell with status 2 and which the gate suite's bash -n and ShellCheck 0.11.0 passes cover. That earlier form also exited with status 1 after a failed control, check or cleanup that was not a finding, and its three blocks with temporary ACLs or topics stopped before their cleanup; the current form exits with status 3 after such a failure, and those three blocks run their cleanup before they exit. The marker round-trip, deny-by-default and topic-creation blocks changed again after those runs: every ACL removal now passes `--force`, the deny-by-default block removes its temporary topic ACL outside its probes whatever the positive control reports, and the topic-creation cleanup message changed; those runs did not cover that current form either. If the original local pass also covered the step 3 cluster ID block and the step 4 grant removals, it covered earlier forms of both: the cluster ID block now formats storage inside an `if` instead of ending with `|| exit 1`, the grant removals now pass `--force`, and that pass did not cover either current form, which the gate suite's bash -n and ShellCheck 0.11.0 passes cover. The listener-inventory and client TLS block changed again after every run recorded in this paragraph: it now checks `command -v ss` before running `ss -tlnp` and refuses with status 2 when `ss` is not installed, so those runs covered an earlier form of it, and its current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs.
 
-REASONED: Whole-block substitution and network vantage; live Kafka comparisons are unavailable because a Kafka deployment opens listeners, which the authoring host forbids without an isolated network namespace, and none was available; the authoring environment therefore has no Kafka node network namespaces or second host for public IPv4/IPv6 and allowed/disallowed network comparisons. All ten blocks passed syntax/lint; six unsafe inputs printed not probing without stub calls, and wrong marker or value count exited 1. Those runs used an earlier form of the ten blocks, whose placeholder refusal arm left each subshell with status 0 and whose paste and value-count refusals exited with status 1. Those runs did not cover the current form, whose placeholder, paste and value-count refusals leave each subshell with status 2 and which the gate suite's bash -n and ShellCheck 0.11.0 passes cover. That earlier form also exited with status 1 after a failed control, check or cleanup that was not a finding, and its three blocks with temporary ACLs or topics stopped before their cleanup; the current form exits with status 3 after such a failure, and those three blocks run their cleanup before they exit. The marker round-trip, deny-by-default and topic-creation blocks changed again after those runs: every ACL removal now passes `--force`, the deny-by-default block removes its temporary topic ACL outside its probes whatever the positive control reports, and the topic-creation cleanup message changed; those runs did not cover that current form either. The listener-inventory and client TLS block changed again after those runs: it now checks `command -v ss` before running `ss -tlnp` and refuses with status 2 when `ss` is not installed, so those runs covered an earlier form of it, and its current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs. Expect exposed reachability versus blocked unauthorized paths with working authorized controls, per the guide's cited Listener configuration (controller listener, combined-node requirement, protocol map) (Kafka 4.3 documentation).
+REASONED: Whole-block substitution and network vantage; live Kafka comparisons are unavailable because a Kafka deployment opens listeners, which the authoring host forbids without an isolated network namespace, and none was available; the authoring environment therefore has no Kafka node network namespaces or second host for public IPv4/IPv6 and allowed/disallowed network comparisons. All ten blocks passed syntax/lint in runs that predate the two step 9 reachability blocks; six unsafe inputs printed not probing without stub calls, and wrong marker or value count exited 1. Those runs used an earlier form of the ten blocks, whose placeholder refusal arm left each subshell with status 0 and whose paste and value-count refusals exited with status 1. Those runs did not cover the current form, whose placeholder, paste and value-count refusals leave each subshell with status 2 and which the gate suite's bash -n and ShellCheck 0.11.0 passes cover. That earlier form also exited with status 1 after a failed control, check or cleanup that was not a finding, and its three blocks with temporary ACLs or topics stopped before their cleanup; the current form exits with status 3 after such a failure, and those three blocks run their cleanup before they exit. The marker round-trip, deny-by-default and topic-creation blocks changed again after those runs: every ACL removal now passes `--force`, the deny-by-default block removes its temporary topic ACL outside its probes whatever the positive control reports, and the topic-creation cleanup message changed; those runs did not cover that current form either. The listener-inventory and client TLS block changed again after those runs: it now checks `command -v ss` before running `ss -tlnp` and refuses with status 2 when `ss` is not installed, so those runs covered an earlier form of it, and its current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs. Expect exposed reachability versus blocked unauthorized paths with working authorized controls, per the guide's cited Listener configuration (controller listener, combined-node requirement, protocol map) (Kafka 4.3 documentation).
 Substitute inside the single quotes and paste each whole block. A literal apostrophe requires proper shell escaping. Run external checks from another host over the actual public IPv4 and IPv6 paths; run the listener inventory in each Kafka node's network namespace.
 
 REASONED: Disposable topics, credentials, diagnostics and cleanup; live Kafka comparisons are unavailable because a Kafka deployment opens listeners, which the authoring host forbids without an isolated network namespace, and none was available. The authoring environment therefore has no isolated Kafka deployment with an orders topic fixture, provisioned administrator/writer/reader credentials and ACLs, or live topic and ACL administration endpoint. Local syntax/lint and guard checks passed; lifecycle stubs printed positive control OK, topic deny-by-default observed and application creation denied; early failure paths printed findings requiring manual cleanup. Those syntax/lint, guard and stub runs used an earlier form of the guarded blocks, whose placeholder refusal arm left each subshell with status 0 and whose paste and value-count refusals exited with status 1. Those runs did not cover the current form, whose placeholder, paste and value-count refusals leave each subshell with status 2 and which the gate suite's bash -n and ShellCheck 0.11.0 passes cover. That earlier form also exited with status 1 after a failed control, check or cleanup that was not a finding, and its three blocks with temporary ACLs or topics stopped before their cleanup; the current form exits with status 3 after such a failure, and those three blocks run their cleanup before they exit. The marker round-trip, deny-by-default and topic-creation blocks changed again after those runs: every ACL removal now passes `--force`, the deny-by-default block removes its temporary topic ACL outside its probes whatever the positive control reports, and the topic-creation cleanup message changed; those runs did not cover that current form either. The listener-inventory and client TLS block changed again after those runs: it now checks `command -v ss` before running `ss -tlnp` and refuses with status 2 when `ss` is not installed, so those runs covered an earlier form of it, and its current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs. Expect exposed unauthorized operations versus fixed denials with successful administrator controls, per the guide's cited Basic Kafka operations, topic administration, and quota commands (Kafka 4.3 documentation).
@@ -37343,14 +37741,149 @@ The block checks the DEBUG outcome. Repeat the same requests at INFO to establis
 )
 ```
 
+### Connect REST and Schema Registry reachability
+
+REASONED: scope and procedure of the reachability pair below; no Kafka Connect worker, Schema Registry instance, or host on an allowed or disallowed network exists in the authoring environment, because a Connect worker or Schema Registry deployment opens listeners, which the authoring host forbids without an isolated network namespace, and none was available. Run both blocks once for each `host:port` in step 9's coverage list, substituting inside the quotes on each `set --` line. First run the allowed-host block from a host that must reach the API, such as another worker, another Schema Registry instance or an administrator host. It exits 0 when the port answers or accepts the connection, and 3 when it gets no answer, because a stopped service, a wrong `host:port` and a host that is not actually allowed all look like a blocked port. Then run the disallowed-network block from a network that must not reach the API, answering `yes` on its `set --` line only if the allowed-host block exited 0 for the same `host:port`. In the exposed default, the disallowed network gets an HTTP status, or a connection the server accepts and then closes, stalls or answers with non-HTTP bytes; the block prints a finding and exits 1. In the fixed state, the disallowed network gets a refusal or a connect timeout. The block exits 0 only with `yes`, and only when curl reports a refused connection or a connect timeout that is not a name-resolution timeout; otherwise it exits 3 and says why. A DNS failure or resolver timeout, a local `No route to host` or `Network is unreachable`, and any other failure before a connection give 3, because they say nothing about filtering in front of the service. Expected outcomes follow the guide's cited Kafka Connect worker configuration reference (`listeners` default `http://:8083`, wildcard and empty-hostname binding) (Kafka 4.3 documentation), Schema Registry configuration reference (`listeners` default `http://0.0.0.0:8081`) and Secure Schema Registry (restrict access with firewall rules, network segmentation, or both).
+
+REASONED: local evidence for the two blocks below and its limits; no Connect worker, Schema Registry instance or second host was available, so no real Connect or Schema Registry response was observed and nobody has yet observed either block against a live service. In November 2026, bash -n (GNU bash 5.3.9) and ShellCheck 0.11.0 (`-s bash`) exited 0 with no output for both blocks in their current form, whose version check runs `curl -q --version`. A test script then ran each block in that form with a stub curl first on PATH, under the C locale; the stub reported version 8.5.0, logged each call and printed messages written for the test, not taken from a real curl. Every logged call began with `-q`, and the 54 cases gave these results. Guards, status 2 with no probe, on the allowed-host block: the unsubstituted placeholder, an embedded placeholder, each angle bracket, an empty value, a missing `set --` line, two values, a bare host, and an empty, non-numeric, 0, 65536 or six-digit port. Also refused with status 2 on that block: a URL with a scheme, a user part, a space, an unbracketed IPv6 address, a bracketed IPv6 address without a port, a missing host, `Example.COM`, `api.EXAMPLE.net`, `x.example.org.`, a missing curl, curl 7.74.0 or 7.9.8, and an unreadable curl version. On the disallowed-network block: the unsubstituted placeholders, an unsubstituted control answer, a control answer other than `yes` or `no`, a bare host, `SR.Example.Com`, a missing curl and curl 7.68.0. Allowed-host block: refusal, connect timeout, DNS failure and empty output gave 3; an accepted connection that closed, stalled or returned non-HTTP bytes, and HTTP 200 or 400, gave 0. Disallowed-network block: `Connection refused` (exit 7) and `Connection timed out after 5001 milliseconds` (exit 28) gave 0 with `yes` and 3 with `no`. `Resolving timed out` (exit 28), `No route to host`, `Network is unreachable` and `Couldn't connect to server` (exit 7), a DNS failure (exit 6) and empty output gave 3 even with `yes`. An empty reply after an accepted connection and HTTP 200 gave 1. The blocks separate "no connection" from "accepted connection" by curl's `%{time_connect}`, which they read as 0.000000 when no TCP connection completed; that reading comes from curl's write-out documentation, which is not among this guide's cited pages, and was exercised only with the stub. The message texts the disallowed-network block matches are this guide's reading of curl's wording, not taken from a cited page, and were exercised only with the stub; a curl that words a refusal or a connect timeout differently gets 3, never 0. Both blocks refuse with status 2 when curl is older than 7.75.0, which added `%{exitcode}` and `%{errormsg}`.
+
+REASONED: what the pair does not establish; the missing prerequisites are the live Connect worker, Schema Registry instance and network vantages named above. The `yes` answer is your own record that the allowed-host block passed, and the disallowed-network block cannot check it. A refusal or timeout describes this vantage only: a firewall on this host itself that drops the traffic looks the same as one in front of the service, and the block does not check that the name resolved to the address the allowed host reached, so give that address as an IP literal when split-horizon DNS is possible. Both blocks send plain HTTP, so they test reachability only: they do not show that a listener serves HTTPS only, requires client certificates, requires Basic authentication or authorizes requests, because the cited pages document no response for an unauthenticated Schema Registry request and a Connect client-certificate probe needs the TLS checks used for the broker listeners. A refusal or timeout from the disallowed network is still not proof of filtering; correlate it with network policy evidence, as for `INTERNAL` above.
+
+```bash
+# REASONED: allowed-host positive control for one Connect REST or Schema Registry host:port; no Connect worker, Schema Registry instance or allowed host exists in the authoring environment; bash -n, ShellCheck 0.11.0 and stub-curl runs only (November 2026)
+(
+  set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_API_HOST:PORT'
+  [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
+  shift
+  [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+  case "$1" in
+    *REPLACE_WITH_*|*'<'*|*'>'*|*/*|*@*|*' '*|*'?'*|*'#'*|"")
+      echo "substitute one API host:port inside the quotes on the set -- line; not probing"; exit 2 ;;
+  esac
+  case "$1" in
+    [[]*]:*)
+      set -- "$1" "${1##*]:}" ;;
+    *:*:*|*[[]*|*]*|:*) echo "give host:port, with an IPv6 address in brackets; not probing"; exit 2 ;;
+    *:*) set -- "$1" "${1##*:}" ;;
+    *) echo "give host:port with a numeric port; not probing"; exit 2 ;;
+  esac
+  case "$2" in
+    ''|*[!0123456789]*|??????*) echo "the port must be a number from 1 to 65535; not probing"; exit 2 ;;
+  esac
+  if [ "$2" -lt 1 ] || [ "$2" -gt 65535 ]; then
+    echo "the port must be a number from 1 to 65535; not probing"; exit 2
+  fi
+  set -- "$1" "$2" "$(printf '%s' "${1%:*}" | tr ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz)"
+  [ -n "$3" ] || { echo "could not read the host name; not probing"; exit 2; }
+  case "${3%.}" in
+    example.com|*.example.com|example.net|*.example.net|example.org|*.example.org)
+      echo "example.com, example.net and example.org are documentation names; substitute your own host; not probing"; exit 2 ;;
+  esac
+  command -v curl >/dev/null 2>&1 || { echo "curl is not installed; not probing"; exit 2; }
+  set -- "$1" "$2" "$3" "$(curl -q --version 2>/dev/null)"
+  case "${4#curl }" in
+    [0123456].*|7.[0123456789].*|7.[0123456][0123456789].*|7.7[01234].*)
+      echo "this curl is older than 7.75.0, which added %{exitcode} and %{errormsg}; not probing"; exit 2 ;;
+    [123456789]*.[0123456789]*) ;;
+    *) echo "could not read the curl version; not probing"; exit 2 ;;
+  esac
+  set -- "$1" "$(curl -q -g -s -o /dev/null --noproxy '*' --connect-timeout 5 --max-time 20 \
+    -w '%{http_code} %{time_connect} %{exitcode} err=%{errormsg}' "http://$1/")"
+  echo "allowed-host result for $1: $2"
+  case "$2" in
+    '000 0.000000 7 '*|'000 0,000000 7 '*|'000 0.000000 28 '*|'000 0,000000 28 '*)
+      echo "INCONCLUSIVE: no answer from this allowed host. The service may be stopped, the host:port may be wrong, or this host may not be allowed after all. A no-answer from a disallowed network cannot count as fixed until this control passes"; exit 3 ;;
+    '000 0'[.,]'000000 '*)
+      echo "INCONCLUSIVE: DNS, local or other curl failure before any connection; inspect the diagnostic"; exit 3 ;;
+    '000 '*)
+      echo "CONTROL PASSED: the port accepted a TCP connection from this allowed host but returned no HTTP status (expected for a plain-HTTP request to a TLS listener)"; exit 0 ;;
+    [0123456789][0123456789][0123456789]' '*)
+      echo "CONTROL PASSED: the port answered this allowed host with an HTTP status; this pair does not check HTTPS-only serving or authentication"; exit 0 ;;
+    *)
+      echo "INCONCLUSIVE: curl produced no parsable result; inspect the diagnostic"; exit 3 ;;
+  esac
+)
+```
+
+```bash
+# REASONED: disallowed-network reachability of one Connect REST or Schema Registry host:port; no Connect worker, Schema Registry instance or second host on a disallowed network exists in the authoring environment; bash -n, ShellCheck 0.11.0 and stub-curl runs only (November 2026)
+(
+  set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_API_HOST:PORT' 'REPLACE_WITH_yes_OR_no'
+  [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
+  shift
+  [ "$#" -eq 2 ] || { echo "the set -- line needs exactly 2 values; not probing"; exit 2; }
+  case "$1" in
+    *REPLACE_WITH_*|*'<'*|*'>'*|*/*|*@*|*' '*|*'?'*|*'#'*|"")
+      echo "substitute one API host:port inside the quotes on the set -- line; not probing"; exit 2 ;;
+  esac
+  case "$2" in
+    yes|no) ;;
+    *) echo "answer yes or no on the set -- line: did the allowed-host block exit 0 for this same host:port?; not probing"; exit 2 ;;
+  esac
+  case "$1" in
+    [[]*]:*)
+      set -- "$1" "$2" "${1##*]:}" ;;
+    *:*:*|*[[]*|*]*|:*) echo "give host:port, with an IPv6 address in brackets; not probing"; exit 2 ;;
+    *:*) set -- "$1" "$2" "${1##*:}" ;;
+    *) echo "give host:port with a numeric port; not probing"; exit 2 ;;
+  esac
+  case "$3" in
+    ''|*[!0123456789]*|??????*) echo "the port must be a number from 1 to 65535; not probing"; exit 2 ;;
+  esac
+  if [ "$3" -lt 1 ] || [ "$3" -gt 65535 ]; then
+    echo "the port must be a number from 1 to 65535; not probing"; exit 2
+  fi
+  set -- "$1" "$2" "$3" "$(printf '%s' "${1%:*}" | tr ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz)"
+  [ -n "$4" ] || { echo "could not read the host name; not probing"; exit 2; }
+  case "${4%.}" in
+    example.com|*.example.com|example.net|*.example.net|example.org|*.example.org)
+      echo "example.com, example.net and example.org are documentation names; substitute your own host; not probing"; exit 2 ;;
+  esac
+  command -v curl >/dev/null 2>&1 || { echo "curl is not installed; not probing"; exit 2; }
+  set -- "$1" "$2" "$3" "$4" "$(curl -q --version 2>/dev/null)"
+  case "${5#curl }" in
+    [0123456].*|7.[0123456789].*|7.[0123456][0123456789].*|7.7[01234].*)
+      echo "this curl is older than 7.75.0, which added %{exitcode} and %{errormsg}; not probing"; exit 2 ;;
+    [123456789]*.[0123456789]*) ;;
+    *) echo "could not read the curl version; not probing"; exit 2 ;;
+  esac
+  set -- "$1" "$2" "$(curl -q -g -s -o /dev/null --noproxy '*' --connect-timeout 5 --max-time 20 \
+    -w '%{http_code} %{time_connect} %{exitcode} err=%{errormsg}' "http://$1/")"
+  echo "disallowed-network result for $1: $3"
+  case "$3" in
+    '000 0.000000 7 '*|'000 0,000000 7 '*|'000 0.000000 28 '*|'000 0,000000 28 '*)
+      case "$3" in
+        *Resolv*|*resolv*)
+          echo "INCONCLUSIVE: name resolution did not finish here, so this host:port was never tried and this is no evidence of filtering. Fix name resolution from here, or give the address the allowed-host block reached"; exit 3 ;;
+        '000 0.000000 7 '*'Connection refused'*|'000 0,000000 7 '*'Connection refused'*|'000 0.000000 28 '*|'000 0,000000 28 '*) ;;
+        *)
+          echo "INCONCLUSIVE: no connection, but curl does not report a refusal (for example no route to host or an unreachable network on this host, or a curl that words a refusal differently), and a local routing failure looks the same; inspect the diagnostic"; exit 3 ;;
+      esac
+      if [ "$2" = yes ]; then
+        echo "No answer from here. This counts as fixed only because you confirmed that the same host:port answered the allowed-host block; it describes this vantage only, so correlate it with network policy evidence"; exit 0
+      fi
+      echo "INCONCLUSIVE: no answer from here, but a stopped service, a wrong host:port and a filtered port look the same. Run the allowed-host block for this host:port; this counts as fixed only if the port answered there"; exit 3 ;;
+    '000 0'[.,]'000000 '*)
+      echo "INCONCLUSIVE: DNS, local or other curl failure before any connection; inspect the diagnostic"; exit 3 ;;
+    '000 '*)
+      echo "FINDING: the port accepted a TCP connection from a network that must not reach this API"; exit 1 ;;
+    [0123456789][0123456789][0123456789]' '*)
+      echo "FINDING: an HTTP status came back from a network that must not reach this API"; exit 1 ;;
+    *)
+      echo "INCONCLUSIVE: curl produced no parsable result; inspect the diagnostic"; exit 3 ;;
+  esac
+)
+```
+
 ### REASONED service checks
 
-REASONED: Service-check inventory and evidence boundary; live Kafka comparisons are unavailable because a Kafka deployment opens listeners, which the authoring host forbids without an isolated network namespace, and none was available. The authoring environment therefore has no Kafka broker or KRaft controller deployment, deployed node certificates, provisioned client principals, external test hosts, quota metrics or collected broker/controller logs. Ten blocks passed syntax/lint; unsafe inputs printed not probing, stub comparisons exercised the documented branches, and local certificate verification accepted/rejected matching/wrong hostnames. The syntax/lint, guard and stub runs used an earlier form of the ten blocks, whose placeholder refusal arm left each subshell with status 0 and whose paste and value-count refusals exited with status 1. Those runs did not cover the current form, whose placeholder, paste and value-count refusals leave each subshell with status 2 and which the gate suite's bash -n and ShellCheck 0.11.0 passes cover. That earlier form also exited with status 1 after a failed control, check or cleanup that was not a finding, and its three blocks with temporary ACLs or topics stopped before their cleanup; the current form exits with status 3 after such a failure, and those three blocks run their cleanup before they exit. The marker round-trip, deny-by-default and topic-creation blocks changed again after those runs: every ACL removal now passes `--force`, the deny-by-default block removes its temporary topic ACL outside its probes whatever the positive control reports, and the topic-creation cleanup message changed; those runs did not cover that current form either. The listener-inventory and client TLS block changed again after those runs: it now checks `command -v ss` before running `ss -tlnp` and refuses with status 2 when `ss` is not installed, so those runs covered an earlier form of it, and its current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs. Expect the exposed/fixed outcomes listed in the table, per the guide's cited Kafka security overview (Kafka 4.3 documentation); real listeners, identities, quotas, quorum and logs remain unobserved.
+REASONED: Service-check inventory and evidence boundary; live Kafka comparisons are unavailable because a Kafka deployment opens listeners, which the authoring host forbids without an isolated network namespace, and none was available. The authoring environment therefore has no Kafka broker or KRaft controller deployment, deployed node certificates, provisioned client principals, external test hosts, quota metrics or collected broker/controller logs. Ten blocks passed syntax/lint in runs that predate the two step 9 reachability blocks, whose own runs are recorded under their heading above; unsafe inputs printed not probing, stub comparisons exercised the documented branches, and local certificate verification accepted/rejected matching/wrong hostnames. The syntax/lint, guard and stub runs used an earlier form of the ten blocks, whose placeholder refusal arm left each subshell with status 0 and whose paste and value-count refusals exited with status 1. Those runs did not cover the current form, whose placeholder, paste and value-count refusals leave each subshell with status 2 and which the gate suite's bash -n and ShellCheck 0.11.0 passes cover. That earlier form also exited with status 1 after a failed control, check or cleanup that was not a finding, and its three blocks with temporary ACLs or topics stopped before their cleanup; the current form exits with status 3 after such a failure, and those three blocks run their cleanup before they exit. The marker round-trip, deny-by-default and topic-creation blocks changed again after those runs: every ACL removal now passes `--force`, the deny-by-default block removes its temporary topic ACL outside its probes whatever the positive control reports, and the topic-creation cleanup message changed; those runs did not cover that current form either. The listener-inventory and client TLS block changed again after those runs: it now checks `command -v ss` before running `ss -tlnp` and refuses with status 2 when `ss` is not installed, so those runs covered an earlier form of it, and its current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs. Expect the exposed/fixed outcomes listed in the table, per the guide's cited Kafka security overview (Kafka 4.3 documentation); real listeners, identities, quotas, quorum and logs remain unobserved.
 The checks below remain REASONED from the cited Kafka documentation and pinned sources. No live service behavior is claimed.
 
 | Scope | Exposed/fixed checks and prerequisites | Status |
 | --- | --- | --- |
-| Kafka controls | REASONED: Entire service-check inventory; live Kafka comparisons are unavailable because a Kafka deployment opens listeners, which the authoring host forbids without an isolated network namespace, and none was available. The authoring environment therefore has no Kafka broker or KRaft controller deployment, deployed node certificates, provisioned client principals, external test hosts, quota metrics or collected broker/controller logs. Ten blocks passed bash -n and ShellCheck 0.11.0; six unsafe inputs per block printed not probing without stub calls. Stub comparisons printed findings for accepted unauthorized operations and the intended denial messages for fixed responses; fixture logs matched or reported missing records. Those bash -n, ShellCheck, guard, stub and fixture-log runs used an earlier form of the ten blocks, whose placeholder refusal arm left each subshell with status 0 and whose paste and value-count refusals exited with status 1. Those runs did not cover the current form, whose placeholder, paste and value-count refusals leave each subshell with status 2 and which the gate suite's bash -n and ShellCheck 0.11.0 passes cover. That earlier form also exited with status 1 after a failed control, check or cleanup that was not a finding, and its three blocks with temporary ACLs or topics stopped before their cleanup; the current form exits with status 3 after such a failure, and those three blocks run their cleanup before they exit. The marker round-trip, deny-by-default and topic-creation blocks changed again after those runs: every ACL removal now passes `--force`, the deny-by-default block removes its temporary topic ACL outside its probes whatever the positive control reports, and the topic-creation cleanup message changed; those runs did not cover that current form either. The listener-inventory and client TLS block changed again after those runs: it now checks `command -v ss` before running `ss -tlnp` and refuses with status 2 when `ss` is not installed, so those runs covered an earlier form of it, and its current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs. Local OpenSSL printed OK/hostname mismatch. Expect the exposed/fixed outcomes detailed above; live network, Kafka, quorum, quota and log-generation evidence remains unavailable, per the guide's cited sources (part 1 of 2): Kafka security overview (Kafka 4.3 documentation); Authorization and ACLs (`allow.everyone.if.no.acl.found`, resource-pattern-type) (Kafka 4.3 documentation). The guide's cited sources for the same expectation and evidence limit as part 1 (part 2 of 2): Kafka monitoring and quota-throttle metrics (Kafka 4.3 documentation); and StandardAuthorizer audit levels and message fields, tagged 4.3.0. Run every REASONED check above on a pinned Kafka deployment. Cover (part 1 of 3): namespace inventory and real IPv4/IPv6 exposure; client TLS and plaintext refusal; correct and wrong SCRAM credentials; marker round trip; authenticated low-user topic denial with no matching ACL; writer/reader separation and application-create denial with administrator success. The run on that pinned Kafka deployment is to cover (part 2 of 3): allowed/disallowed networks for each listener; valid, missing, and untrusted internal certificates; healthy replication and controller quorum after bootstrap; producer, consumer, request-time, and conditional partition-mutation quotas with matched bounded workloads and throttle metrics. The run on that pinned Kafka deployment is to cover (part 3 of 3): simultaneous-connection and connection-creation limits while internal traffic remains healthy; and INFO/DEBUG authorization records collected from brokers and controllers, plus authentication-failure records. Record commands, versions, diagnostics, matched positive controls, and cleanup. Configuration inspection alone does not demonstrate service behavior. | REASONED from the cited documentation and pinned sources; service behavior is not demonstrated. |
+| Kafka controls | REASONED: Entire service-check inventory; live Kafka comparisons are unavailable because a Kafka deployment opens listeners, which the authoring host forbids without an isolated network namespace, and none was available. The authoring environment therefore has no Kafka broker or KRaft controller deployment, deployed node certificates, provisioned client principals, external test hosts, quota metrics or collected broker/controller logs. Ten blocks passed bash -n and ShellCheck 0.11.0 in runs that predate the two step 9 reachability blocks; six unsafe inputs per block printed not probing without stub calls. Stub comparisons printed findings for accepted unauthorized operations and the intended denial messages for fixed responses; fixture logs matched or reported missing records. Those bash -n, ShellCheck, guard, stub and fixture-log runs used an earlier form of the ten blocks, whose placeholder refusal arm left each subshell with status 0 and whose paste and value-count refusals exited with status 1. Those runs did not cover the current form, whose placeholder, paste and value-count refusals leave each subshell with status 2 and which the gate suite's bash -n and ShellCheck 0.11.0 passes cover. That earlier form also exited with status 1 after a failed control, check or cleanup that was not a finding, and its three blocks with temporary ACLs or topics stopped before their cleanup; the current form exits with status 3 after such a failure, and those three blocks run their cleanup before they exit. The marker round-trip, deny-by-default and topic-creation blocks changed again after those runs: every ACL removal now passes `--force`, the deny-by-default block removes its temporary topic ACL outside its probes whatever the positive control reports, and the topic-creation cleanup message changed; those runs did not cover that current form either. The listener-inventory and client TLS block changed again after those runs: it now checks `command -v ss` before running `ss -tlnp` and refuses with status 2 when `ss` is not installed, so those runs covered an earlier form of it, and its current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs. Local OpenSSL printed OK/hostname mismatch. Expect the exposed/fixed outcomes detailed above; live network, Kafka, quorum, quota and log-generation evidence remains unavailable, per the guide's cited sources (part 1 of 2): Kafka security overview (Kafka 4.3 documentation); Authorization and ACLs (`allow.everyone.if.no.acl.found`, resource-pattern-type) (Kafka 4.3 documentation). The guide's cited sources for the same expectation and evidence limit as part 1 (part 2 of 2): Kafka monitoring and quota-throttle metrics (Kafka 4.3 documentation); and StandardAuthorizer audit levels and message fields, tagged 4.3.0. Run every REASONED check above on a pinned Kafka deployment. Cover (part 1 of 3): namespace inventory and real IPv4/IPv6 exposure; client TLS and plaintext refusal; correct and wrong SCRAM credentials; marker round trip; authenticated low-user topic denial with no matching ACL; writer/reader separation and application-create denial with administrator success. The run on that pinned Kafka deployment is to cover (part 2 of 3): allowed/disallowed networks for each listener; valid, missing, and untrusted internal certificates; healthy replication and controller quorum after bootstrap; producer, consumer, request-time, and conditional partition-mutation quotas with matched bounded workloads and throttle metrics. The run on that pinned Kafka deployment is to cover (part 3 of 3): simultaneous-connection and connection-creation limits while internal traffic remains healthy; and INFO/DEBUG authorization records collected from brokers and controllers, plus authentication-failure records. Record commands, versions, diagnostics, matched positive controls, and cleanup. Configuration inspection alone does not demonstrate service behavior. | REASONED from the cited documentation and pinned sources; service behavior is not demonstrated. |
+| Connect REST and Schema Registry reachability | REASONED: allowed-host and disallowed-network reachability of every Connect REST and Schema Registry address and port in step 9's coverage list; the authoring environment has no Connect worker, Schema Registry instance, or host on an allowed or disallowed network. Exposed: from the disallowed network, any HTTP status or accepted connection prints a finding with status 1. Fixed: the allowed-host block exits 0 and the disallowed network gets a refusal or connect timeout, which exits 0 only when the reader answers `yes` for that control and 3 otherwise. bash -n, ShellCheck 0.11.0 and stub-curl runs only (November 2026), per the guide's cited Kafka Connect worker configuration reference (Kafka 4.3 documentation) and Schema Registry configuration reference. HTTPS-only serving, client certificates, Basic authentication and authorization are not checked. | REASONED from the cited documentation; service behavior is not demonstrated. |
 
 ## Common mistakes
 
@@ -37405,6 +37938,11 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - OpenSSL file-based private-key passphrases: https://docs.openssl.org/3.5/man1/openssl-passphrase-options/
 - Kafka `LISTENERS_DEFAULT = "PLAINTEXT://:9092"` (pinned tag 4.3.1): https://github.com/apache/kafka/blob/4.3.1/server/src/main/java/org/apache/kafka/network/SocketServerConfigs.java#L64
 - Kafka defines the `listeners` config with that default (pinned tag 4.3.1): https://github.com/apache/kafka/blob/4.3.1/server/src/main/java/org/apache/kafka/network/SocketServerConfigs.java#L156
+- Kafka Connect REST API, default port 8083, `listeners.https.` prefix, worker forwarding, `admin.listeners`, the unsecured-REST-API warning and the `connector.client.config.override.policy` recommendation (Kafka 4.3 documentation, checked November 2026): https://kafka.apache.org/43/kafka-connect/user-guide/
+- Kafka Connect worker configuration reference (`listeners` default port 8083 and binding, `admin.listeners`, `rest.advertised.*`, `rest.extension.classes`, `ssl.client.auth`, `connector.client.config.override.policy` default `All`) (Kafka 4.3 documentation, checked November 2026): https://kafka.apache.org/43/configuration/kafka-connect-configs/
+- Distribution Connect worker configuration and commented REST listener example, tagged 4.3.0, checked November 2026: https://github.com/apache/kafka/blob/4.3.0/config/connect-distributed.properties
+- Schema Registry configuration reference: `listeners` default port 8081 and named-listener example, `inter.instance.protocol`, `inter.instance.listener.name` precedence, `listener.protocol.map` and `host.name`. Rolling documentation; the page states no Confluent Platform version, and its breadcrumb links to Confluent Platform 8.4 (checked November 2026): https://docs.confluent.io/platform/current/schema-registry/installation/config.html
+- Secure Schema Registry: network restriction, HTTPS listeners, HTTP-to-HTTPS migration, Basic authentication, and the Security Plugin's Confluent Enterprise licence requirement. Rolling documentation; the page states no Confluent Platform version, and its breadcrumb links to Confluent Platform 8.4 (checked November 2026): https://docs.confluent.io/platform/current/schema-registry/security/index.html
 
 
 <!-- version-basis:start -->
@@ -37427,6 +37965,7 @@ Components (recorded basis):
 - kafka-design: Apache Kafka issue tracker and KIPs (unknown)
 - redpanda: Redpanda documentation (unknown)
 - openssl: OpenSSL documentation (3.5)
+- confluent: Confluent Schema Registry documentation (unknown)
 
 Claims (full source mapping in the JSON block below):
 
@@ -37471,13 +38010,17 @@ Claims (full source mapping in the JSON block below):
 - verify-inspection (REASONED; docs, source): Guide advice: inspect matching ACLs, user/client quotas and every broker's effective limits. Listings do not establish enforcement.
 - verify-quota (REASONED; docs, source): Matched bounded producer runs must deliver records and discriminate nonzero throttle metrics; other limits need separate workloads.
 - verify-logs (REASONED; source, docs): Matched INFO/DEBUG requests need correlated denial/allow records; missing denial means collection failed.
+- connect-rest (REASONED; docs, source): Connect REST defaults to http://:8083 and carries worker forwarding; the 4.3 guide warns that anyone who can reach it can start connectors and gain code execution. Guide advice: bind it privately, serve HTTPS with listeners.https-prefixed TLS and required client certificates, and disable admin.listeners. The 4.3 pages document rest.extension.classes, not a built-in password setting.
+- connect-override-policy (REASONED; docs): connector.client.config.override.policy defaults to All, letting connectors override all client properties. Since Kafka 4.2.0 the Connect guide recommends Allowlist, allowing only the overrides needed; class-loading settings such as sasl.jaas.config enable code execution on the worker.
+- schema-registry (REASONED; confluent): Schema Registry listeners default to http://0.0.0.0:8081. Guide advice: restrict it by network, serve HTTPS only with inter.instance.protocol=https (inter.instance.listener.name takes precedence when set), set host.name on multi-node clusters, and require BASIC authentication, which Confluent recommends with HTTPS. The pages state no Confluent Platform version.
+- verify-http-apis (REASONED; docs, confluent): For each Connect REST and Schema Registry address and port, an allowed host must reach it. From a disallowed network, any HTTP status or accepted connection is a finding; a refusal or connect timeout counts as fixed only after that allowed-host control passed, never a DNS or local routing failure, and still needs network policy correlation.
 
 ````json
 {
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "167627b086a0840043a709f03e20c9269ed04efb59e43992afa81ae3446fb3e2",
+  "body_sha256": "a8ab25714856840e68c3fe538349befeb3fe85e07fcdc3456cc633216ee82529",
   "components": {
     "default": {
       "name": "Kafka listener default",
@@ -37506,7 +38049,9 @@ Claims (full source mapping in the JSON block below):
         "sbe7bcb0772dd": "https://kafka.apache.org/43/configuration/consumer-configs/",
         "s8e46d7864976": "https://kafka.apache.org/43/configuration/admin-configs/",
         "sc76c88a31320": "https://kafka.apache.org/43/security/security-overview/",
-        "s4d4a39897877": "https://kafka.apache.org/43/operations/monitoring/"
+        "s4d4a39897877": "https://kafka.apache.org/43/operations/monitoring/",
+        "s53d51e2f4561": "https://kafka.apache.org/43/kafka-connect/user-guide/",
+        "sea0d4f9db94e": "https://kafka.apache.org/43/configuration/kafka-connect-configs/"
       }
     },
     "source": {
@@ -37525,7 +38070,8 @@ Claims (full source mapping in the JSON block below):
         "s50461fdc2c6e": "https://github.com/apache/kafka/blob/4.3.0/tools/src/main/java/org/apache/kafka/tools/consumer/ConsoleConsumer.java",
         "s0f1e046e30fd": "https://github.com/apache/kafka/blob/4.3.0/tools/src/main/java/org/apache/kafka/tools/TopicCommand.java",
         "se259d0150b9c": "https://github.com/apache/kafka/blob/4.3.0/tools/src/main/java/org/apache/kafka/tools/ProducerPerformance.java",
-        "sf40d74b6484b": "https://github.com/apache/kafka/blob/4.3.0/tools/src/main/java/org/apache/kafka/tools/AclCommand.java"
+        "sf40d74b6484b": "https://github.com/apache/kafka/blob/4.3.0/tools/src/main/java/org/apache/kafka/tools/AclCommand.java",
+        "s833f3bef0188": "https://github.com/apache/kafka/blob/4.3.0/config/connect-distributed.properties"
       }
     },
     "legacy": {
@@ -37557,6 +38103,14 @@ Claims (full source mapping in the JSON block below):
       "sources": {
         "s6338b4e2e47d": "https://docs.openssl.org/3.5/man1/openssl-s_client/",
         "sccd4f8550707": "https://docs.openssl.org/3.5/man1/openssl-passphrase-options/"
+      }
+    },
+    "confluent": {
+      "name": "Confluent Schema Registry documentation",
+      "basis": "unknown",
+      "sources": {
+        "s822bc965565f": "https://docs.confluent.io/platform/current/schema-registry/installation/config.html",
+        "s8db42a0af1d4": "https://docs.confluent.io/platform/current/schema-registry/security/index.html"
       }
     }
   },
@@ -37601,7 +38155,11 @@ Claims (full source mapping in the JSON block below):
     "verify-create": {"text": "Guide advice: application creation must be denied while administrator creation succeeds; inspect old literal Create grants too.", "components": ["docs", "source"], "sources": ["docs:sd24b0c4f4311", "docs:sd350211459d4", "source:s0f1e046e30fd"], "status": "REASONED", "verify": [7]},
     "verify-inspection": {"text": "Guide advice: inspect matching ACLs, user/client quotas and every broker's effective limits. Listings do not establish enforcement.", "components": ["docs", "source"], "sources": ["docs:sd24b0c4f4311", "docs:s580ea02caa84", "docs:sd350211459d4", "source:sf7d512582608"], "status": "REASONED", "verify": [8]},
     "verify-quota": {"text": "Matched bounded producer runs must deliver records and discriminate nonzero throttle metrics; other limits need separate workloads.", "components": ["docs", "source"], "sources": ["docs:sc61f06541d5d", "docs:s4d4a39897877", "source:se259d0150b9c"], "status": "REASONED", "verify": [9]},
-    "verify-logs": {"text": "Matched INFO/DEBUG requests need correlated denial/allow records; missing denial means collection failed.", "components": ["source", "docs"], "sources": ["source:sa25d406ac801", "source:s2252053e1108", "docs:s1eed378849f6"], "status": "REASONED", "verify": [10]}
+    "verify-logs": {"text": "Matched INFO/DEBUG requests need correlated denial/allow records; missing denial means collection failed.", "components": ["source", "docs"], "sources": ["source:sa25d406ac801", "source:s2252053e1108", "docs:s1eed378849f6"], "status": "REASONED", "verify": [10]},
+    "connect-rest": {"text": "Connect REST defaults to http://:8083 and carries worker forwarding; the 4.3 guide warns that anyone who can reach it can start connectors and gain code execution. Guide advice: bind it privately, serve HTTPS with listeners.https-prefixed TLS and required client certificates, and disable admin.listeners. The 4.3 pages document rest.extension.classes, not a built-in password setting.", "components": ["docs", "source"], "sources": ["docs:s53d51e2f4561", "docs:sea0d4f9db94e", "source:s833f3bef0188"], "status": "REASONED"},
+    "connect-override-policy": {"text": "connector.client.config.override.policy defaults to All, letting connectors override all client properties. Since Kafka 4.2.0 the Connect guide recommends Allowlist, allowing only the overrides needed; class-loading settings such as sasl.jaas.config enable code execution on the worker.", "components": ["docs"], "sources": ["docs:s53d51e2f4561", "docs:sea0d4f9db94e"], "status": "REASONED"},
+    "schema-registry": {"text": "Schema Registry listeners default to http://0.0.0.0:8081. Guide advice: restrict it by network, serve HTTPS only with inter.instance.protocol=https (inter.instance.listener.name takes precedence when set), set host.name on multi-node clusters, and require BASIC authentication, which Confluent recommends with HTTPS. The pages state no Confluent Platform version.", "components": ["confluent"], "sources": ["confluent:s822bc965565f", "confluent:s8db42a0af1d4"], "status": "REASONED"},
+    "verify-http-apis": {"text": "For each Connect REST and Schema Registry address and port, an allowed host must reach it. From a disallowed network, any HTTP status or accepted connection is a finding; a refusal or connect timeout counts as fixed only after that allowed-host control passed, never a DNS or local routing failure, and still needs network policy correlation.", "components": ["docs", "confluent"], "sources": ["docs:s53d51e2f4561", "docs:sea0d4f9db94e", "confluent:s822bc965565f", "confluent:s8db42a0af1d4"], "status": "REASONED", "verify": [11, 12]}
   }
 }
 ````
@@ -78980,8 +79538,11 @@ Open the guide before relying on either, because defaults change between release
 | 8080, 8081 | Argo CD ApplicationSet metrics and health probes, wildcard binds; probe port is not a Service port | not stated | [gitops-controllers.md](https://github.com/jposluns/secureconfig/blob/main/gitops-controllers.md) |
 | 8081 | Argo CD repo-server gRPC, wildcard bind | TLS enabled; client certificate not required when the optional client CA is absent | [gitops-controllers.md](https://github.com/jposluns/secureconfig/blob/main/gitops-controllers.md) |
 | 8081 | Hasura's bundled data-connector agent, published beside the engine by the vendor quickstart Compose; also Spring Boot Actuator's management port | not stated | [headless-cms-instant-api.md](https://github.com/jposluns/secureconfig/blob/main/headless-cms-instant-api.md), [java.md](https://github.com/jposluns/secureconfig/blob/main/java.md) |
+| 8081 | Confluent Schema Registry's REST API: its `listeners` default is `http://0.0.0.0:8081`, plain HTTP on the wildcard address | not stated | [kafka.md](https://github.com/jposluns/secureconfig/blob/main/kafka.md) |
 | 8082 | Argo CD application-controller metrics and health | not stated | [gitops-controllers.md](https://github.com/jposluns/secureconfig/blob/main/gitops-controllers.md) |
+| 8082 | A Schema Registry named listener in the configuration reference's own example, `listeners=https://0.0.0.0:8081,INTERNAL://0.0.0.0:8082`; the port is chosen, not fixed | not stated | [kafka.md](https://github.com/jposluns/secureconfig/blob/main/kafka.md) |
 | 8083 | Argo CD server HTTP metrics and opt-in pprof, bound to the main `--address` (default `0.0.0.0`) | `/metrics` has no authentication; pprof returns 401 unless its enable file contains exactly `true`, then has no caller authentication | [gitops-controllers.md](https://github.com/jposluns/secureconfig/blob/main/gitops-controllers.md) |
+| 8083 | Kafka Connect REST API, which creates, reconfigures and deletes connectors; with no `listeners` set it serves plain HTTP on `http://:8083`, and an empty hostname binds the default interface | None: the Kafka 4.3 Connect guide says the REST API is unsecured by default and lets anyone who can reach it start and stop connectors | [kafka.md](https://github.com/jposluns/secureconfig/blob/main/kafka.md) |
 | 8084 | Argo CD repo-server HTTP metrics, health and opt-in pprof, wildcard bind | Metrics and health have no authentication wrapper; pprof uses the same enable-file gate as server metrics | [gitops-controllers.md](https://github.com/jposluns/secureconfig/blob/main/gitops-controllers.md) |
 | 8086 | InfluxDB HTTP API, UI, and write endpoint (2.x and 1.x); 1.x ships with `auth-enabled = false`, and an un-set-up 2.x instance can be seized through `/api/v2/setup` | 1.x: `auth-enabled = false`; 2.x: first `/api/v2/setup` caller takes over | [time-series-metrics-stores.md](https://github.com/jposluns/secureconfig/blob/main/time-series-metrics-stores.md) |
 | 8088 | Apache Superset; also the InfluxDB 1.x backup and restore RPC | Admin password created at first run; change it | [bi-dashboards.md](https://github.com/jposluns/secureconfig/blob/main/bi-dashboards.md), [time-series-metrics-stores.md](https://github.com/jposluns/secureconfig/blob/main/time-series-metrics-stores.md) |
@@ -79006,6 +79567,7 @@ Open the guide before relying on either, because defaults change between release
 | 8428 | VictoriaMetrics single-node HTTP API, UI, and ingest, with `-httpAuth.username`/`-httpAuth.password` Basic auth disabled by default | Basic auth disabled by default | [time-series-metrics-stores.md](https://github.com/jposluns/secureconfig/blob/main/time-series-metrics-stores.md) |
 | 8432 | Mem0 Compose PostgreSQL publication: host port 8432 maps to container port 5432 | not stated | [ai-infra-services.md](https://github.com/jposluns/secureconfig/blob/main/ai-infra-services.md) |
 | 8443 | ClickHouse HTTPS, the Kubernetes Dashboard forwarding example, and the configured HTTPS listeners in the Gradio, Python, Java and Ruby guides; Keycloak's HTTPS port; also the Supabase self-hosted Kong override's HTTPS | varies by service; see the guides | [clickhouse.md](https://github.com/jposluns/secureconfig/blob/main/clickhouse.md), [devops-uis.md](https://github.com/jposluns/secureconfig/blob/main/devops-uis.md), [gradio.md](https://github.com/jposluns/secureconfig/blob/main/gradio.md), [python.md](https://github.com/jposluns/secureconfig/blob/main/python.md), [java.md](https://github.com/jposluns/secureconfig/blob/main/java.md), [ruby.md](https://github.com/jposluns/secureconfig/blob/main/ruby.md), [self-hosted-idp.md](https://github.com/jposluns/secureconfig/blob/main/self-hosted-idp.md), [supabase-self-hosted.md](https://github.com/jposluns/secureconfig/blob/main/supabase-self-hosted.md) |
+| 8443 | Kafka Connect REST API moved to HTTPS on a private address in the guide's configured example; the port is chosen, not fixed | Configured example: client certificates required (`listeners.https.ssl.client.auth=required`) | [kafka.md](https://github.com/jposluns/secureconfig/blob/main/kafka.md) |
 | 8480 | VictoriaMetrics cluster `vminsert` HTTP ingestion, Basic auth disabled by default | Basic auth disabled by default | [time-series-metrics-stores.md](https://github.com/jposluns/secureconfig/blob/main/time-series-metrics-stores.md) |
 | 8481 | VictoriaMetrics cluster `vmselect` HTTP query and UI, Basic auth disabled by default | Basic auth disabled by default | [time-series-metrics-stores.md](https://github.com/jposluns/secureconfig/blob/main/time-series-metrics-stores.md) |
 | 8482 | VictoriaMetrics cluster `vmstorage` HTTP maintenance and metrics (native RPC on 8400 and 8401) | Basic auth disabled by default | [time-series-metrics-stores.md](https://github.com/jposluns/secureconfig/blob/main/time-series-metrics-stores.md) |
