@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-29
 
+- Advice-label audit B23 under the source-credit ruling, census candidates credited/labelled/split/flagged/not-advice: `fronting-auth.md` 0/0/0/6/0, `lighttpd.md` 0/0/0/5/0, `vault.md` 0/0/0/6/0, `cloud-firewalls.md` 1/0/0/4/0, `cors.md` 0/0/0/2/0, `forgejo.md` 0/0/0/1/0. Flagged ids and wording changes are listed in the pull request. (#1459)
 - CHANGELOG.md: rewrite the 23 legacy bullets of the 2026-10-12 section to at most 3 sentences of 25 words each (batch 07). Their hashes leave `tools/changelog_bullets_legacy.txt`, and LEGACY_MAX in `tools/check_changelog_bullets.py` drops from 973 to 950 (#1457).
 - Advice audit B22 credited, labelled, split, flagged or left unchanged each census candidate: `paas.md` 0/2/0/6/0, `python.md` 0/3/1/5/0, `streamlit.md` 0/1/1/6/0. Counts for `identity-providers.md` are 0/2/0/4/1, `tailscale.md` 0/0/0/6/1 and `time-series-metrics-stores.md` 0/3/0/4/0. New labels read `Guide advice:`, credits name the source, and flagged ids and wording changes are listed in the pull request. (#1458)
 - Advice-label audit B19 decides the census candidates in six guides under the source-credit ruling. Counts (credited/labelled/split/flagged/unchanged): `mosquitto.md` 0/2/0/14/1, `ruby.md` 1/5/0/7/0, `headless-browser-services.md` 1/4/0/7/0, `openclaw.md` 0/2/0/8/0, `web-exposure.md` 0/7/0/7/0, `apache.md` 0/5/0/6/0. Flagged ids, dropped joining words and other wording changes are listed in the pull request. (#1456)
