@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Datasette container generator (pinned to a commit), sqlite-web package 0.8.1, sqlite-web tagged implementation 0.8.1, datasette-auth-passwords 1.1.1, datasette-write 0.4, Docker localhost-publication boundary 28.0.0, and curl minimum write-out version 7.75.0; 3 further sources are pinned to a commit and 11 carry no recorded version. Metadata reviewed 2026-09-27; documentation checked September 2026. The guide records 55 claims: 18 demonstrated by a check that ran; 37 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
+Written against Datasette container generator (pinned to a commit), sqlite-web package 0.8.1, sqlite-web tagged implementation 0.8.1, datasette-auth-passwords 1.1.1, datasette-write 0.4, Docker localhost-publication boundary 28.0.0, and curl minimum write-out version 7.75.0; 3 further sources are pinned to a commit and 12 carry no recorded version. Metadata reviewed 2026-09-27; documentation checked September 2026. The guide records 58 claims: 18 demonstrated by a check that ran; 40 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -95,6 +95,10 @@ Queries default to a one-second time limit and at most 1,000 returned rows at a 
 Core `hash_urls` was removed in 0.61. Its replacement, `datasette-hashed-urls`, provides content-hash URLs for caching, not secrecy or authorization; omit it from this private-data baseline.
 
 Datasette uses `asgi-csrf`, comparing the `ds_csrftoken` cookie with a `csrftoken` form field or `x-csrftoken` header. Preserve that protection for write-capable routes and review plugins using `skip_csrf`. It does not restrict anonymous reads.
+
+Datasette signs secure values such as cookies with a secret, which the stable settings reference says can be passed with `--secret` or the `DATASETTE_SECRET` environment variable. Its default authentication plugin looks for a signed `ds_actor` cookie, which is also how the root login works. Without a configured secret, Datasette creates one at startup that resets on every restart, so authentication cookies do not stay valid; the baseline above sets none. In this guide's reasoning, anyone who holds the secret can sign a `ds_actor` cookie naming any actor, including root; the cited pages do not state this. Where sign-ins must survive restarts or redeploys, set a secret and treat it as a credential per [secrets.md](secrets.md): generate it randomly, as the settings reference does with Python's `secrets.token_hex(32)`, and keep it out of metadata, repositories and shared output. Also in this guide's reasoning, prefer `DATASETTE_SECRET` to `--secret` for `serve`, because a command-line value is readable in the process's argument list by other local accounts, while an environment value is readable by the same account and root.
+
+The settings reference says `datasette package` and `datasette publish` generate a new secret on each deploy, and that a secret passed with `--secret` can be reused across deploys. At the pinned commit, `make_dockerfile()` sets `DATASETTE_SECRET` from its `secret` parameter and renders each environment entry as an `ENV` line, so the Dockerfile carries a line beginning `ENV DATASETTE_SECRET`. Docker documents that `ENV` values persist when a container is run from the image and can be viewed with `docker inspect`. In this guide's reasoning, anyone who can pull or inspect such an image can read the secret, so limit access to the image to accounts trusted with root on the deployment. Verify section D inspects an image to find the entry. See the settings, authentication, CLI, pinned generator and Dockerfile `ENV` passages in Sources.
 
 Keep plugin secrets out of public metadata through the documented environment or file indirection. Handle root login URLs and credential files per [secrets.md](secrets.md).
 
@@ -289,6 +293,12 @@ DEMONSTRATED: local guard limits on 2026-10-05 in private /dev/shm scratch with 
 
 **REASONED:** the cited vendor documentation is the basis for what the loopback runs could not show: a wildcard bind and container publications, an external vantage against direct origins and provider hostnames, the identity-aware-proxy pattern, and `ss` run as root.
 
+### D. Datasette signing secret in an image
+
+REASONED: image inspection per the guide's cited Dockerfile reference and pinned Datasette generator (caf238aac86ebe370959b25384d6e05f6a1e2359); no container runtime or built Datasette image is available in the authoring environment, so this check has not run. It is an inventory of one image, not a check of a fixed deployment. Where it runs: on a host whose Docker client can read the image, as an account already trusted with the secret, because the output shows it. Command: `docker image inspect`, with the image's name, tag or ID as its only argument. The Dockerfile reference says "To view an image's labels, use the `docker image inspect` command. You can use the `--format` option to show just the labels;" and gives `--format='{{json .Config.Labels}}'` as its example. It also says that values set with `ENV` "will persist when a container is run from the resulting image. You can view the values using `docker inspect`". In this guide's reading, `docker image inspect` reads images only, so a container with the same name is not inspected. The output includes every `ENV` value, the signing secret among them. So run the command in a terminal whose output is not recorded, logged or shared, and do not paste the output anywhere.
+
+REASONED: outcome reading for the inspection above, from the cited pinned generator and Dockerfile reference; not observed, because no container runtime is available. Exposed: the image's environment values include an entry whose name is exactly `DATASETTE_SECRET`. That each entry shows as its name followed directly by `=` and its value is this guide's inference from the `ENV` and `docker run --env <key>=<value>` forms on the Dockerfile reference; no cited page shows the output. A longer name that only contains it, such as `X_DATASETTE_SECRET`, is not that entry. Anyone who can inspect or pull such an image can read the signing secret. Every image the pinned generator builds carries the entry, so for those images the fix is limiting who can pull or inspect them, which this check cannot test. Inventory result for this one image only: the command exits 0, you read its output in full, and it lists the image's environment values with none named exactly `DATASETTE_SECRET`. That says nothing about other images, the image history or how the running service receives its secret, so also check the Dockerfile or build configuration that produced the image. Inconclusive, never a pass: an error or non-zero exit, empty output, output you did not read in full, or output that shows no environment values at all, because that cannot be told from a read that missed them. The cited page's `--format` example reads `.Config.Labels`, but no cited page names the field that holds environment values, so this guide gives no `--format` template, and the full output, values included, is what you read.
+
 ## Sources (checked September 2026)
 
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
@@ -297,9 +307,9 @@ Applicability checked on 2026-09-18: Datasette stable documentation then listed 
 
 Every URL listed below was fetched during authoring, except the sqlite-web 0.8.1 tag entries, which were checked against the locally extracted tag snapshot in October 2026, and the sudo sudoers manual entry, which was checked against the file at its tag on 2026-10-31. This list also records the source-fetch review.
 
-- Datasette CLI reference (rolling documentation, checked September 2026): https://docs.datasette.io/en/stable/cli-reference.html
-- Datasette authentication and permissions (rolling documentation, checked September 2026): https://docs.datasette.io/en/stable/authentication.html
-- Datasette settings (rolling documentation, checked September 2026): https://docs.datasette.io/en/stable/settings.html
+- Datasette CLI reference (rolling documentation, checked September 2026; `serve` `--secret` option rechecked November 2026): https://docs.datasette.io/en/stable/cli-reference.html
+- Datasette authentication and permissions (rolling documentation, checked September 2026; signed `ds_actor` cookie passage rechecked November 2026): https://docs.datasette.io/en/stable/authentication.html
+- Datasette settings (rolling documentation, checked September 2026; secret configuration and publish secret passages rechecked November 2026): https://docs.datasette.io/en/stable/settings.html
 - Datasette SQL queries and writable canned queries (rolling documentation, checked September 2026): https://docs.datasette.io/en/stable/sql_queries.html
 - Datasette JSON API and CORS (rolling documentation, checked September 2026): https://docs.datasette.io/en/stable/json_api.html
 - Datasette introspection routes (rolling documentation, checked September 2026): https://docs.datasette.io/en/stable/introspection.html
@@ -334,6 +344,7 @@ Every URL listed below was fetched during authoring, except the sqlite-web 0.8.1
 - SQLite serverless architecture and filesystem access: https://www.sqlite.org/serverless.html
 - SQLite URI semantics: https://www.sqlite.org/uri.html
 - Docker port publishing (Docker's pre-28.0.0 localhost-publication caveat): https://docs.docker.com/engine/network/port-publishing/
+- Dockerfile reference ENV persistence and `docker image inspect` (rolling documentation, checked November 2026): https://docs.docker.com/reference/dockerfile/#env
 - Cloud Run container contract: https://docs.cloud.google.com/run/docs/container-contract
 - nginx HTTPS configuration: https://nginx.org/en/docs/http/configuring_https_servers.html
 - nginx Basic authentication: https://nginx.org/en/docs/http/ngx_http_auth_basic_module.html
@@ -382,6 +393,7 @@ Components (recorded basis):
 - caddy-docs: Caddy documentation (rolling) (unknown)
 - curl: curl minimum write-out version (7.75.0)
 - ss: ss documentation (unknown)
+- dockerfile-docs: Dockerfile reference (rolling) (unknown)
 
 Claims (full source mapping in the JSON block below):
 
@@ -440,13 +452,16 @@ Claims (full source mapping in the JSON block below):
 - web-readonly-config (REASONED; web, web-source, sqlite): --read-only opens SQLite with mode=ro and reduces exposure to reads; it does not authenticate callers.
 - cors-policy (REASONED; datasette-docs): --cors permits cross-origin JSON access and should be omitted unless intended; its absence does not authenticate requests.
 - query-pages (REASONED; datasette-docs): Queries return at most 1,000 rows at a time by default; pagination retrieves more, so that limit is not a confidentiality boundary.
+- signing-secret (REASONED; datasette-docs): Stable Datasette docs: a secret signs secure values such as cookies, including the signed ds_actor cookie behind default authentication and root login; --secret or DATASETTE_SECRET sets it, else one created at startup resets on restart. Guide inference: its holder can forge a ds_actor cookie for any actor. Guide advice: treat it as a credential and prefer the environment variable to argv.
+- secret-image (REASONED; ds-container, datasette-docs, dockerfile-docs): Stable Datasette docs: package and publish generate a secret per deploy. At the pinned commit, make_dockerfile sets DATASETTE_SECRET from secret and writes it as a Dockerfile ENV line; Docker documents that ENV values persist in containers and are viewable with docker inspect. Guide inference: whoever can inspect or pull the image can read the secret. Guide advice: restrict such images.
+- verify-secret (REASONED; ds-container, dockerfile-docs): Guide advice: run docker image inspect on one image where output is unrecorded; an environment entry named exactly DATASETTE_SECRET is the finding, an error, empty or unread output, or no environment values is inconclusive, and absence is an inventory result for that image only. Every image the pinned generator builds carries the entry. Not run.
 
 ````json
 {
   "schema": 1,
   "checked": "2026-09-27",
   "documentation_checked": "2026-09",
-  "body_sha256": "8734d65a4ef88bab6df5ebccf5119204abb6d3948ddc607833cbe65919afc999",
+  "body_sha256": "e871f3c9db0703c41996bc39754d7702cc42395b182377383bef6c2cf8cd2e69",
   "components": {
     "ds-container": {
       "name": "Datasette container generator",
@@ -620,6 +635,13 @@ Claims (full source mapping in the JSON block below):
       "sources": {
         "sfc58f455acfa": "https://man7.org/linux/man-pages/man8/ss.8.html"
       }
+    },
+    "dockerfile-docs": {
+      "name": "Dockerfile reference (rolling)",
+      "basis": "unknown",
+      "sources": {
+        "sec7a3789cbd2": "https://docs.docker.com/reference/dockerfile/#env"
+      }
     }
   },
   "claims": {
@@ -677,7 +699,10 @@ Claims (full source mapping in the JSON block below):
     "web-auth-config": {"text": "In tagged sqlite-web 0.8.1, a nonempty shared password requires -P/--password; SQLITE_WEB_PASSWORD is read only inside that option branch, and an unset or empty variable leads to a prompt. The shared login supplies no per-table roles.", "components": ["web", "web-source", "web-tag-source"], "sources": ["web:s91f8591a5f84", "web-source:s13d71c0a8cb2", "web-tag-source:s1626cd0d975f", "web-tag-source:s8c12f9aab57c", "web-tag-source:s30bba3ce63c6"], "status": "REASONED"},
     "web-readonly-config": {"text": "--read-only opens SQLite with mode=ro and reduces exposure to reads; it does not authenticate callers.", "components": ["web", "web-source", "sqlite"], "sources": ["web:s91f8591a5f84", "web-source:s13d71c0a8cb2", "sqlite:s4e4e320abf5b"], "status": "REASONED"},
     "cors-policy": {"text": "--cors permits cross-origin JSON access and should be omitted unless intended; its absence does not authenticate requests.", "components": ["datasette-docs"], "sources": ["datasette-docs:s96c8e6562139"], "status": "REASONED"},
-    "query-pages": {"text": "Queries return at most 1,000 rows at a time by default; pagination retrieves more, so that limit is not a confidentiality boundary.", "components": ["datasette-docs"], "sources": ["datasette-docs:se154b0fa47dd", "datasette-docs:s824eb176fda7"], "status": "REASONED"}
+    "query-pages": {"text": "Queries return at most 1,000 rows at a time by default; pagination retrieves more, so that limit is not a confidentiality boundary.", "components": ["datasette-docs"], "sources": ["datasette-docs:se154b0fa47dd", "datasette-docs:s824eb176fda7"], "status": "REASONED"},
+    "signing-secret": {"text": "Stable Datasette docs: a secret signs secure values such as cookies, including the signed ds_actor cookie behind default authentication and root login; --secret or DATASETTE_SECRET sets it, else one created at startup resets on restart. Guide inference: its holder can forge a ds_actor cookie for any actor. Guide advice: treat it as a credential and prefer the environment variable to argv.", "components": ["datasette-docs"], "sources": ["datasette-docs:se154b0fa47dd", "datasette-docs:s878851fd8eac", "datasette-docs:sb0aae2446988"], "status": "REASONED"},
+    "secret-image": {"text": "Stable Datasette docs: package and publish generate a secret per deploy. At the pinned commit, make_dockerfile sets DATASETTE_SECRET from secret and writes it as a Dockerfile ENV line; Docker documents that ENV values persist in containers and are viewable with docker inspect. Guide inference: whoever can inspect or pull the image can read the secret. Guide advice: restrict such images.", "components": ["ds-container", "datasette-docs", "dockerfile-docs"], "sources": ["ds-container:sffebbc2c5528", "datasette-docs:se154b0fa47dd", "dockerfile-docs:sec7a3789cbd2"], "status": "REASONED"},
+    "verify-secret": {"text": "Guide advice: run docker image inspect on one image where output is unrecorded; an environment entry named exactly DATASETTE_SECRET is the finding, an error, empty or unread output, or no environment values is inconclusive, and absence is an inventory result for that image only. Every image the pinned generator builds carries the entry. Not run.", "components": ["ds-container", "dockerfile-docs"], "sources": ["ds-container:sffebbc2c5528", "dockerfile-docs:sec7a3789cbd2"], "status": "REASONED"}
   }
 }
 ````
