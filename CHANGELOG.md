@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-29
 
+- The cloudflare.md port-80 probe now exits 0 only for a refusal or canonical HTTPS redirect, 1 for plain-HTTP 200 and 3 otherwise. It also takes the service-token control's exit status. Backlog item 68 needed no change. (#1473)
 - Admin-panel, Apache, BI-dashboard, HAProxy and Python guides add cited guidance for nine findings. Three are only partly addressed: Grafana's second shipped secret_key, pgAdmin settings, and Superset binds outside Docker. New settings cite vendor pages fetched on 2026-11-29, and the added Verify checks are REASONED with no recorded run. (#1465)
 - In `rabbitmq.md`, the Verify declaration's check 2 summary now names plaintext AMQP (exposed) and no 5672 listener (fixed), as the check reports. (#1472)
 - mfa drops three placeholder components, and ruby pins its Rails sources to 8.0 with corrected trusted-proxy defaults. Also, realtime-voice-infra introduces LiveKit's `prometheus.port`, whose sample value is `6789`, and says which listeners its bind covers, including embedded TURN's separate bind. Streamlit removes a repeated Verify paragraph, and workflow-orchestrators replaces internal review labels (#1464).
