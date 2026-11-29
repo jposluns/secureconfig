@@ -43,7 +43,7 @@ identity-providers.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	ea82a301fe879fd4b0e4
 image-gen-uis.md	C	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	93e238f067fe3aba987e3b680a1d2bc708a4b1ddc06cd83e028032d5df3e52d2	2026-11-10	tool	current
 java.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	bd4a63ab6d27db2e7216df9def391858506e70919fb16e9cc18e095f54e696c5	2026-11-10	tool	current
 jupyter.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	8bd756b08cd17b92e88c5b8e5265fece1b77bd290808d6b9a91e81caa617ace6	2026-11-10	tool	current
-kafka.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	3a63a51d5992b466bface1293fe5b3ae85d4f6d872993732d58429871ce3ec86	2026-11-10	tool	current
+kafka.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	33b069b8376e7cd2cfa7059a77fa891cda7f2b5ee1b54c63d5117856a973ca91	2026-11-10	tool	current
 kubernetes.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	208fc7466e1706ca657c867999589968498d6f532ce42052b046bae20551d969	2026-11-10	tool	current
 lighttpd.md	S	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	e1d75f558f3c35eb8bb4dbf76932635f11cc2479cc86c634b16495213cc21f72	2026-11-10	tool	current
 litellm.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	6cda551661000ac9781b7d5c4a611a26b5d173c0e2d09fc9101ac3d4eb3d69c1	2026-11-10	tool	current

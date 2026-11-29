@@ -37711,7 +37711,7 @@ REASONED: what the pair does not establish; the missing prerequisites are the li
       echo "example.com, example.net and example.org are documentation names; substitute your own host; not probing"; exit 2 ;;
   esac
   command -v curl >/dev/null 2>&1 || { echo "curl is not installed; not probing"; exit 2; }
-  set -- "$1" "$2" "$3" "$(curl --version 2>/dev/null)"
+  set -- "$1" "$2" "$3" "$(curl -q --version 2>/dev/null)"
   case "${4#curl }" in
     [0123456].*|7.[0123456789].*|7.[0123456][0123456789].*|7.7[01234].*)
       echo "this curl is older than 7.75.0, which added %{exitcode} and %{errormsg}; not probing"; exit 2 ;;
@@ -37771,7 +37771,7 @@ REASONED: what the pair does not establish; the missing prerequisites are the li
       echo "example.com, example.net and example.org are documentation names; substitute your own host; not probing"; exit 2 ;;
   esac
   command -v curl >/dev/null 2>&1 || { echo "curl is not installed; not probing"; exit 2; }
-  set -- "$1" "$2" "$3" "$4" "$(curl --version 2>/dev/null)"
+  set -- "$1" "$2" "$3" "$4" "$(curl -q --version 2>/dev/null)"
   case "${5#curl }" in
     [0123456].*|7.[0123456789].*|7.[0123456][0123456789].*|7.7[01234].*)
       echo "this curl is older than 7.75.0, which added %{exitcode} and %{errormsg}; not probing"; exit 2 ;;
@@ -37951,7 +37951,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "3a63a51d5992b466bface1293fe5b3ae85d4f6d872993732d58429871ce3ec86",
+  "body_sha256": "33b069b8376e7cd2cfa7059a77fa891cda7f2b5ee1b54c63d5117856a973ca91",
   "components": {
     "default": {
       "name": "Kafka listener default",
