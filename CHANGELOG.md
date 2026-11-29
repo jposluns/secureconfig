@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-29
 
+- `ai-infra-services.md`: Docker port publishing now sources the direct-origin boundary of the browser identity-header Verify claim, qualified for gateway modes and direct routing. The MFA and identity-header units stay exempt until sources distinguish their outcomes (#1476).
 - mfa drops three placeholder components, and ruby pins its Rails sources to 8.0 with corrected trusted-proxy defaults. Also, realtime-voice-infra introduces LiveKit's `prometheus.port`, whose sample value is `6789`, and says which listeners its bind covers, including embedded TURN's separate bind. Streamlit removes a repeated Verify paragraph, and workflow-orchestrators replaces internal review labels (#1464).
 - Addressed seven medium gaps in ClickHouse, nginx, Ollama and self-hosted CI runner guides; three remain partly open, and new vendor statements quote fetched pages. ClickHouse and nginx explain their version bases; Ollama adds systemd and container hardening and scopes its pprof reading to v0.34.2. Runner guidance states that jobs get no isolation and covers secrets in job logs, with a Verify canary scan (#1471)
 - Advice audit follow-up F03 re-decided the `tailscale.md` census ids that B22 flagged only for unfetched tailscale.com pages: credited/labelled/split/flagged/not-advice 1/0/0/4/1. `cloud-firewalls.md` is unchanged. The credit names the Tailscale ACL policy examples page, and the ids and wording change are listed in the pull request. (#1470)

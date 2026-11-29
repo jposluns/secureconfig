@@ -2,7 +2,7 @@
 # columns: guide	type	M	A	B	C	D	E	F	G	H	I	verdict	body_sha256	scored_on	scored_by	status
 admin-uis.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	543ed661a8e72188040c7ce6f0654229360fe02c1c4efb14eb76b81bcdab96f7	2026-11-10	tool	current
 agent-builders.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	9661b9132169126dacbe015db3bb6decabfb25833a2a186047d17c9e2d937af6	2026-11-10	tool	current
-ai-infra-services.md	C	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	2abe580a8c2758cb8b58fc64242180ef241765689e1c7b8ef51964a3db3cd72b	2026-11-10	tool	current
+ai-infra-services.md	C	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	c22505f78623af11e13ba06e713ba11d5a460d4fa9bb8b4ed8a7648bf5c63651	2026-11-10	tool	current
 apache.md	S	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	32f82d7036ec1a9ab82cc001980cd02969722aaac1981ef6a9ce7021f06b4d0e	2026-11-10	tool	current
 authentication.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	315670499b62740c9557d7d1540bba69ce97a1be38124110a763c26a21b001af	2026-11-10	tool	current
 bi-dashboards.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	6fbcd859de2bad7897ff9b19e5c9f37bd09ab9044f62e5c68d12b99dd3b17b71	2026-11-10	tool	current

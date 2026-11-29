@@ -60089,6 +60089,7 @@ The service facts come from the maintainer's vendor-source verification record d
 - [Onyx development Compose](https://github.com/onyx-dot-app/onyx/blob/a0370f232ba4e4625131fae518b86e5530e98ec5/deployment/docker_compose/docker-compose.dev.yml): API and backing-service publications, and its own header naming the two-file launch form.
 - [Onyx base Compose](https://github.com/onyx-dot-app/onyx/blob/a0370f232ba4e4625131fae518b86e5530e98ec5/deployment/docker_compose/docker-compose.yml): nginx publishing `${HOST_PORT_80:-80}:80` and `${HOST_PORT:-3000}:80`, and `web_server` carrying no host publication.
 - [Docker packet filtering and firewalls](https://docs.docker.com/engine/network/packet-filtering-firewalls/): published ports and firewall interaction.
+- [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/) (checked November 2026): container ports on bridge networks not accessible from outside the host unless published, and a `127.0.0.1` or `::1` host address limiting a published port to the Docker host in the default `nat` gateway mode. It also warns that in releases older than 28.0.0 hosts on the same L2 segment can reach ports published to localhost, and that in `nat-unprotected` mode unpublished container ports are also accessible using direct routing. By default remote hosts cannot reach container addresses directly, but the `allow-direct-routing` daemon option or a network's `com.docker.network.bridge.trusted_host_interfaces` option lets them reach published ports on container addresses, including a port published only to loopback.
 - [Compose networking](https://docs.docker.com/compose/how-tos/networking/): communication between services without host publication.
 - [Compose merge rules](https://docs.docker.com/reference/compose-file/merge/): merged port lists and `!reset`.
 - [Docker Compose ps](https://docs.docker.com/reference/cli/docker/compose/ps/): running service information and publication fields.
@@ -60190,14 +60191,14 @@ Claims (full source mapping in the JSON block below):
 - verify-native-limits (REASONED; searx, langserve, mem0, onyx): Intentionally anonymous private SearxNG/LangServe instead use authenticated ingress; exact selected Mem0/Onyx response codes and dashboard policy remain unverified.
 - verify-positive (REASONED; curl, localai, tei-docs, mem0, onyx): Authorized ingress request must return expected application body, paired with negative checks; 2xx alone, login page, errors or unreachable service cannot establish success.
 - verify-headers (REASONED; curl): Credential headers go on curl stdin under control-character guard; separate ingress/native credentials require both, not argv.
-- verify-browser (REASONED; mem0, onyx): An MFA-protected operation must be refused on a password-only attempt and succeed after the second factor; a direct forged identity header must be refused at the network boundary, a valid authenticated session must reach the app through the proxy, and a forged trusted header sent through it must not change the identity in the app log. Neither the MFA nor the header outcomes were demonstrated.
+- verify-browser (REASONED; mem0, onyx, docker): An MFA-protected operation must refuse a password-only attempt and succeed after the second factor (unsourced). A direct forged identity header must be refused at the network boundary (Docker port publishing sources reachability only). A valid session must reach the app through the proxy; a forged trusted header sent through it must not change the logged identity (unsourced). Not demonstrated.
 
 ````json
 {
   "schema": 1,
   "checked": "2026-10-20",
   "documentation_checked": "2026-09",
-  "body_sha256": "2abe580a8c2758cb8b58fc64242180ef241765689e1c7b8ef51964a3db3cd72b",
+  "body_sha256": "c22505f78623af11e13ba06e713ba11d5a460d4fa9bb8b4ed8a7648bf5c63651",
   "components": {
     "searx": {
       "name": "SearxNG documentation",
@@ -60396,7 +60397,8 @@ Claims (full source mapping in the JSON block below):
         "s351180c6678f": "https://docs.docker.com/engine/network/packet-filtering-firewalls/",
         "sae565a19136c": "https://docs.docker.com/compose/how-tos/networking/",
         "se716ad33db1f": "https://docs.docker.com/reference/compose-file/merge/",
-        "s3e97c2c250b6": "https://docs.docker.com/reference/cli/docker/compose/ps/"
+        "s3e97c2c250b6": "https://docs.docker.com/reference/cli/docker/compose/ps/",
+        "s1e53417c513d": "https://docs.docker.com/engine/network/port-publishing/"
       }
     },
     "grep": {
@@ -60467,7 +60469,7 @@ Claims (full source mapping in the JSON block below):
     "verify-native-limits": {"text": "Intentionally anonymous private SearxNG/LangServe instead use authenticated ingress; exact selected Mem0/Onyx response codes and dashboard policy remain unverified.", "components": ["searx", "langserve", "mem0", "onyx"], "sources": ["searx:s99812c56f9f8", "langserve:sa9fa1381b09a", "mem0:s37e3935419ed", "onyx:sc7649811ee67"], "status": "REASONED", "verify": [6]},
     "verify-positive": {"text": "Authorized ingress request must return expected application body, paired with negative checks; 2xx alone, login page, errors or unreachable service cannot establish success.", "components": ["curl", "localai", "tei-docs", "mem0", "onyx"], "sources": ["curl:s2b2686afaf41", "localai:sac7ce142c7f6", "tei-docs:s013618141267", "mem0:s37e3935419ed", "onyx:sc7649811ee67"], "status": "REASONED", "verify": [7]},
     "verify-headers": {"text": "Credential headers go on curl stdin under control-character guard; separate ingress/native credentials require both, not argv.", "components": ["curl"], "sources": ["curl:s2b2686afaf41"], "status": "REASONED", "verify": [6, 7]},
-    "verify-browser": {"text": "An MFA-protected operation must be refused on a password-only attempt and succeed after the second factor; a direct forged identity header must be refused at the network boundary, a valid authenticated session must reach the app through the proxy, and a forged trusted header sent through it must not change the identity in the app log. Neither the MFA nor the header outcomes were demonstrated.", "components": ["mem0", "onyx"], "sources": ["mem0:s37e3935419ed", "onyx:sc7649811ee67"], "status": "REASONED"}
+    "verify-browser": {"text": "An MFA-protected operation must refuse a password-only attempt and succeed after the second factor (unsourced). A direct forged identity header must be refused at the network boundary (Docker port publishing sources reachability only). A valid session must reach the app through the proxy; a forged trusted header sent through it must not change the logged identity (unsourced). Not demonstrated.", "components": ["mem0", "onyx", "docker"], "sources": ["mem0:s37e3935419ed", "onyx:sc7649811ee67", "docker:s1e53417c513d"], "status": "REASONED"}
   }
 }
 ````
