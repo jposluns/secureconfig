@@ -25,7 +25,9 @@ check (deleting each shape in turn) confirmed that every shape is needed by at l
   "THROUGH" separators in a backticked range; D42-D45 a backticked pair: the host side in prose,
   the container side in a table cell with an IPv4 bind host and after a bracketed IPv6 bind host
   with `/udp`, and an equal two-digit pair `77:77`; D46 a pair in a span padded with one space
-  on each side, which CommonMark strips; D47 a real span after an escaped backtick.
+  on each side, which CommonMark strips; D47 a real span after an escaped backtick; D48-D49 a
+  `Port` after an uppercase letter (`HTTPPort: 7777`, a backticked range after `HTTPPort`);
+  D50 a lowercase Dockerfile "expose 9090 7777".
 Precision: N1 "TCP 192.168.1.1"; N2 "TCP 7777.2"; N3 "--support=2026" and "--export 2024";
   N4 "transport: 2026" and "report: 2024"; N5 "- 10:30 UTC"; N6 "port 7,777" (an
   unmapped number, so only the thousands rule passes it); N7 versions,
@@ -34,7 +36,8 @@ Precision: N1 "TCP 192.168.1.1"; N2 "TCP 7777.2"; N3 "--support=2026" and "--exp
   N12 a decimal list item "7777.5"; N13 a dotted "1.7777/tcp" is not a port; N14 a backticked time
   `10:30`, N15 a ratio `70:30`, N16 a bare IPv6 literal and N17 a `file:line:column` reference in
   backticks are not pairs; N18 a single-backtick pair inside a double-backtick span is not one;
-  N19 an escaped backtick opens no span.
+  N19 an escaped backtick opens no span; N20 a prose line opening with "Expose" and a bare number
+  is not a Dockerfile instruction.
 Mapping: M1 a mapped port passes; M2 a narrow range and M3 a 101-port range map for their cited
   guide; M4 a 102-port range maps only for its cited guide (ray.md passes, b.md fails as unmapped);
   M5 a cited link with an anchor still counts as cited; M6 a compact plural list of mapped ports;
@@ -70,8 +73,13 @@ Row shape: R1 a three-cell row fails; R2 an empty Default credential cell fails;
   inside an HTML comment and R46 inside a fence fail; R47 a repeated header fails; R48 a citation
   inside a code span is not a citation; R49-R52 `<`, a list item or blockquote directly above, or a
   fence marker above the header fails; R53 a link whose text is only spaces fails; R54 YAML front
-  matter wrapping the table fails; R55 a math block opened above the table fails.
+  matter wrapping the table fails; R55 a math block opened above the table fails; R56 a citation
+  whose link text is not its target's filename fails and maps nothing; R57 a non-citation link
+  (an external URL) in the Documented in cell fails closed.
+Source: S1 no inline case-insensitive group in the gate holds no letter, since such a flag scope
+  changes nothing.
 """
+import re
 import shutil
 import subprocess
 import sys
@@ -160,6 +168,9 @@ DETECT = [
     ("D45", "It publishes `77:77` on every interface.", 77),
     ("D46", "It publishes ` 7777:9090 ` with padding inside the span.", 7777),
     ("D47", r"An escaped \`tick, then `7777:9090` as a real span.", 7777),
+    ("D48", "```yaml\nHTTPPort: 7777\n```", 7777),
+    ("D49", "The `HTTPPort` range is `7700` to `7777`.", 7777),
+    ("D50", "```dockerfile\nexpose 9090 7777\n```", 7777),
 ]
 PRECISE = [
     ("N1", "The gateway is TCP 192.168.1.1 on the LAN."),
@@ -181,6 +192,7 @@ PRECISE = [
     ("N17", "The trace points at `server.py:7777:12`."),
     ("N18", "The literal is ``prefix `7777:9090` suffix`` in one span."),
     ("N19", r"An escaped \`7777:9090` opens no span."),
+    ("N20", "Expose 7777 replicas behind the proxy."),
 ]
 
 
@@ -416,8 +428,21 @@ def main() -> int:
     rc, out = run(guide("It listens on port 7777."), index="# X\n\n$$\n\n" + INDEX.split("\n\n", 1)[1] + row7)
     check(f"R55: a math block opened above the table fails (rc={rc}, out={out!r})",
           rc == 1 and "puts `$` above the table" in out)
+    rc, out = run(guide("It listens on port 7777."),
+                  index=INDEX + "| 7777 | Svc | not stated | [b.md](a.md) |\n")
+    check(f"R56: a citation whose text is not its target's filename fails and maps nothing (rc={rc}, out={out!r})",
+          rc == 1 and "whose link text is not its target's filename `a.md`" in out
+          and "names port 7777" in out)
+    rc, out = run(guide("It listens on port 7777."),
+                  index=INDEX + "| 7777 | Svc | not stated | [a.md](a.md), [docs](https://example.com/x) |\n")
+    check(f"R57: a non-citation link in the Documented in cell fails closed (rc={rc}, out={out!r})",
+          rc == 1 and "whose target is not a guide's bare filename" in out)
 
-    total = len(DETECT) + len(PRECISE) + 7 + 7 + 3 + 4 + 55
+    src = (HERE / "check_exposure_index.py").read_text(encoding="utf-8")
+    dead = re.findall(r"\(\?i:([^()A-Za-z]*)\)", src)
+    check(f"S1: no inline case-insensitive group without a letter in the gate (found {dead!r})", not dead)
+
+    total = len(DETECT) + len(PRECISE) + 7 + 7 + 3 + 4 + 57 + 1
     if failures:
         for f in failures:
             print(f"  FAIL  {f}")
