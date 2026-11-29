@@ -200,27 +200,27 @@ Components (recorded basis):
 Claims (full source mapping in the JSON block below):
 
 - dsn (REASONED; sentry-docs): Client DSNs authorize event submission, not reading tracker data.
-- sentry-bind (REASONED; sentry): SENTRY_BIND=9000 publishes nginx on all interfaces; set 127.0.0.1:9000 behind a TLS proxy.
-- sentry-stores (REASONED; sentry): Leave web, relay and backing stores unpublished; their internal credentials are not a public boundary.
-- sentry-registration (REASONED; sentry): auth.allow-registration defaults False; keep it false on an internet-facing tracker.
+- sentry-bind (REASONED; sentry): SENTRY_BIND=9000 publishes nginx on all interfaces. Guide advice: set 127.0.0.1:9000 behind a TLS proxy.
+- sentry-stores (REASONED; sentry): Guide advice: leave web, relay and backing stores unpublished; their internal credentials are not a public boundary.
+- sentry-registration (REASONED; sentry): auth.allow-registration defaults False. Guide advice: keep it false on an internet-facing tracker.
 - sentry-admin (REASONED; sentry): createuser --superuser explicitly creates an administrator; plain createuser defaults its superuser prompt to no.
-- sentry-url (REASONED; sentry): Set system.url-prefix to the public HTTPS origin.
-- sentry-secret (REASONED; sentry): Generate system.secret-key once and keep it out of version control.
-- sentry-cookies (REASONED; sentry): Enable forwarded scheme/host recognition and secure session/CSRF cookies; bundled settings are commented out.
-- sentry-nginx (REASONED; sentry): Bundled nginx overwrites X-Forwarded-Proto with its scheme; terminate TLS there or propagate the real scheme.
-- sentry-mfa (REASONED; sentry-docs): Enforce organization member MFA with require2FA.
-- sentry-scrubbing (REASONED; sentry-docs): Use dataScrubber, dataScrubberDefaults and scrubIPAddresses to reduce sensitive intake.
-- sentry-precedence (REASONED; sentry, sentry-docs): auth.allow-registration prioritizes config.yml over the database; verify SSO provisioning and effective scrubbing separately.
-- glitchtip-port (REASONED; glitchtip): GlitchTip Compose publishes 8000; bind privately behind TLS and verify the actual sample host bind.
+- sentry-url (REASONED; sentry): Guide advice: set system.url-prefix to the public HTTPS origin.
+- sentry-secret (REASONED; sentry): Guide advice: generate system.secret-key once and keep it out of version control.
+- sentry-cookies (REASONED; sentry): Guide advice: enable forwarded scheme/host recognition and secure session/CSRF cookies. Bundled settings are commented out. The bundled example config says that behind a reverse SSL proxy you should enable them.
+- sentry-nginx (REASONED; sentry): Bundled nginx overwrites X-Forwarded-Proto with its scheme. Guide advice: terminate TLS there or propagate the real scheme.
+- sentry-mfa (REASONED; sentry-docs): Guide advice: enforce organization member MFA with require2FA.
+- sentry-scrubbing (REASONED; sentry-docs): Guide advice: use dataScrubber, dataScrubberDefaults and scrubIPAddresses to reduce sensitive intake.
+- sentry-precedence (REASONED; sentry, sentry-docs): auth.allow-registration prioritizes config.yml over the database. Guide advice: verify SSO provisioning and effective scrubbing separately.
+- glitchtip-port (REASONED; glitchtip): GlitchTip Compose publishes 8000. GlitchTip's install docs say it is highly recommended to configure SSL next. Guide advice: bind privately behind TLS and verify the actual sample host bind.
 - glitchtip-registration (REASONED; glitchtip): ENABLE_USER_REGISTRATION defaults True; False disables self-signup after the first user exists.
-- glitchtip-secret (REASONED; glitchtip): Use a unique SECRET_KEY for Django signing and keep it out of version control.
-- glitchtip-mfa (REASONED; glitchtip-mfa): Two-factor authentication is available since v1.8; confirm enforcement and SSO registration paths in the deployed version.
-- glitchtip-stores (REASONED; glitchtip): Keep PostgreSQL and optional Valkey or Redis internal.
+- glitchtip-secret (REASONED; glitchtip): GlitchTip's install docs list SECRET_KEY set to any random string. Guide advice: use a unique SECRET_KEY for Django signing and keep it out of version control.
+- glitchtip-mfa (REASONED; glitchtip-mfa): Two-factor authentication is available since v1.8. Guide advice: confirm enforcement and SSO registration paths in the deployed version.
+- glitchtip-stores (REASONED; glitchtip): Guide advice: keep PostgreSQL and optional Valkey or Redis internal.
 - membership (REASONED; sentry, sentry-prev, glitchtip-backend): Through Sentry 26.8.0, a single-organization signup without a pending invitation joined the default organization; its 26.10.1 behaviour is unverified since that code moved to the frontend. At GlitchTip backend v6.2.6, on login the signal adds a user with a linked social provider to an organization linked to that provider, with the first member of a memberless organization becoming owner.
-- verify-listeners (REASONED; sentry, glitchtip): Inventory private 9000/8000 and backing ports; Docker forwarding can expose ports without host sockets.
+- verify-listeners (REASONED; sentry, glitchtip): Guide advice: inventory private 9000/8000 and backing ports. Docker forwarding can expose ports without host sockets.
 - verify-sentry (REASONED; sentry, sentry-prev): Through Sentry 26.8.0, /auth/register/ redirects to the single-organization login; follow it and inspect the create-account path, since HTTP 200 alone cannot distinguish registration. At 26.10.1 that page serves a React app, so this redirect check is unverified; confirm registration state from the auth.allow-registration setting instead.
 - verify-glitchtip (REASONED; glitchtip): On an operator-controlled fixture, signup succeeds with registration True and is refused with False after the first user.
-- verify-stores (REASONED; sentry, glitchtip): Off-host backing-port probes judge TCP connection outcomes, not HTTP codes; distinguish the public HTTPS proxy and backend ports.
+- verify-stores (REASONED; sentry, glitchtip): Guide advice: off-host backing-port probes judge TCP connection outcomes, not HTTP codes; distinguish the public HTTPS proxy and backend ports.
 - verify-https (REASONED; sentry, glitchtip): Confirm plaintext web requests redirect to the HTTPS proxy; login pages, 404s and TLS errors do not prove controls.
 
 ````json
@@ -282,27 +282,27 @@ Claims (full source mapping in the JSON block below):
   },
   "claims": {
     "dsn": {"text": "Client DSNs authorize event submission, not reading tracker data.", "components": ["sentry-docs"], "sources": ["sentry-docs:s5e15f3959620"], "status": "REASONED"},
-    "sentry-bind": {"text": "SENTRY_BIND=9000 publishes nginx on all interfaces; set 127.0.0.1:9000 behind a TLS proxy.", "components": ["sentry"], "sources": ["sentry:s8c9ef6c47c63", "sentry:s6b3008b7ce70"], "status": "REASONED"},
-    "sentry-stores": {"text": "Leave web, relay and backing stores unpublished; their internal credentials are not a public boundary.", "components": ["sentry"], "sources": ["sentry:s8c9ef6c47c63"], "status": "REASONED"},
-    "sentry-registration": {"text": "auth.allow-registration defaults False; keep it false on an internet-facing tracker.", "components": ["sentry"], "sources": ["sentry:s8cfd1816bebc"], "status": "REASONED"},
+    "sentry-bind": {"text": "SENTRY_BIND=9000 publishes nginx on all interfaces. Guide advice: set 127.0.0.1:9000 behind a TLS proxy.", "components": ["sentry"], "sources": ["sentry:s8c9ef6c47c63", "sentry:s6b3008b7ce70"], "status": "REASONED"},
+    "sentry-stores": {"text": "Guide advice: leave web, relay and backing stores unpublished; their internal credentials are not a public boundary.", "components": ["sentry"], "sources": ["sentry:s8c9ef6c47c63"], "status": "REASONED"},
+    "sentry-registration": {"text": "auth.allow-registration defaults False. Guide advice: keep it false on an internet-facing tracker.", "components": ["sentry"], "sources": ["sentry:s8cfd1816bebc"], "status": "REASONED"},
     "sentry-admin": {"text": "createuser --superuser explicitly creates an administrator; plain createuser defaults its superuser prompt to no.", "components": ["sentry"], "sources": ["sentry:s9dc4a5a38dd5"], "status": "REASONED"},
-    "sentry-url": {"text": "Set system.url-prefix to the public HTTPS origin.", "components": ["sentry"], "sources": ["sentry:sffc6218f3e60", "sentry:s8cfd1816bebc"], "status": "REASONED"},
-    "sentry-secret": {"text": "Generate system.secret-key once and keep it out of version control.", "components": ["sentry"], "sources": ["sentry:s8cfd1816bebc", "sentry:sffc6218f3e60", "sentry:s34e00f944b78"], "status": "REASONED"},
-    "sentry-cookies": {"text": "Enable forwarded scheme/host recognition and secure session/CSRF cookies; bundled settings are commented out.", "components": ["sentry"], "sources": ["sentry:sffc6218f3e60"], "status": "REASONED"},
-    "sentry-nginx": {"text": "Bundled nginx overwrites X-Forwarded-Proto with its scheme; terminate TLS there or propagate the real scheme.", "components": ["sentry"], "sources": ["sentry:s8c9ef6c47c63", "sentry:sffc6218f3e60", "sentry:s8448c8ef78cc"], "status": "REASONED"},
-    "sentry-mfa": {"text": "Enforce organization member MFA with require2FA.", "components": ["sentry-docs"], "sources": ["sentry-docs:see399d43779f"], "status": "REASONED"},
-    "sentry-scrubbing": {"text": "Use dataScrubber, dataScrubberDefaults and scrubIPAddresses to reduce sensitive intake.", "components": ["sentry-docs"], "sources": ["sentry-docs:see399d43779f"], "status": "REASONED"},
-    "sentry-precedence": {"text": "auth.allow-registration prioritizes config.yml over the database; verify SSO provisioning and effective scrubbing separately.", "components": ["sentry", "sentry-docs"], "sources": ["sentry:s8cfd1816bebc", "sentry-docs:see399d43779f"], "status": "REASONED"},
-    "glitchtip-port": {"text": "GlitchTip Compose publishes 8000; bind privately behind TLS and verify the actual sample host bind.", "components": ["glitchtip"], "sources": ["glitchtip:scaee058a19e4"], "status": "REASONED"},
+    "sentry-url": {"text": "Guide advice: set system.url-prefix to the public HTTPS origin.", "components": ["sentry"], "sources": ["sentry:sffc6218f3e60", "sentry:s8cfd1816bebc"], "status": "REASONED"},
+    "sentry-secret": {"text": "Guide advice: generate system.secret-key once and keep it out of version control.", "components": ["sentry"], "sources": ["sentry:s8cfd1816bebc", "sentry:sffc6218f3e60", "sentry:s34e00f944b78"], "status": "REASONED"},
+    "sentry-cookies": {"text": "Guide advice: enable forwarded scheme/host recognition and secure session/CSRF cookies. Bundled settings are commented out. The bundled example config says that behind a reverse SSL proxy you should enable them.", "components": ["sentry"], "sources": ["sentry:sffc6218f3e60"], "status": "REASONED"},
+    "sentry-nginx": {"text": "Bundled nginx overwrites X-Forwarded-Proto with its scheme. Guide advice: terminate TLS there or propagate the real scheme.", "components": ["sentry"], "sources": ["sentry:s8c9ef6c47c63", "sentry:sffc6218f3e60", "sentry:s8448c8ef78cc"], "status": "REASONED"},
+    "sentry-mfa": {"text": "Guide advice: enforce organization member MFA with require2FA.", "components": ["sentry-docs"], "sources": ["sentry-docs:see399d43779f"], "status": "REASONED"},
+    "sentry-scrubbing": {"text": "Guide advice: use dataScrubber, dataScrubberDefaults and scrubIPAddresses to reduce sensitive intake.", "components": ["sentry-docs"], "sources": ["sentry-docs:see399d43779f"], "status": "REASONED"},
+    "sentry-precedence": {"text": "auth.allow-registration prioritizes config.yml over the database. Guide advice: verify SSO provisioning and effective scrubbing separately.", "components": ["sentry", "sentry-docs"], "sources": ["sentry:s8cfd1816bebc", "sentry-docs:see399d43779f"], "status": "REASONED"},
+    "glitchtip-port": {"text": "GlitchTip Compose publishes 8000. GlitchTip's install docs say it is highly recommended to configure SSL next. Guide advice: bind privately behind TLS and verify the actual sample host bind.", "components": ["glitchtip"], "sources": ["glitchtip:scaee058a19e4"], "status": "REASONED"},
     "glitchtip-registration": {"text": "ENABLE_USER_REGISTRATION defaults True; False disables self-signup after the first user exists.", "components": ["glitchtip"], "sources": ["glitchtip:scaee058a19e4"], "status": "REASONED"},
-    "glitchtip-secret": {"text": "Use a unique SECRET_KEY for Django signing and keep it out of version control.", "components": ["glitchtip"], "sources": ["glitchtip:scaee058a19e4"], "status": "REASONED"},
-    "glitchtip-mfa": {"text": "Two-factor authentication is available since v1.8; confirm enforcement and SSO registration paths in the deployed version.", "components": ["glitchtip-mfa"], "sources": ["glitchtip-mfa:sb4f6be6e6b48"], "status": "REASONED"},
-    "glitchtip-stores": {"text": "Keep PostgreSQL and optional Valkey or Redis internal.", "components": ["glitchtip"], "sources": ["glitchtip:scaee058a19e4"], "status": "REASONED"},
+    "glitchtip-secret": {"text": "GlitchTip's install docs list SECRET_KEY set to any random string. Guide advice: use a unique SECRET_KEY for Django signing and keep it out of version control.", "components": ["glitchtip"], "sources": ["glitchtip:scaee058a19e4"], "status": "REASONED"},
+    "glitchtip-mfa": {"text": "Two-factor authentication is available since v1.8. Guide advice: confirm enforcement and SSO registration paths in the deployed version.", "components": ["glitchtip-mfa"], "sources": ["glitchtip-mfa:sb4f6be6e6b48"], "status": "REASONED"},
+    "glitchtip-stores": {"text": "Guide advice: keep PostgreSQL and optional Valkey or Redis internal.", "components": ["glitchtip"], "sources": ["glitchtip:scaee058a19e4"], "status": "REASONED"},
     "membership": {"text": "Through Sentry 26.8.0, a single-organization signup without a pending invitation joined the default organization; its 26.10.1 behaviour is unverified since that code moved to the frontend. At GlitchTip backend v6.2.6, on login the signal adds a user with a linked social provider to an organization linked to that provider, with the first member of a memberless organization becoming owner.", "components": ["sentry", "sentry-prev", "glitchtip-backend"], "sources": ["sentry:sffc6218f3e60", "sentry-prev:se4a92c571e6f", "glitchtip-backend:s32daf6ef6011"], "status": "REASONED"},
-    "verify-listeners": {"text": "Inventory private 9000/8000 and backing ports; Docker forwarding can expose ports without host sockets.", "components": ["sentry", "glitchtip"], "sources": ["sentry:s8c9ef6c47c63", "glitchtip:scaee058a19e4"], "status": "REASONED", "verify": [1]},
+    "verify-listeners": {"text": "Guide advice: inventory private 9000/8000 and backing ports. Docker forwarding can expose ports without host sockets.", "components": ["sentry", "glitchtip"], "sources": ["sentry:s8c9ef6c47c63", "glitchtip:scaee058a19e4"], "status": "REASONED", "verify": [1]},
     "verify-sentry": {"text": "Through Sentry 26.8.0, /auth/register/ redirects to the single-organization login; follow it and inspect the create-account path, since HTTP 200 alone cannot distinguish registration. At 26.10.1 that page serves a React app, so this redirect check is unverified; confirm registration state from the auth.allow-registration setting instead.", "components": ["sentry", "sentry-prev"], "sources": ["sentry:s8cfd1816bebc", "sentry:sffc6218f3e60", "sentry-prev:se4a92c571e6f"], "status": "REASONED", "verify": [2]},
     "verify-glitchtip": {"text": "On an operator-controlled fixture, signup succeeds with registration True and is refused with False after the first user.", "components": ["glitchtip"], "sources": ["glitchtip:scaee058a19e4"], "status": "REASONED", "verify": [2]},
-    "verify-stores": {"text": "Off-host backing-port probes judge TCP connection outcomes, not HTTP codes; distinguish the public HTTPS proxy and backend ports.", "components": ["sentry", "glitchtip"], "sources": ["sentry:s8c9ef6c47c63", "glitchtip:scaee058a19e4"], "status": "REASONED", "verify": [2]},
+    "verify-stores": {"text": "Guide advice: off-host backing-port probes judge TCP connection outcomes, not HTTP codes; distinguish the public HTTPS proxy and backend ports.", "components": ["sentry", "glitchtip"], "sources": ["sentry:s8c9ef6c47c63", "glitchtip:scaee058a19e4"], "status": "REASONED", "verify": [2]},
     "verify-https": {"text": "Confirm plaintext web requests redirect to the HTTPS proxy; login pages, 404s and TLS errors do not prove controls.", "components": ["sentry", "glitchtip"], "sources": ["sentry:sffc6218f3e60", "glitchtip:scaee058a19e4"], "status": "REASONED", "verify": [2]}
   }
 }
