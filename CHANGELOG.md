@@ -23,6 +23,10 @@ Each new or changed bullet has at most 3 sentences of at most 25 words each, as
 `VERSION` holds. Older bullets are rewritten to that rule in batches. The detail a rewrite
 drops is not archived; it stays in git history and pull request bodies.
 
+## 2026-11-29
+
+- Advice audit of census claims, as credited/labelled/split/flagged/unchanged: `haproxy.md` 0/4/0/12/0, `host.md` 0/6/0/10/0, `memcached.md` 0/5/0/9/0. Also `transactional-email-posture.md` 1/3/0/11/2, `cloudflare.md` 0/5/0/9/0 and `free-certificates.md` 0/4/0/4/4. Flagged ids and wording changes are listed in the pull request. (#1453)
+
 ## 2026-11-28
 
 - Advice audit F01 settled 82 census ids, counted credited/labelled/split/flagged/unchanged: `agent-builders.md` 0/2/0/3/1, `authentication.md` 1/0/0/2/0, `clickhouse.md` 0/1/0/1/2, `elasticsearch.md` 0/4/0/2/1, `gitlab.md` 0/1/0/2/0, `gitops-controllers.md` 0/2/0/1/0, `jupyter.md` 0/1/0/1/0. Also `kubernetes.md` 0/2/0/0/0, `llm-observability.md` 0/0/0/0/2, `low-code-builders.md` 0/0/0/0/1, `model-servers.md` 0/2/0/0/0, `mysql.md` 0/0/0/2/1, `nats.md` 0/1/0/1/2, `neo4j.md` 0/5/0/1/4, `object-storage.md` 0/1/0/0/0, `ollama.md` 0/4/0/1/0, `open-webui.md` 0/2/0/2/0, `php.md` 1/0/0/1/0, `self-hosted-ci-runners.md` 0/1/0/2/0. Then `self-hosted-idp.md` 0/0/0/6/2, `vector-databases.md` 0/1/0/2/0 and `workflow-orchestrators.md` 0/3/0/1/0; flagged ids and wording changes are listed in the pull request. (#1452)
