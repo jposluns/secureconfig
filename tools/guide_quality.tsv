@@ -78,7 +78,7 @@ php.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	dc18d8ab3a38e02187597e1298aa38caec2
 pocketbase.md	C	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	107d244c62af66bd63dbcde4e6a790ba50f6e26a296e730ee2a661785bdb68c4	2026-11-10	tool	current
 postgresql.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	0f2e8bc4994aaf6cba548b3aa7d6ca988d0b977a0b5cef33c0bd2cf188413901	2026-11-10	tool	current
 python.md	S	PARTIAL(M1)	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	f245f70292dc45a27a68f660be052322d7d15889101e77d866267345684f63bf	2026-11-10	tool	current
-rabbitmq.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	3302113b933d3e62c7b2d97eed9a8bde5b170f9485c056be3d0473d7f9421de8	2026-11-10	tool	current
+rabbitmq.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	98637f321fc1d5ed0c1279e2b157864a5fdf0f0d94813eca7b308e97fafcff73	2026-11-10	tool	current
 ray.md	S	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	0d05eb7d0ab1b9b1509920bb42081eed43e3aa7a16df6cdf0b5f17e17778d016	2026-11-10	tool	current
 realtime-voice-infra.md	C	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	f65e69220dca391a9b37e63a3abe56505a0542b86715f068b4328ff9e2174e8c	2026-11-10	tool	current
 realtime-webhooks.md	X	P	?	?	?	P	?	?	?	?	?	SOLID	feab3fa06fff6821c8fd0aa2c3a0e71546d33de73e5924f3380afc1df72347c8	2026-11-10	tool	current
