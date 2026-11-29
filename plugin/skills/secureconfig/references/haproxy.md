@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against HAProxy 3.0, HAProxy http-after-response minimum 2.2+, OpenSSL password command 3.0, and Certbot deploy hook documentation v2.3.0; 1 further source is pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-10-05; documentation checked September 2026. The guide records 30 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against HAProxy 3.0, HAProxy http-after-response minimum 2.2+, OpenSSL password command 3.0, and Certbot deploy hook documentation v2.3.0; 1 further source is pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-10-05; documentation checked September 2026. The guide records 33 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -122,6 +122,17 @@ maxconn 4096
 maxconn 2000
 http-request deny deny_status 413 if { req.body_size gt 10485760 }
 ```
+
+Limit each client's request rate as well. A stick table in `frontend web` counts requests per source address, and a client over the limit gets `429 Too Many Requests`:
+
+```haproxy
+# add to `frontend web` from section 1, after the lines above
+stick-table type ipv6 size 100k expire 30s store http_req_rate(10s)
+http-request track-sc0 src
+http-request deny deny_status 429 if { sc_http_req_rate(0) gt 100 }
+```
+
+The manual says a `type ip` table stores only IPv4 addresses, while `src` on a `type ipv6` table maps IPv4 addresses to their IPv6 equivalent, so this one table covers both. The rate counts every started request, valid or not, so requests the backend later refuses with 401 count too; 100 requests per 10 seconds is an example threshold to tune to your traffic. `expire` drops an entry 30 seconds after it was last refreshed by `track-sc0`. `src` is the TCP-level source address, not the address of a client behind a proxy: behind a CDN or another proxy, every client arrives from that proxy's address and shares one entry. There, `http-request set-src` placed before `track-sc0` can take the client address from the header your proxy sets; as this guide's assessment, apply it only to connections that come from that proxy, because any other client can send the same header and choose its own key.
 
 ## 4. The management plane: stats and the runtime API
 
@@ -337,6 +348,8 @@ every line after the first for your shell to run.
 )
 ```
 
+REASONED: per-client rate-limit check for section 3, from the cited HAProxy 3.0 configuration manual (`stick-table`, `track-sc0`, `sc_http_req_rate`, `deny_status`) and management guide (`show table`); no HAProxy deployment is available here; no run is recorded. From one test client, send the first block's no-credentials request (`curl -q -g -sS --noproxy '*' -o /dev/null -w '%{http_code}\n' "https://REPLACE_WITH_HOST/"`, with your host substituted inside the quotes) more than 100 times within 10 seconds. Exposed, with no rate rule: every answer stays 401. Fixed: once the client's rate passes the threshold, the answers turn 429. On the HAProxy machine, `printf 'show table web\n' | sudo socat - /run/haproxy/admin.sock` dumps the table held by `frontend web`, which should list an entry keyed by the test client's address with its `http_req_rate` counter; in the exposed state `printf 'show table\n' | sudo socat - /run/haproxy/admin.sock` lists no table named `web`. A 429 with no such entry came from another layer, such as a CDN or the application, and does not show this rule took effect; behind a CDN or proxy, the entry's key shows whether `set-src` supplied the client's address or the proxy's. A DNS, TLS or transport error is inconclusive, never a pass.
+
 ```bash
 # REASONED: runtime-socket checks follow the cited HAProxy management documentation; no HAProxy runtime is available.
 # Runtime socket: root-owned mode-600 Unix socket, and an unauthorized local identity must be denied.
@@ -373,8 +386,8 @@ every line after the first for your shell to run.
 
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
 
-- HAProxy 3.0 Configuration Manual (`bind ssl crt`/`verify`, `ssl-default-bind-options`/`-ciphers`/`-ciphersuites`, `maxconn`, `req.body_size`, `http-request deny deny_status`, `http-after-response`, `timeout http-request`, `stats enable`/`auth`/`admin`, `user`/`group`/`chroot`) (http-after-response: HAProxy 2.2+): https://docs.haproxy.org/3.0/configuration.html
-- HAProxy 3.0 Management Guide (runtime API over the `stats socket`, command levels, reload): https://docs.haproxy.org/3.0/management.html
+- HAProxy 3.0 Configuration Manual (`bind ssl crt`/`verify`, `ssl-default-bind-options`/`-ciphers`/`-ciphersuites`, `maxconn`, `req.body_size`, `http-request deny deny_status`, `http-after-response`, `timeout http-request`, `stats enable`/`auth`/`admin`, `user`/`group`/`chroot`, checked November 2026) (http-after-response: HAProxy 2.2+). The same Sources item also covers per-client rate limiting with `stick-table` `type ip`/`ipv6`, `size`, `expire` and `store http_req_rate`, `http-request track-sc0`, `sc_http_req_rate`, `src`, `http-request set-src` and `deny_status 429` (checked November 2026). The item's sources (1 of 1): https://docs.haproxy.org/3.0/configuration.html
+- HAProxy 3.0 Management Guide (runtime API over the `stats socket`, command levels, reload; `show table`, checked November 2026): https://docs.haproxy.org/3.0/management.html
 - HAProxy supported releases: https://www.haproxy.org/
 - HAProxy statistics dashboard (`stats enable`/`auth`/`admin` capabilities): https://www.haproxy.com/documentation/haproxy-configuration-tutorials/alerts-and-monitoring/statistics/
 - Authelia HAProxy integration (MFA portal): https://www.authelia.com/integration/proxies/haproxy/
@@ -423,6 +436,8 @@ Claims (full source mapping in the JSON block below):
 - body-guard (REASONED; haproxy): No single request-body-size directive: req.body_size reads advertised Content-Length; deny_status 413 rejects values above 10485760 without buffering.
 - body-buffering (REASONED; haproxy): Guide advice: do not add http-buffer-request for this guard. It waits for a complete body or full request buffer.
 - chunked (REASONED; haproxy): Chunked req.body_size reflects available data, so this unbuffered guard does not meaningfully bound chunked uploads. Guide advice: enforce the real limit in the app.
+- rate-limit (REASONED; haproxy): A frontend stick-table type ipv6 (IPv4 sources map to IPv6) storing http_req_rate(10s), http-request track-sc0 src and deny_status 429 when sc_http_req_rate(0) exceeds 100 limit each client address; every started request counts, valid or not. The threshold is guide advice to tune; expire 30s drops idle entries.
+- rate-limit-proxy (REASONED; haproxy): src is the TCP-level source, not a client behind a proxy, so behind a CDN or proxy all clients share one key; http-request set-src can take the address from the header that proxy sets. Applying it only to connections from that proxy is this guide's assessment.
 - stats-default (REASONED; haproxy, docs): Stats is disabled until configured and enabling it adds no authentication. Guide advice: inventory every loaded config.
 - stats-admin (REASONED; haproxy, docs): stats admin permits backend enable/disable/drain; omit it for monitoring and keep any admin page private.
 - stats-auth (REASONED; haproxy, docs): Bind the example stats listener to TLS 127.0.0.1:8404 at /stats and use hashed-userlist auth instead of cleartext stats auth.
@@ -432,6 +447,7 @@ Claims (full source mapping in the JSON block below):
 - verify-redirect (REASONED; haproxy): HTTP must return 301 with an HTTPS Location; transport/TLS/DNS errors are inconclusive.
 - verify-auth (REASONED; haproxy): On one protected resource, absent and wrong credentials yield 401 while valid credentials reach the expected app response; credentials travel via stdin.
 - verify-size (REASONED; haproxy): With valid credentials, 1M succeeds and 11M returns 413; remove only the deny rule in isolation to attribute refusal. These Content-Length probes do not test chunked bodies.
+- verify-rate (REASONED; haproxy): Repeat an unauthenticated request past the limit from one test client: without the rule every answer stays 401; with it, answers turn 429 and show table web lists the client's entry with its http_req_rate. A 429 with no such entry is not attributed to this rule.
 - verify-backend (REASONED; haproxy): Inventory all listeners: backend 3000 must be loopback-only even if frontend checks pass, and the runtime endpoint must not be TCP.
 - verify-stats (REASONED; haproxy, docs): Probe the 8404 stats listener itself via loopback with the certificate hostname: no credentials refused, valid credentials return statistics.
 - verify-mtls (REASONED; haproxy): With verify required, no/untrusted client certificates must fail TLS and trusted ones pass; readable cert/key controls avoid local errors, and Basic may still return 401.
@@ -442,7 +458,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-05",
   "documentation_checked": "2026-09",
-  "body_sha256": "f2a3166a2210025bfc798afa2771130aab7be6dd4763267ee0e284daa0c6c0d7",
+  "body_sha256": "fa9290ab29d9417d3c3fe6cfee878c979023b6173d7fa64bc0f30903e5bd44af",
   "components": {
     "haproxy": {
       "name": "HAProxy",
@@ -509,6 +525,8 @@ Claims (full source mapping in the JSON block below):
     "body-guard": {"text": "No single request-body-size directive: req.body_size reads advertised Content-Length; deny_status 413 rejects values above 10485760 without buffering.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED"},
     "body-buffering": {"text": "Guide advice: do not add http-buffer-request for this guard. It waits for a complete body or full request buffer.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED"},
     "chunked": {"text": "Chunked req.body_size reflects available data, so this unbuffered guard does not meaningfully bound chunked uploads. Guide advice: enforce the real limit in the app.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED"},
+    "rate-limit": {"text": "A frontend stick-table type ipv6 (IPv4 sources map to IPv6) storing http_req_rate(10s), http-request track-sc0 src and deny_status 429 when sc_http_req_rate(0) exceeds 100 limit each client address; every started request counts, valid or not. The threshold is guide advice to tune; expire 30s drops idle entries.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED"},
+    "rate-limit-proxy": {"text": "src is the TCP-level source, not a client behind a proxy, so behind a CDN or proxy all clients share one key; http-request set-src can take the address from the header that proxy sets. Applying it only to connections from that proxy is this guide's assessment.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED"},
     "stats-default": {"text": "Stats is disabled until configured and enabling it adds no authentication. Guide advice: inventory every loaded config.", "components": ["haproxy", "docs"], "sources": ["haproxy:s5792e6ff4990", "docs:sae992a8ac3a7"], "status": "REASONED"},
     "stats-admin": {"text": "stats admin permits backend enable/disable/drain; omit it for monitoring and keep any admin page private.", "components": ["haproxy", "docs"], "sources": ["haproxy:s5792e6ff4990", "docs:sae992a8ac3a7"], "status": "REASONED"},
     "stats-auth": {"text": "Bind the example stats listener to TLS 127.0.0.1:8404 at /stats and use hashed-userlist auth instead of cleartext stats auth.", "components": ["haproxy", "docs"], "sources": ["haproxy:s5792e6ff4990", "docs:sae992a8ac3a7"], "status": "REASONED"},
@@ -518,6 +536,7 @@ Claims (full source mapping in the JSON block below):
     "verify-redirect": {"text": "HTTP must return 301 with an HTTPS Location; transport/TLS/DNS errors are inconclusive.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED", "verify": [1]},
     "verify-auth": {"text": "On one protected resource, absent and wrong credentials yield 401 while valid credentials reach the expected app response; credentials travel via stdin.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED", "verify": [1]},
     "verify-size": {"text": "With valid credentials, 1M succeeds and 11M returns 413; remove only the deny rule in isolation to attribute refusal. These Content-Length probes do not test chunked bodies.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED", "verify": [1]},
+    "verify-rate": {"text": "Repeat an unauthenticated request past the limit from one test client: without the rule every answer stays 401; with it, answers turn 429 and show table web lists the client's entry with its http_req_rate. A 429 with no such entry is not attributed to this rule.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990", "haproxy:s9c32621d6493"], "status": "REASONED"},
     "verify-backend": {"text": "Inventory all listeners: backend 3000 must be loopback-only even if frontend checks pass, and the runtime endpoint must not be TCP.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990", "haproxy:s9c32621d6493"], "status": "REASONED", "verify": [1]},
     "verify-stats": {"text": "Probe the 8404 stats listener itself via loopback with the certificate hostname: no credentials refused, valid credentials return statistics.", "components": ["haproxy", "docs"], "sources": ["haproxy:s5792e6ff4990", "docs:sae992a8ac3a7"], "status": "REASONED", "verify": [2]},
     "verify-mtls": {"text": "With verify required, no/untrusted client certificates must fail TLS and trusted ones pass; readable cert/key controls avoid local errors, and Basic may still return 401.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED", "verify": [3]},

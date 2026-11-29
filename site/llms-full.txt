@@ -2014,16 +2014,16 @@ REASONED: external direct-origin outcome; local marking review (October 2026, Ba
 
 - REASONED: no-tunnel AOP origin and its port-80 sentence; local marking review (October 2026, Bash 5.3.9) reviewed the cited Authenticated Origin Pulls (the origin must validate the client certificate; shared vs zone-level cert) and Cloudflare IP ranges (origin firewall allowlist) guidance. The same local marking review (October 2026, Bash 5.3.9) ran the port-80 block below through bash -n, ShellCheck 0.11.0 and curl-stub guard fixtures, not against a live origin. Those runs used an earlier form of the port-80 block, whose exit status was curl's own; the paragraph before that block gives the current statuses. A live origin stand-up opens a listener; the authoring host forbids that without an isolated network namespace, and none was available; an external probe host, deployed no-tunnel origin, Origin CA and allowed-vantage service-token control were unavailable. The no-tunnel AOP origin needs a different check, because the direct request goes to the origin's HTTPS port and its Origin CA certificate is not trusted by an ordinary client. Independently confirm that the public address supplied to `--resolve` belongs to this origin; the service-token GET shows that the app answers through Cloudflare but does not establish that address mapping. Put your app's host name in place of both `REPLACE_WITH_APP_HOSTNAME` placeholders in the following command. Trust the origin's server CA so a server-certificate error does not mask the result, and read the response: `curl -q -g -s --noproxy '*' --cacert REPLACE_WITH_ORIGIN_SERVER_CA --resolve REPLACE_WITH_APP_HOSTNAME:443:REPLACE_WITH_YOUR_ORIGIN_IP -w 'http=%{http_code} exit=%{exitcode} err=%{errormsg}\n' https://REPLACE_WITH_APP_HOSTNAME/`. As this guide's assessment, AOP is working when the independently confirmed origin address refuses the missing client certificate (a TLS alert, or nginx's `400 No required SSL certificate was sent`); a failure is your application's content coming back from that confirmed address. As this guide's assessment, a refusal or reply from an unconfirmed address shows only that something answers there; confirm the mapping before calling this origin fixed or exposed. Distinguish the layers, since all three withhold content for different reasons: a firewall drop is inconclusive in this probe even when the service-token GET answers; confirm isolation with the effective inbound-policy check above. As this guide's assessment, a client-certificate refusal from the confirmed origin address indicates AOP, and a `401`/`403` from that address indicates the app's own authorization. These outcome interpretations are this guide's assessment, per the cited Authenticated Origin Pulls (the origin must validate the client certificate; shared vs zone-level cert), Cloudflare Authenticated Origin Pulls and tunnel incompatibility, and Cloudflare Origin CA certificates and direct browser trust entries. This guide's assessment of these outcomes also rests on the cited curl manual (stdin headers, output, redirect reporting and write-out variables), curl noproxy and curl globoff entries. Confirm separately that port 80 does not serve the app.
 
-REASONED: no-tunnel port-80 policy; AOP authenticates HTTPS client certificates, so an HTTP origin route must not serve app content, per the cited Authenticated Origin Pulls (the origin must validate the client certificate; shared vs zone-level cert). Check a known app route from an external host with the following block, replacing the origin IP, app hostname and route inside the quotes. On the same route, the service-token GET in the service-token block above is the allowed-vantage control and must return its success status. As this guide's assessment, a fixed origin gives an explicit refusal or only a redirect to the canonical HTTPS host from the independently confirmed origin address (the listed Sources do not prescribe a code), without app content; either fixed outcome requires that control to answer. As this guide's assessment, a timeout or no reply alone is inconclusive; app route content served over HTTP from that confirmed origin address is the exposed outcome. As this guide's assessment, app content from an unconfirmed address shows only that something answers there; confirm the mapping before calling this origin exposed. As this guide's assessment, the service-token GET proves that the application route answers through Cloudflare, but does not confirm that the public address probed on port 80 belongs to this origin; check that mapping independently before treating a refusal as fixed. Use curl 7.75.0 or newer for `%{exitcode}` and `%{errormsg}` write-out; the cited curl manual (stdin headers, output, redirect reporting and write-out variables) supports the printed status and error.
+REASONED: no-tunnel port-80 policy; AOP authenticates HTTPS client certificates, so an HTTP origin route must not serve app content, per the cited Authenticated Origin Pulls (the origin must validate the client certificate; shared vs zone-level cert). Check a known app route from an external host with the following block, replacing the origin IP, app hostname, route and control status inside the quotes. On the same route, the service-token GET in the service-token block above is the allowed-vantage control and must return its success status; run it first and enter its block exit status as the fourth value, which the following block takes on trust and cannot verify. As this guide's assessment, an explicit refusal is `err` text reporting a refused connection; any other failure to connect is inconclusive. As this guide's assessment, a fixed origin gives an explicit refusal or only a redirect to the canonical HTTPS host from the independently confirmed origin address (the listed Sources do not prescribe a code), without app content; either fixed outcome requires that control to answer. As this guide's assessment, a timeout or no reply alone is inconclusive; app route content served over HTTP from that confirmed origin address is the exposed outcome. As this guide's assessment, app content from an unconfirmed address shows only that something answers there; confirm the mapping before calling this origin exposed. As this guide's assessment, the service-token GET proves that the application route answers through Cloudflare, but does not confirm that the public address probed on port 80 belongs to this origin; check that mapping independently before treating a refusal as fixed. Use curl 7.75.0 or newer for `%{exitcode}` and `%{errormsg}` write-out; the cited curl manual (stdin headers, output, redirect reporting and write-out variables) supports the printed status and error.
 
-REASONED: following block; port-80 HTTP virtual-host route probe; local marking review (October 2026, Bash 5.3.9) passed bash -n and ShellCheck 0.11.0 without output. With a curl stub, a wrong marker printed "paste the whole block, including its set -- line; not probing" (exit 2); zero, two and four values each printed "the set -- line needs an origin IP, app hostname and app route; not probing" (exit 2); address placeholder, empty, option-like and spaced values each printed "substitute your origin's public IP on the set -- line above; not probing" (exit 2). The same curl stub fixtures showed the default placeholders and hostname placeholder, empty, option-like and spaced values each printing "substitute your app hostname on the set -- line above; not probing" (exit 2), and route placeholder, empty, option-like and spaced values each printing "substitute your app route on the set -- line above; not probing" (exit 2). The same curl stub fixtures also included a route without a leading slash, which printed "use a route starting with /; not probing" (exit 2). A valid curl stub fixture printed 'stub curl args=-q -g -s -D - -o - --noproxy * --connect-timeout 5 --max-time 20 -w http=%{http_code} exit=%{exitcode} err=%{errormsg} location=%{redirect_url}\n --resolve app.example.com:80:203.0.113.10 http://app.example.com/health' (exit 0). A live origin stand-up opens a listener; the authoring host forbids that without an isolated network namespace, and none was available; an external probe host, deployed no-tunnel origin, Origin CA and allowed-vantage service-token control were unavailable. On 2026-10-17 this unchanged port-80 block passed `bash -n` and ShellCheck with `-s bash`; a curl stub produced HTTP 200 (exit 0), canonical HTTPS redirect (exit 0), explicit refusal (exit 7) and timeout (exit 28) outputs, while its placeholder guard exited 2. No live refusal, redirect or app response was observed; expected outcomes are stated above, per the cited Authenticated Origin Pulls (the origin must validate the client certificate; shared vs zone-level cert) and curl manual (stdin headers, output, redirect reporting and write-out variables). Those runs used an earlier form whose exit status was curl's own. The current form exits 3 for a timeout, no reply or any other curl failure except a failure to connect (exit 7), and otherwise 0, leaving the response or the refusal for you to judge; on 2026-10-31 it passed bash -n and ran against stubs with no network; ShellCheck 0.11.0 runs on it in the repository's gate suite, not in that review.
+REASONED: following block; port-80 HTTP virtual-host route probe; local marking review (October 2026, Bash 5.3.9) passed bash -n and ShellCheck 0.11.0 without output. With a curl stub, a wrong marker printed "paste the whole block, including its set -- line; not probing" (exit 2); zero, two and four values each printed "the set -- line needs an origin IP, app hostname and app route; not probing" (exit 2); address placeholder, empty, option-like and spaced values each printed "substitute your origin's public IP on the set -- line above; not probing" (exit 2). The same curl stub fixtures showed the default placeholders and hostname placeholder, empty, option-like and spaced values each printing "substitute your app hostname on the set -- line above; not probing" (exit 2), and route placeholder, empty, option-like and spaced values each printing "substitute your app route on the set -- line above; not probing" (exit 2). The same curl stub fixtures also included a route without a leading slash, which printed "use a route starting with /; not probing" (exit 2). A valid curl stub fixture printed 'stub curl args=-q -g -s -D - -o - --noproxy * --connect-timeout 5 --max-time 20 -w http=%{http_code} exit=%{exitcode} err=%{errormsg} location=%{redirect_url}\n --resolve app.example.com:80:203.0.113.10 http://app.example.com/health' (exit 0). A live origin stand-up opens a listener; the authoring host forbids that without an isolated network namespace, and none was available; an external probe host, deployed no-tunnel origin, Origin CA and allowed-vantage service-token control were unavailable. On 2026-10-17 this unchanged port-80 block passed `bash -n` and ShellCheck with `-s bash`; a curl stub produced HTTP 200 (exit 0), canonical HTTPS redirect (exit 0), explicit refusal (exit 7) and timeout (exit 28) outputs, while its placeholder guard exited 2. No live refusal, redirect or app response was observed; expected outcomes are stated above, per the cited Authenticated Origin Pulls (the origin must validate the client certificate; shared vs zone-level cert) and curl manual (stdin headers, output, redirect reporting and write-out variables). Those runs used an earlier form whose exit status was curl's own. All runs above used earlier forms of the block, which took three values and did not classify a reply. The current form takes a fourth value, the service-token block's exit status for the same route, which it takes on trust and cannot verify. It exits 0 only when that value is 0 and curl either completes a 301, 302, 307 or 308 redirect to `https://` on the app hostname or exits 7 with err containing `Connection refused`; a curl that words a refusal differently gets 3. It exits 1 for HTTP 200 on the app route, including a 200 that curl received before a timeout or other failure, and 2 for a guard refusal, including an unchanged placeholder or curl missing from PATH. It exits 3 for anything else, including a timeout, any other reply cut off by a timeout or other failure, another status, a redirect elsewhere, another connect failure or a nonzero control status. On 2026-11-29 the current form passed bash -n and ShellCheck 0.11.0 with `-s bash`, and ran 34 fixtures against a curl stub with no network. Eight exited 2 without calling curl: a wrong marker, three values, all placeholders unchanged, the address placeholder alone, the control placeholder, a non-numeric control, an empty control and curl missing from PATH. Control statuses of 3, 2 and `00` exited 3 without calling curl. Three exited 0: a refusal whose err said `Connection refused`, a 301 to `https://app.example.com/health` and a 308 to `https://app.example.com`. Five exited 1: HTTP 200 with app content, HTTP 200 whose body held a fake redirect write-out line with or without a final newline, and HTTP 200 followed by curl exit 28 (a timeout) or 56 (a connection reset). Seven more exited 3: connect failures whose err said `Couldn't connect to server` or `No route to host`, a timeout with no reply, a 301 cut off by a timeout, HTTP 500 and 403, and a 301 with no location. The last eight exited 3: redirects to `http://app.example.com/health`, `http://evil.example.net/`, `https://app.example.com.evil.net/`, `https://app.example.com@evil.net/` and `https://app.example.com:443/`, an unrecognized write-out line, no output, and `http=000` with curl exit 0. The stub output is not curl or Cloudflare behaviour.
 
 ```bash
 (                                             # a subshell, so your own script arguments are untouched
-  set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_YOUR_ORIGIN_IP' 'REPLACE_WITH_APP_HOSTNAME' 'REPLACE_WITH_APP_ROUTE'   # replace inside the quotes, keeping them
+  set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_YOUR_ORIGIN_IP' 'REPLACE_WITH_APP_HOSTNAME' 'REPLACE_WITH_APP_ROUTE' 'REPLACE_WITH_SERVICE_TOKEN_BLOCK_EXIT'   # replace inside the quotes, keeping them
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
-  [ "$#" -eq 3 ] || { echo "the set -- line needs an origin IP, app hostname and app route; not probing"; exit 2; }
+  [ "$#" -eq 4 ] || { echo "the set -- line needs an origin IP, app hostname, app route and the service-token block's exit status; not probing"; exit 2; }
   case "$2" in
     *REPLACE_WITH_*|""|-*|*[[:space:]]*) echo "substitute your app hostname on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -2034,17 +2034,36 @@ REASONED: following block; port-80 HTTP virtual-host route probe; local marking 
   esac
   case "$1" in
     *REPLACE_WITH_*|*YOUR_ORIGIN_IP*|""|-*|*[[:space:]]*) echo "substitute your origin's public IP on the set -- line above; not probing"; exit 2 ;;
-    *) set -- "$1" "$2" "$3" "$(if curl -q -g -s -D - -o - --noproxy '*' --connect-timeout 5 --max-time 20 \
-         -w 'http=%{http_code} exit=%{exitcode} err=%{errormsg} location=%{redirect_url}\n' --resolve "$2:80:$1" "http://$2$3"; then printf '\n0'; else printf '\n%s' "$?"; fi)" ;;
   esac
-  set -- "${4%$'\n'*}" "${4##*$'\n'}"   # the headers, body and write-out line, then curl's exit status
-  printf '%s' "$1"
-  case "$2" in
-    0) echo "the route answered: read the status, location and body above; a redirect to the canonical HTTPS host without app content supports the fixed state, and app content from your confirmed origin address is the exposed outcome"; set -- 0 ;;
-    7) echo "curl could not connect: read err above; an explicit refusal supports the fixed state only while the service-token GET on this route answers"; set -- 0 ;;
-    *) echo "curl exit $2: a timeout or no reply alone is inconclusive"; set -- 3 ;;
+  case "$4" in
+    *REPLACE_WITH_*|""|*[!0123456789]*) echo "substitute the exit status the service-token block printed for this route on the set -- line above; not probing"; exit 2 ;;
+    0) ;;
+    *) echo "the service-token control on this route did not answer (block exit $4): inconclusive; not probing"; exit 3 ;;
   esac
-  echo "block exit $1; the response and a failure to connect are not classified, so judge them yourself"
+  command -v curl >/dev/null 2>&1 || { echo "curl is not on PATH; not probing"; exit 2; }
+  set -- "$2" "$(if curl -q -g -s -D - -o - --noproxy '*' --connect-timeout 5 --max-time 20 \
+       -w '\nhttp=%{http_code} exit=%{exitcode} err=%{errormsg} location=%{redirect_url}\n' --resolve "$2:80:$1" "http://$2$3"; then printf '\n0'; else printf '\n%s' "$?"; fi)"
+  set -- "$1" "${2%$'\n'*}" "${2##*$'\n'}"   # the app hostname, the headers, body and write-out line, then curl's exit status
+  set -- "$1" "${2%$'\n'}" "$3"              # drop the newline that ends the write-out line
+  printf '%s\n' "$2"
+  set -- "$1" "${2##*$'\n'}" "$3"            # the app hostname, the write-out line alone, then curl's exit status
+  case "$3:$2" in
+    0:'http=301 '*|0:'http=302 '*|0:'http=307 '*|0:'http=308 '*)
+      case "${2#http=??? }" in
+        "exit=0 err= location=https://$1"|"exit=0 err= location=https://$1/"*)
+          echo "a completed redirect to https://$1 with the service-token control answering: the fixed outcome, if the address is your independently confirmed origin and the body above holds no app content"; set -- 0 ;;
+        *) echo "a redirect that does not go to https://$1: not the fixed outcome; inconclusive"; set -- 3 ;;
+      esac ;;
+    0:'http=200 '*) echo "FINDING: the app route answered HTTP 200 over plain HTTP; from your confirmed origin address that is the exposed outcome, and from an unconfirmed one, confirm the mapping first"; set -- 1 ;;
+    7:'http=000 exit=7 err='*'Connection refused'*) echo "an explicit refusal with the service-token control answering: the fixed outcome, if the address is your independently confirmed origin"; set -- 0 ;;
+    7:'http=000 '*) echo "curl could not connect, but err does not report a refused connection: inconclusive"; set -- 3 ;;
+    *:'http=000 '*) echo "curl exit $3 with no HTTP reply: a timeout, no reply or other failure is inconclusive"; set -- 3 ;;
+    0:'http='*) echo "an unexpected HTTP status for an app route: not the fixed outcome; inconclusive"; set -- 3 ;;
+    *:'http=200 '*) echo "FINDING: the app route answered HTTP 200 over plain HTTP before curl exit $3; from your confirmed origin address that is the exposed outcome, and from an unconfirmed one, confirm the mapping first"; set -- 1 ;;
+    *:'http='*) echo "an HTTP reply other than 200, then curl exit $3: a redirect or other status cut off by a timeout or other failure is inconclusive"; set -- 3 ;;
+    *) echo "curl exit $3 with an unrecognised write-out line: inconclusive"; set -- 3 ;;
+  esac
+  echo "block exit $1; the block cannot confirm the address mapping, the control status you supplied or whether a body holds app content"
   exit "$1"
 )
 ```
@@ -2141,7 +2160,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-18",
   "documentation_checked": "2026-09",
-  "body_sha256": "a9c4a96a2e689a7e34f57f7d4e28dc8464964b85bf7e6699398cbdc27a844b62",
+  "body_sha256": "92329cd9c3a5b85d3036c8d6f0c15daa81754627abbc5b5aa66a143cf47ba200",
   "components": {
     "token-file": {
       "name": "cloudflared token-file minimum",
@@ -2285,9 +2304,9 @@ Tailscale gives the same no-open-inbound-ports posture as [cloudflare.md](https:
 tailscale serve --bg localhost:3000
 ```
 
-- Traffic **through this proxy** is reachable only by devices in your tailnet, so that path is authenticated by device identity and your tailnet ACLs. `serve` does not change how the application binds, though: an application still listening on `0.0.0.0:3000` keeps answering its LAN or VPC address directly, past the tailnet.
-- That reach is only as tight as your tailnet policy. A new tailnet's default policy lets every device in the tailnet (`action` accept, `src` `*`, `dst` `*:*`), plus anyone you have shared the node with, connect to this service. Restrict it by removing the default allow-all rule and granting only the intended users, groups, or tags to this host and the port `serve` listens on (a grant is preferred; ACLs remain supported); adding a narrower rule alongside allow-all does not revoke it, because Tailscale rules are additive accepts.
-- Tailnet reach is network access, not application authorization: an admin panel behind `serve` must still authenticate and authorize its own users, through its own login or by deliberately consuming the identity headers `serve` forwards. Trusting those headers is safe only where you trust every process on the Serve host: binding the app to loopback (next bullet) stops other machines, but any local process can still reach `127.0.0.1:3000` and forge them (Tailscale notes that binding to localhost limits tampering to other services on the Serve device, it does not eliminate it). Requests from tagged devices carry no user identity, so give those another method or reject them.
+- Traffic **through this proxy** is reachable only by devices in your tailnet, so that path is authenticated by device identity and your tailnet ACLs. Tailscale's Serve page advises that a backend using the identity headers Serve forwards listen only on localhost, because any user who can call it directly rather than with the Serve URL could supply their own header values, and says listening only on localhost limits tampering to other services on the Serve device, not anyone on your LAN or tailnet. The guide infers, as its own reasoning rather than a statement on that page, that an application still listening on `0.0.0.0:3000` keeps answering its LAN or VPC address directly, past the tailnet.
+- That reach is only as tight as your tailnet policy. A new tailnet's default policy lets every device in the tailnet (`action` accept, `src` `*`, `dst` `*:*`), plus anyone you have shared the node with, connect to this service. Restrict it by removing the default allow-all rule and granting only the intended users, groups, or tags to this host and the port `serve` listens on (a grant is preferred; ACLs remain supported). Tailscale's policy-file reference says access rules deny access by default, so the only possible ACL action is accept and each grant has an implied accept; the guide infers that a narrower rule added alongside allow-all leaves allow-all in force.
+- Tailnet reach is network access, not application authorization: an admin panel behind `serve` must still authenticate and authorize its own users, through its own login or by deliberately consuming the identity headers `serve` forwards. Trusting those headers is safe only where you trust every process on the Serve host: binding the app to loopback (next bullet) stops other machines, but any local process can still reach `127.0.0.1:3000` and forge them (Tailscale notes that binding to localhost limits tampering to other services on the Serve device, it does not eliminate it). Serve does not populate the identity headers for traffic from tagged devices, so authorize those requests another way, for example with the app capabilities header (Tailscale v1.92 or later), which carries only those of the capabilities you name with `--accept-app-caps` that the tagged node has been granted and is subject to the same loopback caveat, or reject them.
 - Bind the fronted application to `127.0.0.1:3000` so no other machine can reach it directly; local processes on the host still can, per the identity-header caveat above.
 - HTTPS uses an automatically provisioned TLS certificate for the machine's tailnet name.
 - `--bg` keeps it running in the background; without it, the share stops with the session.
@@ -2375,8 +2394,8 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Tailscale serve (CLI syntax changed in v1.52): https://tailscale.com/docs/reference/tailscale-cli/serve
 - Tailscale funnel: https://tailscale.com/docs/features/tailscale-funnel
 - Tailscale ACL policy examples, for the default allow-all policy (`action` accept, `src` `*`, `dst` `*:*`) and scoping access from a source to a destination: https://tailscale.com/docs/reference/examples/acls
-- Tailscale serve identity headers, that binding the backend to localhost limits tampering to other services on the Serve device (it does not authenticate the calling process): https://tailscale.com/docs/features/tailscale-serve
-- Tailscale policy-file `tests`, that a policy file whose assertions fail is rejected: https://tailscale.com/docs/reference/syntax/policy-file#tests
+- Tailscale serve identity headers, that binding the backend to localhost limits tampering to other services on the Serve device (it does not authenticate the calling process), that tagged-device traffic gets no identity headers, that Serve can forward granted app capabilities (v1.92 or later), and TLS certificates for the tailnet DNS name: https://tailscale.com/docs/features/tailscale-serve
+- Tailscale policy-file `tests`, that a policy file whose assertions fail is rejected, and the same page's statements that access rules deny access by default, that accept is the only possible ACL action and that each grant has an implied accept action: https://tailscale.com/docs/reference/syntax/policy-file#tests
 - ss(8), the `sport` filter expression used above: https://manpages.ubuntu.com/manpages/noble/man8/ss.8.html
 - curl 7.75.0 write-out errormsg and exitcode (pinned tag curl-7_75_0, checked October 2026): https://github.com/curl/curl/blob/curl-7_75_0/docs/cmdline-opts/write-out.d#L32-L36
 - curl 7.75.0 write-out http_code (pinned tag curl-7_75_0, checked October 2026): https://github.com/curl/curl/blob/curl-7_75_0/docs/cmdline-opts/write-out.d#L48-L51
@@ -2409,11 +2428,11 @@ Claims (full source mapping in the JSON block below):
 
 - serve (REASONED; ts): tailscale serve --bg localhost:3000 proxies to the app for tailnet devices, subject to identity and tailnet policy.
 - policy-default (REASONED; ts): New tailnets allow all devices, plus node-share recipients; remove allow-all before granting intended users, groups or tags access to the Serve port.
-- policy-additive (REASONED; ts): Rules are additive accepts; a narrower rule cannot revoke allow-all. Grants are preferred, as the Tailscale ACL policy examples page recommends, and ACLs remain supported.
+- policy-additive (REASONED; ts): Access rules deny by default and accept is the only action (grants imply accept), so the guide infers a narrower rule leaves allow-all in force. Grants are preferred, as the Tailscale ACL policy examples page recommends, and ACLs remain supported.
 - app-auth (REASONED; ts): Tailnet reach is not app authorization; the app needs login or deliberate use of Serve identity headers.
 - header-trust (REASONED; ts): Loopback limits identity-header spoofing to local processes; trusting Serve headers requires trusting every process on that host.
-- tagged (REASONED; ts): Tagged devices carry no user identity; reject them or supply another authentication method.
-- bind (REASONED; ts): Serve does not change the app bind; use 127.0.0.1:3000 because a wildcard app still answers directly on LAN/VPC addresses.
+- tagged (REASONED; ts): Serve does not populate identity headers for tagged-device traffic; authorize it another way, such as the app capabilities header, which carries only named capabilities the node was granted (--accept-app-caps, v1.92 or later) and for which Serve's docs advise a localhost-only backend, or reject it.
+- bind (REASONED; ts): Serve's docs advise a backend using identity headers to listen only on localhost, since a direct caller could forge them; use 127.0.0.1:3000, since the guide infers a wildcard app still answers directly on LAN/VPC addresses.
 - serve-tls (REASONED; ts): Serve automatically provisions HTTPS certificates for the machine's tailnet name.
 - background (REASONED; ts): --bg persists Serve in the background; without it the share ends with the session.
 - funnel (REASONED; ts): tailscale funnel 3000 publishes the service to the internet at its ts.net hostname with TLS.
@@ -2431,7 +2450,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-05",
   "documentation_checked": "2026-09",
-  "body_sha256": "d8961ca1c8def372370d66b0622bba8500a0537f36581e1aea8494ebf3568c11",
+  "body_sha256": "9a1841e78b50834a3ea98cd6a4fa09b3b78aea8a8e1f3534e3864c3d688455a5",
   "components": {
     "cli": {
       "name": "Tailscale CLI change",
@@ -2475,12 +2494,12 @@ Claims (full source mapping in the JSON block below):
   "claims": {
     "serve": {"text": "tailscale serve --bg localhost:3000 proxies to the app for tailnet devices, subject to identity and tailnet policy.", "components": ["ts"], "sources": ["ts:s5b9a9b15ae80"], "status": "REASONED"},
     "policy-default": {"text": "New tailnets allow all devices, plus node-share recipients; remove allow-all before granting intended users, groups or tags access to the Serve port.", "components": ["ts"], "sources": ["ts:s42e5680f0b20"], "status": "REASONED"},
-    "policy-additive": {"text": "Rules are additive accepts; a narrower rule cannot revoke allow-all. Grants are preferred, as the Tailscale ACL policy examples page recommends, and ACLs remain supported.", "components": ["ts"], "sources": ["ts:s42e5680f0b20"], "status": "REASONED"},
+    "policy-additive": {"text": "Access rules deny by default and accept is the only action (grants imply accept), so the guide infers a narrower rule leaves allow-all in force. Grants are preferred, as the Tailscale ACL policy examples page recommends, and ACLs remain supported.", "components": ["ts"], "sources": ["ts:s42e5680f0b20", "ts:se137a82d9873"], "status": "REASONED"},
     "app-auth": {"text": "Tailnet reach is not app authorization; the app needs login or deliberate use of Serve identity headers.", "components": ["ts"], "sources": ["ts:s920d8d7db85b"], "status": "REASONED"},
     "header-trust": {"text": "Loopback limits identity-header spoofing to local processes; trusting Serve headers requires trusting every process on that host.", "components": ["ts"], "sources": ["ts:s920d8d7db85b"], "status": "REASONED"},
-    "tagged": {"text": "Tagged devices carry no user identity; reject them or supply another authentication method.", "components": ["ts"], "sources": ["ts:s920d8d7db85b"], "status": "REASONED"},
-    "bind": {"text": "Serve does not change the app bind; use 127.0.0.1:3000 because a wildcard app still answers directly on LAN/VPC addresses.", "components": ["ts"], "sources": ["ts:s5b9a9b15ae80", "ts:s920d8d7db85b"], "status": "REASONED"},
-    "serve-tls": {"text": "Serve automatically provisions HTTPS certificates for the machine's tailnet name.", "components": ["ts"], "sources": ["ts:s5b9a9b15ae80"], "status": "REASONED"},
+    "tagged": {"text": "Serve does not populate identity headers for tagged-device traffic; authorize it another way, such as the app capabilities header, which carries only named capabilities the node was granted (--accept-app-caps, v1.92 or later) and for which Serve's docs advise a localhost-only backend, or reject it.", "components": ["ts"], "sources": ["ts:s920d8d7db85b"], "status": "REASONED"},
+    "bind": {"text": "Serve's docs advise a backend using identity headers to listen only on localhost, since a direct caller could forge them; use 127.0.0.1:3000, since the guide infers a wildcard app still answers directly on LAN/VPC addresses.", "components": ["ts"], "sources": ["ts:s5b9a9b15ae80", "ts:s920d8d7db85b"], "status": "REASONED"},
+    "serve-tls": {"text": "Serve automatically provisions HTTPS certificates for the machine's tailnet name.", "components": ["ts"], "sources": ["ts:s5b9a9b15ae80", "ts:s920d8d7db85b"], "status": "REASONED"},
     "background": {"text": "--bg persists Serve in the background; without it the share ends with the session.", "components": ["ts"], "sources": ["ts:s5b9a9b15ae80"], "status": "REASONED"},
     "funnel": {"text": "tailscale funnel 3000 publishes the service to the internet at its ts.net hostname with TLS.", "components": ["ts"], "sources": ["ts:s43c0c1d7112d"], "status": "REASONED"},
     "funnel-auth": {"text": "Funnel adds no per-request authentication and its relay does not decrypt traffic; the app needs login and human MFA.", "components": ["ts"], "sources": ["ts:s43c0c1d7112d"], "status": "REASONED"},
@@ -10461,7 +10480,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Apache HTTP Server 2.4, Apache TLSv1.3 minimum 2.4.36+, Apache per-vhost protocol minimum 2.4.42+, Apache chain-file minimum 2.4.8, httpd htpasswd 2.4.69, OpenSSL qualification 1.1.1+, Certbot Apache installation v2.3.0, and Debian apache2 packaging 2.4.69-1, plus 5 more recorded bases; 1 further source carries no recorded version. Metadata reviewed 2026-10-18; documentation checked September 2026. The guide records 20 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against Apache HTTP Server 2.4, Apache TLSv1.3 minimum 2.4.36+, Apache per-vhost protocol minimum 2.4.42+, Apache chain-file minimum 2.4.8, httpd htpasswd 2.4.69, OpenSSL qualification 1.1.1+, Certbot Apache installation v2.3.0, and Debian apache2 packaging 2.4.69-1, plus 6 more recorded bases; 1 further source carries no recorded version. Metadata reviewed 2026-10-18; documentation checked September 2026. The guide records 23 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -10536,6 +10555,24 @@ Debian apache2 2.4.69-1 provides `htpasswd` in `apache2-utils`; Fedora f44 httpd
     Require valid-user
 </Location>
 ```
+
+The configuration above sets no limit on failed logins, so anyone who can reach the path can keep guessing passwords (this guide's assessment). `mod_ratelimit` does not change that: httpd 2.4 describes its `RATE_LIMIT` filter as limiting client bandwidth, with throttling "applied to each HTTP response while it is transferred to the client, and not aggregated at IP/client level". Where the users come from known networks, require both a valid user and an allowed source address. A second `Require` line alone does not do this, because by default httpd 2.4 handles all `Require` directives "as though contained within a `<RequireAny>` container", so either one would grant access. `<RequireAll>` succeeds only when none of its directives fails and at least one succeeds:
+
+```apache
+<Location "/">
+    AuthType Basic
+    AuthName "Restricted"
+    AuthUserFile /etc/apache2/.htpasswd
+    <RequireAll>
+        Require valid-user
+        # httpd 2.4's own example ranges, which are broad: replace them with only
+        # your trusted networks before use, never paste them unchanged
+        Require ip 10 172.20 192.168.2
+    </RequireAll>
+</Location>
+```
+
+Leave `AuthzSendForbiddenOnFailure` at its default, `Off`. When authentication succeeds but authorization fails, httpd 2.4 answers 401 by default. It warns that changing that answer to 403 "reveals to a possible attacker, that his guessed password was right", which would let a client outside the allowed networks confirm its guesses. For a login that must stay reachable from anywhere, ban repeat offenders from outside httpd, for example with fail2ban (this guide's advice). fail2ban's stock `apache-auth` filter at tag 1.1.0 matches authorization failures in the httpd error log, including a user's `password mismatch`, `not found` or `authentication failure`. The filter's notes say httpd does not log the first 401 a browser receives as an error: "Only subsequent errors are logged in the error log". The sources this guide cites do not cover enabling that filter or setting ban thresholds, so take those from fail2ban's documentation for your release. Paragraph sources: https://httpd.apache.org/docs/2.4/mod/mod_ratelimit.html; https://httpd.apache.org/docs/2.4/howto/auth.html; https://httpd.apache.org/docs/2.4/mod/mod_authz_core.html#requireall; https://github.com/fail2ban/fail2ban/blob/1.1.0/config/filter.d/apache-auth.conf.
 
 For machine-to-machine links, mutual TLS is stronger than passwords. Put it in a SEPARATE `:443` vhost dedicated to machine clients, not the human-facing one: vhost-level `SSLVerifyClient require` makes every client present a trusted certificate, so a browser user with no client certificate is rejected during the TLS handshake before basic auth can apply. `SSLCACertificateFile` belongs at server or vhost level, not inside `<Location>`:
 
@@ -10684,6 +10721,8 @@ choose does not serve the protected `DocumentRoot`.
 )
 ```
 
+- **REASONED:** source-restriction check for section 4's `<RequireAll>` pattern; it rests on the cited mod_authz_core documentation, and this guide records no exposed/fixed deployment run. This metadata-only review has no authorized Apache deployment fixture and no second network. Use a throwaway test account and feed its credentials to curl on stdin through `--config -`, never on its command line; add `--noproxy '*'` so a proxy cannot answer for the site, and `-o /dev/null -w '%{http_code}\n'` to print only the status. First, as a positive control, request the protected path with those credentials from a network inside your `Require ip` list: it must answer 200, which proves the credentials and the path are right. Then send the same request from a network outside the list. The exposed state has no address requirement, or a bare `Require ip` line outside `<RequireAll>`. There the outside request answers 200, which is the finding: the password alone admits clients from that network. In the fixed state the outside request answers 401, httpd 2.4's default when authentication succeeds but authorization fails, or 403 if `AuthzSendForbiddenOnFailure` was turned on, which section 4 advises against. A 401 or 403 counts as the fixed state only after the inside control answered 200, because a mistyped password also answers 401. A failed control, `000` (no HTTP answer), a DNS, TLS or proxy error, or any other status is inconclusive, never a pass. A request without credentials does not discriminate, because the cited sources do not state its status here. This check does not cover the fail2ban filter.
+
 ## Common mistakes
 
 - Serving the application on port 80 next to the HTTPS vhost instead of only redirecting.
@@ -10716,6 +10755,9 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Cloudflare Access origin reachability at commit c896795b8e8bab68d05ae78d64c9cbcda1fdb104 (checked October 2026). Sources for this item (1 of 2): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app.mdx#L45-L45. Sources for this item (2 of 2): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app.mdx#L48-L48
 - Cloudflare Access MFA policy controls at commit c896795b8e8bab68d05ae78d64c9cbcda1fdb104 (checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/policies/mfa-requirements.mdx#L35-L81
 - mod_auth_openidc v2.4.20.3 relying-party description: https://github.com/OpenIDC/mod_auth_openidc/blob/v2.4.20.3/README.md#L11-L20
+- Apache 2.4 `mod_ratelimit` bandwidth filter, applied per response and not aggregated per client (checked November 2026): https://httpd.apache.org/docs/2.4/mod/mod_ratelimit.html
+- Apache 2.4 `mod_authz_core` `<RequireAll>`, `Require ip` and `AuthzSendForbiddenOnFailure` (checked November 2026): https://httpd.apache.org/docs/2.4/mod/mod_authz_core.html#requireall
+- fail2ban 1.1.0 stock `apache-auth` filter (checked November 2026): https://github.com/fail2ban/fail2ban/blob/1.1.0/config/filter.d/apache-auth.conf
 
 
 <!-- version-basis:start -->
@@ -10745,6 +10787,7 @@ Components (recorded basis):
 - openidc: mod_auth_openidc (v2.4.20.3)
 - policy: Mozilla TLS policy (unknown)
 - owasp: OWASP password storage cheat sheet (commit 72865b1e)
+- fail2ban: fail2ban apache-auth filter (1.1.0)
 
 Claims (full source mapping in the JSON block below):
 
@@ -10759,6 +10802,8 @@ Claims (full source mapping in the JSON block below):
 - redirect (REASONED; apache): The 80 vhost sends a permanent redirect to the canonical HTTPS host. Guide advice: retain only redirects and needed ACME HTTP-01 paths.
 - password-file (REASONED; apache, debian-packaging, fedora-packaging, htpasswd, owasp): Create a bcrypt htpasswd file with cost 12 and -c only for its first user; httpd 2.4.69 defaults bcrypt cost to 5 and OWASP recommends at least 10 for legacy bcrypt. Both password-file paths are guide choices.
 - basic (REASONED; apache): AuthType Basic, AuthName, AuthUserFile and Require valid-user protect the chosen site/path over TLS. Guide advice: enumerate every public path.
+- basic-throttle (REASONED; apache): The shown Basic config sets no failed-login limit (this guide's assessment). mod_ratelimit's RATE_LIMIT limits per-response bandwidth, not aggregated per client. Require lines default to RequireAny; RequireAll with Require valid-user and Require ip needs both. Keep AuthzSendForbiddenOnFailure Off: its 403 reveals a guessed password was right. Guide advice: also restrict source addresses.
+- fail2ban (REASONED; fail2ban): fail2ban 1.1.0's stock apache-auth filter matches httpd error-log authorization failures such as password mismatch or user not found; the first 401 is not logged. Guide advice: ban repeat offenders, for example with this filter; cited sources do not cover enabling it or ban thresholds.
 - mtls (REASONED; apache): A separate machine-client 443 vhost requires a trusted certificate with SSLVerifyClient require and depth 2; SSLCACertificateFile is server/vhost scoped.
 - mfa (REASONED; apache, authelia, openidc, cloudflare-access): Basic is single-factor; Authelia v4.39.28 says Apache is unsupported for its proxy integration, and mod_auth_openidc v2.4.20.3 is an OIDC relying party. Provider MFA is guide advice; Cloudflare Access documents self-hosted application and MFA policy controls; fronting an Apache origin is this guide's suggested option and assessment. This guide assesses that an Apache origin reachable without passing through Access is not protected by it.
 - key-permissions (REASONED; apache): Guide advice: keep private keys root-owned and mode 0600.
@@ -10768,13 +10813,14 @@ Claims (full source mapping in the JSON block below):
 - verify-listeners (REASONED; apache): Guide advice: inspect the entire listener table, without filtering away unexpected ports.
 - verify-unmatched (REASONED; apache): Use an unconfigured certificate-covered URL name for both SNI and Host; 401 passes, 200 exposes a protected resource through another vhost. Host-only probes can misleadingly give 401 or 421.
 - verify-vhost-review (REASONED; apache): If no spare certificate-covered name exists, use apachectl -S and review that the first matching vhost cannot serve the protected DocumentRoot.
+- verify-source-restriction (REASONED; apache): Guide advice: send a test login to curl via --config - and get 200 from inside the Require ip networks first. Then from outside, 401 (403 if AuthzSendForbiddenOnFailure is On) is fixed and 200 means the password alone admits that network. A failed control or other status is inconclusive.
 
 ````json
 {
   "schema": 1,
   "checked": "2026-10-18",
   "documentation_checked": "2026-09",
-  "body_sha256": "32f82d7036ec1a9ab82cc001980cd02969722aaac1981ef6a9ce7021f06b4d0e",
+  "body_sha256": "25fcd5e6fab9ed317b7bc067e49311eb0dce9789e074decf04b3b53df627f420",
   "components": {
     "apache": {
       "name": "Apache HTTP Server",
@@ -10785,7 +10831,9 @@ Claims (full source mapping in the JSON block below):
         "sc07f97af99e3": "https://httpd.apache.org/docs/2.4/vhosts/name-based.html",
         "scf804f4940d7": "https://httpd.apache.org/docs/2.4/mod/mod_ssl.html#sslvhostsnipolicy",
         "s7c302c734a0d": "https://httpd.apache.org/docs/2.4/vhosts/details.html",
-        "s1dbb2636d050": "https://httpd.apache.org/docs/2.4/mod/mod_headers.html"
+        "s1dbb2636d050": "https://httpd.apache.org/docs/2.4/mod/mod_headers.html",
+        "sb1996cd91288": "https://httpd.apache.org/docs/2.4/mod/mod_ratelimit.html",
+        "s73fa048902cd": "https://httpd.apache.org/docs/2.4/mod/mod_authz_core.html#requireall"
       }
     },
     "tls-min": {
@@ -10892,6 +10940,13 @@ Claims (full source mapping in the JSON block below):
       "sources": {
         "s4531e65b6502": "https://github.com/OWASP/CheatSheetSeries/blob/72865b1e3b5754246a101778dc00b37f9c233373/cheatsheets/Password_Storage_Cheat_Sheet.md#L13"
       }
+    },
+    "fail2ban": {
+      "name": "fail2ban apache-auth filter",
+      "basis": "1.1.0",
+      "sources": {
+        "s7151b0264414": "https://github.com/fail2ban/fail2ban/blob/1.1.0/config/filter.d/apache-auth.conf"
+      }
     }
   },
   "claims": {
@@ -10906,6 +10961,8 @@ Claims (full source mapping in the JSON block below):
     "redirect": {"text": "The 80 vhost sends a permanent redirect to the canonical HTTPS host. Guide advice: retain only redirects and needed ACME HTTP-01 paths.", "components": ["apache"], "sources": ["apache:sc07f97af99e3", "apache:sde155f1667f3"], "status": "REASONED"},
     "password-file": {"text": "Create a bcrypt htpasswd file with cost 12 and -c only for its first user; httpd 2.4.69 defaults bcrypt cost to 5 and OWASP recommends at least 10 for legacy bcrypt. Both password-file paths are guide choices.", "components": ["apache", "debian-packaging", "fedora-packaging", "htpasswd", "owasp"], "sources": ["apache:s99dcb49d86a4", "debian-packaging:s62f6ed2866ab", "debian-packaging:sd1c9de6b39aa", "fedora-packaging:s4479577a2e6a", "htpasswd:s309ecdd34379", "htpasswd:s7850e1e9dfa1", "htpasswd:s1c1a101a70e7", "owasp:s4531e65b6502"], "status": "REASONED"},
     "basic": {"text": "AuthType Basic, AuthName, AuthUserFile and Require valid-user protect the chosen site/path over TLS. Guide advice: enumerate every public path.", "components": ["apache"], "sources": ["apache:s99dcb49d86a4"], "status": "REASONED"},
+    "basic-throttle": {"text": "The shown Basic config sets no failed-login limit (this guide's assessment). mod_ratelimit's RATE_LIMIT limits per-response bandwidth, not aggregated per client. Require lines default to RequireAny; RequireAll with Require valid-user and Require ip needs both. Keep AuthzSendForbiddenOnFailure Off: its 403 reveals a guessed password was right. Guide advice: also restrict source addresses.", "components": ["apache"], "sources": ["apache:sb1996cd91288", "apache:s99dcb49d86a4", "apache:s73fa048902cd"], "status": "REASONED"},
+    "fail2ban": {"text": "fail2ban 1.1.0's stock apache-auth filter matches httpd error-log authorization failures such as password mismatch or user not found; the first 401 is not logged. Guide advice: ban repeat offenders, for example with this filter; cited sources do not cover enabling it or ban thresholds.", "components": ["fail2ban"], "sources": ["fail2ban:s7151b0264414"], "status": "REASONED"},
     "mtls": {"text": "A separate machine-client 443 vhost requires a trusted certificate with SSLVerifyClient require and depth 2; SSLCACertificateFile is server/vhost scoped.", "components": ["apache"], "sources": ["apache:scf804f4940d7"], "status": "REASONED"},
     "mfa": {"text": "Basic is single-factor; Authelia v4.39.28 says Apache is unsupported for its proxy integration, and mod_auth_openidc v2.4.20.3 is an OIDC relying party. Provider MFA is guide advice; Cloudflare Access documents self-hosted application and MFA policy controls; fronting an Apache origin is this guide's suggested option and assessment. This guide assesses that an Apache origin reachable without passing through Access is not protected by it.", "components": ["apache", "authelia", "openidc", "cloudflare-access"], "sources": ["apache:s99dcb49d86a4", "authelia:s1de7fe72d011", "openidc:s01e183d16f03", "cloudflare-access:sfddb92e438ca", "cloudflare-access:s7cafe1b17afd", "cloudflare-access:sdcac732541da", "cloudflare-access:s603bdb6b24ab", "cloudflare-access:s863803bd9a1f"], "status": "REASONED"},
     "key-permissions": {"text": "Guide advice: keep private keys root-owned and mode 0600.", "components": ["apache"], "sources": ["apache:sde155f1667f3"], "status": "REASONED"},
@@ -10914,7 +10971,8 @@ Claims (full source mapping in the JSON block below):
     "verify-auth": {"text": "Read printed status: curl can exit 0 for 200 or 401; expect 200 before auth and 401 after it.", "components": ["apache"], "sources": ["apache:s99dcb49d86a4"], "status": "REASONED", "verify": [1]},
     "verify-listeners": {"text": "Guide advice: inspect the entire listener table, without filtering away unexpected ports.", "components": ["apache"], "sources": ["apache:sc07f97af99e3"], "status": "REASONED", "verify": [1]},
     "verify-unmatched": {"text": "Use an unconfigured certificate-covered URL name for both SNI and Host; 401 passes, 200 exposes a protected resource through another vhost. Host-only probes can misleadingly give 401 or 421.", "components": ["apache"], "sources": ["apache:sc07f97af99e3", "apache:scf804f4940d7", "apache:s7c302c734a0d"], "status": "REASONED", "verify": [1]},
-    "verify-vhost-review": {"text": "If no spare certificate-covered name exists, use apachectl -S and review that the first matching vhost cannot serve the protected DocumentRoot.", "components": ["apache"], "sources": ["apache:sc07f97af99e3", "apache:s7c302c734a0d"], "status": "REASONED", "verify": [2]}
+    "verify-vhost-review": {"text": "If no spare certificate-covered name exists, use apachectl -S and review that the first matching vhost cannot serve the protected DocumentRoot.", "components": ["apache"], "sources": ["apache:sc07f97af99e3", "apache:s7c302c734a0d"], "status": "REASONED", "verify": [2]},
+    "verify-source-restriction": {"text": "Guide advice: send a test login to curl via --config - and get 200 from inside the Require ip networks first. Then from outside, 401 (403 if AuthzSendForbiddenOnFailure is On) is fixed and 200 means the password alone admits that network. A failed control or other status is inconclusive.", "components": ["apache"], "sources": ["apache:s73fa048902cd"], "status": "REASONED"}
   }
 }
 ````
@@ -11071,7 +11129,7 @@ that tolerance rather than removing the timeout.
 
 Mind the client address these headers carry. At a direct internet edge the block above appends the peer to `X-Forwarded-For` with `$proxy_add_x_forwarded_for`, so the app must read the LAST entry (the one nginx added), never the client-controlled first one. And if nginx sits behind a CDN or another proxy (for example fronting the site with Cloudflare Access, above), `$binary_remote_addr` is the CDN's edge IP, not the client's, so all callers arriving via the same edge IP share one `limit_req`/`limit_conn` bucket. That CDN or proxy arrangement means the limits blur across clients or throttle real users, and a client-supplied `X-Forwarded-For` reaches the app, to be trusted if the app reads its first entry. Recover the real client address with `set_real_ip_from <cdn-ranges>` and `real_ip_header CF-Connecting-IP` (or `X-Forwarded-For`) from `ngx_http_realip_module`, so the limit key and the logged address are the client rather than the edge.
 
-## 5. Verify (REASONED: all Verify scenarios follow the cited nginx documentation; this guide records no exposed/fixed deployment run. This metadata-only review has no authorized nginx deployment fixture. The gate suite's bash -n and ShellCheck 0.11.0 passes cover the current form of this block. Stub runs with the network and host commands replaced ran its guards but no deployment on an earlier form, which lowercased the host with `tr` and checked `tr`'s exit status before refusing reserved names; earlier QA reports record stub runs of forms before that one, and no exposed/fixed deployment run of any form is recorded. The current form refuses a reserved name under bash's `nocasematch` option instead of through `tr`, and each of its two host parts refuses with 2, saying the block needs bash, when `shopt` fails, as it does in dash. Stub runs on 2026-11-01 of the previous form, before the curl exit 60, TLS 1.1, body-size and rate-limit changes recorded below, with stub curl, sudo, head, rm and ss and no network, also ran no deployment. In bash, each host part refused example.com, example.net, example.org and their subdomains in lower, upper and mixed case with 2 and no curl call, also with `tr` absent from PATH or failing and under an inherited `nocasematch`, `readonly`, `declare -i` or `set -e`, and a host name outside the reserved names reached its probes. Under dash, those stub runs refused every host name in each host part with 2 and the bash message before its probes; the block still ran `sudo nginx -t`, the reload and `ss -tlnp` and exited 3, as the earlier form did there for every host, which it reported inconclusive at its `tr` step. Stub runs of the current form on 2026-11-02, in bash 5.3.9 with stub curl, sudo, ss, openssl, wget and nc and no network, also ran no deployment. In them, curl exit 60 on the HTTPS request and a TLS 1.1 request failing locally with exit 35 each recorded 3 with a message that also names the client-side cause, an 11M body answered with the 9M control's own 405 or 302 recorded 3 with a message naming three readings, a 405 pair after an earlier TLS 1.1 finding kept 1, a 200 pair recorded 1 as accepted, and an 11M 413 passed. An 11M 400 after a 405 control recorded 3, a voided 9M control (401, 413, 502 or curl exit 28) never made the 11M answer a finding, a failing `xargs` or curl in the rate-limit run recorded 3 with the message naming `xargs`, and under dash 0.5.12 the block still exited 3. When `ss` is missing, the block prints `ss is not installed here; not listing sockets` and exits 2 only if no other part found something or was inconclusive.)
+## 5. Verify (REASONED: all Verify scenarios follow the cited nginx documentation; this guide records no exposed/fixed deployment run. This metadata-only review has no authorized nginx deployment fixture. The gate suite's bash -n and ShellCheck 0.11.0 passes cover the current form of this block. Stub runs with the network and host commands replaced ran its guards but no deployment on an earlier form, which lowercased the host with `tr` and checked `tr`'s exit status before refusing reserved names; earlier QA reports record stub runs of forms before that one, and no exposed/fixed deployment run of any form is recorded. The current form refuses a reserved name under bash's `nocasematch` option instead of through `tr`, and each of its two host parts refuses with 2, saying the block needs bash, when `shopt` fails, as it does in dash. Stub runs on 2026-11-01 of the previous form, before the curl exit 60, TLS 1.1, body-size and rate-limit changes recorded below, with stub curl, sudo, head, rm and ss and no network, also ran no deployment. In bash, each host part refused example.com, example.net, example.org and their subdomains in lower, upper and mixed case with 2 and no curl call, also with `tr` absent from PATH or failing and under an inherited `nocasematch`, `readonly`, `declare -i` or `set -e`, and a host name outside the reserved names reached its probes. Under dash, those stub runs refused every host name in each host part with 2 and the bash message before its probes; the block still ran `sudo nginx -t`, the reload and `ss -tlnp` and exited 3, as the earlier form did there for every host, which it reported inconclusive at its `tr` step. Stub runs of the current form on 2026-11-02, in bash 5.3.9 with stub curl, sudo, ss, openssl, wget and nc and no network, also ran no deployment. In them, curl exit 60 on the HTTPS request and a TLS 1.1 request failing locally with exit 35 each recorded 3 with a message that also names the client-side cause, an 11M body answered with the 9M control's own 405 or 302 recorded 3 with a message naming three readings, a 405 pair after an earlier TLS 1.1 finding kept 1, a 200 pair recorded 1 as accepted, and an 11M 413 passed. An 11M 400 after a 405 control recorded 3, a voided 9M control (401, 413, 502 or curl exit 28) never made the 11M answer a finding, a failing `xargs` or curl in the rate-limit run recorded 3 with the message naming `xargs`, and under dash 0.5.12 the block still exited 3. When `ss` is missing, the block prints `ss is not installed here; not listing sockets` and exits 2 only if no other part found something or was inconclusive. Stub runs on 2026-11-29 in bash 5.3.9, with stub curl, sudo, nginx, systemctl and ss and no network, compared the earlier size-check form, which wrote fixed `/tmp/under.bin` and `/tmp/over.bin` files, with the current form, which writes them in a new `mktemp -d` directory under `${TMPDIR:-/tmp}`. Every `/tmp` in both forms was mapped to a scratch directory, so neither form wrote to the real `/tmp`. Both forms exited 0 for an 11M 413 after a 200 control, 1 for an 11M 200 and 3 for curl exit 7 on both bodies, with the same output apart from the file paths. The current form left a planted `under.bin`, and an `over.bin` symlink to a victim file, unchanged in the mapped `/tmp` and under a set `TMPDIR`, while the earlier form overwrote the victim and deleted both. With `TMPDIR` naming a missing directory, the current form reported the `mktemp` failure, sent no body and exited 3; with a readonly `sizedir` it refused that part with 2 before its probes. Interrupted by SIGINT, SIGTERM or SIGHUP during the 11M request, both forms ended by that signal, and only the current form removed its files.)
 
 ```bash
 (                                       # the whole block in one subshell, so one exit status covers every part of it
@@ -11144,6 +11202,7 @@ Mind the client address these headers carry. At a direct internet edge the block
     esac
     shopt -u nocasematch   # every match below compares letter case exactly again
     case "$2" in *REPLACE_WITH_*|""|*[[:cntrl:]]*) echo "substitute the admin password on the set -- line above; not probing"; exit 2 ;; esac
+    { unset -n sizedir && unset -v sizedir; } 2>/dev/null || { echo "cannot clear sizedir in this shell; not probing"; exit 2; }   # the size checks keep their private directory's path in sizedir, so a nameref'd sizedir from your shell is cleared here and a readonly one is refused
     set -- "$1" "${2//\\/\\\\}"
     set -- "$1" "${2//\"/\\\"}"
     set -- "$1" "$2" 0                  # the 3rd value is this part's status so far, ranked as above
@@ -11163,8 +11222,17 @@ Mind the client address these headers carry. At a direct internet edge the block
       *protocol?version*) ;;
       *) echo "curl exit $4 without a protocol_version alert, so this probe cannot establish the server's TLS floor, and a client unable to offer TLS 1.1 cannot complete this check; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3 ;;
     esac
-    if head -c 9M  /dev/zero > /tmp/under.bin && head -c 11M /dev/zero > /tmp/over.bin; then
-      set -- "$1" "$2" "$3" "$(if printf 'user = "admin:%s"\n' "$2" | curl -q -g -s -o /dev/null -w '%{http_code}\n' --max-time 20 --config - --data-binary @/tmp/under.bin "https://$1/"; then printf '\n0'; else printf '\n%s' "$?"; fi)"
+    if sizedir=$(mktemp -d "${TMPDIR:-/tmp}/verify-size.XXXXXX"); then   # a new private directory, never a fixed name in a shared /tmp that another local user could create or symlink first
+      trap 'rm -f -- "$sizedir/under.bin" "$sizedir/over.bin"; rmdir -- "$sizedir"' EXIT   # set only once the directory exists, so every later exit removes it
+      trap 'exit 129' HUP; trap 'exit 131' QUIT; trap 'exit 143' TERM   # a hangup, Ctrl-\ or termination ends this part through the EXIT trap above
+      trap 'rm -f -- "$sizedir/under.bin" "$sizedir/over.bin"; rmdir -- "$sizedir"; trap - EXIT INT; kill -INT "$BASHPID"' INT   # Ctrl-C removes them too, then ends this part by the same signal, so the whole block stops as before instead of carrying on
+    else
+      echo "mktemp exit $?: no private directory could be created in ${TMPDIR:-/tmp}, so the size checks did not run; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3
+      sizedir=""
+    fi
+    if [ -z "$sizedir" ]; then :   # mktemp failed and was reported above, so nothing is written
+    elif head -c 9M  /dev/zero > "$sizedir/under.bin" && head -c 11M /dev/zero > "$sizedir/over.bin"; then
+      set -- "$1" "$2" "$3" "$(if printf 'user = "admin:%s"\n' "$2" | curl -q -g -s -o /dev/null -w '%{http_code}\n' --max-time 20 --config - --data-binary @"$sizedir/under.bin" "https://$1/"; then printf '\n0'; else printf '\n%s' "$?"; fi)"
       set -- "$1" "$2" "$3" "${4##*$'\n'}" "${4%%$'\n'*}"   # curl's exit status, then the HTTP code
       printf '%s\n' "$5"
                                       # positive control: must be your app's normal response to this POST
@@ -11176,7 +11244,7 @@ Mind the client address these headers carry. At a direct internet edge the block
         0:*) echo "HTTP $5 for the 9M body is not your app's normal response; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3 ;;
         *) echo "curl exit $4: the 9M request failed, which voids the positive control; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3 ;;
       esac
-      set -- "$1" "$2" "$3" "$(if printf 'user = "admin:%s"\n' "$2" | curl -q -g -s -o /dev/null -w '%{http_code}\n' --config - --data-binary @/tmp/over.bin  "https://$1/"; then printf '\n0'; else printf '\n%s' "$?"; fi)" "${6-}"
+      set -- "$1" "$2" "$3" "$(if printf 'user = "admin:%s"\n' "$2" | curl -q -g -s -o /dev/null -w '%{http_code}\n' --config - --data-binary @"$sizedir/over.bin"  "https://$1/"; then printf '\n0'; else printf '\n%s' "$?"; fi)" "${6-}"
       set -- "$1" "$2" "$3" "${4##*$'\n'}" "${4%%$'\n'*}" "$5"   # curl's exit status, the HTTP code, then the 9M code if that control passed
       printf '%s\n' "$5"
                                       # 413. The 9M control is the discriminating half: nginx's default
@@ -11194,7 +11262,7 @@ Mind the client address these headers carry. At a direct internet edge the block
         *) echo "curl exit $4: the 11M request failed; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3 ;;
       esac
     else
-      echo "head could not create /tmp/under.bin and /tmp/over.bin, so the size checks did not run; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3
+      echo "head could not create $sizedir/under.bin and $sizedir/over.bin, so the size checks did not run; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3
     fi
     (set -o pipefail; seq 1 40 | xargs -P 40 -I{} curl -q -g -s -o /dev/null -w '%{http_code}\n' "https://$1/" | sort | uniq -c) ||   # pipefail only in this subshell
       { echo "rate-limit run exit $?: seq, xargs, sort, uniq or one of the 40 curl requests failed; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3; }
@@ -11209,8 +11277,11 @@ Mind the client address these headers carry. At a direct internet edge the block
                                       # establish that either nginx limiter fired. Attributing it needs an
                                       # isolated environment with both limiters disabled as a baseline,
                                       # then each enabled alone, with the arrival rate actually measured
-    rm -f /tmp/under.bin /tmp/over.bin ||
-      { echo "rm exit $?: the cleanup failed, so /tmp/under.bin or /tmp/over.bin may remain; delete them yourself"; [ "$3" = 1 ] || set -- "$1" "$2" 3; }
+    if [ -n "$sizedir" ]; then
+      { rm -f -- "$sizedir/under.bin" "$sizedir/over.bin" && rmdir -- "$sizedir"; } ||
+        { echo "rm or rmdir exit $?: the cleanup failed, so $sizedir or the files in it may remain; delete them yourself"; [ "$3" = 1 ] || set -- "$1" "$2" 3; }
+      trap - EXIT HUP INT QUIT TERM   # removed or reported above, so the exit below does not try again
+    fi
     exit "$3"
   )
   case "$?:$1" in 0:*) ;; 1:*) set -- 1 ;; 2:0) set -- 2 ;; 2:*|*:1) ;; *) set -- 3 ;; esac   # fold that part's status into the block's, ranked as above
@@ -11361,7 +11432,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-06",
   "documentation_checked": "2026-09",
-  "body_sha256": "6d81779d34f11108fa58299c044c144b2d620d1324ba68d89a8c877915ed30ee",
+  "body_sha256": "07f66266b7400db028b7d9a31238c2873dfa9b6a85010799135f425d28ba9b97",
   "components": {
     "nginx-source": {
       "name": "nginx source",
@@ -12092,7 +12163,7 @@ The [systemd v262 manual](https://github.com/systemd/systemd/blob/v262/man/syste
 
 Caddy can also expose a remote admin endpoint for mutual-TLS management from other hosts, configured through the JSON `admin.remote` block with `access_control`. Caddy marks this endpoint EXPERIMENTAL and subject to change, and it is off unless you enable it, so prefer the local endpoint unless remote management is required. If you do enable it, scope each client key tightly, because the access-control enforcement differs between v2.11.4 and v2.11.9. In v2.11.9 a request is allowed if any single permission in any `access_control` entry that lists the key matches it, and an entry with no `permissions` grants that key everything. In v2.11.4 only the first entry that listed the key was consulted and every permission in it had to match, so a configuration carried forward can grant more access after an upgrade. Version 2.11.9 also rejects a `paths` value that is not canonical, a check v2.11.4 did not perform. Give each key one entry holding one permission that sets both `paths` and `methods`, write every `paths` value in canonical form, and re-check a configuration carried from an earlier version before upgrading.
 
-## 6. Verify (REASONED: all Verify scenarios follow the cited Caddy documentation and pinned admin/image sources; this guide records no exposed/fixed deployment run. This metadata-only review has no authorized Caddy deployment fixture. The redirect, authentication and matcher-scope curls and the body-size password subshell take the site host on guarded `set --` lines that refuse example.com, example.net, example.org and their subdomains. The gate suite's bash -n and ShellCheck 0.11.0 passes cover the current form of this block. Stub runs with the network and host commands replaced ran its guards but no deployment on an earlier form, which lowercased the host with `tr` and checked `tr`'s exit status before refusing reserved names; earlier QA reports record stub runs of forms before that one, and no exposed/fixed deployment run of any form is recorded. The current form refuses a reserved name under bash's `nocasematch` option instead of through `tr`, and each of its two host parts refuses with 2, saying the block needs bash, when `shopt` fails, as it does in dash. Stub runs of the current form on 2026-11-01, with stub curl, caddy, head, rm, ss and ls and no network, also ran no deployment. In bash, each host part refused example.com, example.net, example.org and their subdomains in lower, upper and mixed case with 2 and no curl call, also with `tr` absent from PATH or failing and under an inherited `nocasematch`, `readonly`, `declare -i` or `set -e`, and a host name outside the reserved names reached its probes. Under dash, stub runs of the current form refused every host name in each host part with 2 and the bash message before its probes; the block still ran `caddy validate`, `ss -tlnp` and `ls` and exited 3, as the earlier form did there for every host, which it reported inconclusive at its `tr` step. When `ss` is missing, the block prints `ss is not installed here; not listing sockets` and exits 2 only if no other part found something or was inconclusive. With no `/run/caddy/admin.sock` as well, it records 3, because without the listener table it cannot tell an admin API on TCP or turned off from a failed `ls`.)
+## 6. Verify (REASONED: all Verify scenarios follow the cited Caddy documentation and pinned admin/image sources; this guide records no exposed/fixed deployment run. This metadata-only review has no authorized Caddy deployment fixture. The redirect, authentication and matcher-scope curls and the body-size password subshell take the site host on guarded `set --` lines that refuse example.com, example.net, example.org and their subdomains. The gate suite's bash -n and ShellCheck 0.11.0 passes cover the current form of this block. Stub runs with the network and host commands replaced ran its guards but no deployment on an earlier form, which lowercased the host with `tr` and checked `tr`'s exit status before refusing reserved names; earlier QA reports record stub runs of forms before that one, and no exposed/fixed deployment run of any form is recorded. The current form refuses a reserved name under bash's `nocasematch` option instead of through `tr`, and each of its two host parts refuses with 2, saying the block needs bash, when `shopt` fails, as it does in dash. Stub runs of the current form on 2026-11-01, with stub curl, caddy, head, rm, ss and ls and no network, also ran no deployment. In bash, each host part refused example.com, example.net, example.org and their subdomains in lower, upper and mixed case with 2 and no curl call, also with `tr` absent from PATH or failing and under an inherited `nocasematch`, `readonly`, `declare -i` or `set -e`, and a host name outside the reserved names reached its probes. Under dash, stub runs of the current form refused every host name in each host part with 2 and the bash message before its probes; the block still ran `caddy validate`, `ss -tlnp` and `ls` and exited 3, as the earlier form did there for every host, which it reported inconclusive at its `tr` step. When `ss` is missing, the block prints `ss is not installed here; not listing sockets` and exits 2 only if no other part found something or was inconclusive. With no `/run/caddy/admin.sock` as well, it records 3, because without the listener table it cannot tell an admin API on TCP or turned off from a failed `ls`. Stub runs on 2026-11-29 in bash 5.3.9, with stub curl, caddy and ss, the real `ls` (no `/run/caddy/admin.sock` existed) and no network, compared the earlier size-check form, which wrote fixed `/tmp/under.bin` and `/tmp/over.bin` files, with the current form, which writes them in a new `mktemp -d` directory under `${TMPDIR:-/tmp}`. Every `/tmp` in both forms was mapped to a scratch directory, so neither form wrote to the real `/tmp`. Both forms exited 0 for an 11M 413 after a 200 control, 3 for an 11M 200 and 3 for curl exit 7 on both bodies, with the same output apart from the file paths. The current form left a planted `under.bin`, and an `over.bin` symlink to a victim file, unchanged in the mapped `/tmp` and under a set `TMPDIR`, while the earlier form overwrote the victim and deleted both. With `TMPDIR` naming a missing directory, the current form reported the `mktemp` failure, sent no body and exited 3; with a readonly `sizedir` it refused that part with 2 before its probes. Interrupted by SIGINT, SIGTERM or SIGHUP during the 11M request, both forms ended by that signal, and only the current form removed its files.)
 
 ```bash
 (                                       # the whole block in one subshell, so one exit status covers every part of it
@@ -12174,11 +12245,21 @@ Caddy can also expose a remote admin endpoint for mutual-TLS management from oth
     esac
     shopt -u nocasematch   # every match below compares letter case exactly again
     case "$2" in *REPLACE_WITH_*|""|*[[:cntrl:]]*) echo "substitute the admin password on the set -- line above; not probing"; exit 2 ;; esac
+    { unset -n sizedir && unset -v sizedir; } 2>/dev/null || { echo "cannot clear sizedir in this shell; not probing"; exit 2; }   # the size checks keep their private directory's path in sizedir, so a nameref'd sizedir from your shell is cleared here and a readonly one is refused
     set -- "$1" "${2//\\/\\\\}"
     set -- "$1" "${2//\"/\\\"}"
     set -- "$1" "$2" 0                  # the 3rd value is this part's status so far, ranked as above
-    if head -c 1M /dev/zero > /tmp/under.bin && head -c 11M /dev/zero > /tmp/over.bin; then
-      set -- "$1" "$2" "$3" "$(if printf 'user = "admin:%s"\n' "$2" | curl -q -g -s -o /dev/null -w '%{http_code}\n' --config - --data-binary @/tmp/under.bin "https://$1/"; then printf '\n0'; else printf '\n%s' "$?"; fi)"
+    if sizedir=$(mktemp -d "${TMPDIR:-/tmp}/verify-size.XXXXXX"); then   # a new private directory, never a fixed name in a shared /tmp that another local user could create or symlink first
+      trap 'rm -f -- "$sizedir/under.bin" "$sizedir/over.bin"; rmdir -- "$sizedir"' EXIT   # set only once the directory exists, so every later exit removes it
+      trap 'exit 129' HUP; trap 'exit 131' QUIT; trap 'exit 143' TERM   # a hangup, Ctrl-\ or termination ends this part through the EXIT trap above
+      trap 'rm -f -- "$sizedir/under.bin" "$sizedir/over.bin"; rmdir -- "$sizedir"; trap - EXIT INT; kill -INT "$BASHPID"' INT   # Ctrl-C removes them too, then ends this part by the same signal, so the whole block stops as before instead of carrying on
+    else
+      echo "mktemp exit $?: no private directory could be created in ${TMPDIR:-/tmp}, so the size checks did not run; inconclusive"; set -- "$1" "$2" 3
+      sizedir=""
+    fi
+    if [ -z "$sizedir" ]; then :   # mktemp failed and was reported above, so nothing is written
+    elif head -c 1M /dev/zero > "$sizedir/under.bin" && head -c 11M /dev/zero > "$sizedir/over.bin"; then
+      set -- "$1" "$2" "$3" "$(if printf 'user = "admin:%s"\n' "$2" | curl -q -g -s -o /dev/null -w '%{http_code}\n' --config - --data-binary @"$sizedir/under.bin" "https://$1/"; then printf '\n0'; else printf '\n%s' "$?"; fi)"
       set -- "$1" "$2" "$3" "${4##*$'\n'}" "${4%%$'\n'*}"   # curl's exit status, then the HTTP code
       printf '%s\n' "$5"
                                        # positive control: under the limit, expect the app's own normal response (a 2xx, or its own 404/redirect), never 413; a 401 means the credentials, not the size limit, were exercised and a 000 means transport failed, either of which voids the control
@@ -12187,7 +12268,7 @@ Caddy can also expose a remote admin endpoint for mutual-TLS management from oth
         0:*) echo "HTTP $5 for the 1M body is not the app's own response, so the positive control failed; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3 ;;
         *) echo "curl exit $4: the 1M request failed, so the positive control failed; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3 ;;
       esac
-      set -- "$1" "$2" "$3" "$(if printf 'user = "admin:%s"\n' "$2" | curl -q -g -s -o /dev/null -w '%{http_code}\n' --config - --data-binary @/tmp/over.bin  "https://$1/"; then printf '\n0'; else printf '\n%s' "$?"; fi)"
+      set -- "$1" "$2" "$3" "$(if printf 'user = "admin:%s"\n' "$2" | curl -q -g -s -o /dev/null -w '%{http_code}\n' --config - --data-binary @"$sizedir/over.bin"  "https://$1/"; then printf '\n0'; else printf '\n%s' "$?"; fi)"
       set -- "$1" "$2" "$3" "${4##*$'\n'}" "${4%%$'\n'*}"   # curl's exit status, then the HTTP code
       printf '%s\n' "$5"
                                        # 413. Supply credentials: an unauthenticated probe returns 401 and
@@ -12203,10 +12284,13 @@ Caddy can also expose a remote admin endpoint for mutual-TLS management from oth
         *) echo "curl exit $4: the 11M request failed; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3 ;;
       esac
     else
-      echo "head could not create /tmp/under.bin and /tmp/over.bin, so the size checks did not run; inconclusive"; set -- "$1" "$2" 3
+      echo "head could not create $sizedir/under.bin and $sizedir/over.bin, so the size checks did not run; inconclusive"; set -- "$1" "$2" 3
     fi
-    rm -f /tmp/under.bin /tmp/over.bin ||
-      { echo "rm exit $?: the cleanup failed, so /tmp/under.bin or /tmp/over.bin may remain; delete them yourself"; [ "$3" = 1 ] || set -- "$1" "$2" 3; }
+    if [ -n "$sizedir" ]; then
+      { rm -f -- "$sizedir/under.bin" "$sizedir/over.bin" && rmdir -- "$sizedir"; } ||
+        { echo "rm or rmdir exit $?: the cleanup failed, so $sizedir or the files in it may remain; delete them yourself"; [ "$3" = 1 ] || set -- "$1" "$2" 3; }
+      trap - EXIT HUP INT QUIT TERM   # removed or reported above, so the exit below does not try again
+    fi
     exit "$3"
   )
   case "$?:$1" in 0:*) ;; 1:*) set -- 1 ;; 2:0) set -- 2 ;; 2:*|*:1) ;; *) set -- 3 ;; esac   # fold that part's status into the block's, ranked as above
@@ -12358,7 +12442,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-27",
   "documentation_checked": "2026-09",
-  "body_sha256": "519668d74ee801f3519259e77d65d3f50c4ef1e51ddc102413c4db2c28af0be2",
+  "body_sha256": "828765747d3cfc2261107c91a0aa91e9452c082132eb48bb43d0c2e8851012e7",
   "components": {
     "admin": {
       "name": "Caddy admin source",
@@ -12547,7 +12631,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against HAProxy 3.0, HAProxy http-after-response minimum 2.2+, OpenSSL password command 3.0, and Certbot deploy hook documentation v2.3.0; 1 further source is pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-10-05; documentation checked September 2026. The guide records 30 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against HAProxy 3.0, HAProxy http-after-response minimum 2.2+, OpenSSL password command 3.0, and Certbot deploy hook documentation v2.3.0; 1 further source is pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-10-05; documentation checked September 2026. The guide records 33 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -12651,6 +12735,17 @@ maxconn 4096
 maxconn 2000
 http-request deny deny_status 413 if { req.body_size gt 10485760 }
 ```
+
+Limit each client's request rate as well. A stick table in `frontend web` counts requests per source address, and a client over the limit gets `429 Too Many Requests`:
+
+```haproxy
+# add to `frontend web` from section 1, after the lines above
+stick-table type ipv6 size 100k expire 30s store http_req_rate(10s)
+http-request track-sc0 src
+http-request deny deny_status 429 if { sc_http_req_rate(0) gt 100 }
+```
+
+The manual says a `type ip` table stores only IPv4 addresses, while `src` on a `type ipv6` table maps IPv4 addresses to their IPv6 equivalent, so this one table covers both. The rate counts every started request, valid or not, so requests the backend later refuses with 401 count too; 100 requests per 10 seconds is an example threshold to tune to your traffic. `expire` drops an entry 30 seconds after it was last refreshed by `track-sc0`. `src` is the TCP-level source address, not the address of a client behind a proxy: behind a CDN or another proxy, every client arrives from that proxy's address and shares one entry. There, `http-request set-src` placed before `track-sc0` can take the client address from the header your proxy sets; as this guide's assessment, apply it only to connections that come from that proxy, because any other client can send the same header and choose its own key.
 
 ## 4. The management plane: stats and the runtime API
 
@@ -12866,6 +12961,8 @@ every line after the first for your shell to run.
 )
 ```
 
+REASONED: per-client rate-limit check for section 3, from the cited HAProxy 3.0 configuration manual (`stick-table`, `track-sc0`, `sc_http_req_rate`, `deny_status`) and management guide (`show table`); no HAProxy deployment is available here; no run is recorded. From one test client, send the first block's no-credentials request (`curl -q -g -sS --noproxy '*' -o /dev/null -w '%{http_code}\n' "https://REPLACE_WITH_HOST/"`, with your host substituted inside the quotes) more than 100 times within 10 seconds. Exposed, with no rate rule: every answer stays 401. Fixed: once the client's rate passes the threshold, the answers turn 429. On the HAProxy machine, `printf 'show table web\n' | sudo socat - /run/haproxy/admin.sock` dumps the table held by `frontend web`, which should list an entry keyed by the test client's address with its `http_req_rate` counter; in the exposed state `printf 'show table\n' | sudo socat - /run/haproxy/admin.sock` lists no table named `web`. A 429 with no such entry came from another layer, such as a CDN or the application, and does not show this rule took effect; behind a CDN or proxy, the entry's key shows whether `set-src` supplied the client's address or the proxy's. A DNS, TLS or transport error is inconclusive, never a pass.
+
 ```bash
 # REASONED: runtime-socket checks follow the cited HAProxy management documentation; no HAProxy runtime is available.
 # Runtime socket: root-owned mode-600 Unix socket, and an unauthorized local identity must be denied.
@@ -12902,8 +12999,8 @@ every line after the first for your shell to run.
 
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
 
-- HAProxy 3.0 Configuration Manual (`bind ssl crt`/`verify`, `ssl-default-bind-options`/`-ciphers`/`-ciphersuites`, `maxconn`, `req.body_size`, `http-request deny deny_status`, `http-after-response`, `timeout http-request`, `stats enable`/`auth`/`admin`, `user`/`group`/`chroot`) (http-after-response: HAProxy 2.2+): https://docs.haproxy.org/3.0/configuration.html
-- HAProxy 3.0 Management Guide (runtime API over the `stats socket`, command levels, reload): https://docs.haproxy.org/3.0/management.html
+- HAProxy 3.0 Configuration Manual (`bind ssl crt`/`verify`, `ssl-default-bind-options`/`-ciphers`/`-ciphersuites`, `maxconn`, `req.body_size`, `http-request deny deny_status`, `http-after-response`, `timeout http-request`, `stats enable`/`auth`/`admin`, `user`/`group`/`chroot`, checked November 2026) (http-after-response: HAProxy 2.2+). The same Sources item also covers per-client rate limiting with `stick-table` `type ip`/`ipv6`, `size`, `expire` and `store http_req_rate`, `http-request track-sc0`, `sc_http_req_rate`, `src`, `http-request set-src` and `deny_status 429` (checked November 2026). The item's sources (1 of 1): https://docs.haproxy.org/3.0/configuration.html
+- HAProxy 3.0 Management Guide (runtime API over the `stats socket`, command levels, reload; `show table`, checked November 2026): https://docs.haproxy.org/3.0/management.html
 - HAProxy supported releases: https://www.haproxy.org/
 - HAProxy statistics dashboard (`stats enable`/`auth`/`admin` capabilities): https://www.haproxy.com/documentation/haproxy-configuration-tutorials/alerts-and-monitoring/statistics/
 - Authelia HAProxy integration (MFA portal): https://www.authelia.com/integration/proxies/haproxy/
@@ -12952,6 +13049,8 @@ Claims (full source mapping in the JSON block below):
 - body-guard (REASONED; haproxy): No single request-body-size directive: req.body_size reads advertised Content-Length; deny_status 413 rejects values above 10485760 without buffering.
 - body-buffering (REASONED; haproxy): Guide advice: do not add http-buffer-request for this guard. It waits for a complete body or full request buffer.
 - chunked (REASONED; haproxy): Chunked req.body_size reflects available data, so this unbuffered guard does not meaningfully bound chunked uploads. Guide advice: enforce the real limit in the app.
+- rate-limit (REASONED; haproxy): A frontend stick-table type ipv6 (IPv4 sources map to IPv6) storing http_req_rate(10s), http-request track-sc0 src and deny_status 429 when sc_http_req_rate(0) exceeds 100 limit each client address; every started request counts, valid or not. The threshold is guide advice to tune; expire 30s drops idle entries.
+- rate-limit-proxy (REASONED; haproxy): src is the TCP-level source, not a client behind a proxy, so behind a CDN or proxy all clients share one key; http-request set-src can take the address from the header that proxy sets. Applying it only to connections from that proxy is this guide's assessment.
 - stats-default (REASONED; haproxy, docs): Stats is disabled until configured and enabling it adds no authentication. Guide advice: inventory every loaded config.
 - stats-admin (REASONED; haproxy, docs): stats admin permits backend enable/disable/drain; omit it for monitoring and keep any admin page private.
 - stats-auth (REASONED; haproxy, docs): Bind the example stats listener to TLS 127.0.0.1:8404 at /stats and use hashed-userlist auth instead of cleartext stats auth.
@@ -12961,6 +13060,7 @@ Claims (full source mapping in the JSON block below):
 - verify-redirect (REASONED; haproxy): HTTP must return 301 with an HTTPS Location; transport/TLS/DNS errors are inconclusive.
 - verify-auth (REASONED; haproxy): On one protected resource, absent and wrong credentials yield 401 while valid credentials reach the expected app response; credentials travel via stdin.
 - verify-size (REASONED; haproxy): With valid credentials, 1M succeeds and 11M returns 413; remove only the deny rule in isolation to attribute refusal. These Content-Length probes do not test chunked bodies.
+- verify-rate (REASONED; haproxy): Repeat an unauthenticated request past the limit from one test client: without the rule every answer stays 401; with it, answers turn 429 and show table web lists the client's entry with its http_req_rate. A 429 with no such entry is not attributed to this rule.
 - verify-backend (REASONED; haproxy): Inventory all listeners: backend 3000 must be loopback-only even if frontend checks pass, and the runtime endpoint must not be TCP.
 - verify-stats (REASONED; haproxy, docs): Probe the 8404 stats listener itself via loopback with the certificate hostname: no credentials refused, valid credentials return statistics.
 - verify-mtls (REASONED; haproxy): With verify required, no/untrusted client certificates must fail TLS and trusted ones pass; readable cert/key controls avoid local errors, and Basic may still return 401.
@@ -12971,7 +13071,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-05",
   "documentation_checked": "2026-09",
-  "body_sha256": "f2a3166a2210025bfc798afa2771130aab7be6dd4763267ee0e284daa0c6c0d7",
+  "body_sha256": "fa9290ab29d9417d3c3fe6cfee878c979023b6173d7fa64bc0f30903e5bd44af",
   "components": {
     "haproxy": {
       "name": "HAProxy",
@@ -13038,6 +13138,8 @@ Claims (full source mapping in the JSON block below):
     "body-guard": {"text": "No single request-body-size directive: req.body_size reads advertised Content-Length; deny_status 413 rejects values above 10485760 without buffering.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED"},
     "body-buffering": {"text": "Guide advice: do not add http-buffer-request for this guard. It waits for a complete body or full request buffer.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED"},
     "chunked": {"text": "Chunked req.body_size reflects available data, so this unbuffered guard does not meaningfully bound chunked uploads. Guide advice: enforce the real limit in the app.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED"},
+    "rate-limit": {"text": "A frontend stick-table type ipv6 (IPv4 sources map to IPv6) storing http_req_rate(10s), http-request track-sc0 src and deny_status 429 when sc_http_req_rate(0) exceeds 100 limit each client address; every started request counts, valid or not. The threshold is guide advice to tune; expire 30s drops idle entries.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED"},
+    "rate-limit-proxy": {"text": "src is the TCP-level source, not a client behind a proxy, so behind a CDN or proxy all clients share one key; http-request set-src can take the address from the header that proxy sets. Applying it only to connections from that proxy is this guide's assessment.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED"},
     "stats-default": {"text": "Stats is disabled until configured and enabling it adds no authentication. Guide advice: inventory every loaded config.", "components": ["haproxy", "docs"], "sources": ["haproxy:s5792e6ff4990", "docs:sae992a8ac3a7"], "status": "REASONED"},
     "stats-admin": {"text": "stats admin permits backend enable/disable/drain; omit it for monitoring and keep any admin page private.", "components": ["haproxy", "docs"], "sources": ["haproxy:s5792e6ff4990", "docs:sae992a8ac3a7"], "status": "REASONED"},
     "stats-auth": {"text": "Bind the example stats listener to TLS 127.0.0.1:8404 at /stats and use hashed-userlist auth instead of cleartext stats auth.", "components": ["haproxy", "docs"], "sources": ["haproxy:s5792e6ff4990", "docs:sae992a8ac3a7"], "status": "REASONED"},
@@ -13047,6 +13149,7 @@ Claims (full source mapping in the JSON block below):
     "verify-redirect": {"text": "HTTP must return 301 with an HTTPS Location; transport/TLS/DNS errors are inconclusive.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED", "verify": [1]},
     "verify-auth": {"text": "On one protected resource, absent and wrong credentials yield 401 while valid credentials reach the expected app response; credentials travel via stdin.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED", "verify": [1]},
     "verify-size": {"text": "With valid credentials, 1M succeeds and 11M returns 413; remove only the deny rule in isolation to attribute refusal. These Content-Length probes do not test chunked bodies.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED", "verify": [1]},
+    "verify-rate": {"text": "Repeat an unauthenticated request past the limit from one test client: without the rule every answer stays 401; with it, answers turn 429 and show table web lists the client's entry with its http_req_rate. A 429 with no such entry is not attributed to this rule.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990", "haproxy:s9c32621d6493"], "status": "REASONED"},
     "verify-backend": {"text": "Inventory all listeners: backend 3000 must be loopback-only even if frontend checks pass, and the runtime endpoint must not be TCP.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990", "haproxy:s9c32621d6493"], "status": "REASONED", "verify": [1]},
     "verify-stats": {"text": "Probe the 8404 stats listener itself via loopback with the certificate hostname: no credentials refused, valid credentials return statistics.", "components": ["haproxy", "docs"], "sources": ["haproxy:s5792e6ff4990", "docs:sae992a8ac3a7"], "status": "REASONED", "verify": [2]},
     "verify-mtls": {"text": "With verify required, no/untrusted client certificates must fail TLS and trusted ones pass; readable cert/key controls avoid local errors, and Basic may still return 401.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED", "verify": [3]},
@@ -13205,7 +13308,7 @@ from memory to disk. Raising the first increases what you will buffer, not where
 in-flight requests rather than their rate, and its `sourceCriterion` defaults to the request host rather
 than the client, so set it explicitly if you want a per-client cap.
 
-## 5. Verify (REASONED: all Verify scenarios follow the cited Traefik and curl documentation; no live Docker/Traefik canary demonstration is recorded. The recorded 429 alone does not demonstrate limiter attribution, and the 429 was recorded before the flood probe took a guarded host and before the first block ran its parts in one subshell with one exit status. This metadata-only review has no authorized deployment fixture. The redirect, unauthenticated, body-size and flood requests take the app's host name on guarded `set --` lines that refuse example.com, example.net, example.org and their subdomains. The repository gate suite's bash -n and ShellCheck 0.11.0 passes over every block cover the current forms of the three blocks. Stub runs on 2026-10-31 with Bash 5.3.9, stub curl, docker, sudo, rm and ss and no network ran the guards and every exit status, on the current forms of the second and third blocks and on the earlier form of the first, which lowercased the host with `tr` before refusing reserved names; no Traefik answered them. The first block now refuses a reserved name under bash's `nocasematch` option instead of through `tr`, and each of its host parts refuses with 2, saying the block needs bash, when `shopt` fails, as it does in dash. That current form is covered by stub runs on 2026-11-01 with stub curl, docker, sudo, head, rm and ss and no network. In bash, each host part refused example.com, example.net, example.org and their subdomains in lower, upper and mixed case with 2 and no curl call, also with `tr` absent from PATH or failing and under an inherited `nocasematch`, `readonly`, `declare -i` or `set -e`, and a host name outside the reserved names reached its probes. Under dash, stub runs of the current form refused every host name in each host part with 2 and the bash message before its probes; the block still ran `docker compose ps` and `sudo ss -tlnp` and exited 2. The first block records 2 for a missing `ss` only when nothing else was recorded, because none of its other parts needs `ss`, and 3 when `sudo ss -tlnp` runs and fails. Where sudoers sets `secure_path`, sudo looks `ss` up in that path instead of your PATH (the guide's cited sudo sudoers manual, secure_path entry), so the `command -v ss` check can refuse although sudo would find `ss`, or pass and then end with status 3 when sudo cannot run it.)
+## 5. Verify (REASONED: all Verify scenarios follow the cited Traefik and curl documentation; no live Docker/Traefik canary demonstration is recorded. The recorded 429 alone does not demonstrate limiter attribution, and the 429 was recorded before the flood probe took a guarded host and before the first block ran its parts in one subshell with one exit status. This metadata-only review has no authorized deployment fixture. The redirect, unauthenticated, body-size and flood requests take the app's host name on guarded `set --` lines that refuse example.com, example.net, example.org and their subdomains. The repository gate suite's bash -n and ShellCheck 0.11.0 passes over every block cover the current forms of the three blocks. Stub runs on 2026-10-31 with Bash 5.3.9, stub curl, docker, sudo, rm and ss and no network ran the guards and every exit status, on the current forms of the second and third blocks and on the earlier form of the first, which lowercased the host with `tr` before refusing reserved names; no Traefik answered them. The first block now refuses a reserved name under bash's `nocasematch` option instead of through `tr`, and each of its host parts refuses with 2, saying the block needs bash, when `shopt` fails, as it does in dash. That current form is covered by stub runs on 2026-11-01 with stub curl, docker, sudo, head, rm and ss and no network. In bash, each host part refused example.com, example.net, example.org and their subdomains in lower, upper and mixed case with 2 and no curl call, also with `tr` absent from PATH or failing and under an inherited `nocasematch`, `readonly`, `declare -i` or `set -e`, and a host name outside the reserved names reached its probes. Under dash, stub runs of the current form refused every host name in each host part with 2 and the bash message before its probes; the block still ran `docker compose ps` and `sudo ss -tlnp` and exited 2. The first block records 2 for a missing `ss` only when nothing else was recorded, because none of its other parts needs `ss`, and 3 when `sudo ss -tlnp` runs and fails. Where sudoers sets `secure_path`, sudo looks `ss` up in that path instead of your PATH (the guide's cited sudo sudoers manual, secure_path entry), so the `command -v ss` check can refuse although sudo would find `ss`, or pass and then end with status 3 when sudo cannot run it. Stub runs on 2026-11-29 in bash 5.3.9, with stub curl, docker, sudo and ss and no network, compared the earlier size-check form, which wrote fixed `/tmp/under.bin` and `/tmp/over.bin` files, with the current form, which writes them in a new `mktemp -d` directory under `${TMPDIR:-/tmp}`. Every `/tmp` in both forms was mapped to a scratch directory, so neither form wrote to the real `/tmp`. Both forms exited 0 for an 11M 413 after a 200 control, 0 for an 11M 200, which this block leaves unclassified, and 3 for curl exit 7 on both bodies, with the same output apart from the file paths. The current form left a planted `under.bin`, and an `over.bin` symlink to a victim file, unchanged in the mapped `/tmp` and under a set `TMPDIR`, while the earlier form overwrote the victim and deleted both. With `TMPDIR` naming a missing directory, the current form reported the `mktemp` failure, sent no body and exited 3; with a readonly `sizedir` it refused that part with 2 before its probes. Interrupted by SIGINT, SIGTERM or SIGHUP during the 11M request, both forms ended by that signal, and only the current form removed its files.)
 
 ```bash
 (                                       # the whole block in one subshell, so one exit status covers every part of it
@@ -13253,14 +13356,24 @@ than the client, so set it explicitly if you want a per-client cap.
     esac
     shopt -u nocasematch   # every match below compares letter case exactly again
     case "$2" in *REPLACE_WITH_*|""|*[[:cntrl:]]*) echo "substitute the admin password on the set -- line above; not probing"; exit 2 ;; esac
+    { unset -n sizedir && unset -v sizedir; } 2>/dev/null || { echo "cannot clear sizedir in this shell; not probing"; exit 2; }   # the size checks keep their private directory's path in sizedir, so a nameref'd sizedir from your shell is cleared here and a readonly one is refused
     set -- "$1" "${2//\\/\\\\}"
     set -- "$1" "${2//\"/\\\"}"
     set -- "$1" "$2" 0                  # the 3rd value is this part's status so far, ranked as above
-    if head -c 1M /dev/zero > /tmp/under.bin && head -c 11M /dev/zero > /tmp/over.bin; then
-      printf 'user = "admin:%s"\n' "$2" | curl -q -g -s -o /dev/null -w '%{http_code}\n' --config - --data-binary @/tmp/under.bin "https://$1/"
+    if sizedir=$(mktemp -d "${TMPDIR:-/tmp}/verify-size.XXXXXX"); then   # a new private directory, never a fixed name in a shared /tmp that another local user could create or symlink first
+      trap 'rm -f -- "$sizedir/under.bin" "$sizedir/over.bin"; rmdir -- "$sizedir"' EXIT   # set only once the directory exists, so every later exit removes it
+      trap 'exit 129' HUP; trap 'exit 131' QUIT; trap 'exit 143' TERM   # a hangup, Ctrl-\ or termination ends this part through the EXIT trap above
+      trap 'rm -f -- "$sizedir/under.bin" "$sizedir/over.bin"; rmdir -- "$sizedir"; trap - EXIT INT; kill -INT "$BASHPID"' INT   # Ctrl-C removes them too, then ends this part by the same signal, so the whole block stops as before instead of carrying on
+    else
+      echo "mktemp exit $?: no private directory could be created in ${TMPDIR:-/tmp}, so the size checks did not run; inconclusive"; set -- "$1" "$2" 3
+      sizedir=""
+    fi
+    if [ -z "$sizedir" ]; then :   # mktemp failed and was reported above, so nothing is written
+    elif head -c 1M /dev/zero > "$sizedir/under.bin" && head -c 11M /dev/zero > "$sizedir/over.bin"; then
+      printf 'user = "admin:%s"\n' "$2" | curl -q -g -s -o /dev/null -w '%{http_code}\n' --config - --data-binary @"$sizedir/under.bin" "https://$1/"
                                        # positive control: under the limit, expect the app's own normal response (a 2xx, or its own 404/redirect), never 413; a 401 means the credentials, not the size limit, were exercised and a 000 means transport failed, either of which voids the control
       case "$?" in 0) ;; *) echo "curl exit $?: the 1M request failed; inconclusive"; set -- "$1" "$2" 3 ;; esac
-      printf 'user = "admin:%s"\n' "$2" | curl -q -g -s -o /dev/null -w '%{http_code}\n' --config - --data-binary @/tmp/over.bin  "https://$1/"
+      printf 'user = "admin:%s"\n' "$2" | curl -q -g -s -o /dev/null -w '%{http_code}\n' --config - --data-binary @"$sizedir/over.bin"  "https://$1/"
                                        # 413. Credentials matter: app-body runs after app-auth, so an
                                        # unauthenticated probe is counted by app-rate/app-inflight but stops
                                        # at 401 before app-body buffers it. A backend with its own limit
@@ -13268,10 +13381,13 @@ than the client, so set it explicitly if you want a per-client cap.
                                        # environment with app-body removed
       case "$?" in 0) ;; *) echo "curl exit $?: the 11M request failed; inconclusive"; set -- "$1" "$2" 3 ;; esac
     else
-      echo "head could not create /tmp/under.bin and /tmp/over.bin, so the size checks did not run; inconclusive"; set -- "$1" "$2" 3
+      echo "head could not create $sizedir/under.bin and $sizedir/over.bin, so the size checks did not run; inconclusive"; set -- "$1" "$2" 3
     fi
-    rm -f /tmp/under.bin /tmp/over.bin
-    case "$?" in 0) ;; *) echo "rm exit $?: /tmp/under.bin and /tmp/over.bin could not be removed; inconclusive"; set -- "$1" "$2" 3 ;; esac
+    if [ -n "$sizedir" ]; then
+      rm -f -- "$sizedir/under.bin" "$sizedir/over.bin" && rmdir -- "$sizedir"
+      case "$?" in 0) ;; *) echo "rm or rmdir exit $?: $sizedir or the files in it could not be removed; inconclusive"; set -- "$1" "$2" 3 ;; esac
+      trap - EXIT HUP INT QUIT TERM   # removed or reported above, so the exit below does not try again
+    fi
     exit "$3"
   )
   case "$?:$1" in 0:*) ;; 2:0) set -- 2 ;; 2:*) ;; *) set -- 3 ;; esac   # fold that part's status into the block's, ranked as above
@@ -13491,7 +13607,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-08",
   "documentation_checked": "2026-09",
-  "body_sha256": "68a57a292487e7116343504444c6caffc8b1193012efc01bfa56fdbe78e9e283",
+  "body_sha256": "f2d95e7fe14b130f5af205eb72305ca08fad822571b7ef5c98c188ba482d62b2",
   "components": {
     "traefik-v3": {
       "name": "Traefik v3 documentation",
@@ -14194,7 +14310,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Django documentation 6.1, Python http.server documentation 3.14.4, Python http.server source v3.14.10, Python standard library documentation 3.14, CPython ssl source and documentation v3.14.10, CPython ssl source v3.14.9, and CPython secrets documentation and source v3.14.10, plus 8 more recorded bases; 5 further sources are pinned to a commit and 6 carry no recorded version. Metadata reviewed 2026-11-06; documentation checked September 2026. The guide records 24 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against Django documentation 6.1, Python http.server documentation 3.14.4, Python http.server source v3.14.10, Python standard library documentation 3.14, CPython ssl source and documentation v3.14.10, CPython ssl source v3.14.9, and CPython secrets documentation and source v3.14.10, plus 8 more recorded bases; 5 further sources are pinned to a commit and 6 carry no recorded version. Metadata reviewed 2026-11-06; documentation checked September 2026. The guide records 27 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -14240,6 +14356,8 @@ Render's load balancer terminates inbound HTTPS and forwards HTTP to the web ser
 ## 2. Django settings for HTTPS
 
 ```python
+DEBUG = False                            # never True in production: debug pages leak source excerpts, local variables and settings
+ALLOWED_HOSTS = ["app.example.com"]      # your public host names only; '*' matches any Host and leaves validating it to you
 SECURE_SSL_REDIRECT = True
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")  # only behind a proxy that STRIPS the client's value and sets its own
 SESSION_COOKIE_SECURE = True
@@ -14247,6 +14365,8 @@ CSRF_COOKIE_SECURE = True
 SECURE_HSTS_SECONDS = 3600               # start small; raise to 31536000 (1 year) after HTTPS is confirmed working
 SECURE_HSTS_INCLUDE_SUBDOMAINS = False   # True ONLY after every subdomain also serves valid HTTPS; the commitment is irreversible for SECURE_HSTS_SECONDS
 ```
+
+Django 6.1's deployment checklist says you must never enable debug in production, because debug pages leak excerpts of your source code, local variables and settings; `DEBUG` defaults to `False`, so set it explicitly in production settings in case development settings turned it on. `ALLOWED_HOSTS` (default: an empty list) lists the host names the site may serve, as a guard against HTTP Host header attacks; a value of `'*'` matches anything and leaves validating the Host header to you, and code that reads the Host header from `request.META` directly bypasses this check. With `DEBUG = False`, an empty `ALLOWED_HOSTS` makes Django return every request as "Bad Request (400)".
 
 `SECURE_PROXY_SSL_HEADER` must be set only when a proxy you control, or a managed platform that reliably guarantees this, strips any client-supplied `X-Forwarded-Proto` from every request and sets it itself from the real connection scheme; otherwise a client can spoof it and make Django treat plain HTTP as HTTPS. Leave it unset if you are not behind such a proxy, and confirm the app is reachable only through that proxy, not directly. Run `python manage.py check --deploy` and fix what it reports.
 
@@ -14363,6 +14483,8 @@ Reach it through an SSH tunnel, including one that runs over your tailnet, never
 )
 ```
 
+REASONED: Django `DEBUG` and `ALLOWED_HOSTS` checks for section 2, from Django 6.1's settings, system-check and `django-admin` references cited below; no Django project is available here, so no run is recorded. In the project's directory, with the production settings module loaded, run `python manage.py shell --no-imports -c "from django.conf import settings; print(repr(settings.DEBUG), '*' in settings.ALLOWED_HOSTS, len(settings.ALLOWED_HOSTS))"`, which prints three values and no host names or secrets. `--no-imports` turns off the automatic imports the cited page documents for `shell`, so they add nothing to the output, and `repr` prints a string value such as `'False'` with its quotes, which is not the fixed state. The fixed state is exactly `False False` followed by a number of 1 or more. A first value of `True` is the exposed state for `DEBUG`. A second value of `True` means `'*'` is listed, which leaves Host validation to you and is the exposed state by this guide's advice. A count of `0` is the exposed state for `ALLOWED_HOSTS`. A traceback, an import error, no output or any other output is inconclusive, never a pass. Then run `python manage.py check --deploy`: output naming `security.W018` ("You should not have DEBUG set to True in deployment.") or `security.W020` ("ALLOWED_HOSTS must not be empty in deployment.") is the exposed state. Its silence on both is not a pass by itself, because a run that fails to load the settings names neither warning, and W020, by its wording, covers only an empty list, not `'*'`; read it only alongside the `shell` line above, and only when it ran to completion without an error. Both commands read the settings they load, so they do not show that the deployed process uses the same settings module.
+
 ## Sources (checked September 2026)
 
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
@@ -14371,6 +14493,10 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Gunicorn documentation (settings reference: bind, certfile, keyfile, ca_certs): https://gunicorn.org/reference/settings/
 - Uvicorn settings reference: https://github.com/Kludex/uvicorn/blob/5ac6265a01ff6dcadb0e4250152c3deaf8a168a9/docs/settings.md
 - Django deployment checklist: https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
+- Django `DEBUG` setting, default `False`, never deploy with it on (6.1, checked November 2026): https://docs.djangoproject.com/en/6.1/ref/settings/#debug
+- Django `ALLOWED_HOSTS` setting, Host header validation and empty default (6.1, checked November 2026): https://docs.djangoproject.com/en/6.1/ref/settings/#allowed-hosts
+- Django system checks run by `check --deploy`, including `security.W018` and `security.W020` (6.1, checked November 2026): https://docs.djangoproject.com/en/6.1/ref/checks/#security
+- Django `django-admin` `check --deploy` and `shell --command` (6.1, checked November 2026): https://docs.djangoproject.com/en/6.1/ref/django-admin/#cmdoption-check-deploy
 - argon2-cffi: https://argon2-cffi.readthedocs.io/en/stable/
 - argon2-cffi PasswordHasher, hash and verify mismatch example (25.1.0, checked October 2026): https://github.com/hynek/argon2-cffi/blob/25.1.0/README.md#L11-L28
 - Python bcrypt hashpw, gensalt and checkpw example (commit 2b4ba9ac84df972e8e81311d09559af8dc82ef33, checked October 2026): https://github.com/pyca/bcrypt/blob/2b4ba9ac84df972e8e81311d09559af8dc82ef33/README.rst#L62-L76
@@ -14517,6 +14643,9 @@ Claims (full source mapping in the JSON block below):
 - django-cookies (REASONED; django): Set SESSION_COOKIE_SECURE and CSRF_COOKIE_SECURE true.
 - django-hsts (REASONED; django): Guide advice: begin HSTS at 3600 seconds and include-subdomains false; raise duration and scope only after valid HTTPS is confirmed.
 - deploy-check (REASONED; django): The Django deployment checklist says to run manage.py check --deploy. Guide advice: fix its findings.
+- django-debug (REASONED; django): Set DEBUG = False in production; Django 6.1 says never to deploy with DEBUG on, as debug pages leak source excerpts, local variables and settings. check --deploy reports security.W018 when DEBUG is True.
+- django-hosts (REASONED; django): Set ALLOWED_HOSTS to the site's host names; it guards against HTTP Host header attacks, a wildcard leaves Host validation to you, and with DEBUG False an empty list returns 400 for every request. check --deploy reports security.W020 when it is empty.
+- verify-django-settings (REASONED; django): Guide advice: manage.py shell -c printing DEBUG, whether a wildcard is in ALLOWED_HOSTS and its length must print False False and 1 or more; anything else, including errors or no output, is not a pass. check --deploy naming W018 or W020 is exposed, but its silence alone is not a pass.
 - password (REASONED; django, argon, argon-api, bcrypt-api): Keep Django's built-in hashing; do not replace it with custom code (guide advice). For Flask/FastAPI apps implementing local password accounts, this guide advises account storage and argon2-cffi or bcrypt under authentication.md's constraints; argon2-cffi 25.1.0's PasswordHasher.verify raises VerifyMismatchError on mismatch, and these APIs do not establish framework user-store capabilities.
 - secrets (REASONED; django, stdlib-docs, cpython-secrets): Generate secrets.token_urlsafe(32) and load secrets from the environment (guide advice); 32 counts random input bytes and is this guide's example choice, not a universal size. CPython v3.14.10 uses DEFAULT_ENTROPY (32 bytes) when omitted or None, but that default may change, including in maintenance releases.
 - credential-extraction (REASONED; fastapi): FastAPI security helpers extract credentials and declare schemes; presence/scheme checks do not verify signature, issuer, audience or expiry.
@@ -14538,13 +14667,17 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-06",
   "documentation_checked": "2026-09",
-  "body_sha256": "f245f70292dc45a27a68f660be052322d7d15889101e77d866267345684f63bf",
+  "body_sha256": "dd5ca95f25d7065618f4c05c1c8f54f2a70bfc1394f6d934a1ee924aee51e438",
   "components": {
     "django": {
       "name": "Django documentation",
       "basis": "6.1",
       "sources": {
-        "s7289e1c111ae": "https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/"
+        "s7289e1c111ae": "https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/",
+        "sdad568b908d4": "https://docs.djangoproject.com/en/6.1/ref/settings/#debug",
+        "sb6ca09be0c98": "https://docs.djangoproject.com/en/6.1/ref/settings/#allowed-hosts",
+        "s2f10535d1755": "https://docs.djangoproject.com/en/6.1/ref/checks/#security",
+        "s70ca478a857d": "https://docs.djangoproject.com/en/6.1/ref/django-admin/#cmdoption-check-deploy"
       }
     },
     "python": {
@@ -14810,6 +14943,9 @@ Claims (full source mapping in the JSON block below):
     "django-cookies": {"text": "Set SESSION_COOKIE_SECURE and CSRF_COOKIE_SECURE true.", "components": ["django"], "sources": ["django:s7289e1c111ae"], "status": "REASONED"},
     "django-hsts": {"text": "Guide advice: begin HSTS at 3600 seconds and include-subdomains false; raise duration and scope only after valid HTTPS is confirmed.", "components": ["django"], "sources": ["django:s7289e1c111ae"], "status": "REASONED"},
     "deploy-check": {"text": "The Django deployment checklist says to run manage.py check --deploy. Guide advice: fix its findings.", "components": ["django"], "sources": ["django:s7289e1c111ae"], "status": "REASONED"},
+    "django-debug": {"text": "Set DEBUG = False in production; Django 6.1 says never to deploy with DEBUG on, as debug pages leak source excerpts, local variables and settings. check --deploy reports security.W018 when DEBUG is True.", "components": ["django"], "sources": ["django:s7289e1c111ae", "django:sdad568b908d4", "django:s2f10535d1755"], "status": "REASONED"},
+    "django-hosts": {"text": "Set ALLOWED_HOSTS to the site's host names; it guards against HTTP Host header attacks, a wildcard leaves Host validation to you, and with DEBUG False an empty list returns 400 for every request. check --deploy reports security.W020 when it is empty.", "components": ["django"], "sources": ["django:s7289e1c111ae", "django:sb6ca09be0c98", "django:sdad568b908d4", "django:s2f10535d1755"], "status": "REASONED"},
+    "verify-django-settings": {"text": "Guide advice: manage.py shell -c printing DEBUG, whether a wildcard is in ALLOWED_HOSTS and its length must print False False and 1 or more; anything else, including errors or no output, is not a pass. check --deploy naming W018 or W020 is exposed, but its silence alone is not a pass.", "components": ["django"], "sources": ["django:s70ca478a857d", "django:sb6ca09be0c98", "django:sdad568b908d4", "django:s2f10535d1755"], "status": "REASONED"},
     "password": {"text": "Keep Django's built-in hashing; do not replace it with custom code (guide advice). For Flask/FastAPI apps implementing local password accounts, this guide advises account storage and argon2-cffi or bcrypt under authentication.md's constraints; argon2-cffi 25.1.0's PasswordHasher.verify raises VerifyMismatchError on mismatch, and these APIs do not establish framework user-store capabilities.", "components": ["django", "argon", "argon-api", "bcrypt-api"], "sources": ["django:s7289e1c111ae", "argon:s685ac81e6157", "argon-api:s193f86db0a79", "bcrypt-api:s340a2923b6da"], "status": "REASONED"},
     "secrets": {"text": "Generate secrets.token_urlsafe(32) and load secrets from the environment (guide advice); 32 counts random input bytes and is this guide's example choice, not a universal size. CPython v3.14.10 uses DEFAULT_ENTROPY (32 bytes) when omitted or None, but that default may change, including in maintenance releases.", "components": ["django", "stdlib-docs", "cpython-secrets"], "sources": ["django:s7289e1c111ae", "stdlib-docs:s971d128efc65", "stdlib-docs:sdad376a711c3", "cpython-secrets:s416f4713b5f7", "cpython-secrets:sfb3ebebb7112", "cpython-secrets:sfd1f5e77a0e1"], "status": "REASONED"},
     "credential-extraction": {"text": "FastAPI security helpers extract credentials and declare schemes; presence/scheme checks do not verify signature, issuer, audience or expiry.", "components": ["fastapi"], "sources": ["fastapi:s077aff608a5c"], "status": "REASONED"},
@@ -35489,7 +35625,7 @@ The Erlang cookie is a shared secret granting powerful node and CLI access. On t
 
 Restart the node through your deployment's service manager after applying listener configuration, including the separate epmd lifecycle change where needed.
 
-## 5. Verify (REASONED: all checks 1-9, their fences, instructions, expected outcomes and authoring-record tables in this section; a live RabbitMQ stand-up opens a listener; the authoring host forbids that without an isolated network namespace, and none was available. No live exposed/fixed broker, external vantage, allowed administration/application/cluster peers, matching cookies, broker logs or multi-node TLS comparison was established. Per the guide's cited sources this declaration lists in four parts, the exposed and fixed outcomes are those stated at each step. The guide's cited sources this declaration lists (1 of 4): RabbitMQ access control, guest restrictions, interactive user creation, and resource permissions; RabbitMQ virtual hosts and logical isolation; RabbitMQ CLI user, vhost, permission, and tag commands; RabbitMQ management listeners, HTTPS, and roles. The guide's cited sources this declaration lists (2 of 4): RabbitMQ HTTP API authentication and endpoints; RabbitMQ TLS, peer verification, certificate usage, and verification depth; RabbitMQ networking, epmd lifecycle, private bindings, and distribution ports; RabbitMQ diagnostics, remote node selection, and authenticated ping. The guide's cited sources this declaration lists (3 of 4): RabbitMQ CLI authentication and Erlang cookie handling; RabbitMQ definitions imports, sensitive exports, and export transformations; RabbitMQ administration CLI v2 configuration and TLS flags; RabbitMQ inter-node TLS (distribution over TLS); Erlang/OTP 27 distribution over TLS; RabbitMQ queues, durability, and exclusive queue behaviour. The guide's cited sources this declaration lists (4 of 4): RabbitMQ channel exceptions and access-refused errors; Pika TLS context and client certificate example; Pika connection parameters; Pika blocking connection and channel methods; Pika authentication and authorization exceptions; curl password prompts, TLS validation, and diagnostic flags. The exposed and fixed outcomes (1 of 2) per the guide's cited sources this declaration lists: excessive grants and forbidden connections versus scoped grants and denied connections with successful authorized controls; wildcard or public listeners and broad cookie modes versus private bindings and owner-only cookies. The exposed and fixed outcomes (2 of 2) per the guide's cited sources this declaration lists: optional versus required client certificates; unwanted versus approved definitions; plaintext versus authenticated TLS distribution; unrestricted versus tenant-scoped topic operations. Marking review ran 19 Bash blocks through bash -n and ShellCheck 0.11.0 with no findings, and an SC2086 canary produced its expected diagnostic. Stub-only Verify execution exercised argument dispatch and 32 guard refusals under bash -u, printing the corresponding refusal without external commands; valid substitutions reached only stubs. Any run recorded here of check 2's block covered an earlier form, without its check for a missing ss. Its current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by local stub runs in which its ss part exited 0, 3 and 2 with ss passing, failing and missing. In a clean shell the block's own status stayed its last command's, and under an inherited set -e the first command or part that failed ended the pasted block with its status. Both embedded Python programs parsed in an earlier form, without the status 3 exception handlers and check 7's status 3 arm for a non-object export, and neither current form was re-run; the TOML example and four INI key/value structures parsed, without native schema validation. The reduced-export overwrite guard reached a stub for an absent path and refused both an existing file and a dangling symlink. The bash -n, ShellCheck and stub runs recorded here covered the section 1 reduced-export block and the guarded blocks of checks 3 to 6 in an earlier form, whose overwrite and placeholder refusals exited with status 1; none was re-run on the current form, whose refusals exit with status 2. That earlier form of checks 5 and 6 also exited with status 1 after a failed positive control, a certificate-absent run that exited 0 or an unexpected Python exception, where the current form exits with status 3 unless check 6 already reported an unexpected allow, which keeps status 1. Seven reduced-export JSON fixtures printed the empty-sections success, not a definitions object, or review required for each of the five nonempty sections. Those fixture runs and the bash -n and ShellCheck runs of check 7 covered an earlier form, which exited with status 1 for a non-object export or an unreadable or malformed file; none was re-run on the current form, which exits with status 3 there and keeps status 1 for review required. These local results do not demonstrate broker behaviour. Native RabbitMQ configuration parsing was not run in the October 2026 marking review and remains an open gap. All original absence statements and local-check counts below are historical authoring records, not new host observations; the original test receipts were not reauthenticated.)
+## 5. Verify (REASONED: all checks 1-9, their fences, instructions, expected outcomes and authoring-record tables in this section; a live RabbitMQ stand-up opens a listener; the authoring host forbids that without an isolated network namespace, and none was available. No live exposed/fixed broker, external vantage, allowed administration/application/cluster peers, matching cookies, broker logs or multi-node TLS comparison was established. Per the guide's cited sources this declaration lists in four parts, the exposed and fixed outcomes are those stated at each step. The guide's cited sources this declaration lists (1 of 4): RabbitMQ access control, guest restrictions, interactive user creation, and resource permissions; RabbitMQ virtual hosts and logical isolation; RabbitMQ CLI user, vhost, permission, and tag commands; RabbitMQ management listeners, HTTPS, and roles. The guide's cited sources this declaration lists (2 of 4): RabbitMQ HTTP API authentication and endpoints; RabbitMQ TLS, peer verification, certificate usage, and verification depth; RabbitMQ networking, epmd lifecycle, private bindings, and distribution ports; RabbitMQ diagnostics, remote node selection, and authenticated ping. The guide's cited sources this declaration lists (3 of 4): RabbitMQ CLI authentication and Erlang cookie handling; RabbitMQ definitions imports, sensitive exports, and export transformations; RabbitMQ administration CLI v2 configuration and TLS flags; RabbitMQ inter-node TLS (distribution over TLS); Erlang/OTP 27 distribution over TLS; RabbitMQ queues, durability, and exclusive queue behaviour. The guide's cited sources this declaration lists (4 of 4): RabbitMQ channel exceptions and access-refused errors; Pika TLS context and client certificate example; Pika connection parameters; Pika blocking connection and channel methods; Pika authentication and authorization exceptions; curl password prompts, TLS validation, and diagnostic flags. The exposed and fixed outcomes (1 of 2) per the guide's cited sources this declaration lists: excessive grants and forbidden connections versus scoped grants and denied connections with successful authorized controls; wildcard or public listeners, plaintext AMQP and broad cookie modes versus private bindings without 5672 and owner-only cookies. The exposed and fixed outcomes (2 of 2) per the guide's cited sources this declaration lists: optional versus required client certificates; unwanted versus approved definitions; plaintext versus authenticated TLS distribution; unrestricted versus tenant-scoped topic operations. Marking review ran 19 Bash blocks through bash -n and ShellCheck 0.11.0 with no findings, and an SC2086 canary produced its expected diagnostic. Stub-only Verify execution exercised argument dispatch and 32 guard refusals under bash -u, printing the corresponding refusal without external commands; valid substitutions reached only stubs. Any run recorded here of check 2's block covered an earlier form, without its check for a missing ss. Its current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by local stub runs in which its ss part exited 0, 3 and 2 with ss passing, failing and missing. In a clean shell the block's own status stayed its last command's, and under an inherited set -e the first command or part that failed ended the pasted block with its status. Both embedded Python programs parsed in an earlier form, without the status 3 exception handlers and check 7's status 3 arm for a non-object export, and neither current form was re-run; the TOML example and four INI key/value structures parsed, without native schema validation. The reduced-export overwrite guard reached a stub for an absent path and refused both an existing file and a dangling symlink. The bash -n, ShellCheck and stub runs recorded here covered the section 1 reduced-export block and the guarded blocks of checks 3 to 6 in an earlier form, whose overwrite and placeholder refusals exited with status 1; none was re-run on the current form, whose refusals exit with status 2. That earlier form of checks 5 and 6 also exited with status 1 after a failed positive control, a certificate-absent run that exited 0 or an unexpected Python exception, where the current form exits with status 3 unless check 6 already reported an unexpected allow, which keeps status 1. Seven reduced-export JSON fixtures printed the empty-sections success, not a definitions object, or review required for each of the five nonempty sections. Those fixture runs and the bash -n and ShellCheck runs of check 7 covered an earlier form, which exited with status 1 for a non-object export or an unreadable or malformed file; none was re-run on the current form, which exits with status 3 there and keeps status 1 for review required. These local results do not demonstrate broker behaviour. Native RabbitMQ configuration parsing was not run in the October 2026 marking review and remains an open gap. All original absence statements and local-check counts below are historical authoring records, not new host observations; the original test receipts were not reauthenticated.)
 
 Historical authoring record: service behaviour was not demonstrated in the authoring environment. The original review recorded the nine service checks below as REASONED: RabbitMQ/Erlang binaries, `rabbitmqadmin`, Pika, Docker, and Podman were absent, and no broker or external peer test environment was supplied; this marking review does not reassert those historical host observations. Expected service outcomes remain REASONED from the Sources entries named in the section declaration.
 
@@ -36075,7 +36211,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-07",
   "documentation_checked": "2026-09",
-  "body_sha256": "3302113b933d3e62c7b2d97eed9a8bde5b170f9485c056be3d0473d7f9421de8",
+  "body_sha256": "98637f321fc1d5ed0c1279e2b157864a5fdf0f0d94813eca7b308e97fafcff73",
   "components": {
     "source": {
       "name": "RabbitMQ source",
@@ -60095,6 +60231,7 @@ The service facts come from the maintainer's vendor-source verification record d
 - [Onyx development Compose](https://github.com/onyx-dot-app/onyx/blob/a0370f232ba4e4625131fae518b86e5530e98ec5/deployment/docker_compose/docker-compose.dev.yml): API and backing-service publications, and its own header naming the two-file launch form.
 - [Onyx base Compose](https://github.com/onyx-dot-app/onyx/blob/a0370f232ba4e4625131fae518b86e5530e98ec5/deployment/docker_compose/docker-compose.yml): nginx publishing `${HOST_PORT_80:-80}:80` and `${HOST_PORT:-3000}:80`, and `web_server` carrying no host publication.
 - [Docker packet filtering and firewalls](https://docs.docker.com/engine/network/packet-filtering-firewalls/): published ports and firewall interaction.
+- [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/) (checked November 2026): container ports on bridge networks not accessible from outside the host unless published, and a `127.0.0.1` or `::1` host address limiting a published port to the Docker host in the default `nat` gateway mode. It also warns that in releases older than 28.0.0 hosts on the same L2 segment can reach ports published to localhost, and that in `nat-unprotected` mode unpublished container ports are also accessible using direct routing. By default remote hosts cannot reach container addresses directly, but the `allow-direct-routing` daemon option or a network's `com.docker.network.bridge.trusted_host_interfaces` option lets them reach published ports on container addresses, including a port published only to loopback.
 - [Compose networking](https://docs.docker.com/compose/how-tos/networking/): communication between services without host publication.
 - [Compose merge rules](https://docs.docker.com/reference/compose-file/merge/): merged port lists and `!reset`.
 - [Docker Compose ps](https://docs.docker.com/reference/cli/docker/compose/ps/): running service information and publication fields.
@@ -60196,14 +60333,14 @@ Claims (full source mapping in the JSON block below):
 - verify-native-limits (REASONED; searx, langserve, mem0, onyx): Intentionally anonymous private SearxNG/LangServe instead use authenticated ingress; exact selected Mem0/Onyx response codes and dashboard policy remain unverified.
 - verify-positive (REASONED; curl, localai, tei-docs, mem0, onyx): Authorized ingress request must return expected application body, paired with negative checks; 2xx alone, login page, errors or unreachable service cannot establish success.
 - verify-headers (REASONED; curl): Credential headers go on curl stdin under control-character guard; separate ingress/native credentials require both, not argv.
-- verify-browser (REASONED; mem0, onyx): An MFA-protected operation must be refused on a password-only attempt and succeed after the second factor; a direct forged identity header must be refused at the network boundary, a valid authenticated session must reach the app through the proxy, and a forged trusted header sent through it must not change the identity in the app log. Neither the MFA nor the header outcomes were demonstrated.
+- verify-browser (REASONED; mem0, onyx, docker): An MFA-protected operation must refuse a password-only attempt and succeed after the second factor (unsourced). A direct forged identity header must be refused at the network boundary (Docker port publishing sources reachability only). A valid session must reach the app through the proxy; a forged trusted header sent through it must not change the logged identity (unsourced). Not demonstrated.
 
 ````json
 {
   "schema": 1,
   "checked": "2026-10-20",
   "documentation_checked": "2026-09",
-  "body_sha256": "2abe580a8c2758cb8b58fc64242180ef241765689e1c7b8ef51964a3db3cd72b",
+  "body_sha256": "c22505f78623af11e13ba06e713ba11d5a460d4fa9bb8b4ed8a7648bf5c63651",
   "components": {
     "searx": {
       "name": "SearxNG documentation",
@@ -60402,7 +60539,8 @@ Claims (full source mapping in the JSON block below):
         "s351180c6678f": "https://docs.docker.com/engine/network/packet-filtering-firewalls/",
         "sae565a19136c": "https://docs.docker.com/compose/how-tos/networking/",
         "se716ad33db1f": "https://docs.docker.com/reference/compose-file/merge/",
-        "s3e97c2c250b6": "https://docs.docker.com/reference/cli/docker/compose/ps/"
+        "s3e97c2c250b6": "https://docs.docker.com/reference/cli/docker/compose/ps/",
+        "s1e53417c513d": "https://docs.docker.com/engine/network/port-publishing/"
       }
     },
     "grep": {
@@ -60473,7 +60611,7 @@ Claims (full source mapping in the JSON block below):
     "verify-native-limits": {"text": "Intentionally anonymous private SearxNG/LangServe instead use authenticated ingress; exact selected Mem0/Onyx response codes and dashboard policy remain unverified.", "components": ["searx", "langserve", "mem0", "onyx"], "sources": ["searx:s99812c56f9f8", "langserve:sa9fa1381b09a", "mem0:s37e3935419ed", "onyx:sc7649811ee67"], "status": "REASONED", "verify": [6]},
     "verify-positive": {"text": "Authorized ingress request must return expected application body, paired with negative checks; 2xx alone, login page, errors or unreachable service cannot establish success.", "components": ["curl", "localai", "tei-docs", "mem0", "onyx"], "sources": ["curl:s2b2686afaf41", "localai:sac7ce142c7f6", "tei-docs:s013618141267", "mem0:s37e3935419ed", "onyx:sc7649811ee67"], "status": "REASONED", "verify": [7]},
     "verify-headers": {"text": "Credential headers go on curl stdin under control-character guard; separate ingress/native credentials require both, not argv.", "components": ["curl"], "sources": ["curl:s2b2686afaf41"], "status": "REASONED", "verify": [6, 7]},
-    "verify-browser": {"text": "An MFA-protected operation must be refused on a password-only attempt and succeed after the second factor; a direct forged identity header must be refused at the network boundary, a valid authenticated session must reach the app through the proxy, and a forged trusted header sent through it must not change the identity in the app log. Neither the MFA nor the header outcomes were demonstrated.", "components": ["mem0", "onyx"], "sources": ["mem0:s37e3935419ed", "onyx:sc7649811ee67"], "status": "REASONED"}
+    "verify-browser": {"text": "An MFA-protected operation must refuse a password-only attempt and succeed after the second factor (unsourced). A direct forged identity header must be refused at the network boundary (Docker port publishing sources reachability only). A valid session must reach the app through the proxy; a forged trusted header sent through it must not change the logged identity (unsourced). Not demonstrated.", "components": ["mem0", "onyx", "docker"], "sources": ["mem0:s37e3935419ed", "onyx:sc7649811ee67", "docker:s1e53417c513d"], "status": "REASONED"}
   }
 }
 ````
@@ -66319,7 +66457,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against phpMyAdmin (no recorded version), Grafana v13.2.2, Prometheus v3.14.0, RedisInsight 3.8.0, Apache htpasswd 2.4, Apache httpd htpasswd source 2.4.69, and Moby port mapping source v28.3.3; 2 further sources are pinned to a commit and 6 carry no recorded version. Metadata reviewed 2026-10-18; documentation checked September 2026. The guide records 20 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against phpMyAdmin (no recorded version), Grafana v13.2.2, Prometheus v3.14.0, RedisInsight 3.8.0, Apache htpasswd 2.4, Apache httpd htpasswd source 2.4.69, and Moby port mapping source v28.3.3; 2 further sources are pinned to a commit and 6 carry no recorded version. Metadata reviewed 2026-10-18; documentation checked September 2026. The guide records 24 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -66342,6 +66480,7 @@ These control only the web login; MongoDB credentials go in `ME_CONFIG_MONGODB_U
 
 - First sign-in uses `admin`/`admin` and prompts for a new password; set a strong one immediately and create individual accounts for everyone else.
 - Disable anonymous access if it was enabled, and prefer SSO with MFA enforced at the identity provider.
+- Replace the shipped `secret_key` before adding any data source. Grafana v13.2.2's `defaults.ini` ships a fixed `secret_key` value under `[security]`, commented `# used for signing`, so by this guide's reading every install that does not override it shares that value. Grafana's configuration reference says `secret_key` is used for signing some data source settings like secrets and passwords and cannot be changed without requiring an update to data source settings to re-encode them. Its database-encryption page calls the `secret_key` attribute the key encryption key that encrypts Grafana's data encryption keys, so treat it as an encryption key, not only a signing key. Set your own long random value once, before the first data source, either as `secret_key` under `[security]` or as `GF_SECURITY_SECRET_KEY` (the documented `GF_<SECTION NAME>_<KEY>` override form) to keep it out of `grafana.ini`, and do not change it afterwards without that re-encoding. The same `defaults.ini` also ships that identical value as `secret_key` under `[secrets_manager.encryption.secret_key.v1]`, commented `# Used to encrypt data keys`. The pages this guide cites do not document that section or what changing its key does to existing data, so this guide gives no setting for it: know that it is there, and take its handling from Grafana's documentation for your release before you rely on the `[security]` change alone.
 - Native HTTPS in `grafana.ini`:
 
 ```ini
@@ -66364,9 +66503,24 @@ basic_auth_users:
 
 The same file carries TLS (`tls_server_config` with `cert_file` and `key_file`; see the Prometheus TLS guide below). Validate with `promtool check web-config web.yml`. Exporters and Alertmanager need the same treatment; see [observability-components.md](https://github.com/jposluns/secureconfig/blob/main/observability-components.md).
 
+Leave `--web.enable-admin-api` and `--web.enable-lifecycle` off; both default to `false` as of v3.14.0. The first enables the TSDB admin APIs under `/api/v1/admin/tsdb/`, which create snapshots, delete series and clean tombstones; the second enables `/-/reload` and `/-/quit`, which reload the configuration and shut Prometheus down over HTTP. Prometheus documents sending `SIGHUP` to the process as the other way to trigger a reload, so a configuration reload does not need the lifecycle flag.
+
 ## phpMyAdmin and pgAdmin
 
 Neither belongs on a public vhost. Serve them only behind the proxy-level TLS and authentication of your web server guide, restrict by source IP where the proxy supports it, and keep them updated; both are perennial exploit targets. pgAdmin in server mode has its own login; treat its accounts per [authentication.md](https://github.com/jposluns/secureconfig/blob/main/authentication.md).
+
+In phpMyAdmin's own configuration file (`config.inc.php` for a plain installation; other layouts are below), as its current documentation describes these settings (titled 5.2.4-dev when checked in November 2026), set an encryption key for cookie authentication, keep arbitrary-server login and passwordless login off, and turn root login off, since `AllowRoot` defaults to `true`:
+
+```php
+$cfg['blowfish_secret'] = sodium_hex2bin('REPLACE_WITH_64_HEX_DIGITS');   // hexadecimal form of 32 random bytes: the documentation says the key must be 32 bytes long
+$cfg['AllowArbitraryServer'] = false;              // the default; enabling it may allow users access to MySQL servers behind your firewall
+$cfg['Servers'][$i]['AllowRoot'] = false;          // in each server's block; the default is true
+$cfg['Servers'][$i]['AllowNoPassword'] = false;    // the default; keep it
+```
+
+The name `blowfish_secret` is historical: the documentation says the cookie authentication mode uses the Sodium extension to encrypt the cookies with this key. Generate your own key, for example with `openssl rand -hex 32` (this guide's advice; the cited pages give no generation command), and never copy either example key printed in phpMyAdmin's documentation, a 64-digit hexadecimal key and a 32-character string: those values are public, so a cookie encrypted with them is not protected. After the initial setup, remove the `setup` directory, and the `test` directory unless you are developing, from the phpMyAdmin installation, as its installation documentation advises.
+
+Put these lines in the configuration file phpMyAdmin loads last. The same installation documentation describes two other layouts. For the official Docker image, `PMA_ARBITRARY` allows entering a database server hostname on the login form (see `AllowArbitraryServer`), so leave it unset. In that image, `/etc/phpmyadmin/config.user.inc.php` is loaded after the configuration generated from environment variables and can override any configuration variable, so that is the file for these lines. `PMA_CONFIG_BASE64` and `PMA_USER_CONFIG_BASE64` replace `config.inc.php` and `config.user.inc.php` with their decoded contents. The page does not say whether a `config.inc.php` replaced through `PMA_CONFIG_BASE64` still loads `config.user.inc.php`, so if you set that variable, or mount your own `config.inc.php` into the container, the Verify check below does not read the file that applies. For the Debian and Ubuntu packages, the configuration file is maintained in `/etc/phpmyadmin` and may differ from the official documentation. If a file you edit includes or requires another file, by this guide's reading a value set in that file can apply instead of yours.
 
 ## Adminer
 
@@ -66381,6 +66535,8 @@ RedisInsight 3.8.0's default server configuration uses `RI_APP_HOST` with a fall
 ## Verify
 
 REASONED: the panel sources below support the host-side listener inventory in this paragraph, and Docker's pinned documentation supports explicit publish addresses and Linux firewall rules for publication. Docker documents IPv6-to-IPv4 mapping when no host IP is given, the bridge is IPv4-only and `--userland-proxy=true` (the default). The fetched Moby port-mapping source starts the userland proxy conditionally and listens on bound TCP sockets even without a proxy; these fetched sources do not establish NAT publication without a host listener. As this guide's assessment, a socket listing alone does not prove reachability. This host-side inventory is prose rather than part of the block below, because it runs on the panel's host and the block runs from outside your network. On the panel's host, run `ss -tlnp` and read every panel listener: each should be loopback (127.0.0.1) or a deliberately chosen private address. Also inspect the actual published addresses and ports (`docker ps` and the port mappings), and from outside your network probe any public backend mapping too: a protected frontend does not prove a separately published backend port is closed. No panel deployment or external test network is available here, so no listing is recorded.
+
+REASONED: host-side configuration checks for the Prometheus admin and lifecycle flags, Grafana's `[security]` `secret_key` and phpMyAdmin's settings, from the pinned Prometheus v3.14.0 and Grafana v13.2.2 sources and phpMyAdmin's current documentation cited below; the commands are general tooling, and no panel deployment is available here, so no run is recorded. Each check names its fixed state and the places it reads. Any other result is inconclusive, never a pass: empty output, an error, a process or file that is not found, a count printed after an error, or a setting that may come from a place the check does not read. Prometheus: on its host, `ps -ww -o args= -C prometheus` prints each running Prometheus command line in full; without `-ww`, `ps` can cut a line at the terminal width and drop trailing flags. `--web.enable-admin-api` or `--web.enable-lifecycle` anywhere in a printed line is the exposed state. The fixed state is one or more printed Prometheus command lines, each complete and none containing either flag. If you cannot tell that a line is complete, `tr '\0' ' ' < /proc/REPLACE_WITH_PROMETHEUS_PID/cmdline` prints that process's arguments with no width limit; a line you cannot confirm as complete is inconclusive. Empty output only means no process of that name was found (it may be stopped, renamed or in a container, where your container tooling shows its arguments instead), so it proves nothing. This check reads only the command line, where the pinned `main.go` lines declare both flags. Grafana: `grep -c '^secret_key *= *[^ ]' grafana.ini` counts set `secret_key` lines without printing their values; lines commented out with `;` or `#` do not count. Run it on the `grafana.ini` the running Grafana loads: `tr '\0' ' ' < /proc/REPLACE_WITH_GRAFANA_PID/cmdline` shows any configuration-file argument it was started with, and a count from a file you cannot tie to the running process is inconclusive. As root, `tr '\0' '\n' < /proc/REPLACE_WITH_GRAFANA_PID/environ | grep -c '^GF_SECURITY_SECRET_KEY=.'` counts a non-empty environment override, also without printing it. Both counts at 0 is the exposed state, running on the value shipped in `defaults.ini`. The fixed state is an environment count of 1, or a `grafana.ini` count of 1 or more, once you confirm where you set it that the value is your own and not the one in `defaults.ini`; for `grafana.ini`, also confirm in your editor that a counted line sits under `[security]`, because other sections, such as external image storage, also have a `secret_key`. A `No such file` or permission error from either command is inconclusive; the `/proc` command then still prints 0, and that 0 is not a reading. These counts read only that `grafana.ini` and the process environment; a `secret_key` set in any other file reads as 0 here, the exposed reading, until you check that file the same way. This check does not cover the `[secrets_manager.encryption.secret_key.v1]` key described above. phpMyAdmin: the checks below read one file, called FILE here. For the official Docker image, FILE is `/etc/phpmyadmin/config.user.inc.php`, read inside the container by putting `docker exec REPLACE_WITH_PMA_CONTAINER` before each command; otherwise it is `config.inc.php` in the directory that holds your configuration, which for the Debian and Ubuntu packages is `/etc/phpmyadmin`. `grep -nE '^[[:space:]]*\$cfg.*(AllowArbitraryServer|AllowRoot|AllowNoPassword)' FILE` prints only lines that begin with `$cfg`, so lines commented out with `//` or `#` do not count; check by eye that no printed line sits inside a `/* ... */` block. The fixed state is all three settings printed, each as `false`, with an `AllowRoot` line for every server block. No `AllowRoot` line, or any of the three printed as `true`, is the exposed state. A missing `AllowArbitraryServer` or `AllowNoPassword` line is inconclusive, not the default, because a layer this grep does not read can set it. Next, `grep -cE '(include|require)' FILE` must print 0. A higher count is inconclusive: `grep -nE` with the same pattern shows those lines, and any of them that is not a comment means settings can come from a file this check does not read, so the whole phpMyAdmin reading stays inconclusive until you run the same greps on each included file and none of them sets these settings or the key to another value. For the Docker image, also run `docker exec REPLACE_WITH_PMA_CONTAINER sh -c 'echo "PMA_ARBITRARY=[${PMA_ARBITRARY-unset}]"'`: only `PMA_ARBITRARY=[unset]` is the fixed state, any other printed value, including an empty one, is the exposed state, and no output or an error is inconclusive. Also run `docker exec REPLACE_WITH_PMA_CONTAINER sh -c 'b=${PMA_CONFIG_BASE64+set}; echo "PMA_CONFIG_BASE64=[${b:-unset}]"'`, which prints whether the variable is set, never its contents. Only `PMA_CONFIG_BASE64=[unset]` is the fixed state. `PMA_CONFIG_BASE64=[set]`, even for an empty value, is inconclusive: the decoded contents then replace `config.inc.php`, this check does not read them, and the cited page does not say whether that file still loads FILE. No output or an error is inconclusive. A `config.inc.php` you mount into the container (see your `docker run` options or Compose file) is the same case and is also inconclusive. So in the Docker image this check reads only FILE, `PMA_ARBITRARY` and whether `PMA_CONFIG_BASE64` is set; it does not read the image's generated or replaced `config.inc.php`. The cited page does not say how the image numbers the server blocks it generates from environment variables, so there an `AllowRoot` line counts only once you confirm it applies to every server the login form offers. Then `grep -cE '^[[:space:]]*\$cfg\[.blowfish_secret.\][[:space:]]*=[[:space:]]*sodium_hex2bin\(.[0-9a-fA-F]{64}.\)' FILE` counts uncommented key lines in the form shown above, without printing the key. The second count, `grep -ciF 'f16ce59f45714194371b48fe362072dc3b019da7861558cd4ad29e4d6fb13851' FILE`, counts lines holding the hexadecimal example key printed in phpMyAdmin's documentation. The third count, `grep -cF 'JOFw435365IScA&Q!cDugr!lSfuAz*OW' FILE`, counts lines holding the 32-character string example key printed on the same page. The fixed state is exactly 1 from the first count and 0 from each of the other two. A second or third count of 1 or more is the exposed state, since both example keys are public. A first count of 0 is never the fixed state: no such line or an unreplaced placeholder is the exposed state, and a key in any other form, such as a plain string, is inconclusive until you set your own key in the form shown above and rerun all three counts. A first count of 2 or more is inconclusive until you check by eye which line applies. No grep can tell whether a key was copied from anywhere else, so generate it as described above. Last, in the phpMyAdmin installation directory, `ls -d config.inc.php setup test` must list `config.inc.php`, which shows you are in the right directory, and report `No such file` for both `setup` and `test`. A listed `setup` or `test` directory is the exposed state, and an unlisted `config.inc.php` makes this part inconclusive, as it is for layouts that keep `config.inc.php` elsewhere. The cited pages do not name the installation directory inside the Docker image, so this check does not cover `setup` and `test` there, and that part reads inconclusive.
 
 REASONED: following block; panel sources below support the anonymous front-page/data-route checks and the authenticated data-route positive control, with the listener inventory and published-backend inspection in the section's first paragraph; that inspection follows the pinned Docker sources and this guide's assessment that a protected frontend or absent socket does not prove backend isolation. No panel deployment or external test network is available here; no live run is recorded. The comments give expected denial, exposure and inconclusive outcomes. The two `curl` checks take one panel's host name and protected path on a guarded `set --` line and refuse example.com, example.net, example.org and their subdomains. The block records each outcome and exits once: 2 if its guard refuses or curl is not installed, 3 if a request fails or the protected route answers 404 or a server error, and otherwise 0. A 401 or 403 is the pass; any other answer is printed for you to judge, because only its body or Location shows a dashboard or a login, so the block reports no finding itself and its last line says so. Run the `ss` listener inventory and the published address and port inspection (`docker ps` and the port mappings) on the panel's host. Run the two `curl` checks, their authenticated positive control and any probe of a published backend port from a second network against each panel's real hostname; a 200 that renders a dashboard, or any content past the login, without credentials is a finding, while a proxy, DNS, or TLS error is inconclusive, not a pass. The block's earlier form, which lowercased the host with `tr` before refusing reserved names, was checked on 2026-10-31 with bash -n and with curl stubs and no network, covering each status, a failed or inconclusive first request followed by a passing second one, and an inherited `readonly`, `declare -i` or `set -e`. Those stub runs covered the refusals of a missing marker, too few or too many values, a host name that is empty or a placeholder or has a scheme, port, trailing dot, `@`, `?`, `%`, `#` or space, an example.com, example.net or example.org host including `App.Example.COM`, and a path that is empty or a placeholder or has a leading slash or space, each with no curl call. ShellCheck 0.11.0 passed on that earlier form in the repository's gate suite, and no run of a form before it is recorded. The next form, which matches reserved names in any letter case through bash's `nocasematch` option instead of `tr`, was covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs on 2026-10-31 with curl stubs and no network. Those runs refused example.com, example.net, example.org and their subdomains in lower, upper and mixed case, including `App.Example.COM`, each with no curl call, also with `tr` absent from PATH and under an inherited `nocasematch`, `readonly`, `declare -i` or `set -e`, and did not refuse a host name outside those domains. Under dash, which lacks bash's `shopt`, stub runs of that form refused reserved and other host names alike with status 2 and its message that the block needs bash, with no curl call. The current form adds a `command -v curl` guard before the first request, which refuses with status 2 and no request when curl is not installed; no run of the current form is recorded, and that guard was not run.
 
@@ -66467,6 +66623,16 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Docker conditional IPv6-to-IPv4 userland-proxy mapping, at 4e9a5751518ed8223a8dcde53693badddd72604f (checked October 2026): https://github.com/docker/docs/blob/4e9a5751518ed8223a8dcde53693badddd72604f/content/manuals/engine/network/port-publishing.md#L60-L62
 - Docker Linux firewall rules for publication, at 4e9a5751518ed8223a8dcde53693badddd72604f (checked October 2026): https://github.com/docker/docs/blob/4e9a5751518ed8223a8dcde53693badddd72604f/content/manuals/engine/network/packet-filtering-firewalls.md#L11-L15
 - Moby port mapping at v28.3.3, conditional proxy startup and TCP listening without a proxy (checked October 2026): https://raw.githubusercontent.com/moby/moby/v28.3.3/libnetwork/drivers/bridge/port_mapping_linux.go
+- Prometheus `--web.enable-lifecycle` and `--web.enable-admin-api` both default to `false` (pinned tag v3.14.0, checked November 2026): https://github.com/prometheus/prometheus/blob/v3.14.0/cmd/prometheus/main.go#L460-L464
+- Prometheus TSDB admin APIs, not enabled unless `--web.enable-admin-api` is set (checked November 2026): https://prometheus.io/docs/prometheus/latest/querying/api/#tsdb-admin-apis
+- Prometheus reload and quit endpoints, disabled by default and enabled by `--web.enable-lifecycle`, and `SIGHUP` reload (checked November 2026): https://prometheus.io/docs/prometheus/latest/management_api/
+- Grafana shipped `secret_key` under `[security]` (pinned tag v13.2.2, checked November 2026): https://github.com/grafana/grafana/blob/v13.2.2/conf/defaults.ini#L479-L480
+- Grafana shipped `secret_key` under `[secrets_manager.encryption.secret_key.v1]`, the same value (pinned tag v13.2.2, checked November 2026): https://github.com/grafana/grafana/blob/v13.2.2/conf/defaults.ini#L2540-L2542
+- Grafana database encryption, `secret_key` as the key encryption key (checked November 2026): https://grafana.com/docs/grafana/latest/setup-grafana/configure-security/configure-database-encryption/
+- phpMyAdmin `blowfish_secret`, a 32-byte key for cookie encryption (documentation titled 5.2.4-dev, checked November 2026): https://docs.phpmyadmin.net/en/latest/config.html#cfg_blowfish_secret
+- phpMyAdmin `AllowArbitraryServer`, default `false` (documentation titled 5.2.4-dev, checked November 2026): https://docs.phpmyadmin.net/en/latest/config.html#cfg_AllowArbitraryServer
+- phpMyAdmin `AllowRoot`, default `true`, and `AllowNoPassword`, default `false` (documentation titled 5.2.4-dev, checked November 2026): https://docs.phpmyadmin.net/en/latest/config.html#cfg_Servers_AllowRoot
+- phpMyAdmin securing an installation, removing the setup and test directories; the same page documents the Docker image's `PMA_ARBITRARY`, `PMA_CONFIG_BASE64`, `PMA_USER_CONFIG_BASE64` and `config.user.inc.php`, and the Debian `/etc/phpmyadmin` layout (documentation titled 5.2.4-dev, checked November 2026): https://docs.phpmyadmin.net/en/latest/setup.html#securing-your-phpmyadmin-installation
 
 
 <!-- version-basis:start -->
@@ -66509,30 +66675,38 @@ Claims (full source mapping in the JSON block below):
 - grafana-mfa (REASONED; grafana): Guide advice: prefer SSO with MFA at the identity provider.
 - grafana-bind (REASONED; grafana-pin, go): Empty http_addr joins the port and binds all interfaces. Guide advice: set 127.0.0.1.
 - grafana-tls (REASONED; grafana): Native HTTPS uses server protocol=https, cert_file and cert_key.
+- grafana-secret-key (REASONED; grafana-pin, grafana): Grafana v13.2.2 defaults.ini ships one fixed secret_key value under security and again under secrets_manager.encryption.secret_key.v1. Grafana docs: secret_key signs data source secrets, is the key encryption key, and cannot change without re-encoding; GF_SECURITY_SECRET_KEY is the documented override form. Guide advice: set your own value before adding data sources.
 - prometheus-auth (REASONED; prometheus): Authentication defaults off; web.config.file supplies basic_auth_users with bcrypt hashes.
 - prometheus-bcrypt (REASONED; prometheus, htpasswd, httpd-source, owasp-source): Guide advice: use htpasswd -nB -C 12. Apache httpd 2.4.69 bare -B defaults to bcrypt cost 5, by this guide's comparison below OWASP's minimum work factor of 10 for legacy bcrypt.
 - prometheus-bind (REASONED; prometheus-pin): Default 0.0.0.0:9090. Guide advice: set --web.listen-address=127.0.0.1:9090.
 - prometheus-tls (REASONED; prometheus): web.yml tls_server_config cert_file/key_file enable TLS. Guide advice: validate with promtool check web-config.
+- prometheus-admin (REASONED; prometheus-pin, prometheus): --web.enable-admin-api and --web.enable-lifecycle default to false at v3.14.0. Prometheus docs: the admin flag enables TSDB admin APIs (snapshot, delete series, clean tombstones); the lifecycle flag enables /-/reload and /-/quit; SIGHUP also triggers a reload. Guide advice: leave both off.
 - database-panels (REASONED; phpmyadmin, pgadmin): Guide advice: keep phpMyAdmin/pgAdmin behind proxy TLS/auth, restrict source IPs where supported and keep updated.
+- phpmyadmin-config (REASONED; phpmyadmin): phpMyAdmin docs (titled 5.2.4-dev when checked): AllowArbitraryServer defaults false and may allow access to MySQL servers behind the firewall; AllowRoot defaults true; AllowNoPassword defaults false; cookie auth uses a 32-byte blowfish_secret with Sodium; remove the setup directory after initial setup. Guide advice: set these values.
 - pgadmin-login (REASONED; pgadmin): pgAdmin server mode has its own accounts/login.
 - adminer-login (REASONED; adminer): Adminer uses database credentials, not a separate account store; server-side connections expose even private databases to login attempts.
 - adminer-file (REASONED; adminer): Renaming Adminer is no access control. Adminer's site says to consider IP allowlisting, web-server password protection or security plugins such as OTP, that you can delete Adminer if not needed, and to update whenever Adminer reports a new version. Guide advice: require private access or proxy TLS/auth/MFA, updates and removal of unused copies.
 - verify-listeners (REASONED; grafana-pin, prometheus-pin, engine-pinned, moby-pinned): Inventory sockets and Docker publications; as this guide's assessment, a protected frontend or absent socket does not prove backend isolation or reachability. Docker documents explicit publish addresses and IPv6-to-IPv4 proxying when no host IP is given, the bridge is IPv4-only and --userland-proxy=true (default). Fetched sources do not establish NAT publication without a host listener; the fetched Moby TCP path listens even without a proxy.
 - verify-login (REASONED; mongo, grafana, prometheus, phpmyadmin, pgadmin, adminer): Guide advice: anonymous dashboard data is a finding; require denial or verified login challenge. Guide advice: arbitrary redirects and DNS/TLS/proxy errors are inconclusive.
 - verify-data (REASONED; mongo, grafana, prometheus, phpmyadmin, pgadmin, adminer): A 200 login shell proves nothing; require a known data route to succeed authorized and deny anonymous access; 404/server errors are inconclusive.
+- verify-panel-config (REASONED; prometheus-pin, grafana-pin, phpmyadmin): Fixed only when a complete Prometheus command line lacks both flags, Grafana's security secret_key or GF_SECURITY_SECRET_KEY holds your own value, and phpMyAdmin's last-loaded file sets all three settings false and a 64-hex key other than the documented example, with no include and no setup or test directory. Empty output, errors or unread layers are inconclusive.
 
 ````json
 {
   "schema": 1,
   "checked": "2026-10-18",
   "documentation_checked": "2026-09",
-  "body_sha256": "543ed661a8e72188040c7ce6f0654229360fe02c1c4efb14eb76b81bcdab96f7",
+  "body_sha256": "39dcbc171f68ec92baf1bc7114ef62c8b9205c12efad368dfa701064c69b5f09",
   "components": {
     "phpmyadmin": {
       "name": "phpMyAdmin",
       "basis": "unknown",
       "sources": {
-        "s5f6c8965c539": "https://www.phpmyadmin.net/docs/"
+        "s5f6c8965c539": "https://www.phpmyadmin.net/docs/",
+        "s9b1fa5dbac84": "https://docs.phpmyadmin.net/en/latest/config.html#cfg_blowfish_secret",
+        "s66533ae1ddac": "https://docs.phpmyadmin.net/en/latest/config.html#cfg_AllowArbitraryServer",
+        "s11836033d438": "https://docs.phpmyadmin.net/en/latest/config.html#cfg_Servers_AllowRoot",
+        "sdd23d21feb80": "https://docs.phpmyadmin.net/en/latest/setup.html#securing-your-phpmyadmin-installation"
       }
     },
     "grafana-pin": {
@@ -66541,14 +66715,17 @@ Claims (full source mapping in the JSON block below):
       "sources": {
         "s4c6ff3174e7e": "https://github.com/grafana/grafana/blob/v13.2.2/conf/defaults.ini#L49-L50",
         "sb00e234d0ddd": "https://github.com/grafana/grafana/blob/v13.2.2/pkg/api/http_server.go#L467-L469",
-        "sf14b29976adb": "https://github.com/grafana/grafana/blob/v13.2.2/pkg/api/http_server.go#L568"
+        "sf14b29976adb": "https://github.com/grafana/grafana/blob/v13.2.2/pkg/api/http_server.go#L568",
+        "s762dfd38d86d": "https://github.com/grafana/grafana/blob/v13.2.2/conf/defaults.ini#L479-L480",
+        "s2fe228a74364": "https://github.com/grafana/grafana/blob/v13.2.2/conf/defaults.ini#L2540-L2542"
       }
     },
     "prometheus-pin": {
       "name": "Prometheus",
       "basis": "v3.14.0",
       "sources": {
-        "s6d5f308b02a2": "https://github.com/prometheus/prometheus/blob/v3.14.0/cmd/prometheus/main.go#L424-L425"
+        "s6d5f308b02a2": "https://github.com/prometheus/prometheus/blob/v3.14.0/cmd/prometheus/main.go#L424-L425",
+        "s4694e760a152": "https://github.com/prometheus/prometheus/blob/v3.14.0/cmd/prometheus/main.go#L460-L464"
       }
     },
     "pgadmin": {
@@ -66570,7 +66747,8 @@ Claims (full source mapping in the JSON block below):
       "basis": "unknown",
       "sources": {
         "s7aa447405cc5": "https://grafana.com/docs/grafana/latest/setup-grafana/configure-grafana/",
-        "sc241e0772095": "https://grafana.com/docs/grafana/latest/setup-grafana/set-up-https/"
+        "sc241e0772095": "https://grafana.com/docs/grafana/latest/setup-grafana/set-up-https/",
+        "s7ba916b84371": "https://grafana.com/docs/grafana/latest/setup-grafana/configure-security/configure-database-encryption/"
       }
     },
     "prometheus": {
@@ -66578,7 +66756,9 @@ Claims (full source mapping in the JSON block below):
       "basis": "unknown",
       "sources": {
         "scce074c47e9c": "https://prometheus.io/docs/guides/basic-auth/",
-        "sc48b506cc29a": "https://prometheus.io/docs/guides/tls-encryption/"
+        "sc48b506cc29a": "https://prometheus.io/docs/guides/tls-encryption/",
+        "s2fc9ee617804": "https://prometheus.io/docs/prometheus/latest/querying/api/#tsdb-admin-apis",
+        "s2615a67d25b6": "https://prometheus.io/docs/prometheus/latest/management_api/"
       }
     },
     "adminer": {
@@ -66657,17 +66837,21 @@ Claims (full source mapping in the JSON block below):
     "grafana-mfa": {"text": "Guide advice: prefer SSO with MFA at the identity provider.", "components": ["grafana"], "sources": ["grafana:s7aa447405cc5"], "status": "REASONED"},
     "grafana-bind": {"text": "Empty http_addr joins the port and binds all interfaces. Guide advice: set 127.0.0.1.", "components": ["grafana-pin", "go"], "sources": ["grafana-pin:s4c6ff3174e7e", "grafana-pin:sb00e234d0ddd", "grafana-pin:sf14b29976adb", "go:s37204ff1b27c"], "status": "REASONED"},
     "grafana-tls": {"text": "Native HTTPS uses server protocol=https, cert_file and cert_key.", "components": ["grafana"], "sources": ["grafana:s7aa447405cc5", "grafana:sc241e0772095"], "status": "REASONED"},
+    "grafana-secret-key": {"text": "Grafana v13.2.2 defaults.ini ships one fixed secret_key value under security and again under secrets_manager.encryption.secret_key.v1. Grafana docs: secret_key signs data source secrets, is the key encryption key, and cannot change without re-encoding; GF_SECURITY_SECRET_KEY is the documented override form. Guide advice: set your own value before adding data sources.", "components": ["grafana-pin", "grafana"], "sources": ["grafana-pin:s762dfd38d86d", "grafana-pin:s2fe228a74364", "grafana:s7aa447405cc5", "grafana:s7ba916b84371"], "status": "REASONED"},
     "prometheus-auth": {"text": "Authentication defaults off; web.config.file supplies basic_auth_users with bcrypt hashes.", "components": ["prometheus"], "sources": ["prometheus:scce074c47e9c"], "status": "REASONED"},
     "prometheus-bcrypt": {"text": "Guide advice: use htpasswd -nB -C 12. Apache httpd 2.4.69 bare -B defaults to bcrypt cost 5, by this guide's comparison below OWASP's minimum work factor of 10 for legacy bcrypt.", "components": ["prometheus", "htpasswd", "httpd-source", "owasp-source"], "sources": ["prometheus:scce074c47e9c", "htpasswd:scde9004bb967", "httpd-source:sfed14ba2991a", "httpd-source:sf711558bdf3c", "httpd-source:s4aa0f7f341fb", "httpd-source:s4ec6b9b216dc", "httpd-source:s6952d96564d9", "owasp-source:s4531e65b6502"], "status": "REASONED"},
     "prometheus-bind": {"text": "Default 0.0.0.0:9090. Guide advice: set --web.listen-address=127.0.0.1:9090.", "components": ["prometheus-pin"], "sources": ["prometheus-pin:s6d5f308b02a2"], "status": "REASONED"},
     "prometheus-tls": {"text": "web.yml tls_server_config cert_file/key_file enable TLS. Guide advice: validate with promtool check web-config.", "components": ["prometheus"], "sources": ["prometheus:sc48b506cc29a"], "status": "REASONED"},
+    "prometheus-admin": {"text": "--web.enable-admin-api and --web.enable-lifecycle default to false at v3.14.0. Prometheus docs: the admin flag enables TSDB admin APIs (snapshot, delete series, clean tombstones); the lifecycle flag enables /-/reload and /-/quit; SIGHUP also triggers a reload. Guide advice: leave both off.", "components": ["prometheus-pin", "prometheus"], "sources": ["prometheus-pin:s4694e760a152", "prometheus:s2fc9ee617804", "prometheus:s2615a67d25b6"], "status": "REASONED"},
     "database-panels": {"text": "Guide advice: keep phpMyAdmin/pgAdmin behind proxy TLS/auth, restrict source IPs where supported and keep updated.", "components": ["phpmyadmin", "pgadmin"], "sources": ["phpmyadmin:s5f6c8965c539", "pgadmin:s2f7e33714435"], "status": "REASONED"},
+    "phpmyadmin-config": {"text": "phpMyAdmin docs (titled 5.2.4-dev when checked): AllowArbitraryServer defaults false and may allow access to MySQL servers behind the firewall; AllowRoot defaults true; AllowNoPassword defaults false; cookie auth uses a 32-byte blowfish_secret with Sodium; remove the setup directory after initial setup. Guide advice: set these values.", "components": ["phpmyadmin"], "sources": ["phpmyadmin:s9b1fa5dbac84", "phpmyadmin:s66533ae1ddac", "phpmyadmin:s11836033d438", "phpmyadmin:sdd23d21feb80"], "status": "REASONED"},
     "pgadmin-login": {"text": "pgAdmin server mode has its own accounts/login.", "components": ["pgadmin"], "sources": ["pgadmin:s2f7e33714435"], "status": "REASONED"},
     "adminer-login": {"text": "Adminer uses database credentials, not a separate account store; server-side connections expose even private databases to login attempts.", "components": ["adminer"], "sources": ["adminer:sb5eda9397b18"], "status": "REASONED"},
     "adminer-file": {"text": "Renaming Adminer is no access control. Adminer's site says to consider IP allowlisting, web-server password protection or security plugins such as OTP, that you can delete Adminer if not needed, and to update whenever Adminer reports a new version. Guide advice: require private access or proxy TLS/auth/MFA, updates and removal of unused copies.", "components": ["adminer"], "sources": ["adminer:sb5eda9397b18"], "status": "REASONED"},
     "verify-listeners": {"text": "Inventory sockets and Docker publications; as this guide's assessment, a protected frontend or absent socket does not prove backend isolation or reachability. Docker documents explicit publish addresses and IPv6-to-IPv4 proxying when no host IP is given, the bridge is IPv4-only and --userland-proxy=true (default). Fetched sources do not establish NAT publication without a host listener; the fetched Moby TCP path listens even without a proxy.", "components": ["grafana-pin", "prometheus-pin", "engine-pinned", "moby-pinned"], "sources": ["grafana-pin:s4c6ff3174e7e", "prometheus-pin:s6d5f308b02a2", "engine-pinned:sb3dacfbaf7e1", "engine-pinned:s1c82ff316a7e", "engine-pinned:sc244607b20e4", "moby-pinned:seaf4197aafaa"], "status": "REASONED"},
     "verify-login": {"text": "Guide advice: anonymous dashboard data is a finding; require denial or verified login challenge. Guide advice: arbitrary redirects and DNS/TLS/proxy errors are inconclusive.", "components": ["mongo", "grafana", "prometheus", "phpmyadmin", "pgadmin", "adminer"], "sources": ["mongo:s69ec4eee2c85", "grafana:s7aa447405cc5", "prometheus:scce074c47e9c", "phpmyadmin:s5f6c8965c539", "pgadmin:s2f7e33714435", "adminer:sb5eda9397b18"], "status": "REASONED", "verify": [1]},
-    "verify-data": {"text": "A 200 login shell proves nothing; require a known data route to succeed authorized and deny anonymous access; 404/server errors are inconclusive.", "components": ["mongo", "grafana", "prometheus", "phpmyadmin", "pgadmin", "adminer"], "sources": ["mongo:s69ec4eee2c85", "grafana:s7aa447405cc5", "prometheus:scce074c47e9c", "phpmyadmin:s5f6c8965c539", "pgadmin:s2f7e33714435", "adminer:sb5eda9397b18"], "status": "REASONED", "verify": [1]}
+    "verify-data": {"text": "A 200 login shell proves nothing; require a known data route to succeed authorized and deny anonymous access; 404/server errors are inconclusive.", "components": ["mongo", "grafana", "prometheus", "phpmyadmin", "pgadmin", "adminer"], "sources": ["mongo:s69ec4eee2c85", "grafana:s7aa447405cc5", "prometheus:scce074c47e9c", "phpmyadmin:s5f6c8965c539", "pgadmin:s2f7e33714435", "adminer:sb5eda9397b18"], "status": "REASONED", "verify": [1]},
+    "verify-panel-config": {"text": "Fixed only when a complete Prometheus command line lacks both flags, Grafana's security secret_key or GF_SECURITY_SECRET_KEY holds your own value, and phpMyAdmin's last-loaded file sets all three settings false and a 64-hex key other than the documented example, with no include and no setup or test directory. Empty output, errors or unread layers are inconclusive.", "components": ["prometheus-pin", "grafana-pin", "phpmyadmin"], "sources": ["prometheus-pin:s4694e760a152", "grafana-pin:s762dfd38d86d", "phpmyadmin:s9b1fa5dbac84", "phpmyadmin:s11836033d438", "phpmyadmin:sdd23d21feb80"], "status": "REASONED"}
   }
 }
 ````
@@ -73546,7 +73730,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Metabase v0.65.3, Redash v26.9.0, environ 1.2.0, Ring Jetty adapter 1.15.3, and Jetty 12.1.13; 1 further source is pinned to a commit and 4 carry no recorded version. Metadata reviewed 2026-09-26; documentation checked September 2026. The guide records 25 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against Metabase v0.65.3, Redash v26.9.0, environ 1.2.0, Ring Jetty adapter 1.15.3, Jetty 12.1.13, and Metabase encryption docs v0.65; 1 further source is pinned to a commit and 4 carry no recorded version. Metadata reviewed 2026-09-26; documentation checked September 2026. The guide records 29 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -73576,6 +73760,16 @@ local proxy set
 `MB_JETTY_HOST=127.0.0.1`, and in Docker publish only to host loopback (`127.0.0.1:3000:3000`),
 before the first start.
 
+Metabase keeps the connection details of every database you add in its application database, and
+encrypts them there only once `MB_ENCRYPTION_SECRET_KEY` is set; the current environment-variable
+reference gives its default as null. Set it before you add the first database, to a random value of
+at least 16 characters (Metabase's v0.65 docs suggest `openssl rand -base64 32`). Metabase cannot
+decrypt those details without the key, and losing or changing it means resetting every encrypted
+connection in the Admin Panel, so as this guide's advice store the key recoverably and apart from the
+application database. On an instance that already holds data, stop Metabase and run
+`enable-encryption` once with the key set (Metabase will not start while the key is set but the
+application database is not encrypted with it); change a key only with `rotate-encryption-key`.
+
 Public links and public embeds are enabled by default and let admins share a question, dashboard,
 or document with anyone holding the URL; visitors get view-only results with no login. Metabase's
 own docs warn that the public link URL is recoverable from a public embed, so an embed is not a
@@ -73600,6 +73794,21 @@ plainly that the stack is not supported for production and that a real deploymen
 environment file with unique passwords and `SECRET_KEY`; do not run the example or dev compose file
 against a production database.
 
+That pinned `docker-compose.yml` also publishes four ports with no host address: the Superset web
+server as `${SUPERSET_PORT:-8088}:8088` and, under the comment `# When in cypress-mode ->`,
+`${CYPRESS_PORT:-8081}:8081`, both on the `superset` service; `"${NGINX_PORT:-80}:80"` on the
+`nginx` service; and `${WEBSOCKET_PORT:-8080}:8080` on the `superset-websocket` service. Docker
+documents that a port published without a host address is reachable from outside the host, not
+only from it. Wherever you run this file, publish all four to host loopback, as the same file
+already does for Redis, PostgreSQL and its webpack dev server, for example
+`127.0.0.1:${SUPERSET_PORT:-8088}:8088`, `127.0.0.1:${CYPRESS_PORT:-8081}:8081`,
+`"127.0.0.1:${NGINX_PORT:-80}:80"` and `127.0.0.1:${WEBSOCKET_PORT:-8080}:8080`, or delete a
+publication you do not use. Then reach the stack through a tunnel or a local proxy. This covers the
+publications in that pinned file only: an override file or any other Compose file you add can
+publish more, so check the merged configuration as the Verify section describes. Docker also warns
+that before release 28.0.0, hosts on the same L2 segment can reach ports published to localhost, so
+on an older engine firewall or isolate the host as well.
+
 ## Redash
 
 Setup creates the admin account on first run: "it will ask you to create your admin account. Once
@@ -73618,6 +73827,10 @@ only to host loopback.
 ## Verify
 
 REASONED: the Metabase, Superset, Redash and Docker port-publishing sources below support this host-side inventory, which is prose rather than part of the block below, because it runs on each tool's host and the block runs from outside your network. On that host, run `ss -tlnp` and read every application AND proxy listener; Metabase/Superset/Redash default to 3000/8088/5000 (ports vary by install). `ss` shows host listeners, not Docker's NAT: for a container also inspect the published address/port and the forwarding rules, and probe each direct origin and backend port from another host (IPv4, IPv6, LAN/VPC); absence from `ss` is not proof of isolation. No BI deployment or external test network is available here, so no listing is recorded.
+
+REASONED: Superset loopback publication, per the pinned Superset `docker-compose.yml` and Docker port publishing sources below; the commands are general tooling, and no Superset deployment is available here, so no run is recorded. The unmodified file has four all-address publications: `superset` on 8088 and 8081, `nginx` on 80 and `superset-websocket` on 8080. In the Compose project's directory on the Docker host, run `docker compose config` and read the `ports` entries of every service, not only `superset`. The fixed state is every published entry showing `host_ip: 127.0.0.1`; an entry with no `host_ip`, or with `0.0.0.0` or `::`, is the exposed state. A command error, or output that does not list the `superset`, `nginx` and `superset-websocket` services, is inconclusive. Then `docker ps --format '{{.Names}} {{.Ports}}'` shows what the running containers publish: every host address on the stack's containers must be `127.0.0.1`, and any `0.0.0.0`, `[::]` or `::` address is the exposed state. A stack container missing from that list is inconclusive, because a stopped container publishes nothing until it starts again. Last, from another host on the same network, connect to each published port (80, 8080, 8081 and 8088, or the values you set) on the Docker host's LAN address: any answer, HTTP or not, is a finding. A refused or timed-out connection supports the fixed state only alongside both readings above, and only if the same client can reach some other service on that host, since a firewall between the two hosts gives the same result; on an engine older than 28.0.0 it does not rule out same-segment reach.
+
+REASONED: Metabase connection-detail encryption, per Metabase's v0.65 encryption page and its environment-variable reference below. On the Metabase host, as root or the Metabase account, count without printing the value whether the Metabase Java process holds a non-empty key, substituting its process ID: `tr '\0' '\n' < /proc/REPLACE_WITH_METABASE_PID/environ | grep -c '^MB_ENCRYPTION_SECRET_KEY=.'`. `0` is the exposed state, in which stored connection details are not encrypted, and `1` is the fixed one, since Metabase v0.65 will not start with the key set while the application database is not encrypted with it. A key supplied through `.lein-env` or a JVM option does not show here, so check those layers before reading `0` as a finding; a `No such file` or permission error is inconclusive, not a pass. No Metabase deployment is available here; no run is recorded.
 
 REASONED: authorized-data positive control and anonymous comparison, per the guide's cited Metabase data permissions and Superset security. No BI deployment, authorized account or external probe host is available. bash -n and ShellCheck 0.11.0 exited 0 without diagnostics; original, missing-assignment, short, empty and embedded-placeholder cases printed refusal messages without reaching curl, while substituted URLs reached two curl stubs. The bash -n, ShellCheck and stub runs recorded here covered the listener and data-route probe block in an earlier form, whose guard refusals left the subshell with status 0; none covered the later form, whose guard refusals left the subshell with status 2, or the forms after it, whose checks are recorded after the block. Live outcomes remain unobserved: exposed access returns dashboard data anonymously; fixed access denies or challenges it while the authorized request still returns actual data. First, with valid authorization, confirm your chosen protected route returns actual dashboard DATA (a
 real data or API route, not the SPA HTML shell or a health endpoint): that is the positive control.
@@ -73690,13 +73903,15 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Metabase data permissions (row and column security is Pro/Enterprise): https://www.metabase.com/docs/latest/permissions/data
 - Metabase Jetty host and port (`:mb-jetty-port` default "3000", no host default, blank values treated as unset, nil values dropped from the Jetty options), ring-jetty-adapter 1.15.3 passing the host to `setHost`, and Jetty 12.1.13 binding the wildcard address for a null host (pinned tags v0.65.3, ring 1.15.3, jetty-12.1.13, environ 1.2.0). The same Sources item also covers environ 1.2.0 merging `.lein-env`, `.boot-env`, the environment and JVM properties in that order, keeping empty values, so the last layer to set a key wins, and the image entrypoint's `MB_JETTY_HOST=0.0.0.0` default (pinned tags v0.65.3, ring 1.15.3, jetty-12.1.13, environ 1.2.0). The item's sources (1 of 4): https://github.com/metabase/metabase/blob/v0.65.3/src/metabase/config/core.clj#L54, https://github.com/metabase/metabase/blob/v0.65.3/src/metabase/config/core.clj#L76-L88, https://github.com/metabase/metabase/blob/v0.65.3/src/metabase/server/instance.clj#L36-L41, https://github.com/metabase/metabase/blob/v0.65.3/deps.edn#L82. The item's sources (2 of 4): https://github.com/weavejester/environ/blob/1.2.0/environ/src/environ/core.cljc#L32-L43, https://github.com/weavejester/environ/blob/1.2.0/environ/src/environ/core.cljc#L64-L79, https://github.com/metabase/metabase/blob/v0.65.3/deps.edn#L181, https://github.com/metabase/metabase/blob/v0.65.3/deps.edn#L213. The item's sources (3 of 4): https://github.com/ring-clojure/ring/blob/1.15.3/ring-jetty-adapter/src/ring/adapter/jetty.clj#L202-L207, https://github.com/jetty/jetty.project/blob/jetty-12.1.13/jetty-core/jetty-server/src/main/java/org/eclipse/jetty/server/ServerConnector.java#L338-L344. The item's sources (4 of 4): https://github.com/metabase/metabase/blob/v0.65.3/bin/docker/run_metabase.sh#L2-L5 and https://github.com/metabase/metabase/blob/v0.65.3/Dockerfile#L72-L75
 - Superset security: https://superset.apache.org/admin-docs/security/
-- Superset docker-compose.yml (production warning): https://github.com/apache/superset/blob/3d01094d231712e3470eb625be3f9925aeaeadb5/docker-compose.yml
+- Superset docker-compose.yml (production warning; publishes `${SUPERSET_PORT:-8088}:8088` and `${CYPRESS_PORT:-8081}:8081` on `superset`, `"${NGINX_PORT:-80}:80"` on `nginx` and `${WEBSOCKET_PORT:-8080}:8080` on `superset-websocket` with no host address; ports rechecked November 2026). The same Sources item also covers Redis, PostgreSQL and the webpack dev server publishing on `127.0.0.1` (ports rechecked November 2026). The item's sources (1 of 1): https://github.com/apache/superset/blob/3d01094d231712e3470eb625be3f9925aeaeadb5/docker-compose.yml
 - Redash help center: https://redash.io/help/
 - Redash setting up a Redash instance: https://redash.io/help/open-source/setup/
 - Redash `server` binding gunicorn to `${REDASH_GUNICORN_BIND:-[::]:5000}`, and the image's default `server` command (pinned tag v26.9.0): https://github.com/getredash/redash/blob/v26.9.0/bin/docker-entrypoint#L49-L50 and https://github.com/getredash/redash/blob/v26.9.0/Dockerfile#L133-L134
 - Redash secret keys (cookie signing, data-source-credential encryption, do not reuse across instances or commit): https://redash.io/help/open-source/admin-guide/secrets/
 - Metabase database users, roles, and privileges (a dedicated least-privilege read-only account): https://www.metabase.com/docs/latest/databases/users-roles-privileges
-- Docker port publishing (a published container port is served through NAT/forwarding rules, so the host may show no matching listener): https://docs.docker.com/engine/network/port-publishing/
+- Metabase encrypting database connection details at rest (`MB_ENCRYPTION_SECRET_KEY`, a key of at least 16 characters, `enable-encryption` and `rotate-encryption-key`; v0.65 docs, checked November 2026): https://www.metabase.com/docs/v0.65/databases/encrypting-details-at-rest
+- Metabase environment variable `MB_ENCRYPTION_SECRET_KEY` (default null; current docs, checked November 2026): https://www.metabase.com/docs/latest/configuring-metabase/environment-variables#mb_encryption_secret_key
+- Docker port publishing (a published container port is served through NAT/forwarding rules, so the host may show no matching listener; a port published without a host address is reachable from outside the host, `127.0.0.1` limits it to the host, and before 28.0.0 same-segment hosts can reach localhost publications, rechecked November 2026): https://docs.docker.com/engine/network/port-publishing/
 
 
 <!-- version-basis:start -->
@@ -73722,6 +73937,7 @@ Components (recorded basis):
 - ring: Ring Jetty adapter (1.15.3)
 - jetty: Jetty (12.1.13)
 - docker: Docker publishing (unknown)
+- metabase-encryption-docs: Metabase encryption docs (v0.65)
 
 Claims (full source mapping in the JSON block below):
 
@@ -73750,13 +73966,17 @@ Claims (full source mapping in the JSON block below):
 - verify-ports (REASONED; metabase, superset-compose, redash): Verify lists Metabase/Superset/Redash defaults 3000/8088/5000, qualified as install-dependent.
 - verify-data (REASONED; metabase-docs, superset, redash-docs): Authorized data is the control; anonymous data fails. Denial/verified login challenge passes; SPA shells, 404/errors and arbitrary redirects are inconclusive.
 - verify-private (REASONED; redash-docs, docker): For tunnel-only access, confirm public isolation separately and test authorization on the permitted private path.
+- metabase-encryption (REASONED; metabase-encryption-docs, metabase-docs): MB_ENCRYPTION_SECRET_KEY (default null) encrypts stored connection details; use at least 16 random characters, set before adding databases. Without the key the details cannot be decrypted; losing or changing it means resetting them. Existing data needs enable-encryption once; change keys with rotate-encryption-key.
+- superset-publish (REASONED; superset-compose, docker): Example Compose publishes 8088 and 8081 (superset), 80 (nginx) and 8080 (superset-websocket) with no host address, which Docker makes reachable beyond the host. Guide advice: publish all four on 127.0.0.1, as the file does for Redis, PostgreSQL and webpack, or drop unused ones; before Docker 28.0.0 same-segment hosts can reach localhost publications.
+- verify-superset-publish (REASONED; superset-compose, docker): Fixed only when docker compose config shows host_ip 127.0.0.1 on every published port of every service and docker ps shows only 127.0.0.1; any all-address entry is exposed. Errors, missing services or containers, or a prober that reaches nothing on the host are inconclusive; any answer from another LAN host is a finding.
+- verify-metabase-key (REASONED; metabase-encryption-docs, metabase-docs): Count a non-empty MB_ENCRYPTION_SECRET_KEY in the Metabase process environment without printing it: 0 exposed, 1 fixed; v0.65 will not start with the key set over an unencrypted application database.
 
 ````json
 {
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "6fbcd859de2bad7897ff9b19e5c9f37bd09ab9044f62e5c68d12b99dd3b17b71",
+  "body_sha256": "0d1bbda5cf7c19ba30e1581c7592e0940716ffc7e903d1655d0cdcbe46d62a1e",
   "components": {
     "metabase": {
       "name": "Metabase",
@@ -73787,7 +74007,8 @@ Claims (full source mapping in the JSON block below):
         "s5e2251b3184d": "https://www.metabase.com/docs/latest/configuring-metabase/setting-up-metabase",
         "s521b3063e9f0": "https://www.metabase.com/docs/latest/embedding/public-links",
         "s02b7797b6ffe": "https://www.metabase.com/docs/latest/permissions/data",
-        "s434abdb1aaef": "https://www.metabase.com/docs/latest/databases/users-roles-privileges"
+        "s434abdb1aaef": "https://www.metabase.com/docs/latest/databases/users-roles-privileges",
+        "s7e36b7ea71d0": "https://www.metabase.com/docs/latest/configuring-metabase/environment-variables#mb_encryption_secret_key"
       }
     },
     "superset": {
@@ -73840,6 +74061,13 @@ Claims (full source mapping in the JSON block below):
       "sources": {
         "s1e53417c513d": "https://docs.docker.com/engine/network/port-publishing/"
       }
+    },
+    "metabase-encryption-docs": {
+      "name": "Metabase encryption docs",
+      "basis": "v0.65",
+      "sources": {
+        "s22893c11a18e": "https://www.metabase.com/docs/v0.65/databases/encrypting-details-at-rest"
+      }
     }
   },
   "claims": {
@@ -73867,7 +74095,11 @@ Claims (full source mapping in the JSON block below):
     "verify-listeners": {"text": "Guide advice: inventory application/proxy sockets and Docker NAT publications; probe direct origins over IPv4/IPv6/LAN/VPC. Absent ss entries do not prove isolation.", "components": ["metabase", "superset-compose", "redash", "docker"], "sources": ["metabase:sdc9a71065756", "superset-compose:s0ceca7af7f79", "redash:se93d7c47b037", "docker:s1e53417c513d"], "status": "REASONED"},
     "verify-ports": {"text": "Verify lists Metabase/Superset/Redash defaults 3000/8088/5000, qualified as install-dependent.", "components": ["metabase", "superset-compose", "redash"], "sources": ["metabase:sdc9a71065756", "superset-compose:s0ceca7af7f79", "redash:se93d7c47b037"], "status": "REASONED"},
     "verify-data": {"text": "Authorized data is the control; anonymous data fails. Denial/verified login challenge passes; SPA shells, 404/errors and arbitrary redirects are inconclusive.", "components": ["metabase-docs", "superset", "redash-docs"], "sources": ["metabase-docs:s521b3063e9f0", "superset:se97be7353585", "redash-docs:s4c72252b5447"], "status": "REASONED", "verify": [1]},
-    "verify-private": {"text": "For tunnel-only access, confirm public isolation separately and test authorization on the permitted private path.", "components": ["redash-docs", "docker"], "sources": ["redash-docs:s4c72252b5447", "docker:s1e53417c513d"], "status": "REASONED", "verify": [1]}
+    "verify-private": {"text": "For tunnel-only access, confirm public isolation separately and test authorization on the permitted private path.", "components": ["redash-docs", "docker"], "sources": ["redash-docs:s4c72252b5447", "docker:s1e53417c513d"], "status": "REASONED", "verify": [1]},
+    "metabase-encryption": {"text": "MB_ENCRYPTION_SECRET_KEY (default null) encrypts stored connection details; use at least 16 random characters, set before adding databases. Without the key the details cannot be decrypted; losing or changing it means resetting them. Existing data needs enable-encryption once; change keys with rotate-encryption-key.", "components": ["metabase-encryption-docs", "metabase-docs"], "sources": ["metabase-encryption-docs:s22893c11a18e", "metabase-docs:s7e36b7ea71d0"], "status": "REASONED"},
+    "superset-publish": {"text": "Example Compose publishes 8088 and 8081 (superset), 80 (nginx) and 8080 (superset-websocket) with no host address, which Docker makes reachable beyond the host. Guide advice: publish all four on 127.0.0.1, as the file does for Redis, PostgreSQL and webpack, or drop unused ones; before Docker 28.0.0 same-segment hosts can reach localhost publications.", "components": ["superset-compose", "docker"], "sources": ["superset-compose:s0ceca7af7f79", "docker:s1e53417c513d"], "status": "REASONED"},
+    "verify-superset-publish": {"text": "Fixed only when docker compose config shows host_ip 127.0.0.1 on every published port of every service and docker ps shows only 127.0.0.1; any all-address entry is exposed. Errors, missing services or containers, or a prober that reaches nothing on the host are inconclusive; any answer from another LAN host is a finding.", "components": ["superset-compose", "docker"], "sources": ["superset-compose:s0ceca7af7f79", "docker:s1e53417c513d"], "status": "REASONED"},
+    "verify-metabase-key": {"text": "Count a non-empty MB_ENCRYPTION_SECRET_KEY in the Metabase process environment without printing it: 0 exposed, 1 fixed; v0.65 will not start with the key set over an unencrypted application database.", "components": ["metabase-encryption-docs", "metabase-docs"], "sources": ["metabase-encryption-docs:s22893c11a18e", "metabase-docs:s7e36b7ea71d0"], "status": "REASONED"}
   }
 }
 ````
