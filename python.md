@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Django documentation 6.1, Python http.server documentation 3.14.4, Python http.server source v3.14.10, Python standard library documentation 3.14, CPython ssl source and documentation v3.14.10, CPython ssl source v3.14.9, and CPython secrets documentation and source v3.14.10, plus 8 more recorded bases; 5 further sources are pinned to a commit and 6 carry no recorded version. Metadata reviewed 2026-11-06; documentation checked September 2026. The guide records 24 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against Django documentation 6.1, Python http.server documentation 3.14.4, Python http.server source v3.14.10, Python standard library documentation 3.14, CPython ssl source and documentation v3.14.10, CPython ssl source v3.14.9, and CPython secrets documentation and source v3.14.10, plus 8 more recorded bases; 5 further sources are pinned to a commit and 6 carry no recorded version. Metadata reviewed 2026-11-06; documentation checked September 2026. The guide records 27 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -64,6 +64,8 @@ Render's load balancer terminates inbound HTTPS and forwards HTTP to the web ser
 ## 2. Django settings for HTTPS
 
 ```python
+DEBUG = False                            # never True in production: debug pages leak source excerpts, local variables and settings
+ALLOWED_HOSTS = ["app.example.com"]      # your public host names only; '*' matches any Host and leaves validating it to you
 SECURE_SSL_REDIRECT = True
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")  # only behind a proxy that STRIPS the client's value and sets its own
 SESSION_COOKIE_SECURE = True
@@ -71,6 +73,8 @@ CSRF_COOKIE_SECURE = True
 SECURE_HSTS_SECONDS = 3600               # start small; raise to 31536000 (1 year) after HTTPS is confirmed working
 SECURE_HSTS_INCLUDE_SUBDOMAINS = False   # True ONLY after every subdomain also serves valid HTTPS; the commitment is irreversible for SECURE_HSTS_SECONDS
 ```
+
+Django 6.1's deployment checklist says you must never enable debug in production, because debug pages leak excerpts of your source code, local variables and settings; `DEBUG` defaults to `False`, so set it explicitly in production settings in case development settings turned it on. `ALLOWED_HOSTS` (default: an empty list) lists the host names the site may serve, as a guard against HTTP Host header attacks; a value of `'*'` matches anything and leaves validating the Host header to you, and code that reads the Host header from `request.META` directly bypasses this check. With `DEBUG = False`, an empty `ALLOWED_HOSTS` makes Django return every request as "Bad Request (400)".
 
 `SECURE_PROXY_SSL_HEADER` must be set only when a proxy you control, or a managed platform that reliably guarantees this, strips any client-supplied `X-Forwarded-Proto` from every request and sets it itself from the real connection scheme; otherwise a client can spoof it and make Django treat plain HTTP as HTTPS. Leave it unset if you are not behind such a proxy, and confirm the app is reachable only through that proxy, not directly. Run `python manage.py check --deploy` and fix what it reports.
 
@@ -187,6 +191,8 @@ Reach it through an SSH tunnel, including one that runs over your tailnet, never
 )
 ```
 
+REASONED: Django `DEBUG` and `ALLOWED_HOSTS` checks for section 2, from Django 6.1's settings, system-check and `django-admin` references cited below; no Django project is available here, so no run is recorded. In the project's directory, with the production settings module loaded, run `python manage.py shell --no-imports -c "from django.conf import settings; print(repr(settings.DEBUG), '*' in settings.ALLOWED_HOSTS, len(settings.ALLOWED_HOSTS))"`, which prints three values and no host names or secrets. `--no-imports` turns off the automatic imports the cited page documents for `shell`, so they add nothing to the output, and `repr` prints a string value such as `'False'` with its quotes, which is not the fixed state. The fixed state is exactly `False False` followed by a number of 1 or more. A first value of `True` is the exposed state for `DEBUG`. A second value of `True` means `'*'` is listed, which leaves Host validation to you and is the exposed state by this guide's advice. A count of `0` is the exposed state for `ALLOWED_HOSTS`. A traceback, an import error, no output or any other output is inconclusive, never a pass. Then run `python manage.py check --deploy`: output naming `security.W018` ("You should not have DEBUG set to True in deployment.") or `security.W020` ("ALLOWED_HOSTS must not be empty in deployment.") is the exposed state. Its silence on both is not a pass by itself, because a run that fails to load the settings names neither warning, and W020, by its wording, covers only an empty list, not `'*'`; read it only alongside the `shell` line above, and only when it ran to completion without an error. Both commands read the settings they load, so they do not show that the deployed process uses the same settings module.
+
 ## Sources (checked September 2026)
 
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
@@ -195,6 +201,10 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Gunicorn documentation (settings reference: bind, certfile, keyfile, ca_certs): https://gunicorn.org/reference/settings/
 - Uvicorn settings reference: https://github.com/Kludex/uvicorn/blob/5ac6265a01ff6dcadb0e4250152c3deaf8a168a9/docs/settings.md
 - Django deployment checklist: https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
+- Django `DEBUG` setting, default `False`, never deploy with it on (6.1, checked November 2026): https://docs.djangoproject.com/en/6.1/ref/settings/#debug
+- Django `ALLOWED_HOSTS` setting, Host header validation and empty default (6.1, checked November 2026): https://docs.djangoproject.com/en/6.1/ref/settings/#allowed-hosts
+- Django system checks run by `check --deploy`, including `security.W018` and `security.W020` (6.1, checked November 2026): https://docs.djangoproject.com/en/6.1/ref/checks/#security
+- Django `django-admin` `check --deploy` and `shell --command` (6.1, checked November 2026): https://docs.djangoproject.com/en/6.1/ref/django-admin/#cmdoption-check-deploy
 - argon2-cffi: https://argon2-cffi.readthedocs.io/en/stable/
 - argon2-cffi PasswordHasher, hash and verify mismatch example (25.1.0, checked October 2026): https://github.com/hynek/argon2-cffi/blob/25.1.0/README.md#L11-L28
 - Python bcrypt hashpw, gensalt and checkpw example (commit 2b4ba9ac84df972e8e81311d09559af8dc82ef33, checked October 2026): https://github.com/pyca/bcrypt/blob/2b4ba9ac84df972e8e81311d09559af8dc82ef33/README.rst#L62-L76
@@ -341,6 +351,9 @@ Claims (full source mapping in the JSON block below):
 - django-cookies (REASONED; django): Set SESSION_COOKIE_SECURE and CSRF_COOKIE_SECURE true.
 - django-hsts (REASONED; django): Begin HSTS at 3600 seconds and include-subdomains false; raise duration and scope only after valid HTTPS is confirmed.
 - deploy-check (REASONED; django): Run manage.py check --deploy and fix its findings.
+- django-debug (REASONED; django): Set DEBUG = False in production; Django 6.1 says never to deploy with DEBUG on, as debug pages leak source excerpts, local variables and settings. check --deploy reports security.W018 when DEBUG is True.
+- django-hosts (REASONED; django): Set ALLOWED_HOSTS to the site's host names; it guards against HTTP Host header attacks, a wildcard leaves Host validation to you, and with DEBUG False an empty list returns 400 for every request. check --deploy reports security.W020 when it is empty.
+- verify-django-settings (REASONED; django): manage.py shell -c printing DEBUG, whether a wildcard is in ALLOWED_HOSTS and its length must print False False and 1 or more; anything else, including errors or no output, is not a pass. check --deploy naming W018 or W020 is exposed, but its silence alone is not a pass.
 - password (REASONED; django, argon, argon-api, bcrypt-api): Keep Django's built-in hashing; do not replace it with custom code (guide advice). For Flask/FastAPI apps implementing local password accounts, this guide advises account storage and argon2-cffi or bcrypt under authentication.md's constraints; argon2-cffi 25.1.0's PasswordHasher.verify raises VerifyMismatchError on mismatch, and these APIs do not establish framework user-store capabilities.
 - secrets (REASONED; django, stdlib-docs, cpython-secrets): Generate secrets.token_urlsafe(32) and load secrets from the environment (guide advice); 32 counts random input bytes and is this guide's example choice, not a universal size. CPython v3.14.10 uses DEFAULT_ENTROPY (32 bytes) when omitted or None, but that default may change, including in maintenance releases.
 - credential-extraction (REASONED; fastapi): FastAPI security helpers extract credentials and declare schemes; presence/scheme checks do not verify signature, issuer, audience or expiry.
@@ -362,13 +375,17 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-06",
   "documentation_checked": "2026-09",
-  "body_sha256": "f245f70292dc45a27a68f660be052322d7d15889101e77d866267345684f63bf",
+  "body_sha256": "dd5ca95f25d7065618f4c05c1c8f54f2a70bfc1394f6d934a1ee924aee51e438",
   "components": {
     "django": {
       "name": "Django documentation",
       "basis": "6.1",
       "sources": {
-        "s7289e1c111ae": "https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/"
+        "s7289e1c111ae": "https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/",
+        "sdad568b908d4": "https://docs.djangoproject.com/en/6.1/ref/settings/#debug",
+        "sb6ca09be0c98": "https://docs.djangoproject.com/en/6.1/ref/settings/#allowed-hosts",
+        "s2f10535d1755": "https://docs.djangoproject.com/en/6.1/ref/checks/#security",
+        "s70ca478a857d": "https://docs.djangoproject.com/en/6.1/ref/django-admin/#cmdoption-check-deploy"
       }
     },
     "python": {
@@ -634,6 +651,9 @@ Claims (full source mapping in the JSON block below):
     "django-cookies": {"text": "Set SESSION_COOKIE_SECURE and CSRF_COOKIE_SECURE true.", "components": ["django"], "sources": ["django:s7289e1c111ae"], "status": "REASONED"},
     "django-hsts": {"text": "Begin HSTS at 3600 seconds and include-subdomains false; raise duration and scope only after valid HTTPS is confirmed.", "components": ["django"], "sources": ["django:s7289e1c111ae"], "status": "REASONED"},
     "deploy-check": {"text": "Run manage.py check --deploy and fix its findings.", "components": ["django"], "sources": ["django:s7289e1c111ae"], "status": "REASONED"},
+    "django-debug": {"text": "Set DEBUG = False in production; Django 6.1 says never to deploy with DEBUG on, as debug pages leak source excerpts, local variables and settings. check --deploy reports security.W018 when DEBUG is True.", "components": ["django"], "sources": ["django:s7289e1c111ae", "django:sdad568b908d4", "django:s2f10535d1755"], "status": "REASONED"},
+    "django-hosts": {"text": "Set ALLOWED_HOSTS to the site's host names; it guards against HTTP Host header attacks, a wildcard leaves Host validation to you, and with DEBUG False an empty list returns 400 for every request. check --deploy reports security.W020 when it is empty.", "components": ["django"], "sources": ["django:s7289e1c111ae", "django:sb6ca09be0c98", "django:sdad568b908d4", "django:s2f10535d1755"], "status": "REASONED"},
+    "verify-django-settings": {"text": "manage.py shell -c printing DEBUG, whether a wildcard is in ALLOWED_HOSTS and its length must print False False and 1 or more; anything else, including errors or no output, is not a pass. check --deploy naming W018 or W020 is exposed, but its silence alone is not a pass.", "components": ["django"], "sources": ["django:s70ca478a857d", "django:sb6ca09be0c98", "django:sdad568b908d4", "django:s2f10535d1755"], "status": "REASONED"},
     "password": {"text": "Keep Django's built-in hashing; do not replace it with custom code (guide advice). For Flask/FastAPI apps implementing local password accounts, this guide advises account storage and argon2-cffi or bcrypt under authentication.md's constraints; argon2-cffi 25.1.0's PasswordHasher.verify raises VerifyMismatchError on mismatch, and these APIs do not establish framework user-store capabilities.", "components": ["django", "argon", "argon-api", "bcrypt-api"], "sources": ["django:s7289e1c111ae", "argon:s685ac81e6157", "argon-api:s193f86db0a79", "bcrypt-api:s340a2923b6da"], "status": "REASONED"},
     "secrets": {"text": "Generate secrets.token_urlsafe(32) and load secrets from the environment (guide advice); 32 counts random input bytes and is this guide's example choice, not a universal size. CPython v3.14.10 uses DEFAULT_ENTROPY (32 bytes) when omitted or None, but that default may change, including in maintenance releases.", "components": ["django", "stdlib-docs", "cpython-secrets"], "sources": ["django:s7289e1c111ae", "stdlib-docs:s971d128efc65", "stdlib-docs:sdad376a711c3", "cpython-secrets:s416f4713b5f7", "cpython-secrets:sfb3ebebb7112", "cpython-secrets:sfd1f5e77a0e1"], "status": "REASONED"},
     "credential-extraction": {"text": "FastAPI security helpers extract credentials and declare schemes; presence/scheme checks do not verify signature, issuer, audience or expiry.", "components": ["fastapi"], "sources": ["fastapi:s077aff608a5c"], "status": "REASONED"},
