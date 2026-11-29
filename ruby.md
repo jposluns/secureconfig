@@ -286,7 +286,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "2463e8ae935fb0c1c9f0225697e7053ffe29b47e4f534547ac98e2a9823bfa33",
+  "body_sha256": "97df39b6ed65e0cc7651aab9765ca36ba29f2f2587b803eafb9ce56ce583b457",
   "components": {
     "rails": {
       "name": "Rails documentation",

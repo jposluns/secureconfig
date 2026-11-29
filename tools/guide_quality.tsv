@@ -80,10 +80,10 @@ postgresql.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	0f2e8bc4994aaf6cba548b3aa7d6ca988d0b97
 python.md	S	PARTIAL(M1)	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	f245f70292dc45a27a68f660be052322d7d15889101e77d866267345684f63bf	2026-11-10	tool	current
 rabbitmq.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	3302113b933d3e62c7b2d97eed9a8bde5b170f9485c056be3d0473d7f9421de8	2026-11-10	tool	current
 ray.md	S	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	0d05eb7d0ab1b9b1509920bb42081eed43e3aa7a16df6cdf0b5f17e17778d016	2026-11-10	tool	current
-realtime-voice-infra.md	C	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	92fa5a1c8ef7eff295dc6aff0031e3e3ee78d880cc046aaf18de262196be58fd	2026-11-10	tool	current
+realtime-voice-infra.md	C	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	f65e69220dca391a9b37e63a3abe56505a0542b86715f068b4328ff9e2174e8c	2026-11-10	tool	current
 realtime-webhooks.md	X	P	?	?	?	P	?	?	?	?	?	SOLID	feab3fa06fff6821c8fd0aa2c3a0e71546d33de73e5924f3380afc1df72347c8	2026-11-10	tool	current
 redis.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	d4e35ac5ce680db4fecafd1a47a98aed09e91943ac69fc7c0ff3a5ee4916356b	2026-11-10	tool	current
-ruby.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	2463e8ae935fb0c1c9f0225697e7053ffe29b47e4f534547ac98e2a9823bfa33	2026-11-10	tool	current
+ruby.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	97df39b6ed65e0cc7651aab9765ca36ba29f2f2587b803eafb9ce56ce583b457	2026-11-10	tool	current
 search-engines.md	C	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	14d3383ac794e9a6c9aca337ffec75664f8ec67dc6e63e61477c1214677532cd	2026-11-10	tool	current
 secrets.md	X	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	93d96bdc29508d29835f7d8915dec7bd0859502b437d8d38a8656006d44c38b7	2026-11-10	tool	current
 self-hosted-ci-runners.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	deda59ac3b648ae7b8bbf54b35fad7df2fa97113090411461090b3490e288256	2026-11-10	tool	current
@@ -93,7 +93,7 @@ self-signed.md	X	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	d307c5ca800ee69648af5c81ad4
 server-admin-panels.md	C	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	bac493718a70fb97fcc2700e9b036adff9dd79c8632a4f386b22f18b53730855	2026-11-10	tool	current
 sqlite-http-frontends.md	C	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	8734d65a4ef88bab6df5ebccf5119204abb6d3948ddc607833cbe65919afc999	2026-11-10	tool	current
 sqlite.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	b6ccb2a04c73a95da0d7f7cc8892f7ba61b3111f19c0b831320687be136616b5	2026-11-10	tool	current
-streamlit.md	S	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	66d482f42d915e419155d406e32e2278e54f6906649fb249d922d490595cf1ed	2026-11-10	tool	current
+streamlit.md	S	PARTIAL(M1)	?	?	?	P	?	?	?(G1)	?	?	SOLID	acc0b053cb9976226890c08ceec68e88bda08ee17b7245624843103544c1d729	2026-11-10	tool	current
 supabase-self-hosted.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	1b0e7a4d049475d9b6fb4aec351af2367b39d70beb5e626220b86799fffa0bdf	2026-11-10	tool	current
 surrealdb.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	5c0f72010815d1ab578ade07942eb8f4467623763041fe979edae8ac99f25ffe	2026-11-10	tool	current
 tailscale.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	d8961ca1c8def372370d66b0622bba8500a0537f36581e1aea8494ebf3568c11	2026-11-10	tool	current
@@ -104,4 +104,4 @@ tunnels.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	f7fbd5b0e0f50a8ecb4c1ebe9a9dc2c
 vault.md	S	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	7f83cac927c8195eb871f571af24533b70fcf72ce65f5fb0351d24a48c5d84b6	2026-11-10	tool	current
 vector-databases.md	C	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	05b31845e5800e942df0b9a0c96535584ce589f2fb96cda7fc48ff702e834ca8	2026-11-10	tool	current
 web-exposure.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	d986fd30ab3dd83def744dac305fb33c33ab6dd8d312f321793331a3afe12ed6	2026-11-10	tool	current
-workflow-orchestrators.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	a8e62895a668f52b0bcfd91d59a5600873c36a900df50db8f0f3972b2b81fa80	2026-11-10	tool	current
+workflow-orchestrators.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	79b9d579ab9207db1ad61b67a99d226fef146e2e78a04024bc8917f31aacea1c	2026-11-10	tool	current
