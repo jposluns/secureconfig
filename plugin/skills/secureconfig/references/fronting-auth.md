@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against oauth2-proxy v7.15.6, Authelia v4.39.28, and curl minimum write-out version 7.75.0; 1 further source is pinned to a commit and 5 carry no recorded version. Metadata reviewed 2026-11-06; documentation checked September 2026. The guide records 34 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against oauth2-proxy v7.15.6, Authelia v4.39.28, and curl minimum write-out version 7.75.0; 1 further source is pinned to a commit and 5 carry no recorded version. Metadata reviewed 2026-11-06; documentation checked September 2026. The guide records 39 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -143,6 +143,8 @@ Authelia needs its own random session secret and access-control rules (which pat
 
 Pomerium is an identity-aware proxy rather than a sidecar to nginx: it terminates the connection, authenticates the user, and enforces policy in one process. An IdP goes under `idp_provider`, `idp_provider_url`, `idp_client_id`, and `idp_client_secret`; each app is a route carrying its own `policy` (which users, domains, or claims may reach it), rather than a shared middleware bolted onto an existing proxy. Choose Pomerium over the two above when you want routing, TLS, and access control in one process instead of an auth check layered in front of nginx, Traefik, or Caddy.
 
+Pomerium also needs its own secrets, as its documentation at commit `691714e2` describes them. `shared_secret` is required unless `shared_secret_file` is set: a base64-encoded, 256-bit key that mutually authenticates requests between Pomerium services. `cookie_secret` encrypts and signs session cookies; it is optional, and if it is unset Pomerium generates one. Generate each with `head -c32 /dev/urandom | base64`, never reusing a value from an example, because these keys must be random. `signing_key` is also optional: one or more PEM-encoded private keys that sign the identity JWT Pomerium sends to upstream apps, which can fetch the public keys from `/.well-known/pomerium/jwks.json` to verify it; if it is unset, a signing key is derived from the shared secret. Pomerium's example generates a P-256 (ES256) key with `openssl ecparam -genkey -name prime256v1 -noout -out ec_private.pem` and base64-encodes that file, which prints the private key to the terminal; the documented example value is a base64-encoded PEM key (this guide's reading of that example). Keep these secrets out of any configuration you commit: `cookie_secret_file` sets the path to a file holding the cookie secret, for platforms with secret management, and `shared_secret_file` and `signing_key_file` are the matching settings for the other two (this guide's inference from their names and the documented `/run/secrets/` examples).
+
 ## 5. MFA and identity source
 
 oauth2-proxy's MFA is whatever its OIDC/OAuth provider enforces; Pomerium's is whatever its `idp_provider` enforces; only Authelia enforces a second factor itself. See [mfa.md](mfa.md) (enrolment is not enforcement) and [identity-providers.md](identity-providers.md) for which hosted providers' tiers include MFA.
@@ -245,6 +247,141 @@ REASONED: following block; the cited oauth2-proxy/Authelia integrations, pinned 
 )
 ```
 
+REASONED: following block; the pinned Pomerium shared-secret, cookie and signing-key references define `shared_secret`, `cookie_secret` and `signing_key`, their `SHARED_SECRET`, `COOKIE_SECRET` and `SIGNING_KEY` environment variables, and the `_file` settings that read each value from a file instead. The cookie and shared-secret references show those `_file` settings reading Docker secrets such as `/run/secrets/POMERIUM_COOKIE_SECRET`, for environments with secret management like Docker Swarm. The authoring environment has no repository that holds a real Pomerium configuration, so this block has not run against one and no outcome on a real deployment's repository is recorded. On 2026-11-29, with bash 5.3.9 and git 2.53.0, bash -n and ShellCheck 0.11.0 exited 0 without diagnostics on this block. It then ran, with no network, against 47 scratch fixture repositories, once each with gawk, mawk and BusyBox awk, and every run returned the expected status without printing a value. It exited 1 for inline YAML, JSON, TOML and `.env` settings, Docker Compose map-style and list-style `environment:` entries, and a Kubernetes `env` entry with `value:` on the next line. It also exited 1 for ECS-style JSON name/value entries, a `helm --set` line, Helm camelCase values, a prefixed name such as `POMERIUM_SHARED_SECRET=`, and `Shared-Secret:`. It exited 1 for secrets that were committed and then deleted, including one under a `*.yaml binary` attribute, and for a committed file that a Docker secret reads. That last group includes a Compose secret named `POMERIUM_COOKIE_SECRET`, as in the cookie reference, a secret named `pomerium_cookie` read from `pomerium_cookie.txt`, and a secret file under an unrelated name. It also exited 1 for committed files named `cookie-secret-file.txt`, `shared_secret_file` and `cookie_secret_file.txt`, when nothing pointed at them or only a Swarm stack file did. It exited 1 for a secret written as the value of a `*_file` setting, such as `shared_secret_file: <value>`, including one removed in a later commit, a quoted JSON value, a value holding `/` and a value that starts with `/` but holds `+` or `=`. Repositories whose only settings were `*_file` settings with path values exited 0, including `./` and `../` relative paths and the vendor's `cookie_secret_file: '/run/secrets/POMERIUM_COOKIE_SECRET'` form. So did Kubernetes and ECS name/value `*_file` entries, and a Compose secret under a neutral name whose file was ignored and never committed. A repository with no Pomerium mention exited 3. With git, awk or tr made to fail in each search in turn, an earlier form of this block exited 3 on a clean repository and still exited 1 on one holding a secret. Run the block in a fresh shell, from any directory, after putting the path to your clone of the repository that holds your Pomerium configuration inside the quotes on its `set --` line. It refuses with 2 if that path is not inside a git work tree; a bare repository is refused the same way. It then works from the work tree's top level and treats files as text even when `.gitattributes` marks them binary. First, it prints each tracked line, and each line added or removed by any commit on any ref, including each side of a merge, that names one of the three keys. A key matches in any letter case, with `_`, `-` or nothing between the words, and inside a longer name such as `sharedSecret` or `POMERIUM_SHARED_SECRET`. A `*_file` setting whose value is a path does not count, and neither does any `/run/secrets/` path on the line, so `cookie_secret_file: /run/secrets/POMERIUM_COOKIE_SECRET` stays quiet. For the three keys themselves, that covers inline settings, Kubernetes or ECS name/value entries, Helm values and `--set` lines, whether the value sits on the same line or the next, because the line that names the key prints either way. A path here starts with `/`, `./` or `../` and holds only letters, digits, `.`, `_`, `-` and `/`. Any other `*_file` value written as `key: value` or `key=value` prints as a key spelling with a value that is not a path, because it may be the secret itself. This `*_file` value check covers only single-line forms, as its fixture lists them: the value starts on the key's own line, right after the `:` or `=` and at most one quote, as in YAML, JSON, `.env` files and Compose `environment:` entries. It does not cover a multi-line or split value: a `*_file` key with its value on the next line, a TOML multi-line string opened with `"""` or `'''`, even one that closes on the same line, or a name/value `*_file` entry. Each of those exits 0 without a finding, so review every `*_file` setting written in one of those forms by hand. Second, it prints every path, tracked now or in any commit, that contains one of those key spellings, such as `secrets/cookie_secret.txt`. In a path, a spelling followed by `file` counts too, so `cookie-secret-file.txt` prints. Third, it looks up each file that the configuration points at: the value of each `*_file` setting written as `key: value` or `key=value`, each `/run/secrets/` path, and each `file:` line in a file whose name contains `compose`. It prints any file, tracked now or in any commit, with that file name or that name plus an extension, so `pomerium_cookie` finds `pomerium_cookie.txt`. A `*_file` value that is not a path is reported as a FINDING instead, and is never printed or looked up. It prints file, line, commit and key spelling, never the value. The one value it does print is a referenced path, so a secret written in path form, starting with `/`, `./` or `../` and holding only letters, digits, `.`, `_`, `-` and `/`, counts as a path and the lookup prints it. A value made with `head -c32 /dev/urandom | base64` always ends in `=`, so it never has that form. Exposed: the block prints a FINDING and exits 1. Fixed: the block exits 0, which it does only when every search ran and matched nothing, and some tracked file mentions `pomerium`, `authenticate_service_url` or a `*_file` secret setting. That positive control is weak: any mention of `pomerium`, for example in a README, satisfies it. With no such mention the block exits 3, because the path may not be the repository that holds your configuration. It also exits 3 when git exits with an error, when awk exits with a status other than 0 or 1, or when a referenced value has no file name to look up; an awk that exits 1 is read as a finding, and an awk that exits 0 without printing anything is not detected and can give 0. A finding outranks an inconclusive result. A FINDING is a line to judge, not proof of a committed value. Lines that name a key without holding a value also print: a Kubernetes `valueFrom` entry, prose that names the setting, a commented-out line, and a Compose `secrets:` entry named `POMERIUM_COOKIE_SECRET`, even with `external: true`. So a repository that follows the cookie reference's Docker secrets naming never reaches 0 without your judgment. A `*_file` setting whose value is a relative path without `./`, such as `secrets/cookie`, or a variable such as `${COOKIE_PATH}`, also prints. Rotate a secret when you find its value on the printed line, on the lines next to it, in the listed commit or in the listed file. The lookups match by file name, so an unrelated file with the same name also prints, and so can a Compose `file:` line that names a tracked configuration file. The path search also prints a path that holds no secret, such as `docs/cookie_secret_file.md`. Before rotating, note that Pomerium's shared-secret reference warns that adjusting the shared secret "and/or how it's accessed by Pomerium" may create a "secret mismatch", so change the value on every Pomerium service that shares it. The block covers only this clone. It does not see a secret held outside it, such as a Kubernetes Secret or Helm values kept in another repository, a secret manager, or environment variables set at deploy time. It does not see untracked or ignored files, refs not fetched into your clone, or submodules. It misses a key spelling other than these three words in this order, such as `cookie.secret` or `SECRET_COOKIE`. It also misses a secret written as the value of a name/value `*_file` entry, such as a Kubernetes `env` entry or ECS JSON, because no `key: value` line holds it. As described above, it also misses a `*_file` value on the line after its key and a TOML `"""` or `'''` multi-line string, so check those by hand. It also misses a committed secret file whose path contains no key spelling, when nothing tracked now points at it by that file name. That happens when the only reference is in history, is a name/value `*_file` entry whose value is outside `/run/secrets/`, sits in a YAML file whose name lacks `compose`, or uses another name, as a volume mount can.
+
+```bash
+(                                             # a subshell, so your own script arguments are untouched
+  trap - DEBUG RETURN ERR                     # an inherited trap must not run inside the searches, which read lines that may hold secret values
+  set +e +x +a +o pipefail                   # an inherited errexit, tracing, allexport or pipefail must not change what the block does
+  set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_YOUR_REPO_PATH'   # the path to your clone of the repository that holds your Pomerium configuration: replace inside the quotes, keeping them
+  [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not searching"; exit 2; }
+  shift
+  [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not searching"; exit 2; }
+  case "$1" in
+    *REPLACE_WITH_*|*YOUR_REPO_PATH*|"") echo "substitute the path to your repository inside the quotes on the set -- line above; not searching"; exit 2 ;;
+  esac
+  for t in git awk sort tr; do
+    command -v "$t" >/dev/null || { echo "$t is not installed here; not searching"; exit 2; }
+  done
+  { unset -n REPLY && unset -v REPLY; } 2>/dev/null || { echo "cannot clear REPLY in this shell; not searching"; exit 2; }
+  [ "$(git -C "$1" rev-parse --is-inside-work-tree 2>/dev/null)" = true ] || { echo "$1 is not inside a git work tree; not searching"; exit 2; }
+  set -- "$(git -C "$1" rev-parse --show-toplevel)"   # search from the top level, never only the subdirectory you named
+  [ -n "$1" ] && [ -d "$1" ] || { echo "git could not report the top level of the work tree; inconclusive"; exit 3; }
+  # the 2nd value is the block's status so far: 1 (a finding) outranks 3 (inconclusive), which outranks 0
+  # the 3rd value is the awk program shared by the next three searches; it never prints a value, only file, line or commit and the key spelling found
+  # shellcheck disable=SC2016   # the awk program must reach awk unexpanded
+  set -- "$1" 0 '
+    function keys(s, path,   out, m, v, e) {
+      s = tolower(s)
+      out = ""
+      if (!path) {   # on a line, a *_file setting whose value is a path and a /run/secrets/ path do not count; in a file path, such as cookie_secret_file.txt, they do
+        while (match(s, /(shared(_|-)?secret|cookie(_|-)?secret|signing(_|-)?key)(_|-)?file("|\047)?( |\t)*(:|=)( |\t)*("|\047)?/)) {
+          e = RSTART + RLENGTH; while (e <= length(s) && !index("\"\047 \t,}", substr(s, e, 1))) e++; RLENGTH = e - RSTART   # then the value: every character up to a quote, blank, comma or }
+          m = substr(s, RSTART, RLENGTH); v = m
+          sub(/^[^:=]*(:|=)( |\t)*("|\047)?/, "", v)   # the value alone, which is never printed
+          if (v != "" && (v !~ /^\.?\.?\// || v ~ "[^-abcdefghijklmnopqrstuvwxyz0123456789._/]")) { sub(/("|\047)?( |\t)*(:|=).*$/, "", m); out = out " " m " with a value that is not a path" }   # a path starts with /, ./ or ../ and holds only letters, digits, ., _, - and /
+          s = substr(s, 1, RSTART - 1) " " substr(s, RSTART + RLENGTH)
+        }
+        while (match(s, /\/run\/secrets\//)) { e = RSTART + RLENGTH; while (e <= length(s) && !index("]\"\047 \t,}", substr(s, e, 1))) e++; s = substr(s, 1, RSTART - 1) " " substr(s, e) }   # each /run/secrets/ path, up to a ], quote, blank, comma or }, becomes one blank
+        gsub(/(shared(_|-)?secret|cookie(_|-)?secret|signing(_|-)?key)(_|-)?file/, " ", s)
+      }
+      while (match(s, /shared(_|-)?secret|cookie(_|-)?secret|signing(_|-)?key/)) { out = out " " substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH) }
+      return out
+    }
+    { last = 0 }
+    $1 == "" && $2 ~ /^[0123456789]+$/ && NF == 3 && !inhunk { st = $2; last = 1; next }
+    mode == "tracked" { k = keys(substr($0, length($1) + length($2) + 3)); if (k != "") { print $1 ":" $2 ":" k; hit = 1 }; next }
+    mode == "names" { if ($0 != "" && !seen[$0]++) { k = keys($0, 1); if (k != "") { print $0 ":" k; hit = 1 } }; next }
+    inhunk && /^\\/ { next }
+    inhunk {
+      c = substr($0, 1, 1)
+      if (c == "+") nn--; else if (c == "-") no--; else { nn--; no-- }
+      if (c == "+" || c == "-") { k = keys(substr($0, 2)); if (k != "") { print head " " path ": " c k; hit = 1 } }
+      if (nn <= 0 && no <= 0) inhunk = 0
+      next }
+    /^commit / { head = $0; next }
+    /^--- / { path = substr($0, 5); sub(/^a\//, "", path); next }
+    /^\+\+\+ / { p = substr($0, 5); if (p != "/dev/null") { sub(/^b\//, "", p); path = p }; next }
+    /^@@ / { split($0, w, " "); no = w[2]; nn = w[3]; sub(/^-/, "", no); sub(/^\+/, "", nn)
+             if (no ~ /,/) { sub(/^[0123456789]*,/, "", no) } else no = 1
+             if (nn ~ /,/) { sub(/^[0123456789]*,/, "", nn) } else nn = 1
+             no += 0; nn += 0; inhunk = (no > 0 || nn > 0); next }
+    END {
+      if (!last) st = "missing"
+      ok = (st == "0" || (mode == "tracked" && st == "1"))
+      if (hit) { print "FINDING: the " what " above name shared_secret, cookie_secret or signing_key in some spelling" (mode == "names" ? ", including as part of a *_file name" : ", other than as a *_file setting with a path value or a /run/secrets/ path") "; judge each one" ; exit 1 }
+      if (!ok) { print "git exit " st " while searching the " what "; inconclusive"; exit 3 }
+      print "none in the " what; exit 0
+    }'
+  echo "tracked lines naming a secret key (file:line: key spelling, value not printed):"
+  { LC_ALL=C git -C "$1" grep -z -n --text -i -E -e 'shared(_|-)?secret|cookie(_|-)?secret|signing(_|-)?key'; printf '\034%s\034\n' "$?"; } \
+    | LC_ALL=C tr '\0' '\034' | LC_ALL=C awk -F '\034' -v mode=tracked -v what="tracked lines" "$3"
+  case "$?" in 0) ;; 1) set -- "$1" 1 "$3" ;; *) [ "$2" = 1 ] || set -- "$1" 3 "$3" ;; esac
+  echo "commits on any ref that add or remove such a line (commit, date, file: +added or -removed key spelling):"
+  { LC_ALL=C git -C "$1" -c core.quotePath=true log --all -m -p --text --no-textconv --no-ext-diff --no-color --no-renames --src-prefix=a/ --dst-prefix=b/ \
+      -i -G 'shared(_|-)?secret|cookie(_|-)?secret|signing(_|-)?key' --format='commit %h %ad' --date=short; printf '\034%s\034\n' "$?"; } \
+    | LC_ALL=C awk -F '\034' -v mode=history -v what="commits" "$3"
+  case "$?" in 0) ;; 1) set -- "$1" 1 "$3" ;; *) [ "$2" = 1 ] || set -- "$1" 3 "$3" ;; esac
+  echo "files, tracked now or in any commit, whose path contains such a key spelling:"
+  { LC_ALL=C git -C "$1" ls-files && LC_ALL=C git -C "$1" log --all -m --format= --name-only; printf '\034%s\034\n' "$?"; } \
+    | LC_ALL=C awk -F '\034' -v mode=names -v what="file paths" "$3"
+  case "$?" in 0) ;; 1) set -- "$1" 1 "$3" ;; *) [ "$2" = 1 ] || set -- "$1" 3 "$3" ;; esac
+  set -- "$1" "$2"
+  LC_ALL=C git -C "$1" grep --text -q -i -E -e 'pomerium|authenticate_service_url|(shared(_|-)?secret|cookie(_|-)?secret|signing(_|-)?key)(_|-)?file'   # positive control: this is a repository that configures Pomerium
+  case "$?" in
+    0) ;;
+    1) echo "no tracked file mentions pomerium, authenticate_service_url or a *_file secret setting, so this may not be the repository that holds your Pomerium configuration; inconclusive"; [ "$2" = 1 ] || set -- "$1" 3 ;;
+    *) echo "git grep failed on the positive control; inconclusive"; [ "$2" = 1 ] || set -- "$1" 3 ;;
+  esac
+  # files a configuration points at: *_file settings, /run/secrets/ paths, and file: lines in Compose files
+  set -- "$1" "$2" '([^[:space:][:punct:]]|[!#$%&()*+,./:;<=>?@^_`{|}~[]|]|\\|-)+'   # a value: one or more characters other than a quote or blank, each listed outright so that no bracket list holds a quote
+  set -- "$1" "$2" "$3" '([^[:space:][:punct:]]|[!#$%&()*+./:;<=>?@^_`{|~[]|]|\\|-)+'   # the same, also without a comma or closing brace
+  set -- "$1" "$2" "$(LC_ALL=C git -C "$1" grep --text -h -o -i -E -e '(shared(_|-)?secret|cookie(_|-)?secret|signing(_|-)?key)(_|-)?file("|'\'')?[[:space:]]*[:=][[:space:]]*("|'\'')?'"$3" -e "/run/secrets/$4"; printf '\n%s' "$?")"
+  set -- "$1" "$2" "${3##*$'\n'}" "${3%$'\n'*}"   # git grep's exit status, then each value found
+  set -- "$1" "$2" "$3" "$4" '([^[:space:][:punct:]]|[!#$%&()*+,./:;<=>?@^_`{|}~[]|]|\\|-)+'   # the value set above, for the Compose file: lines
+  set -- "$1" "$2" "$3" "$4" "$(LC_ALL=C git -C "$1" grep --text -h -o -i -E -e '^[[:space:]]*(-[[:space:]]+)?file[[:space:]]*:[[:space:]]*("|'\'')?'"$5" -- ':(glob,icase)**/*compose*.yml' ':(glob,icase)**/*compose*.yaml'; printf '\n%s' "$?")"
+  set -- "$1" "$2" "$3" "$4" "${5##*$'\n'}" "${5%$'\n'*}"
+  case "$3:$5" in
+    0:0|0:1|1:0) printf '%s\n' "$4" "$6" | {   # only the builtin printf feeds the loop, so no failing filter can empty it
+         set -- "$1" 0
+         while read -r; do
+           case "$REPLY" in
+             "") continue ;;
+             /run/secrets/*) set -- "$1" "$2" "$REPLY" ;;
+             *) set -- "$1" "$2" "${REPLY#*[:=]}" ;;   # drop the setting name up to its : or =
+           esac
+           set -- "$1" "$2" "${3#"${3%%[![:space:]]*}"}"   # then any blanks
+           case "$3" in \"*|\'*) set -- "$1" "$2" "${3#?}" ;; esac   # then one opening quote
+           case "$REPLY" in
+             [Ss][Hh][Aa]*|[Cc][Oo][Oo]*|[Ss][Ii][Gg]*)   # a *_file setting, not a /run/secrets/ path or a Compose file: line
+               case "$3" in
+                 *[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._/-]*|[!./]*|.[!./]*|..[!/]*) echo "FINDING: a *_file setting holds a value that is not a /, ./ or ../ path, so it may be the secret itself; the value is not printed or looked up, and the searches above list where it is"; set -- "$1" 1; continue ;;
+               esac ;;
+           esac
+           case "$3" in
+             ""|*/|*'*'*|*'?'*|*[[]*|*\\*|.|..|*/.|*/..) echo "INCONCLUSIVE: referenced file value '$3' gives no file name this block can look up; judge it yourself"; [ "$2" = 1 ] || set -- "$1" 3; continue ;;
+           esac
+           set -- "$1" "$2" "$3" "${3##*/}"   # the value, then its file name
+           set -- "$1" "$2" "$3" "$4" "$({ git -C "$1" ls-files -- ":(glob,icase)**/$4" ":(glob,icase)**/$4.*" && git -C "$1" log --all -m --format= --name-only -- ":(glob,icase)**/$4" ":(glob,icase)**/$4.*"; }; printf '\n%s' "$?")"
+           set -- "$1" "$2" "$3" "$4" "${5##*$'\n'}" "${5%$'\n'*}"
+           case "$5:$6" in
+             0:) echo "referenced file $3: no file named $4 or $4.* is or was tracked" ;;
+             0:*) echo "FINDING: $3 names $4, and a file of that name is or was tracked; judge whether it holds a secret:"; printf '%s\n' "$6" | LC_ALL=C sort -u; set -- "$1" 1 ;;
+             *) echo "git exit $5 looking up $4; inconclusive"; [ "$2" = 1 ] || set -- "$1" 3 ;;
+           esac
+           set -- "$1" "$2"
+         done
+         exit "$2"
+       }
+       case "$?" in 0) ;; 1) set -- "$1" 1 ;; *) [ "$2" = 1 ] || set -- "$1" 3 ;; esac ;;
+    1:1) echo "no *_file setting, /run/secrets/ path or Compose file: line in tracked files" ;;
+    *) echo "git grep failed listing referenced files (exit $3 and $5); inconclusive"; [ "$2" = 1 ] || set -- "$1" 3 ;;
+  esac
+  echo "block exit $2: 1 is a finding, 3 is inconclusive, 0 means none of these searches matched in this clone; secrets held outside this repository, untracked or ignored files and the other gaps listed above the block are not covered"
+  exit "$2"
+)
+```
+
 ## Common mistakes
 
 - The app also listens on a public interface next to the proxy, so a direct request skips authentication entirely.
@@ -282,6 +419,10 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Pomerium route authorization policy (pinned commit 691714e2f0ae74fab47412275e8b64b68acdc0d3, checked October 2026): https://github.com/pomerium/documentation/blob/691714e2f0ae74fab47412275e8b64b68acdc0d3/content/docs/reference/routes/policy.mdx#L20
 - Pomerium domain and user policy examples (pinned commit 691714e2f0ae74fab47412275e8b64b68acdc0d3, checked October 2026): https://github.com/pomerium/documentation/blob/691714e2f0ae74fab47412275e8b64b68acdc0d3/content/docs/internals/ppl.mdx#L50-L52
 - Pomerium domain and group-claim policy (pinned commit 691714e2f0ae74fab47412275e8b64b68acdc0d3, checked October 2026): https://github.com/pomerium/documentation/blob/691714e2f0ae74fab47412275e8b64b68acdc0d3/content/docs/internals/ppl.mdx#L90
+- Pomerium shared secret: `shared_secret` required unless `shared_secret_file` is set, a base64-encoded 256-bit key, generated with `head -c32 /dev/urandom | base64`, and the secret-mismatch warning. Pinned commit 691714e2f0ae74fab47412275e8b64b68acdc0d3 (checked November 2026): https://github.com/pomerium/documentation/blob/691714e2f0ae74fab47412275e8b64b68acdc0d3/content/docs/reference/shared-secret.mdx#L20-L61
+- Pomerium cookie secret, optional `cookie_secret` that encrypts and signs session cookies and is generated by Pomerium when unset, generated with `head -c32 /dev/urandom | base64` (pinned commit 691714e2f0ae74fab47412275e8b64b68acdc0d3, checked November 2026): https://github.com/pomerium/documentation/blob/691714e2f0ae74fab47412275e8b64b68acdc0d3/content/docs/reference/cookies.mdx#L72-L88
+- Pomerium cookie secret file, `cookie_secret_file` path to the file holding the cookie secret (pinned commit 691714e2f0ae74fab47412275e8b64b68acdc0d3, checked November 2026): https://github.com/pomerium/documentation/blob/691714e2f0ae74fab47412275e8b64b68acdc0d3/content/docs/reference/cookies.mdx#L338-L369
+- Pomerium signing key: optional PEM-encoded `signing_key` derived from the shared secret when unset, `signing_key_file` and the `/.well-known/pomerium/jwks.json` endpoint. Also the ES256 generation example, with its warning that it outputs the private key in the terminal. Pinned commit 691714e2f0ae74fab47412275e8b64b68acdc0d3 (checked November 2026): https://github.com/pomerium/documentation/blob/691714e2f0ae74fab47412275e8b64b68acdc0d3/content/docs/reference/signing-key.mdx#L21-L76
 
 
 <!-- version-basis:start -->
@@ -302,7 +443,7 @@ Components (recorded basis):
 - oauth-rolling: oauth2-proxy documentation (rolling) (unknown)
 - authelia-rolling: Authelia documentation (rolling) (unknown)
 - pomerium: Pomerium (unknown)
-- pomerium-docs: Pomerium policy documentation (691714e2f0ae74fab47412275e8b64b68acdc0d3)
+- pomerium-docs: Pomerium policy and secrets documentation (691714e2f0ae74fab47412275e8b64b68acdc0d3)
 - traefik: Traefik (unknown)
 - go: Go net.Listen (unknown)
 - curl: curl minimum write-out version (7.75.0)
@@ -337,19 +478,24 @@ Claims (full source mapping in the JSON block below):
 - authelia-mfa (REASONED; authelia-rolling): Authelia enforces TOTP, WebAuthn/passkeys or Duo push itself.
 - pomerium-idp (REASONED; pomerium): Pomerium combines routing, TLS and access control; configure idp_provider, idp_provider_url, idp_client_id and idp_client_secret.
 - pomerium-policy (REASONED; pomerium, pomerium-docs): Each Pomerium route carries policy restricting users, domains or claims.
+- pomerium-shared-secret (REASONED; pomerium-docs): Pomerium requires shared_secret (or shared_secret_file): a random, base64-encoded 256-bit key that mutually authenticates Pomerium services; generate it with head -c32 /dev/urandom and base64.
+- pomerium-cookie-secret (REASONED; pomerium-docs): Pomerium cookie_secret encrypts and signs session cookies; it is optional and Pomerium generates one when unset; generate it with head -c32 /dev/urandom and base64.
+- pomerium-signing-key (REASONED; pomerium-docs): Optional Pomerium signing_key holds PEM-encoded private keys that sign the upstream identity JWT, with public keys at /.well-known/pomerium/jwks.json; when unset it is derived from the shared secret.
+- pomerium-secret-files (REASONED; pomerium-docs): shared_secret_file, cookie_secret_file and signing_key_file keep Pomerium secrets out of committed configuration; reading from a file is documented for cookie_secret_file and inferred for the other two.
 - idp-mfa (REASONED; oauth, pomerium): oauth2-proxy and Pomerium rely on MFA enforced by their identity provider.
 - verify-listeners (REASONED; oauth, authelia): Inspect every listener: app 3000, oauth2-proxy 4180 and Authelia 9091 must be reachable only by the proxy.
 - verify-direct (REASONED; curl, oauth-rolling, authelia-rolling): From another host, all three ports must refuse/time out at the actual address; HTTP proves exposure and local/resolver failures are inconclusive.
 - verify-forged-direct (REASONED; curl, oauth-rolling): A forged X-User sent directly to app port 3000 must be refused by network isolation.
 - verify-login (REASONED; oauth-rolling, authelia-rolling): Without a session, expect 401 or a 302 to the sign-in page; other redirects do not pass. A real session must reach the app.
 - verify-overwrite (REASONED; oauth, traefik, oauth-rolling, authelia-rolling): With a valid session, replay a forged trusted identity header through each proxy; the app log must show the real identity, not admin.
+- verify-pomerium-secrets (REASONED; pomerium-docs): A guarded git search of tracked lines, all history, file paths and files the configuration points at, for shared_secret, cookie_secret or signing_key other than as a _file setting with a path value or /run/secrets/ path, exits 0 only when none match and Pomerium is mentioned; a match exits 1, a failure or no mention exits 3.
 
 ````json
 {
   "schema": 1,
   "checked": "2026-11-06",
   "documentation_checked": "2026-09",
-  "body_sha256": "00e8961767c7787bf8311ba1318d61670007ca963403c31e7a009c9aad1b664c",
+  "body_sha256": "e8b13354a62ca7cf3f752679f7036dcf950b8f9da4d6b57d81543a0caef510e3",
   "components": {
     "oauth": {
       "name": "oauth2-proxy",
@@ -402,12 +548,16 @@ Claims (full source mapping in the JSON block below):
       }
     },
     "pomerium-docs": {
-      "name": "Pomerium policy documentation",
+      "name": "Pomerium policy and secrets documentation",
       "basis": "691714e2f0ae74fab47412275e8b64b68acdc0d3",
       "sources": {
         "s18dd6f6efcc6": "https://github.com/pomerium/documentation/blob/691714e2f0ae74fab47412275e8b64b68acdc0d3/content/docs/reference/routes/policy.mdx#L20",
         "s69a7e15c61ca": "https://github.com/pomerium/documentation/blob/691714e2f0ae74fab47412275e8b64b68acdc0d3/content/docs/internals/ppl.mdx#L50-L52",
-        "s84633400030e": "https://github.com/pomerium/documentation/blob/691714e2f0ae74fab47412275e8b64b68acdc0d3/content/docs/internals/ppl.mdx#L90"
+        "s84633400030e": "https://github.com/pomerium/documentation/blob/691714e2f0ae74fab47412275e8b64b68acdc0d3/content/docs/internals/ppl.mdx#L90",
+        "s9e170d14327e": "https://github.com/pomerium/documentation/blob/691714e2f0ae74fab47412275e8b64b68acdc0d3/content/docs/reference/shared-secret.mdx#L20-L61",
+        "s39bf2d4c521c": "https://github.com/pomerium/documentation/blob/691714e2f0ae74fab47412275e8b64b68acdc0d3/content/docs/reference/cookies.mdx#L72-L88",
+        "s2dc57df40ab6": "https://github.com/pomerium/documentation/blob/691714e2f0ae74fab47412275e8b64b68acdc0d3/content/docs/reference/cookies.mdx#L338-L369",
+        "s1c744db4d4e1": "https://github.com/pomerium/documentation/blob/691714e2f0ae74fab47412275e8b64b68acdc0d3/content/docs/reference/signing-key.mdx#L21-L76"
       }
     },
     "traefik": {
@@ -461,12 +611,17 @@ Claims (full source mapping in the JSON block below):
     "authelia-mfa": {"text": "Authelia enforces TOTP, WebAuthn/passkeys or Duo push itself.", "components": ["authelia-rolling"], "sources": ["authelia-rolling:scd46ff77c737"], "status": "REASONED"},
     "pomerium-idp": {"text": "Pomerium combines routing, TLS and access control; configure idp_provider, idp_provider_url, idp_client_id and idp_client_secret.", "components": ["pomerium"], "sources": ["pomerium:s181907d16ed1", "pomerium:s4ed306cb118e"], "status": "REASONED"},
     "pomerium-policy": {"text": "Each Pomerium route carries policy restricting users, domains or claims.", "components": ["pomerium", "pomerium-docs"], "sources": ["pomerium:s4ed306cb118e", "pomerium-docs:s18dd6f6efcc6", "pomerium-docs:s69a7e15c61ca", "pomerium-docs:s84633400030e"], "status": "REASONED"},
+    "pomerium-shared-secret": {"text": "Pomerium requires shared_secret (or shared_secret_file): a random, base64-encoded 256-bit key that mutually authenticates Pomerium services; generate it with head -c32 /dev/urandom and base64.", "components": ["pomerium-docs"], "sources": ["pomerium-docs:s9e170d14327e"], "status": "REASONED"},
+    "pomerium-cookie-secret": {"text": "Pomerium cookie_secret encrypts and signs session cookies; it is optional and Pomerium generates one when unset; generate it with head -c32 /dev/urandom and base64.", "components": ["pomerium-docs"], "sources": ["pomerium-docs:s39bf2d4c521c"], "status": "REASONED"},
+    "pomerium-signing-key": {"text": "Optional Pomerium signing_key holds PEM-encoded private keys that sign the upstream identity JWT, with public keys at /.well-known/pomerium/jwks.json; when unset it is derived from the shared secret.", "components": ["pomerium-docs"], "sources": ["pomerium-docs:s1c744db4d4e1"], "status": "REASONED"},
+    "pomerium-secret-files": {"text": "shared_secret_file, cookie_secret_file and signing_key_file keep Pomerium secrets out of committed configuration; reading from a file is documented for cookie_secret_file and inferred for the other two.", "components": ["pomerium-docs"], "sources": ["pomerium-docs:s9e170d14327e", "pomerium-docs:s2dc57df40ab6", "pomerium-docs:s1c744db4d4e1"], "status": "REASONED"},
     "idp-mfa": {"text": "oauth2-proxy and Pomerium rely on MFA enforced by their identity provider.", "components": ["oauth", "pomerium"], "sources": ["oauth:s4e4893506224", "pomerium:s181907d16ed1"], "status": "REASONED"},
     "verify-listeners": {"text": "Inspect every listener: app 3000, oauth2-proxy 4180 and Authelia 9091 must be reachable only by the proxy.", "components": ["oauth", "authelia"], "sources": ["oauth:se3815f92bd1c", "authelia:s064d1e72c1e8", "authelia:sbec86d37ea1c"], "status": "REASONED"},
     "verify-direct": {"text": "From another host, all three ports must refuse/time out at the actual address; HTTP proves exposure and local/resolver failures are inconclusive.", "components": ["curl", "oauth-rolling", "authelia-rolling"], "sources": ["oauth-rolling:sdcd74a9cd9c6", "authelia-rolling:s0cb4f49871b5", "curl:s2b2686afaf41"], "status": "REASONED", "verify": [1]},
     "verify-forged-direct": {"text": "A forged X-User sent directly to app port 3000 must be refused by network isolation.", "components": ["curl", "oauth-rolling"], "sources": ["oauth-rolling:sdcd74a9cd9c6", "curl:s2b2686afaf41"], "status": "REASONED", "verify": [1]},
     "verify-login": {"text": "Without a session, expect 401 or a 302 to the sign-in page; other redirects do not pass. A real session must reach the app.", "components": ["oauth-rolling", "authelia-rolling"], "sources": ["oauth-rolling:sdcd74a9cd9c6", "authelia-rolling:s4af41b2fed9f"], "status": "REASONED", "verify": [1]},
-    "verify-overwrite": {"text": "With a valid session, replay a forged trusted identity header through each proxy; the app log must show the real identity, not admin.", "components": ["oauth", "traefik", "oauth-rolling", "authelia-rolling"], "sources": ["oauth-rolling:sdcd74a9cd9c6", "oauth:s259af7bc0946", "authelia-rolling:s4af41b2fed9f", "authelia-rolling:sfb8ce161d56a", "authelia-rolling:sd5437cbc4328", "traefik:s7f6f6200de1f"], "status": "REASONED"}
+    "verify-overwrite": {"text": "With a valid session, replay a forged trusted identity header through each proxy; the app log must show the real identity, not admin.", "components": ["oauth", "traefik", "oauth-rolling", "authelia-rolling"], "sources": ["oauth-rolling:sdcd74a9cd9c6", "oauth:s259af7bc0946", "authelia-rolling:s4af41b2fed9f", "authelia-rolling:sfb8ce161d56a", "authelia-rolling:sd5437cbc4328", "traefik:s7f6f6200de1f"], "status": "REASONED"},
+    "verify-pomerium-secrets": {"text": "A guarded git search of tracked lines, all history, file paths and files the configuration points at, for shared_secret, cookie_secret or signing_key other than as a _file setting with a path value or /run/secrets/ path, exits 0 only when none match and Pomerium is mentioned; a match exits 1, a failure or no mention exits 3.", "components": ["pomerium-docs"], "sources": ["pomerium-docs:s9e170d14327e", "pomerium-docs:s39bf2d4c521c", "pomerium-docs:s2dc57df40ab6", "pomerium-docs:s1c744db4d4e1"], "status": "REASONED", "verify": [2]}
   }
 }
 ````

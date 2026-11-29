@@ -16,7 +16,7 @@ code-server.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	a1835d6ff4a8607f5ebceb9773e8ca77095b9
 common-mistakes.md	K	P	n/a	?	n/a	n/a	n/a	?	?	n/a	?	SOLID	b4a22108842595f276f0bbbcd8b43a3677e71ad3a3cbd1d5116fd0789cbdd7ad	2026-11-10	tool	current
 connection-poolers.md	C	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	232f8f3ab303f153671ba3111e3f3d3b7e5f76f312b50be2649ce6634f475f8b	2026-11-10	tool	current
 container-hardening.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	3c3a2b0513e478f19b2145f53946ebf15d926f0b03fccd9949c36d107091d609	2026-11-10	tool	current
-cors.md	X	P	?	?	?	P	?	?	?	?	?	SOLID	c6a0500a972fc824695195870eca18b22423d61c291350f437f5a0bbb54dbbd2	2026-11-10	tool	current
+cors.md	X	P	?	?	?	P	?	?	?	?	?	SOLID	97d8cedb1e20b27824bfe3cd8cff3137c9bdec9c3ce2f06138afc8f1b8423cf4	2026-11-10	tool	current
 deployment-lifecycle.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	4b41abe2a1a394860a47cf18e71b70e84a9c8073bc9f6d2c6ed68aa77445eb9c	2026-11-10	tool	current
 devops-uis.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	a1db82ab5efeec56ed0003606344ed3c9967b535dd2ffae96fb7895a554a6850	2026-11-10	tool	current
 docker.md	S	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	128c12413beacc44269da75cecdbd2c4d963031a7e496fa9745ff693ab3b6d19	2026-11-10	tool	current
@@ -28,7 +28,7 @@ firebase-supabase.md	C	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	be9b0fbebde
 forgejo.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	86482ffc965ef84ae4c6aee797f0082e78da6684d8607b790c4d8f1b1de4f8c1	2026-11-10	tool	current
 free-certificates.md	X	P	PARTIAL(A2,A4)	PARTIAL(B2,B3) ?(B1)	PARTIAL(C2,C4) ?(C3)	?(D2)	PARTIAL(E1,E2)	PARTIAL(F2) ?(F1)	PARTIAL(G2,G3) ?(G1)	P	?	SOLID	7ff4be8cf0467006a2a3433d120d93d485dfdb4b7a5a7681923e7b0e893d1652	2026-11-25	claude+agy-reconciled	current
 frontend-frameworks.md	C	P	PARTIAL(A1,A3,A4)	PARTIAL(B3,B4) ?(B1)	PARTIAL(C1,C4)	PARTIAL(D1) ?(D2)	PARTIAL(E1,E2)	PARTIAL(F2) ?(F1)	PARTIAL(G2) ?(G1)	PARTIAL(H2)	?	SOLID	2345eca53f04ae34f5cb5879fc90b3075e91c8e424a1c678812d14aeaac7c08b	2026-11-25	claude+agy-reconciled	current
-fronting-auth.md	X	P	?	?	?	P	?	?	?	?	?	SOLID	00e8961767c7787bf8311ba1318d61670007ca963403c31e7a009c9aad1b664c	2026-11-10	tool	current
+fronting-auth.md	X	P	?	?	?	P	?	?	?	?	?	SOLID	e8b13354a62ca7cf3f752679f7036dcf950b8f9da4d6b57d81543a0caef510e3	2026-11-10	tool	current
 gitlab.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	6c2b6238596d344de534a079d1ccd6f3715c31be708e7a0fa83e234dbaec32fa	2026-11-10	tool	current
 gitops-controllers.md	C	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	5e8a98d918faca0573564cea4c1ea4ccdffdd531653a2b6fc7a641afcd03a7f4	2026-11-10	tool	current
 go.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	5ffb1ddec5c312938a016f49a9da2ece8253c207dbe4af151e25fd525ff07d5c	2026-11-10	tool	current
