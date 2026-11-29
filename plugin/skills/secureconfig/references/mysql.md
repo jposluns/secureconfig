@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against MySQL reference 8.4, 8.0, 9.7, and 26.7, MySQL Docker package mysql-8.4.9, and MariaDB package source mariadb-11.8.9; 2 further sources are pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-09-26; documentation checked September 2026. The guide records 55 claims: 2 demonstrated by a check that ran; 53 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
+Written against MySQL reference 8.4, 8.0, 9.7, and 26.7, MySQL Docker package mysql-8.4.9, and MariaDB package source mariadb-11.8.9; 2 further sources are pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-09-26; documentation checked September 2026. The guide records 58 claims: 2 demonstrated by a check that ran; 56 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -369,11 +369,21 @@ The existing `batch` account's `REQUIRE X509` also needs a client certificate an
 
 Apply the same MariaDB client substitution when appropriate. Restrict access to the private key. A CA file alone does not satisfy `REQUIRE X509`. [MySQL client certificates](https://dev.mysql.com/doc/refman/8.4/en/using-encrypted-connections.html), [MariaDB certificate options](https://mariadb.com/docs/server/clients-and-utilities/mariadb-client/mariadb-command-line-client).
 
-## 5. Verify
+## 5. Audit logging
+
+An audit trail records who connected and which account and schema changes were made. This section covers MariaDB's audit plugin only. It does not cover MySQL Enterprise Audit: the MySQL documentation pages for it could not be retrieved when this section was written, so this guide states nothing about its availability, options or defaults.
+
+MariaDB's audit plugin, `server_audit`, records server activity, including connections, queries and table access. Install, load and enable it as MariaDB's audit plugin documentation describes. This guide gives no install, load or enable statement: the documentation page it checked is an index of subpages, and the variable names that turn logging on and select events are not spelled out in full on the pages it checked. [MariaDB audit plugin](https://mariadb.com/docs/server/reference/plugins/mariadb-audit-plugin).
+
+From reading the plugin source at MariaDB 11.8.9: logging is off by default, and an empty event set, the default, logs every event class. The classes are `CONNECT`, `QUERY`, `TABLE`, `QUERY_DDL`, `QUERY_DML`, `QUERY_DCL` and `QUERY_DML_NO_SELECT`. `CONNECT` records connections, including failed attempts as `FAILED_CONNECT`; `QUERY_DCL` covers account and privilege statements such as `CREATE USER`, `GRANT` and `REVOKE`. `server_audit_incl_users` and `server_audit_excl_users` take comma-separated lists of users to monitor or to exclude; leave the exclusion list empty unless policy requires otherwise. [MariaDB 11.8.9 audit plugin source](https://github.com/MariaDB/server/blob/mariadb-11.8.9/plugin/server_audit/server_audit.c).
+
+By default the plugin writes to a file named `server_audit.log` (syslog is the alternative output on non-Windows builds), and `server_audit_file_path` sets the path to the log file. If the file cannot be created, the plugin turns logging off and reports the error in the `server_audit_last_error` status variable. Keep the log readable only by the service and authorized operators: it records query text, and the source masks password text only in recognized forms, such as `IDENTIFIED BY` in `CREATE USER`, `ALTER USER` and `GRANT`. [MariaDB 11.8.9 audit plugin source](https://github.com/MariaDB/server/blob/mariadb-11.8.9/plugin/server_audit/server_audit.c).
+
+## 6. Verify
 
 REASONED: service scope for every check in this section, from the authoring limitations recorded in this paragraph and the vendor documentation cited at each check below. Service behavior below is **REASONED, not demonstrated**. The authoring environment has a read-only filesystem, no MySQL/MariaDB client or server binaries, no Docker/Podman runtime, and no supplied writable deployment or database credentials. No available authorized environment could reproduce the exposed and fixed service states.
 
-DEMONSTRATED: the local shell and guard checks recorded in this paragraph, re-run at marking time: all seven blocks passed bash -n (Bash 5.3.9) and ShellCheck 0.11.0, guard-only runs under bash -u rejected 25 invalid cases across the five guarded blocks with their not-connecting messages, and each guard dispatched one valid case to a local stub command; no database client or server ran. The bash -n, ShellCheck and guard-only runs recorded in this paragraph, at marking time and originally, covered the five guarded blocks in an earlier form, whose guard refusals exited with status 1 where those of the current form exit with status 2, and the listener block also before its `ss` presence check and its status 3 for a failed `ss`. The current form of all seven blocks is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes, and that of the listener block also by local bash -n and stub runs with `ss` present, failing and missing. That earlier form of the two section 5 blocks with a positive control also exited with status 1 after a failed positive control, where the current form exits with status 3. At marking time, all seven shell blocks passed `bash -n` and ShellCheck. Guard-only execution under `bash -u` rejected 119 tested invalid-input cases across the five guarded blocks, including an empty value in every argument position, embedded placeholders, angle brackets, example hostnames, missing/wrong markers, and incorrect argument counts. Each guard also accepted one valid dispatch case. These tests exercised guards only; no database behavior was simulated.
+DEMONSTRATED: the local shell and guard checks recorded in this paragraph, re-run at marking time: all seven blocks passed bash -n (Bash 5.3.9) and ShellCheck 0.11.0, guard-only runs under bash -u rejected 25 invalid cases across the five guarded blocks with their not-connecting messages, and each guard dispatched one valid case to a local stub command; no database client or server ran. The bash -n, ShellCheck and guard-only runs recorded in this paragraph, at marking time and originally, covered the five guarded blocks in an earlier form, whose guard refusals exited with status 1 where those of the current form exit with status 2, and the listener block also before its `ss` presence check and its status 3 for a failed `ss`. The current form of all seven blocks is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes, and that of the listener block also by local bash -n and stub runs with `ss` present, failing and missing. That earlier form of the two section 6 blocks with a positive control also exited with status 1 after a failed positive control, where the current form exits with status 3. At marking time, all seven shell blocks passed `bash -n` and ShellCheck. Guard-only execution under `bash -u` rejected 119 tested invalid-input cases across the five guarded blocks, including an empty value in every argument position, embedded placeholders, angle brackets, example hostnames, missing/wrong markers, and incorrect argument counts. Each guard also accepted one valid dispatch case. These tests exercised guards only; no database behavior was simulated.
 
 DEMONSTRATED: the in-memory INI parse recorded in this paragraph, re-run at marking time against both states: all five INI fragments parsed with Python 3.14.4 configparser in strict mode (`ConfigParser(strict=True)`, other arguments at their defaults). The control fragments in that marking-time re-run against both states used the same parser and options: a control fragment repeating `require_secure_transport` under `[mysqld]` was rejected with DuplicateOptionError, and a control fragment placing that option before any section header was rejected with MissingSectionHeaderError. Vendor option acceptance stays with the reasoned native checks, as stated. All five INI fragments parsed with an in-memory INI parser. This checks basic structure, not vendor option acceptance. Native configuration parsing and restart behavior remain REASONED because the server binaries and writable deployment are unavailable.
 
@@ -674,8 +684,24 @@ Verification scope:
 
 | Check scope | Status | Deployment comparison and prerequisites |
 | --- | --- | --- |
-| Service checks | REASONED from the cited MySQL and MariaDB documentation; not demonstrated | Provide isolated writable MySQL 8.4 and MariaDB 10.11/11.4 deployments, compatible clients, administrative access, certificates, files, and disposable accounts/tables. Demonstrate exposed and fixed outcomes for TLS and account requirements, listeners, scoped grants, cleanup, file loading, and password policies; run restart tests. Record versions, requests, positive controls, refusals, and observed outcomes. |
+| Service checks | REASONED from the cited MySQL and MariaDB documentation and MariaDB source; not demonstrated | Provide isolated writable MySQL 8.4 and MariaDB 10.11/11.4 deployments, compatible clients, administrative access, certificates, files, and disposable accounts/tables. Demonstrate exposed and fixed outcomes for TLS and account requirements, listeners, scoped grants, cleanup, file loading, password policies, and MariaDB audit logging; run restart tests. Record versions, requests, positive controls, refusals, and observed outcomes. |
 | Native configuration checks | Not run; retained local work | Run native configuration checks with the applicable MySQL 8.4 and MariaDB 10.11/11.4 binaries and fixtures. |
+
+### Audit logging (REASONED: MariaDB audit-plugin comparison from the cited 11.8.9 plugin source; no MariaDB server or writable deployment.)
+
+**REASONED: missing a MariaDB server with the audit plugin installed, administrative credentials, a disposable account, and read access to the audit log.**
+
+Through an administrative session on MariaDB:
+
+```sql
+-- REASONED: audit-plugin status from the cited MariaDB 11.8.9 plugin source; no MariaDB server in the authoring environment.
+SHOW GLOBAL STATUS LIKE 'server_audit%';
+SHOW GLOBAL VARIABLES LIKE 'server_audit%';
+```
+
+In the fixed state, `server_audit_active` reports `ON`, `server_audit_current_log` names the expected file, `server_audit_writes_failed` is `0`, and `server_audit_last_error` is empty. `server_audit_incl_users` and `server_audit_excl_users` are both empty unless a list is deliberate, and the row for the plugin's event set is empty or includes both `CONNECT` and `QUERY_DCL`. The source describes the include list as a "Comma separated list of users to monitor", so a non-empty include list narrows the log to the users it names. Its event filter is `events == 0 || (events & MASK)`, so an empty set logs every class and a non-empty set logs only the classes it names. Every one of those rows must be present and read as stated. A missing row, a different value, an error from either statement, a session that did not connect, or output you did not read in full is not the fixed state. These statements show the running server's values, not the configuration it will start with next time, so repeat them after a restart before reading them as the fixed state. In the exposed state, either no `server_audit` rows appear because the plugin is not installed, or `server_audit_active` reports `OFF`, which is what the 11.8.9 source's logging-off default leaves. A log path the plugin cannot create also leaves logging off, with the error in `server_audit_last_error`. [MariaDB 11.8.9 audit plugin source](https://github.com/MariaDB/server/blob/mariadb-11.8.9/plugin/server_audit/server_audit.c).
+
+For a behavioral comparison, make one login attempt for a disposable account with a wrong password, then, as the administrator, create and drop a second disposable account. With logging on and an event set that is empty or includes `CONNECT` and `QUERY_DCL`, the log gains a `FAILED_CONNECT` record for the attempt and `QUERY` records for both statements; with logging off, it gains neither. Only the presence of all three new records counts as the fixed state. A missing record while `server_audit_active` is `ON` points to the event or user settings. An unreadable log file, or a login that fails for a reason other than the password, is inconclusive, never the fixed state. [MariaDB 11.8.9 audit plugin source](https://github.com/MariaDB/server/blob/mariadb-11.8.9/plugin/server_audit/server_audit.c).
 
 ## Common mistakes
 
@@ -770,6 +796,8 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - MariaDB protocol differences: https://mariadb.com/docs/server/reference/clientserver-protocol/mariadb-protocol-differences-with-mysql
 - MariaDB startup troubleshooting: https://mariadb.com/docs/server/server-management/starting-and-stopping-mariadb/what-to-do-if-mariadb-doesnt-start
 - MariaDB systemd socket activation: https://mariadb.com/docs/server/server-management/starting-and-stopping-mariadb/systemd/configuring
+- MariaDB audit plugin overview (checked November 2026): https://mariadb.com/docs/server/reference/plugins/mariadb-audit-plugin
+- MariaDB audit plugin `server_audit` defaults, event classes, status variables, log-file failure handling and password masking (pinned tag mariadb-11.8.9) (checked November 2026): https://github.com/MariaDB/server/blob/mariadb-11.8.9/plugin/server_audit/server_audit.c
 
 
 <!-- version-basis:start -->
@@ -850,6 +878,9 @@ Claims (full source mapping in the JSON block below):
 - verify-weak (REASONED; mysql, maria): Weak password accepted without validation must be rejected with validation while a fresh compliant password succeeds under the same auth plugin.
 - verify-reuse (REASONED; mysql, maria): After two compliant passwords, reuse of the first must fail only with recorded protection; a third fresh password must succeed.
 - visibility (REASONED; mysql): SHOW DATABASES visibility follows privileges and can broaden through global grants; hiding names is not an access boundary.
+- maria-audit (REASONED; maria, mpackage): MariaDB server_audit records connections, queries and table access. From 11.8.9 source reading, logging defaults off, an empty event set logs every class, and output defaults to file server_audit.log. Install, load and enable syntax is not given. MySQL Enterprise Audit is not covered.
+- maria-audit-file (REASONED; mpackage): From 11.8.9 source reading, an uncreatable server_audit log file turns logging off and sets server_audit_last_error; the log holds query text with only recognized password forms masked, so restrict access to it.
+- verify-maria-audit (REASONED; mpackage): Fixed MariaDB shows server_audit_active ON, zero write failures, empty last error, include and exclude lists empty unless deliberate, and an event set empty or holding CONNECT and QUERY_DCL; a wrong-password login yields FAILED_CONNECT and CREATE/DROP USER yield QUERY records only while logging is on. Not observed.
 - local-guards (DEMONSTRATED; mysql, maria): Historical invalid-input and valid-dispatch checks tested guards only, in an earlier form whose guard refusals exited with status 1; the current form was not re-run, and no database behavior was simulated.
 - local-ini (DEMONSTRATED; mysql, maria): Historical in-memory INI parsing checked structure only; native configuration acceptance and restart behavior remain unobserved.
 
@@ -858,7 +889,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "3f6a3def7f80c236b15b35cef7058fd13c60db087602144ca7cd5802f29c314c",
+  "body_sha256": "d10838d3245f2bba57a717cc6a95668a423deec5f18b882082836331c836fb06",
   "components": {
     "mysql": {
       "name": "MySQL reference",
@@ -942,7 +973,8 @@ Claims (full source mapping in the JSON block below):
         "s4fda00559270": "https://github.com/MariaDB/server/blob/mariadb-11.8.9/sql/mysqld.cc#L2436-L2439",
         "sbd05d481e581": "https://github.com/MariaDB/server/blob/mariadb-11.8.9/sql/mysqld.cc#L2482-L2493",
         "s4afb7d28204b": "https://github.com/MariaDB/server/blob/mariadb-11.8.9/sql/mysqld.cc#L2540-L2552",
-        "sb92c4a37622f": "https://github.com/MariaDB/server/blob/mariadb-11.8.9/support-files/rpm/server.cnf#L40"
+        "sb92c4a37622f": "https://github.com/MariaDB/server/blob/mariadb-11.8.9/support-files/rpm/server.cnf#L40",
+        "s99459f1be1cd": "https://github.com/MariaDB/server/blob/mariadb-11.8.9/plugin/server_audit/server_audit.c"
       }
     },
     "image": {
@@ -987,7 +1019,8 @@ Claims (full source mapping in the JSON block below):
         "s141c472ec645": "https://mariadb.com/docs/server/server-management/starting-and-stopping-mariadb/systemd/configuring",
         "sf8dd7e9be0a6": "https://mariadb.com/docs/server/security/user-account-management/roles/roles_overview",
         "sc0f88b0f035f": "https://mariadb.com/docs/server/reference/sql-statements/administrative-sql-statements/show/show-grants",
-        "s38f56f9ab3a3": "https://mariadb.com/docs/server/reference/system-tables/the-mysql-database-tables/mysql-db-table"
+        "s38f56f9ab3a3": "https://mariadb.com/docs/server/reference/system-tables/the-mysql-database-tables/mysql-db-table",
+        "s8e7831afbb27": "https://mariadb.com/docs/server/reference/plugins/mariadb-audit-plugin"
       }
     },
     "mimage": {
@@ -1059,6 +1092,9 @@ Claims (full source mapping in the JSON block below):
     "verify-weak": {"text": "Weak password accepted without validation must be rejected with validation while a fresh compliant password succeeds under the same auth plugin.", "components": ["mysql", "maria"], "sources": ["mysql:sd3caefce406e", "maria:s9e17c3adbc4f", "maria:s1e467414669c"], "status": "REASONED"},
     "verify-reuse": {"text": "After two compliant passwords, reuse of the first must fail only with recorded protection; a third fresh password must succeed.", "components": ["mysql", "maria"], "sources": ["mysql:sf95e18b15977", "maria:sf9fb4aa4058e"], "status": "REASONED"},
     "visibility": {"text": "SHOW DATABASES visibility follows privileges and can broaden through global grants; hiding names is not an access boundary.", "components": ["mysql"], "sources": ["mysql:s72c17cae9130"], "status": "REASONED"},
+    "maria-audit": {"text": "MariaDB server_audit records connections, queries and table access. From 11.8.9 source reading, logging defaults off, an empty event set logs every class, and output defaults to file server_audit.log. Install, load and enable syntax is not given. MySQL Enterprise Audit is not covered.", "components": ["maria", "mpackage"], "sources": ["maria:s8e7831afbb27", "mpackage:s99459f1be1cd"], "status": "REASONED"},
+    "maria-audit-file": {"text": "From 11.8.9 source reading, an uncreatable server_audit log file turns logging off and sets server_audit_last_error; the log holds query text with only recognized password forms masked, so restrict access to it.", "components": ["mpackage"], "sources": ["mpackage:s99459f1be1cd"], "status": "REASONED"},
+    "verify-maria-audit": {"text": "Fixed MariaDB shows server_audit_active ON, zero write failures, empty last error, include and exclude lists empty unless deliberate, and an event set empty or holding CONNECT and QUERY_DCL; a wrong-password login yields FAILED_CONNECT and CREATE/DROP USER yield QUERY records only while logging is on. Not observed.", "components": ["mpackage"], "sources": ["mpackage:s99459f1be1cd"], "status": "REASONED"},
     "local-guards": {"text": "Historical invalid-input and valid-dispatch checks tested guards only, in an earlier form whose guard refusals exited with status 1; the current form was not re-run, and no database behavior was simulated.", "components": ["mysql", "maria"], "sources": ["mysql:s156681123604", "maria:s368aa92bc449"], "status": "DEMONSTRATED", "evidence": "Each guard also accepted one valid dispatch case. These tests exercised guards only; no database behavior was simulated."},
     "local-ini": {"text": "Historical in-memory INI parsing checked structure only; native configuration acceptance and restart behavior remain unobserved.", "components": ["mysql", "maria"], "sources": ["mysql:s58e2db31fec2", "maria:sa80a8ed71629"], "status": "DEMONSTRATED", "evidence": "All five INI fragments parsed with an in-memory INI parser. This checks basic structure, not vendor option acceptance."}
   }
