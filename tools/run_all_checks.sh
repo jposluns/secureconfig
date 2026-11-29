@@ -2523,6 +2523,9 @@ run_gate test_update_guides.py python3 -I -B tools/test_update_guides.py
 echo "== the copied site template files match their pin =="
 run_gate test_baseline_pin.py python3 -I -B tools/test_baseline_pin.py
 run_gate test_copy_baseline.py python3 -I -B tools/test_copy_baseline.py
+# scripts/copy-baseline.py also refuses a baseline whose hashes.txt row is missing, carries another
+# digest or reads as withdrawn; its cases run on fixture registers under TMPDIR, offline.
+run_gate test_copy_baseline_withdrawal.py python3 -I -B tools/test_copy_baseline_withdrawal.py
 run_gate check_baseline_pin.py python3 -I -B tools/check_baseline_pin.py
 
 # section: palette
