@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-29
 
+- Advice audit follow-up F03 re-decided the `tailscale.md` census ids that B22 flagged only for unfetched tailscale.com pages: credited/labelled/split/flagged/not-advice 1/0/0/4/1. `cloud-firewalls.md` is unchanged. The credit names the Tailscale ACL policy examples page, and the ids and wording change are listed in the pull request. (#1470)
 - CHANGELOG.md: rewrite the 31 legacy bullets of 2026-10-13 to at most 3 sentences of at most 25 words each. The legacy list, tools/changelog_bullets_legacy.txt, loses their 31 lines, and LEGACY_MAX in tools/check_changelog_bullets.py falls from 950 to 919. Dropped detail stays in git history and pull request bodies (#1469)
 - Added guidance and checks for CORS `Vary: Origin` and `null`, and for Pomerium secrets. Sources are vendor and standards pages fetched on 2026-11-29 (#1468).
 - Added guidance and checks for Kafka Connect and Schema Registry, Kubernetes Secrets and RBAC, and MongoDB limits. Partly addressed: Kafka 04:43 tests reachability only; Kubernetes 04:48 skips Secret-rewrite checks; 04:49 RBAC listings need manual review; MongoDB 06:30 lacks query time limits. Sources are Kafka, Confluent, Kubernetes and MongoDB documentation pages fetched on 2026-11-29 (#1467).
