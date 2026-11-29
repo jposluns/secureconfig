@@ -1,11 +1,11 @@
 # gqs	1.0
 # columns: guide	type	M	A	B	C	D	E	F	G	H	I	verdict	body_sha256	scored_on	scored_by	status
-admin-uis.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	543ed661a8e72188040c7ce6f0654229360fe02c1c4efb14eb76b81bcdab96f7	2026-11-10	tool	current
+admin-uis.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	39dcbc171f68ec92baf1bc7114ef62c8b9205c12efad368dfa701064c69b5f09	2026-11-10	tool	current
 agent-builders.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	9661b9132169126dacbe015db3bb6decabfb25833a2a186047d17c9e2d937af6	2026-11-10	tool	current
 ai-infra-services.md	C	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	2abe580a8c2758cb8b58fc64242180ef241765689e1c7b8ef51964a3db3cd72b	2026-11-10	tool	current
-apache.md	S	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	32f82d7036ec1a9ab82cc001980cd02969722aaac1981ef6a9ce7021f06b4d0e	2026-11-10	tool	current
+apache.md	S	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	25fcd5e6fab9ed317b7bc067e49311eb0dce9789e074decf04b3b53df627f420	2026-11-10	tool	current
 authentication.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	315670499b62740c9557d7d1540bba69ce97a1be38124110a763c26a21b001af	2026-11-10	tool	current
-bi-dashboards.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	6fbcd859de2bad7897ff9b19e5c9f37bd09ab9044f62e5c68d12b99dd3b17b71	2026-11-10	tool	current
+bi-dashboards.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	0d1bbda5cf7c19ba30e1581c7592e0940716ffc7e903d1655d0cdcbe46d62a1e	2026-11-10	tool	current
 caddy.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	519668d74ee801f3519259e77d65d3f50c4ef1e51ddc102413c4db2c28af0be2	2026-11-10	tool	current
 chat-uis.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	db19a9fa53c158dd4129ba274cc72219ae742497b4a8bf7b2e86bafd274777ad	2026-11-10	tool	current
 clickhouse.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	83fecc799d51102d2701636eb18bae81c88a0dde7ca0338e826cb99bd7f87ca9	2026-11-10	tool	current
@@ -34,7 +34,7 @@ gitops-controllers.md	C	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	5e8a98d918faca057356
 go.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	5ffb1ddec5c312938a016f49a9da2ece8253c207dbe4af151e25fd525ff07d5c	2026-11-10	tool	current
 gpu-clouds.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	dc56f7e2920fb41074b67339002a5d6ce91050c2ad499a84500d9c78c1717ea1	2026-11-10	tool	current
 gradio.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	bec410f284144a3442417675c3044b0b78c257c0540c3dce048c062de015dd39	2026-11-10	tool	current
-haproxy.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	f2a3166a2210025bfc798afa2771130aab7be6dd4763267ee0e284daa0c6c0d7	2026-11-10	tool	current
+haproxy.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	fa9290ab29d9417d3c3fe6cfee878c979023b6173d7fa64bc0f30903e5bd44af	2026-11-10	tool	current
 headers.md	X	P	?	?	?	P	?	?	?	?	?	SOLID	2b3c5c04eb2f9bccd35253e993ec4d67d19462b61c4760561157cdafbc1ee266	2026-11-10	tool	current
 headless-browser-services.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	e5cdb668a2e97cda2214b8e37a89ff41a08c99c9307e0a7938f1c3305b74d56d	2026-11-10	tool	current
 headless-cms-instant-api.md	C	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	9ce3ff0e8005057c062c0377dcddec222eb3b33d39b7da5cfbc4352b29df1ae3	2026-11-10	tool	current
@@ -77,7 +77,7 @@ paas.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	c51cade0532e3d6c2f841858d27173b414
 php.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	a8383b357b0a8facc60ddd0c55a80258e04bc8237434244c525401a8d845ead7	2026-11-10	tool	current
 pocketbase.md	C	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	107d244c62af66bd63dbcde4e6a790ba50f6e26a296e730ee2a661785bdb68c4	2026-11-10	tool	current
 postgresql.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	0f2e8bc4994aaf6cba548b3aa7d6ca988d0b977a0b5cef33c0bd2cf188413901	2026-11-10	tool	current
-python.md	S	PARTIAL(M1)	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	f245f70292dc45a27a68f660be052322d7d15889101e77d866267345684f63bf	2026-11-10	tool	current
+python.md	S	PARTIAL(M1)	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	dd5ca95f25d7065618f4c05c1c8f54f2a70bfc1394f6d934a1ee924aee51e438	2026-11-10	tool	current
 rabbitmq.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	3302113b933d3e62c7b2d97eed9a8bde5b170f9485c056be3d0473d7f9421de8	2026-11-10	tool	current
 ray.md	S	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	0d05eb7d0ab1b9b1509920bb42081eed43e3aa7a16df6cdf0b5f17e17778d016	2026-11-10	tool	current
 realtime-voice-infra.md	C	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	92fa5a1c8ef7eff295dc6aff0031e3e3ee78d880cc046aaf18de262196be58fd	2026-11-10	tool	current

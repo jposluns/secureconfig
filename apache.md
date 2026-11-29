@@ -358,7 +358,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-18",
   "documentation_checked": "2026-09",
-  "body_sha256": "32f82d7036ec1a9ab82cc001980cd02969722aaac1981ef6a9ce7021f06b4d0e",
+  "body_sha256": "25fcd5e6fab9ed317b7bc067e49311eb0dce9789e074decf04b3b53df627f420",
   "components": {
     "apache": {
       "name": "Apache HTTP Server",

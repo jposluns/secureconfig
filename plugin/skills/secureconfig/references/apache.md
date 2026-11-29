@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Apache HTTP Server 2.4, Apache TLSv1.3 minimum 2.4.36+, Apache per-vhost protocol minimum 2.4.42+, Apache chain-file minimum 2.4.8, httpd htpasswd 2.4.69, OpenSSL qualification 1.1.1+, Certbot Apache installation v2.3.0, and Debian apache2 packaging 2.4.69-1, plus 5 more recorded bases; 1 further source carries no recorded version. Metadata reviewed 2026-10-18; documentation checked September 2026. The guide records 20 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against Apache HTTP Server 2.4, Apache TLSv1.3 minimum 2.4.36+, Apache per-vhost protocol minimum 2.4.42+, Apache chain-file minimum 2.4.8, httpd htpasswd 2.4.69, OpenSSL qualification 1.1.1+, Certbot Apache installation v2.3.0, and Debian apache2 packaging 2.4.69-1, plus 6 more recorded bases; 1 further source carries no recorded version. Metadata reviewed 2026-10-18; documentation checked September 2026. The guide records 23 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -93,6 +93,24 @@ Debian apache2 2.4.69-1 provides `htpasswd` in `apache2-utils`; Fedora f44 httpd
     Require valid-user
 </Location>
 ```
+
+The configuration above sets no limit on failed logins, so anyone who can reach the path can keep guessing passwords (this guide's assessment). `mod_ratelimit` does not change that: httpd 2.4 describes its `RATE_LIMIT` filter as limiting client bandwidth, with throttling "applied to each HTTP response while it is transferred to the client, and not aggregated at IP/client level". Where the users come from known networks, require both a valid user and an allowed source address. A second `Require` line alone does not do this, because by default httpd 2.4 handles all `Require` directives "as though contained within a `<RequireAny>` container", so either one would grant access. `<RequireAll>` succeeds only when none of its directives fails and at least one succeeds:
+
+```apache
+<Location "/">
+    AuthType Basic
+    AuthName "Restricted"
+    AuthUserFile /etc/apache2/.htpasswd
+    <RequireAll>
+        Require valid-user
+        # httpd 2.4's own example ranges, which are broad: replace them with only
+        # your trusted networks before use, never paste them unchanged
+        Require ip 10 172.20 192.168.2
+    </RequireAll>
+</Location>
+```
+
+Leave `AuthzSendForbiddenOnFailure` at its default, `Off`. When authentication succeeds but authorization fails, httpd 2.4 answers 401 by default. It warns that changing that answer to 403 "reveals to a possible attacker, that his guessed password was right", which would let a client outside the allowed networks confirm its guesses. For a login that must stay reachable from anywhere, ban repeat offenders from outside httpd, for example with fail2ban (this guide's advice). fail2ban's stock `apache-auth` filter at tag 1.1.0 matches authorization failures in the httpd error log, including a user's `password mismatch`, `not found` or `authentication failure`. The filter's notes say httpd does not log the first 401 a browser receives as an error: "Only subsequent errors are logged in the error log". The sources this guide cites do not cover enabling that filter or setting ban thresholds, so take those from fail2ban's documentation for your release. Paragraph sources: https://httpd.apache.org/docs/2.4/mod/mod_ratelimit.html; https://httpd.apache.org/docs/2.4/howto/auth.html; https://httpd.apache.org/docs/2.4/mod/mod_authz_core.html#requireall; https://github.com/fail2ban/fail2ban/blob/1.1.0/config/filter.d/apache-auth.conf.
 
 For machine-to-machine links, mutual TLS is stronger than passwords. Put it in a SEPARATE `:443` vhost dedicated to machine clients, not the human-facing one: vhost-level `SSLVerifyClient require` makes every client present a trusted certificate, so a browser user with no client certificate is rejected during the TLS handshake before basic auth can apply. `SSLCACertificateFile` belongs at server or vhost level, not inside `<Location>`:
 
@@ -241,6 +259,8 @@ choose does not serve the protected `DocumentRoot`.
 )
 ```
 
+- **REASONED:** source-restriction check for section 4's `<RequireAll>` pattern; it rests on the cited mod_authz_core documentation, and this guide records no exposed/fixed deployment run. This metadata-only review has no authorized Apache deployment fixture and no second network. Use a throwaway test account and feed its credentials to curl on stdin through `--config -`, never on its command line; add `--noproxy '*'` so a proxy cannot answer for the site, and `-o /dev/null -w '%{http_code}\n'` to print only the status. First, as a positive control, request the protected path with those credentials from a network inside your `Require ip` list: it must answer 200, which proves the credentials and the path are right. Then send the same request from a network outside the list. The exposed state has no address requirement, or a bare `Require ip` line outside `<RequireAll>`. There the outside request answers 200, which is the finding: the password alone admits clients from that network. In the fixed state the outside request answers 401, httpd 2.4's default when authentication succeeds but authorization fails, or 403 if `AuthzSendForbiddenOnFailure` was turned on, which section 4 advises against. A 401 or 403 counts as the fixed state only after the inside control answered 200, because a mistyped password also answers 401. A failed control, `000` (no HTTP answer), a DNS, TLS or proxy error, or any other status is inconclusive, never a pass. A request without credentials does not discriminate, because the cited sources do not state its status here. This check does not cover the fail2ban filter.
+
 ## Common mistakes
 
 - Serving the application on port 80 next to the HTTPS vhost instead of only redirecting.
@@ -273,6 +293,9 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Cloudflare Access origin reachability at commit c896795b8e8bab68d05ae78d64c9cbcda1fdb104 (checked October 2026). Sources for this item (1 of 2): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app.mdx#L45-L45. Sources for this item (2 of 2): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app.mdx#L48-L48
 - Cloudflare Access MFA policy controls at commit c896795b8e8bab68d05ae78d64c9cbcda1fdb104 (checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/policies/mfa-requirements.mdx#L35-L81
 - mod_auth_openidc v2.4.20.3 relying-party description: https://github.com/OpenIDC/mod_auth_openidc/blob/v2.4.20.3/README.md#L11-L20
+- Apache 2.4 `mod_ratelimit` bandwidth filter, applied per response and not aggregated per client (checked November 2026): https://httpd.apache.org/docs/2.4/mod/mod_ratelimit.html
+- Apache 2.4 `mod_authz_core` `<RequireAll>`, `Require ip` and `AuthzSendForbiddenOnFailure` (checked November 2026): https://httpd.apache.org/docs/2.4/mod/mod_authz_core.html#requireall
+- fail2ban 1.1.0 stock `apache-auth` filter (checked November 2026): https://github.com/fail2ban/fail2ban/blob/1.1.0/config/filter.d/apache-auth.conf
 
 
 <!-- version-basis:start -->
@@ -302,6 +325,7 @@ Components (recorded basis):
 - openidc: mod_auth_openidc (v2.4.20.3)
 - policy: Mozilla TLS policy (unknown)
 - owasp: OWASP password storage cheat sheet (commit 72865b1e)
+- fail2ban: fail2ban apache-auth filter (1.1.0)
 
 Claims (full source mapping in the JSON block below):
 
@@ -316,6 +340,8 @@ Claims (full source mapping in the JSON block below):
 - redirect (REASONED; apache): The 80 vhost sends a permanent redirect to the canonical HTTPS host. Guide advice: retain only redirects and needed ACME HTTP-01 paths.
 - password-file (REASONED; apache, debian-packaging, fedora-packaging, htpasswd, owasp): Create a bcrypt htpasswd file with cost 12 and -c only for its first user; httpd 2.4.69 defaults bcrypt cost to 5 and OWASP recommends at least 10 for legacy bcrypt. Both password-file paths are guide choices.
 - basic (REASONED; apache): AuthType Basic, AuthName, AuthUserFile and Require valid-user protect the chosen site/path over TLS. Guide advice: enumerate every public path.
+- basic-throttle (REASONED; apache): The shown Basic config sets no failed-login limit (this guide's assessment). mod_ratelimit's RATE_LIMIT limits per-response bandwidth, not aggregated per client. Require lines default to RequireAny; RequireAll with Require valid-user and Require ip needs both. Keep AuthzSendForbiddenOnFailure Off: its 403 reveals a guessed password was right. Source restriction is guide advice.
+- fail2ban (REASONED; fail2ban): fail2ban 1.1.0's stock apache-auth filter matches httpd error-log authorization failures such as password mismatch or user not found; the first 401 is not logged. Cited sources do not cover enabling it or ban thresholds; banning repeat offenders is guide advice.
 - mtls (REASONED; apache): A separate machine-client 443 vhost requires a trusted certificate with SSLVerifyClient require and depth 2; SSLCACertificateFile is server/vhost scoped.
 - mfa (REASONED; apache, authelia, openidc, cloudflare-access): Basic is single-factor; Authelia v4.39.28 says Apache is unsupported for its proxy integration, and mod_auth_openidc v2.4.20.3 is an OIDC relying party. Provider MFA is guide advice; Cloudflare Access documents self-hosted application and MFA policy controls; fronting an Apache origin is this guide's suggested option and assessment. This guide assesses that an Apache origin reachable without passing through Access is not protected by it.
 - key-permissions (REASONED; apache): Guide advice: keep private keys root-owned and mode 0600.
@@ -325,13 +351,14 @@ Claims (full source mapping in the JSON block below):
 - verify-listeners (REASONED; apache): Guide advice: inspect the entire listener table, without filtering away unexpected ports.
 - verify-unmatched (REASONED; apache): Use an unconfigured certificate-covered URL name for both SNI and Host; 401 passes, 200 exposes a protected resource through another vhost. Host-only probes can misleadingly give 401 or 421.
 - verify-vhost-review (REASONED; apache): If no spare certificate-covered name exists, use apachectl -S and review that the first matching vhost cannot serve the protected DocumentRoot.
+- verify-source-restriction (REASONED; apache): A test login sent to curl via --config - must get 200 from inside the Require ip networks first; then from outside, 401 (403 if AuthzSendForbiddenOnFailure is On) is fixed and 200 means the password alone admits that network. A failed control or other status is inconclusive.
 
 ````json
 {
   "schema": 1,
   "checked": "2026-10-18",
   "documentation_checked": "2026-09",
-  "body_sha256": "32f82d7036ec1a9ab82cc001980cd02969722aaac1981ef6a9ce7021f06b4d0e",
+  "body_sha256": "25fcd5e6fab9ed317b7bc067e49311eb0dce9789e074decf04b3b53df627f420",
   "components": {
     "apache": {
       "name": "Apache HTTP Server",
@@ -342,7 +369,9 @@ Claims (full source mapping in the JSON block below):
         "sc07f97af99e3": "https://httpd.apache.org/docs/2.4/vhosts/name-based.html",
         "scf804f4940d7": "https://httpd.apache.org/docs/2.4/mod/mod_ssl.html#sslvhostsnipolicy",
         "s7c302c734a0d": "https://httpd.apache.org/docs/2.4/vhosts/details.html",
-        "s1dbb2636d050": "https://httpd.apache.org/docs/2.4/mod/mod_headers.html"
+        "s1dbb2636d050": "https://httpd.apache.org/docs/2.4/mod/mod_headers.html",
+        "sb1996cd91288": "https://httpd.apache.org/docs/2.4/mod/mod_ratelimit.html",
+        "s73fa048902cd": "https://httpd.apache.org/docs/2.4/mod/mod_authz_core.html#requireall"
       }
     },
     "tls-min": {
@@ -449,6 +478,13 @@ Claims (full source mapping in the JSON block below):
       "sources": {
         "s4531e65b6502": "https://github.com/OWASP/CheatSheetSeries/blob/72865b1e3b5754246a101778dc00b37f9c233373/cheatsheets/Password_Storage_Cheat_Sheet.md#L13"
       }
+    },
+    "fail2ban": {
+      "name": "fail2ban apache-auth filter",
+      "basis": "1.1.0",
+      "sources": {
+        "s7151b0264414": "https://github.com/fail2ban/fail2ban/blob/1.1.0/config/filter.d/apache-auth.conf"
+      }
     }
   },
   "claims": {
@@ -463,6 +499,8 @@ Claims (full source mapping in the JSON block below):
     "redirect": {"text": "The 80 vhost sends a permanent redirect to the canonical HTTPS host. Guide advice: retain only redirects and needed ACME HTTP-01 paths.", "components": ["apache"], "sources": ["apache:sc07f97af99e3", "apache:sde155f1667f3"], "status": "REASONED"},
     "password-file": {"text": "Create a bcrypt htpasswd file with cost 12 and -c only for its first user; httpd 2.4.69 defaults bcrypt cost to 5 and OWASP recommends at least 10 for legacy bcrypt. Both password-file paths are guide choices.", "components": ["apache", "debian-packaging", "fedora-packaging", "htpasswd", "owasp"], "sources": ["apache:s99dcb49d86a4", "debian-packaging:s62f6ed2866ab", "debian-packaging:sd1c9de6b39aa", "fedora-packaging:s4479577a2e6a", "htpasswd:s309ecdd34379", "htpasswd:s7850e1e9dfa1", "htpasswd:s1c1a101a70e7", "owasp:s4531e65b6502"], "status": "REASONED"},
     "basic": {"text": "AuthType Basic, AuthName, AuthUserFile and Require valid-user protect the chosen site/path over TLS. Guide advice: enumerate every public path.", "components": ["apache"], "sources": ["apache:s99dcb49d86a4"], "status": "REASONED"},
+    "basic-throttle": {"text": "The shown Basic config sets no failed-login limit (this guide's assessment). mod_ratelimit's RATE_LIMIT limits per-response bandwidth, not aggregated per client. Require lines default to RequireAny; RequireAll with Require valid-user and Require ip needs both. Keep AuthzSendForbiddenOnFailure Off: its 403 reveals a guessed password was right. Source restriction is guide advice.", "components": ["apache"], "sources": ["apache:sb1996cd91288", "apache:s99dcb49d86a4", "apache:s73fa048902cd"], "status": "REASONED"},
+    "fail2ban": {"text": "fail2ban 1.1.0's stock apache-auth filter matches httpd error-log authorization failures such as password mismatch or user not found; the first 401 is not logged. Cited sources do not cover enabling it or ban thresholds; banning repeat offenders is guide advice.", "components": ["fail2ban"], "sources": ["fail2ban:s7151b0264414"], "status": "REASONED"},
     "mtls": {"text": "A separate machine-client 443 vhost requires a trusted certificate with SSLVerifyClient require and depth 2; SSLCACertificateFile is server/vhost scoped.", "components": ["apache"], "sources": ["apache:scf804f4940d7"], "status": "REASONED"},
     "mfa": {"text": "Basic is single-factor; Authelia v4.39.28 says Apache is unsupported for its proxy integration, and mod_auth_openidc v2.4.20.3 is an OIDC relying party. Provider MFA is guide advice; Cloudflare Access documents self-hosted application and MFA policy controls; fronting an Apache origin is this guide's suggested option and assessment. This guide assesses that an Apache origin reachable without passing through Access is not protected by it.", "components": ["apache", "authelia", "openidc", "cloudflare-access"], "sources": ["apache:s99dcb49d86a4", "authelia:s1de7fe72d011", "openidc:s01e183d16f03", "cloudflare-access:sfddb92e438ca", "cloudflare-access:s7cafe1b17afd", "cloudflare-access:sdcac732541da", "cloudflare-access:s603bdb6b24ab", "cloudflare-access:s863803bd9a1f"], "status": "REASONED"},
     "key-permissions": {"text": "Guide advice: keep private keys root-owned and mode 0600.", "components": ["apache"], "sources": ["apache:sde155f1667f3"], "status": "REASONED"},
@@ -471,7 +509,8 @@ Claims (full source mapping in the JSON block below):
     "verify-auth": {"text": "Read printed status: curl can exit 0 for 200 or 401; expect 200 before auth and 401 after it.", "components": ["apache"], "sources": ["apache:s99dcb49d86a4"], "status": "REASONED", "verify": [1]},
     "verify-listeners": {"text": "Guide advice: inspect the entire listener table, without filtering away unexpected ports.", "components": ["apache"], "sources": ["apache:sc07f97af99e3"], "status": "REASONED", "verify": [1]},
     "verify-unmatched": {"text": "Use an unconfigured certificate-covered URL name for both SNI and Host; 401 passes, 200 exposes a protected resource through another vhost. Host-only probes can misleadingly give 401 or 421.", "components": ["apache"], "sources": ["apache:sc07f97af99e3", "apache:scf804f4940d7", "apache:s7c302c734a0d"], "status": "REASONED", "verify": [1]},
-    "verify-vhost-review": {"text": "If no spare certificate-covered name exists, use apachectl -S and review that the first matching vhost cannot serve the protected DocumentRoot.", "components": ["apache"], "sources": ["apache:sc07f97af99e3", "apache:s7c302c734a0d"], "status": "REASONED", "verify": [2]}
+    "verify-vhost-review": {"text": "If no spare certificate-covered name exists, use apachectl -S and review that the first matching vhost cannot serve the protected DocumentRoot.", "components": ["apache"], "sources": ["apache:sc07f97af99e3", "apache:s7c302c734a0d"], "status": "REASONED", "verify": [2]},
+    "verify-source-restriction": {"text": "A test login sent to curl via --config - must get 200 from inside the Require ip networks first; then from outside, 401 (403 if AuthzSendForbiddenOnFailure is On) is fixed and 200 means the password alone admits that network. A failed control or other status is inconclusive.", "components": ["apache"], "sources": ["apache:s73fa048902cd"], "status": "REASONED"}
   }
 }
 ````
