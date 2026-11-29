@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against PHP native configuration 8.x, PHP production template 8.4 and 8.3, Laravel 12.x, fail2ban 1.1.1, and curl manual 7.75.0; 2 further sources carry no recorded version. Metadata reviewed 2026-10-18; documentation checked September 2026. The guide records 65 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against PHP native configuration 8.x, PHP production template 8.4 and 8.3, Laravel 12.x, fail2ban 1.1.1, and curl manual 7.75.0; 2 further sources carry no recorded version. Metadata reviewed 2026-10-18; documentation checked September 2026. The guide records 66 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -27,6 +27,8 @@ PHP normally runs behind a web server (Apache with php-fpm or mod_php, nginx or 
 ## 1. Keep php-fpm private
 
 `listen` is mandatory per pool. Prefer a Unix socket when the web server is on the same host; with TCP, list the allowed clients, because `listen.allowed_clients` is unset by default and then accepts any address. In containers, never publish the FPM port on the host.
+
+Do not serve production traffic with PHP's built-in web server (`php -S`). The PHP manual warns that it "is designed to aid application development", "is not intended to be a full-featured web server" and "should not be used on a public network", and that it "runs only one single-threaded process, so PHP applications will stall if a request is blocked." The same page says that as of PHP 7.4.0 it "can be configured to fork multiple workers in order to test code that requires multiple concurrent requests", through the `PHP_CLI_SERVER_WORKERS` environment variable. Setting that variable does not lift the warnings above. Run PHP through php-fpm behind the web server as below.
 
 ```ini
 ; /etc/php/*/fpm/pool.d/www.conf
@@ -415,7 +417,7 @@ REASONED: Laravel exception-route comparison. A live Laravel deployment stand-up
 
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
 
-- PHP FPM configuration (`listen`, `listen.allowed_clients`, `listen.owner`) (PHP 8.x): https://www.php.net/manual/en/install.fpm.configuration.php
+- PHP FPM configuration (`listen`, `listen.allowed_clients`, `listen.owner`) (PHP 8.x) (checked November 2026): https://www.php.net/manual/en/install.fpm.configuration.php
 - PHP session runtime configuration (PHP 8.x): https://www.php.net/manual/en/session.configuration.php
 - PHP `session_regenerate_id()`: https://www.php.net/manual/en/function.session-regenerate-id.php
 - fail2ban 1.1.1 jail filter and logpath options (checked October 2026): https://github.com/fail2ban/fail2ban/blob/1.1.1/man/jail.conf.5#L187-L200
@@ -443,7 +445,8 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - PHP execution and input limits (`max_execution_time`, `max_input_time`, `max_input_vars`) (PHP 8.x): https://www.php.net/manual/en/info.configuration.php
 - PHP upload-limit interactions and pitfalls: https://www.php.net/manual/en/features.file-upload.common-pitfalls.php
 - PHP session security and lifetime management: https://www.php.net/manual/en/session.security.ini.php
-- PHP command-line inspection (`--ini`, `-i`, `-r`): https://www.php.net/manual/en/features.commandline.options.php
+- PHP command-line inspection (`--ini`, `-i`, `-r`) and the `-S` built-in web server option: https://www.php.net/manual/en/features.commandline.options.php
+- PHP built-in web server (development use only, single-threaded unless `PHP_CLI_SERVER_WORKERS` is set) (checked November 2026): https://www.php.net/manual/en/features.commandline.webserver.php
 - PHP controlled warning fixture (`trigger_error`): https://www.php.net/manual/en/function.trigger-error.php
 - Laravel 12.x configuration and environment-file security: https://laravel.com/framework/docs/12.x/configuration
 - Laravel 12.x file storage (private local disk and public storage link): https://laravel.com/framework/docs/12.x/filesystem
@@ -478,6 +481,7 @@ Claims (full source mapping in the JSON block below):
 - fpm-private (REASONED; php8): FPM requires listen per pool; exposed FastCGI permits code execution. The PHP manual says when the web server runs on the same host, a Unix socket should be preferred, and in container setups, the FPM service should not publish its port on the host. Guide advice: use a Unix socket or loopback TCP 9000; never publish container FPM.
 - fpm-clients (REASONED; php8): listen.allowed_clients defaults unset, accepting any address; explicitly allow loopback for TCP.
 - fpm-socket (REASONED; php8): Unix socket access uses listen.owner, listen.group and listen.mode, default 0660.
+- builtin-server (REASONED; php): The PHP manual says the built-in web server (php -S) is designed to aid application development, is not intended to be a full-featured web server and should not be used on a public network. It runs one single-threaded process unless PHP_CLI_SERVER_WORKERS (PHP 7.4.0+) forks workers for testing. Guide advice: never serve production traffic with it.
 - cookie-secure (REASONED; php8): Native session.cookie_secure defaults 0. Guide advice: enable it.
 - cookie-httponly (REASONED; php8): Native session.cookie_httponly defaults 0. Guide advice: enable it.
 - cookie-samesite (REASONED; php8): Native session.cookie_samesite defaults empty. Guide advice: choose Lax or Strict.
@@ -546,7 +550,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-18",
   "documentation_checked": "2026-09",
-  "body_sha256": "a8383b357b0a8facc60ddd0c55a80258e04bc8237434244c525401a8d845ead7",
+  "body_sha256": "dc18d8ab3a38e02187597e1298aa38caec2eb3e1d84ce5f49b60536393959cc8",
   "components": {
     "php8": {
       "name": "PHP native configuration",
@@ -598,6 +602,7 @@ Claims (full source mapping in the JSON block below):
       "sources": {
         "s09fdbeba0867": "https://www.php.net/manual/en/curl.constants.php",
         "s5840a5a0a848": "https://www.php.net/manual/en/features.commandline.options.php",
+        "s9aaf20593939": "https://www.php.net/manual/en/features.commandline.webserver.php",
         "s3cbc65590d52": "https://www.php.net/manual/en/features.file-upload.common-pitfalls.php",
         "s6f3e55d536e7": "https://www.php.net/manual/en/filesystem.configuration.php",
         "s50f85ff4fbd1": "https://www.php.net/manual/en/function.password-hash.php",
@@ -635,6 +640,7 @@ Claims (full source mapping in the JSON block below):
     "fpm-private": {"text": "FPM requires listen per pool; exposed FastCGI permits code execution. The PHP manual says when the web server runs on the same host, a Unix socket should be preferred, and in container setups, the FPM service should not publish its port on the host. Guide advice: use a Unix socket or loopback TCP 9000; never publish container FPM.", "components": ["php8"], "sources": ["php8:s2e692b7c86a6"], "status": "REASONED"},
     "fpm-clients": {"text": "listen.allowed_clients defaults unset, accepting any address; explicitly allow loopback for TCP.", "components": ["php8"], "sources": ["php8:s2e692b7c86a6"], "status": "REASONED"},
     "fpm-socket": {"text": "Unix socket access uses listen.owner, listen.group and listen.mode, default 0660.", "components": ["php8"], "sources": ["php8:s2e692b7c86a6"], "status": "REASONED"},
+    "builtin-server": {"text": "The PHP manual says the built-in web server (php -S) is designed to aid application development, is not intended to be a full-featured web server and should not be used on a public network. It runs one single-threaded process unless PHP_CLI_SERVER_WORKERS (PHP 7.4.0+) forks workers for testing. Guide advice: never serve production traffic with it.", "components": ["php"], "sources": ["php:s9aaf20593939", "php:s5840a5a0a848"], "status": "REASONED"},
     "cookie-secure": {"text": "Native session.cookie_secure defaults 0. Guide advice: enable it.", "components": ["php8"], "sources": ["php8:s000e155a7b25"], "status": "REASONED"},
     "cookie-httponly": {"text": "Native session.cookie_httponly defaults 0. Guide advice: enable it.", "components": ["php8"], "sources": ["php8:s000e155a7b25"], "status": "REASONED"},
     "cookie-samesite": {"text": "Native session.cookie_samesite defaults empty. Guide advice: choose Lax or Strict.", "components": ["php8"], "sources": ["php8:s000e155a7b25"], "status": "REASONED"},
