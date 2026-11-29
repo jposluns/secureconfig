@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against node_exporter v1.12.1, Alertmanager v0.34.1, Pushgateway v1.11.3, Jaeger v2.21.0, Loki v3.7.8, Exporter toolkit v0.17.1, OpenTelemetry configtls v1.66.0, and OpenTelemetry basicauth extension v0.160.0, plus 1 more recorded basis; 3 further sources are pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-10-20; documentation checked September 2026. The guide records 102 claims: 14 demonstrated by a check that ran; 88 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
+Written against node_exporter v1.12.1, Alertmanager v0.34.1, Pushgateway v1.11.3, Jaeger v2.21.0, Loki v3.7.8, Exporter toolkit v0.17.1, OpenTelemetry configtls v1.66.0, and OpenTelemetry basicauth extension v0.160.0, plus 2 more recorded bases; 4 further sources are pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-10-20; documentation checked September 2026. The guide records 108 claims: 14 demonstrated by a check that ran; 94 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -102,6 +102,17 @@ On the v0.34.1 loopback run with no web configuration, each of these succeeded w
   component, suggests blocking the mutating paths at a reverse proxy to prevent CSRF, and setting CORS
   headers there for the read-only ones. The README warns not to load-balance
   Prometheus-to-Alertmanager traffic. Point Prometheus at every Alertmanager instead.
+- **Receiver secrets:** keep passwords, tokens, API keys and webhook URLs out of `alertmanager.yml`.
+  The v0.34.1 configuration reference types these fields `<secret>` ("a regular string that is a
+  secret, such as a password") or `<tmpl_secret>`. Most have a file-reading twin that the reference
+  calls mutually exclusive with the inline value, for example `smtp_auth_password_file`,
+  `auth_password_file`, `webhook_url_file`, `api_key_file`, `routing_key_file`, `bot_token_file` and
+  `url_file`. In `http_config` the twins are `basic_auth.password_file`,
+  `authorization.credentials_file` and `oauth2.client_secret_file`. Put each secret in its own file,
+  readable only by the Alertmanager user, and reference it through the `_file` field. For SNS, the
+  reference says that when `access_key` and `secret_key` are blank "the environment variables
+  `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` are used", and calls `role_arn` "an alternative to
+  using AWS API keys". Check each secret field you use for its `_file` form.
 
 ## Pushgateway
 
@@ -181,8 +192,81 @@ leave `tls` out and the password crosses the network in cleartext. That wiring i
 documentation does not describe it, so re-test it after an upgrade. Keep the gRPC query port on
 loopback unless a client needs it: its server configuration also has an `auth` setting, which was
 not demonstrated here. Remove `mcp` from `ai` if nothing uses it. For per-user login, front the UI with an
-authenticating proxy per [fronting-auth.md](fronting-auth.md). Collector receivers that must accept
-spans from other hosts need their own authenticator, as described for the OpenTelemetry Collector in
+authenticating proxy per [fronting-auth.md](fronting-auth.md).
+
+The collector receivers need the same care. In the official image, `JAEGER_LISTEN_HOST=0.0.0.0` puts
+every receiver listed above on every interface, with neither TLS nor authentication. In the v2.21.0
+all-in-one config that variable sets the host of 13 listeners: the receivers on 4317, 4318, 14250,
+14268, 9411 and UDP 6831 and 6832, remote sampling on 5778 and 5779, health on 13133, expvar on
+27777, zpages on 27778 and metrics on 8888. The query ports 16686 and 16685 have no endpoint in that
+config, so the variable does not move them; restrict them as the section above says. The same config
+also lists a `grpc` entry with no endpoint under the `healthcheckv2` extension; whether and where it
+listens is not established by the pages this guide cites, and this guide's checks do not cover it.
+Outside a container, leave `JAEGER_LISTEN_HOST` unset, so the all-in-one's `localhost` fallback applies
+to all 13, or set it to a private address. In a container, publish only the ports you need, each on a
+private host address, per [docker.md](docker.md); every port you publish is reachable wherever that
+host address is. To bind listeners one at a time, run with your own `--config` and give each one an
+explicit `endpoint`. Or override a value with `--set`, which the configuration page offers as "handy
+when running the all-in-one role that relies on a built-in config". Its example is
+`--set=receivers.otlp.protocols.grpc.endpoint=0.0.0.0:4317`; use a private address instead of
+`0.0.0.0`. Each `--set` moves only the value it names. In the official image, each of those 13
+listeners that you do not override stays on `0.0.0.0`, so override all 13, or set
+`JAEGER_LISTEN_HOST` itself to a private address.
+
+Remove what you do not use. The all-in-one pipeline is `receivers: [otlp, jaeger, zipkin]`. The OTLP
+receiver README says "A protocol can be disabled by simply not specifying it in the list of
+protocols", and the Jaeger receiver README says "A protocol must be named under the `protocols` object
+for the jaeger receiver to start". For the UDP protocols, `thrift_binary` (6832) and `thrift_compact`
+(6831), that README lists only queue, packet-size, worker and socket-buffer options. Drop them unless
+a legacy client needs them, and then keep them on a private address.
+
+A receiver that must accept spans from other hosts needs TLS and an authenticator. The OTLP receiver
+README lists the gRPC, HTTP, TLS and auth helper settings, and both the HTTP and gRPC server
+configurations include `tls` and `auth`. The `basicauth` README's own example puts
+`authenticator: basicauth/server` on the OTLP HTTP receiver. In a `tls` block, `client_ca_file` sets
+`RequireAndVerifyClientCert`, per configtls. Jaeger's security page lists TLS with mTLS for HTTP and
+gRPC from SDKs to the collector. The Jaeger receiver README names only the gRPC and TLS helpers for
+its protocols, and this guide gives no TLS or authentication configuration for the Jaeger receiver's
+`grpc` (14250) or `thrift_http` (14268), or for Zipkin (9411). Remove those receivers, or keep their
+ports on a private address that only trusted senders can reach.
+
+```yaml
+extensions:
+  basicauth/server:
+    htpasswd:
+      file: /etc/jaeger/htpasswd
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 10.0.0.5:4317      # a private address
+        tls:
+          cert_file: /etc/jaeger/tls/server.crt
+          key_file: /etc/jaeger/tls/server.key
+          # client_ca_file: /etc/jaeger/tls/clients-ca.crt   # requires verified client certificates
+        auth:
+          authenticator: basicauth/server
+      http:
+        endpoint: 10.0.0.5:4318
+        tls:
+          cert_file: /etc/jaeger/tls/server.crt
+          key_file: /etc/jaeger/tls/server.key
+        auth:
+          authenticator: basicauth/server
+service:
+  extensions: [basicauth/server, jaeger_storage, jaeger_query]  # keep your other extensions
+  pipelines:
+    traces:
+      receivers: [otlp]              # jaeger and zipkin removed
+      processors: [batch]
+      exporters: [jaeger_storage_exporter]
+```
+
+None of this receiver configuration was run for this guide. The TLS and authenticator wiring follows
+the pinned OpenTelemetry documentation, not a Jaeger test, and the Zipkin receiver's options were not
+checked. The Verify section checks the receivers' private bind only, not their TLS or authenticator
+settings. Each SDK or collector that sends spans then needs matching credentials or a client
+certificate, as described for the OpenTelemetry Collector in
 [llm-observability.md](llm-observability.md).
 
 ## Grafana Loki
@@ -751,6 +835,23 @@ There are two fixes, and you can use both:
   client". Keep Loki itself reachable only from that proxy. See [nginx.md](nginx.md) and
   [fronting-auth.md](fronting-auth.md).
 
+Keep object-store credentials out of the Loki configuration file. In v3.7.8 the S3 settings
+`access_key_id`, `secret_access_key` and `session_token` are plain `<string>` fields. The storage
+page's S3 example also puts the key pair in the URL
+(`s3://<access_key>:<uri-encoded-secret-access-key>@<region>`). Two documented alternatives avoid
+writing them down. The first is identity-based access. The storage page says "If you don't wish to
+hard-code S3 credentials, you can also configure an EC2 instance role", which leaves only
+`s3: s3://region` and `bucketnames` under `storage_config.aws`. For GCS, a blank `service_account`
+means "most services will fall back to GCP's Application Default Credentials (ADC) strategy", and the
+page notes that "GCP recommends Workload Identity Federation instead of a service account key". Azure
+has `use_managed_identity` and `use_federated_token`, both default `false`. The second is environment
+expansion: start Loki with `-config.expand-env=true` and write `${VAR}` in place of the value. Each
+reference "is replaced at startup by the value of the environment variable", and "References to
+undefined variables are replaced by empty strings unless you specify a default value or custom error
+text", so an unset variable silently becomes an empty credential. Expansion keeps the secret out of
+the file, not out of the process. `GET /config` exposes the loaded configuration, and whether it masks
+these fields was not checked here, so the listener restrictions above still apply.
+
 ## Verify
 
 REASONED: following block; this introduction and the TCP and UDP listener inventory below for every port it names, per the guide's cited node_exporter v1.12.1 source, Alertmanager v0.34.1 README, Pushgateway v1.11.3 README, Jaeger v2.21.0 ports, dskit pinned wildcard listener construction and sudo sudoers manual, secure_path entries. No second host and no isolated network namespace were available, so no wildcard bind was observed. During marking review (October 2026) the block passed bash -n under bash 5.3.9, and its two commands, run without sudo on the review host as ss -tlnp and ss -ulnp (iproute2 6.19.0), accepted their flags and showed none of the named TCP or UDP ports listening, with an empty process column, so they tested no target; the sudo form was not run. That review covered an earlier form of the block, two top-level commands with no exit status of their own; the current form, which runs both in a subshell that exits 2 before either inventory when ss is not installed, 1 for a named port on a wildcard address and 3 when either inventory fails, is covered by the repository gate suite's bash -n and ShellCheck 0.11.0 passes. Stub runs of the current form (October 2026, bash 5.3.9, with sudo and ss replaced by stubs, under inherited set -e, a readonly variable and a declare -i variable) exited 0 with a passing ss that listed only loopback binds, 3 with a failing ss, and 2 with no ss on PATH, printing "ss is not installed here; not listing sockets" once. Where sudoers sets `secure_path`, sudo looks `ss` up in that path instead of your PATH, so the `command -v ss` check can refuse although sudo would find `ss`, or pass and then end with status 3 when sudo cannot run it. Exposed, a listed port shows a wildcard bind; fixed, loopback or a private address. The non-Loki loopback HTTP runs on 127.0.0.1 against the versions named at the top
@@ -883,6 +984,10 @@ from your own account's view of the process.
 )
 ```
 
+### Jaeger receiver binding (REASONED: private-bind check for Jaeger v2.21.0 receivers per the cited all-in-one configuration and the listener inventory block above; no Jaeger deployment in the authoring environment)
+
+REASONED: private-bind check for the Jaeger v2.21.0 receivers, per the guide's cited all-in-one configuration and the TCP and UDP listener inventory block at the start of this section; no Jaeger deployment is available in the authoring environment, so this check has not run against a receiver. On the receiver host, while Jaeger is running, run that inventory block and read every line it lists. Exposed: a receiver port (TCP 4317, 4318, 14250, 14268 or 9411, or UDP 6831 or 6832) is listed on `*`, `0.0.0.0` or `[::]`, and the block prints a `FINDING` line and exits 1. That is what the official image's `JAEGER_LISTEN_HOST=0.0.0.0` gives each of the 13 listeners it sets. Fixed only when every receiver port you kept is listed, each on an address in your private ranges, and no receiver port is listed on a wildcard address. The block flags wildcard binds but not a bind to a public address, and its `FINDING` line does not name the port, so compare each listed address yourself; an exit 1 caused only by another service's port does not change this reading. Inconclusive, never the fixed state: exit 2 or 3, any line saying an inventory failed or awk could not read a table, a kept receiver port missing from the listing, an exit 0 with nothing listed, or a Jaeger process that is not running, because a stopped receiver lists nothing. For the same reason, a receiver port that another host cannot reach does not confirm a private bind. This check does not cover the `healthcheckv2` `grpc` entry, which has no endpoint in the cited config, or the receivers' TLS and authenticator settings.
+
 ## Sources (checked September 2026)
 
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
@@ -894,6 +999,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Alertmanager v0.34.1 README (cluster listen address, TCP and UDP, load-balancing warning): https://github.com/prometheus/alertmanager/blob/v0.34.1/README.md
 - Alertmanager v0.34.1 HTTPS and gossip TLS (`--web.config.file`, `--cluster.tls-config`): https://github.com/prometheus/alertmanager/blob/v0.34.1/docs/https.md
 - Alertmanager v0.34.1 management API (`/-/reload`): https://github.com/prometheus/alertmanager/blob/v0.34.1/docs/management_api.md
+- Alertmanager v0.34.1 configuration (`<secret>` placeholder, receiver `_file` fields, `password_file`, `credentials_file`, `client_secret_file`, `sigv4` fallback) (checked November 2026): https://github.com/prometheus/alertmanager/blob/v0.34.1/docs/configuration.md
 - Pushgateway v1.11.3 README (port 9091, TLS and basic auth scope, DELETE, admin API): https://github.com/prometheus/pushgateway/blob/v1.11.3/README.md
 - Pushgateway v1.11.3 source (admin and lifecycle flags, pprof route): https://github.com/prometheus/pushgateway/blob/v1.11.3/main.go
 - Jaeger 2.21 configuration (`JAEGER_LISTEN_HOST`, `jaeger_query` endpoints): https://github.com/jaegertracing/documentation/blob/4d150659ee4ed3ccc69253ec77c368392f59e625/content/docs/v2/2.21/deployment/configuration.md
@@ -905,7 +1011,13 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Jaeger v2.21.0 release notes (v1 HTTP endpoints removed): https://github.com/jaegertracing/jaeger/releases/tag/v2.21.0
 - OpenTelemetry Collector configtls v1.66.0, as pinned by Jaeger v2.21.0 (`cert_file`, `key_file`): https://github.com/open-telemetry/opentelemetry-collector/blob/cd3455cf3a7f672208140b1ebb1581c542b2b0ed/config/configtls/README.md
 - OpenTelemetry Collector contrib v0.160.0 basicauth extension (`htpasswd`, `authenticator`): https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.160.0/extension/basicauthextension/README.md
+- OpenTelemetry Collector OTLP receiver at commit cd3455cf3a7f672208140b1ebb1581c542b2b0ed, the commit of this guide's configtls entry (protocol disabling, gRPC, HTTP, TLS and auth helpers) (checked November 2026): https://github.com/open-telemetry/opentelemetry-collector/blob/cd3455cf3a7f672208140b1ebb1581c542b2b0ed/receiver/otlpreceiver/README.md
+- OpenTelemetry Collector confighttp at commit cd3455cf3a7f672208140b1ebb1581c542b2b0ed (server `tls` and `auth`) (checked November 2026): https://github.com/open-telemetry/opentelemetry-collector/blob/cd3455cf3a7f672208140b1ebb1581c542b2b0ed/config/confighttp/README.md
+- OpenTelemetry Collector configgrpc at commit cd3455cf3a7f672208140b1ebb1581c542b2b0ed (server `tls` and `auth`) (checked November 2026): https://github.com/open-telemetry/opentelemetry-collector/blob/cd3455cf3a7f672208140b1ebb1581c542b2b0ed/config/configgrpc/README.md
+- OpenTelemetry Collector contrib v0.160.0 Jaeger receiver (protocols start only when named, UDP options, gRPC and TLS helpers) (checked November 2026): https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.160.0/receiver/jaegerreceiver/README.md
 - Loki v3.7.8 authentication (no built-in auth, tenancy header, mTLS, nginx tenant header): https://github.com/grafana/loki/blob/v3.7.8/docs/sources/operations/authentication.md
+- Loki v3.7.8 configuration reference (`-config.expand-env`, `${VAR}` expansion, S3 and Azure credential fields) (checked November 2026): https://github.com/grafana/loki/blob/v3.7.8/docs/sources/shared/configuration.md
+- Loki v3.7.8 storage (S3 URL credentials, EC2 instance role, GCS ADC and Workload Identity Federation note) (checked November 2026): https://github.com/grafana/loki/blob/v3.7.8/docs/sources/configure/storage.md
 - Loki v3.7.8 HTTP API (`/config`, `/flush`, `/ingester/shutdown`, deletion): https://github.com/grafana/loki/blob/v3.7.8/docs/sources/reference/loki-http-api.md
 - Loki v3.7.8 `auth.enabled` default and fake tenant: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L150-L162
 - Loki v3.7.8 common config (`common.replication-factor` default 3): https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/common/common.go
@@ -1341,6 +1453,8 @@ Components (recorded basis):
 - security: Prometheus security model (a0d29881382ad1ea20597d34fc4229984b326576)
 - tls: OpenTelemetry configtls (v1.66.0)
 - basic: OpenTelemetry basicauth extension (v0.160.0)
+- otel-core: OpenTelemetry Collector core (cd3455cf3a7f672208140b1ebb1581c542b2b0ed)
+- jaeger-receiver: OpenTelemetry Jaeger receiver (v0.160.0)
 - dskit: dskit (8d1c6d34bb5a42b04caa982d68403c5a643bb742)
 - go: Go documentation (unknown)
 - curl: curl (curl-8_14_1)
@@ -1360,6 +1474,7 @@ Claims (full source mapping in the JSON block below):
 - alert-gossip-off (DEMONSTRATED; alert): An empty --cluster.listen-address disabled both gossip socket protocols in the loopback run.
 - alert-gossip-tls (REASONED; alert): HA gossip is plaintext without experimental --cluster.tls-config. Guide advice: restrict it to peers and configure server/client TLS sections.
 - alert-proxy (REASONED; security, alert): Guide advice: proxy mutating routes/CORS to reduce CSRF. The Alertmanager README says to send Prometheus traffic to every Alertmanager rather than load-balancing it.
+- alert-secret-files (REASONED; alert): The v0.34.1 reference types receiver credentials as secrets and offers mutually exclusive _file fields for most. Guide advice: reference per-secret files instead of inline values; sigv4 can use environment credentials or role_arn.
 - push-bind (REASONED; push, security): Pushgateway defaults :9091; reachable users can forge trusted series, particularly with honor_labels.
 - push-write (DEMONSTRATED; push): Anonymous loopback POST wrote a series visible on metrics; an anonymous DELETE of the group returned 202.
 - push-pprof (DEMONSTRATED; push): Anonymous loopback GET /debug/pprof/ returned 200.
@@ -1379,6 +1494,9 @@ Claims (full source mapping in the JSON block below):
 - jaeger-basic (DEMONSTRATED; jaeger, basic): Query basicauth/server with htpasswd rejected absent/wrong credentials on services, UI and MCP; correct credentials returned 200.
 - jaeger-tls (DEMONSTRATED; jaeger, tls): Query HTTP TLS cert_file/key_file gave HTTPS 401/200 and plaintext 400; inferred wiring was tested locally and needs upgrade retesting.
 - jaeger-grpc (REASONED; jaeger, jaeger-docs): Query gRPC auth exists but was not demonstrated. Guide advice: restrict it, authenticate remote collectors separately and front human UI access.
+- jaeger-receiver-bind (REASONED; jaeger, jaeger-docs): The image's 0.0.0.0 puts the 13 listeners the all-in-one config binds to JAEGER_LISTEN_HOST, receivers included, on every interface without TLS or auth. Guide advice: leave it unset or private outside containers, or set every endpoint via --config or --set; each --set moves only the value it names.
+- jaeger-receiver-prune (REASONED; otel-core, jaeger-receiver, jaeger): Unlisted OTLP and Jaeger receiver protocols are not served; the Jaeger receiver README lists only queue, packet, worker and buffer options for UDP Thrift. Guide advice: remove unused receivers and protocols.
+- jaeger-receiver-auth (REASONED; otel-core, basic, tls, jaeger-docs): OTLP receiver HTTP/gRPC servers accept tls and auth; basicauth's README shows an OTLP HTTP authenticator; client_ca_file requires verified client certificates. Receiver wiring was not run.
 - loki-listeners (REASONED; loki, dskit, go): From source reading and Go's net.Listen documentation, empty TCP listen addresses yield wildcard HTTP 3100 and gRPC 9095; IPv4/IPv6 depends on Go/OS support.
 - loki-samples (REASONED; loki): Local sample uses gRPC 9096/auth_enabled false; production Docker config uses wildcard 3100/9095/auth_enabled true.
 - memberlist-bind (REASONED; loki, dskit): With the memberlist store, TCP gossip defaults 0.0.0.0:7946; an empty list selects wildcard and an empty list entry is invalid.
@@ -1443,19 +1561,21 @@ Claims (full source mapping in the JSON block below):
 - loki-grpc-services (REASONED; loki): From source reading, Loki's init functions register gRPC services only on the main server, some only when enabled: distributor and ingester Pusher, ingester Querier and StreamData, pattern, ingest limits, frontend, scheduler, ruler, compactor, job queue, bloom gateway, index gateway and bloom planner. A non-test search finds their callers only in Loki's own clients and a stream generator tool.
 - loki-grpc-tls (REASONED; dskit, loki): Inferred from dskit's server TLS source, gRPC TLS requires compatible TLS on every internal client; local users can reach plaintext loopback and, per Loki's authentication documentation, mTLS does not supply tenant headers.
 - loki-proxy (REASONED; loki): An authenticating proxy must overwrite X-Scope-OrgID with its identity and be the only caller that can reach Loki.
+- loki-store-secrets (REASONED; loki): In v3.7.8 S3 keys are plain config strings. Guide advice: prefer instance-role, ADC or managed-identity access, or -config.expand-env=true with ${VAR}; undefined variables become empty strings and expansion does not keep values out of the process.
 - verify-inventory (REASONED; node, alert, push, jaeger, dskit): Guide advice: inventory every TCP/UDP listener. Wildcard defaults, all Loki listeners and off-host isolation were not observed.
 - verify-external (REASONED; security, toolkit, jaeger-docs): External 200 exposes unauthenticated HTTP; HTTPS 401 shows auth, not isolation. Guide advice: confirm connection failures and a permitted positive control.
 - verify-loki (REASONED; loki, curl): A tenant-header rejection is not authentication. Guide advice: repeat with an arbitrary X-Scope-OrgID and test both families, gRPC and internal RPCs.
 - verify-basic (DEMONSTRATED; node, push, alert, jaeger, toolkit): Loopback HTTPS GETs on node/Pushgateway metrics, Alertmanager status and Jaeger v3 services gave no-credential 401 and credentialed 200. The runs covered an earlier form, whose guard refusals ended with status 0 and whose results set no exit status; gate bash -n and ShellCheck passes cover the current form.
 - verify-loki-mtls (REASONED; loki, dskit): Guide advice: authorized HTTP mTLS should succeed, untrusted/missing client certs fail handshake and plaintext fail. No Loki listener/TLS run occurred.
 - verify-secret (REASONED; toolkit, curl): Basic-auth stdin closes argv exposure only; shell history, tracing and your own account's view of the process can still leak the password.
+- verify-receiver-bind (REASONED; jaeger): Guide advice: rerun the listener inventory on the receiver host while Jaeger runs; a receiver port on a wildcard address is exposure, fixed needs every kept receiver port listed on a private address, and an inventory failure, missing port, empty listing or stopped process is inconclusive. Receiver TLS and auth are not checked. Not run.
 
 ````json
 {
   "schema": 1,
   "checked": "2026-10-20",
   "documentation_checked": "2026-09",
-  "body_sha256": "32e14f1a79d27336795cf4b6f82bf674e7591e2364b8b08677159a5b7d49603d",
+  "body_sha256": "80c31dc4b6e2b57b13b6aea90c1fa9cff342e9c5c4ab03bb107f730780d6145c",
   "components": {
     "node": {
       "name": "node_exporter",
@@ -1471,7 +1591,8 @@ Claims (full source mapping in the JSON block below):
       "sources": {
         "s0fd66cba968e": "https://github.com/prometheus/alertmanager/blob/v0.34.1/README.md",
         "s120d6ecf3fcd": "https://github.com/prometheus/alertmanager/blob/v0.34.1/docs/https.md",
-        "s2f25ecba24e9": "https://github.com/prometheus/alertmanager/blob/v0.34.1/docs/management_api.md"
+        "s2f25ecba24e9": "https://github.com/prometheus/alertmanager/blob/v0.34.1/docs/management_api.md",
+        "s2456061e2919": "https://github.com/prometheus/alertmanager/blob/v0.34.1/docs/configuration.md"
       }
     },
     "push": {
@@ -1818,7 +1939,9 @@ Claims (full source mapping in the JSON block below):
         "s40b82e4c0abc": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/server.go#L725-L728",
         "sf01b2f9a53a9": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/stream.go#L482-L495",
         "s2157d4c926e7": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/envconfig/envconfig.go#L62-L69",
-        "s16dba5c6e972": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/server.go#L1803-L1808"
+        "s16dba5c6e972": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/server.go#L1803-L1808",
+        "s29bbf7b1a4d1": "https://github.com/grafana/loki/blob/v3.7.8/docs/sources/shared/configuration.md",
+        "s29bda7bdcb06": "https://github.com/grafana/loki/blob/v3.7.8/docs/sources/configure/storage.md"
       }
     },
     "jaeger-docs": {
@@ -1855,6 +1978,22 @@ Claims (full source mapping in the JSON block below):
       "basis": "v0.160.0",
       "sources": {
         "s881d8805b6c6": "https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.160.0/extension/basicauthextension/README.md"
+      }
+    },
+    "otel-core": {
+      "name": "OpenTelemetry Collector core",
+      "basis": "cd3455cf3a7f672208140b1ebb1581c542b2b0ed",
+      "sources": {
+        "sc9df94ffd98e": "https://github.com/open-telemetry/opentelemetry-collector/blob/cd3455cf3a7f672208140b1ebb1581c542b2b0ed/receiver/otlpreceiver/README.md",
+        "s70dcb19a6836": "https://github.com/open-telemetry/opentelemetry-collector/blob/cd3455cf3a7f672208140b1ebb1581c542b2b0ed/config/confighttp/README.md",
+        "s0d8d7965bf32": "https://github.com/open-telemetry/opentelemetry-collector/blob/cd3455cf3a7f672208140b1ebb1581c542b2b0ed/config/configgrpc/README.md"
+      }
+    },
+    "jaeger-receiver": {
+      "name": "OpenTelemetry Jaeger receiver",
+      "basis": "v0.160.0",
+      "sources": {
+        "sda1e92f33ca0": "https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.160.0/receiver/jaegerreceiver/README.md"
       }
     },
     "dskit": {
@@ -1940,6 +2079,7 @@ Claims (full source mapping in the JSON block below):
     "alert-gossip-off": {"text": "An empty --cluster.listen-address disabled both gossip socket protocols in the loopback run.", "components": ["alert"], "sources": ["alert:s0fd66cba968e"], "status": "DEMONSTRATED", "evidence": "On a loopback run with it empty, Alertmanager held no TCP or UDP socket on 9094."},
     "alert-gossip-tls": {"text": "HA gossip is plaintext without experimental --cluster.tls-config. Guide advice: restrict it to peers and configure server/client TLS sections.", "components": ["alert"], "sources": ["alert:s120d6ecf3fcd"], "status": "REASONED"},
     "alert-proxy": {"text": "Guide advice: proxy mutating routes/CORS to reduce CSRF. The Alertmanager README says to send Prometheus traffic to every Alertmanager rather than load-balancing it.", "components": ["security", "alert"], "sources": ["security:s3ffe42e99660", "alert:s0fd66cba968e"], "status": "REASONED"},
+    "alert-secret-files": {"text": "The v0.34.1 reference types receiver credentials as secrets and offers mutually exclusive _file fields for most. Guide advice: reference per-secret files instead of inline values; sigv4 can use environment credentials or role_arn.", "components": ["alert"], "sources": ["alert:s2456061e2919"], "status": "REASONED"},
     "push-bind": {"text": "Pushgateway defaults :9091; reachable users can forge trusted series, particularly with honor_labels.", "components": ["push", "security"], "sources": ["push:s5c9f9745f42d", "security:s3ffe42e99660"], "status": "REASONED"},
     "push-write": {"text": "Anonymous loopback POST wrote a series visible on metrics; an anonymous DELETE of the group returned 202.", "components": ["push"], "sources": ["push:s5c9f9745f42d"], "status": "DEMONSTRATED", "evidence": "an unauthenticated `POST /metrics/job/demo` returned `200` and the series appeared on `/metrics`. An unauthenticated `DELETE` of the group returned `202`."},
     "push-pprof": {"text": "Anonymous loopback GET /debug/pprof/ returned 200.", "components": ["push"], "sources": ["push:s17fa4021d868"], "status": "DEMONSTRATED", "evidence": "it answered `200`"},
@@ -1959,6 +2099,9 @@ Claims (full source mapping in the JSON block below):
     "jaeger-basic": {"text": "Query basicauth/server with htpasswd rejected absent/wrong credentials on services, UI and MCP; correct credentials returned 200.", "components": ["jaeger", "basic"], "sources": ["jaeger:sc6f47d82b947", "basic:s881d8805b6c6"], "status": "DEMONSTRATED", "evidence": "`/api/v3/services`, the UI and the MCP endpoint each returned `401` without credentials and `401` with a wrong password. Each returned `200` with the right credentials."},
     "jaeger-tls": {"text": "Query HTTP TLS cert_file/key_file gave HTTPS 401/200 and plaintext 400; inferred wiring was tested locally and needs upgrade retesting.", "components": ["jaeger", "tls"], "sources": ["jaeger:sc6f47d82b947", "tls:s11d519172812"], "status": "DEMONSTRATED", "evidence": "HTTPS without credentials got `401`, HTTPS with them `200`, and plain HTTP `400`"},
     "jaeger-grpc": {"text": "Query gRPC auth exists but was not demonstrated. Guide advice: restrict it, authenticate remote collectors separately and front human UI access.", "components": ["jaeger", "jaeger-docs"], "sources": ["jaeger:sc6f47d82b947", "jaeger-docs:s4969c5ffaa59"], "status": "REASONED"},
+    "jaeger-receiver-bind": {"text": "The image's 0.0.0.0 puts the 13 listeners the all-in-one config binds to JAEGER_LISTEN_HOST, receivers included, on every interface without TLS or auth. Guide advice: leave it unset or private outside containers, or set every endpoint via --config or --set; each --set moves only the value it names.", "components": ["jaeger", "jaeger-docs"], "sources": ["jaeger:sb0d71eec9578", "jaeger:s5619bba2be59", "jaeger-docs:s2c0a96684979"], "status": "REASONED"},
+    "jaeger-receiver-prune": {"text": "Unlisted OTLP and Jaeger receiver protocols are not served; the Jaeger receiver README lists only queue, packet, worker and buffer options for UDP Thrift. Guide advice: remove unused receivers and protocols.", "components": ["otel-core", "jaeger-receiver", "jaeger"], "sources": ["otel-core:sc9df94ffd98e", "jaeger-receiver:sda1e92f33ca0", "jaeger:s5619bba2be59"], "status": "REASONED"},
+    "jaeger-receiver-auth": {"text": "OTLP receiver HTTP/gRPC servers accept tls and auth; basicauth's README shows an OTLP HTTP authenticator; client_ca_file requires verified client certificates. Receiver wiring was not run.", "components": ["otel-core", "basic", "tls", "jaeger-docs"], "sources": ["otel-core:sc9df94ffd98e", "otel-core:s70dcb19a6836", "otel-core:s0d8d7965bf32", "basic:s881d8805b6c6", "tls:s11d519172812", "jaeger-docs:s4969c5ffaa59"], "status": "REASONED"},
     "loki-listeners": {"text": "From source reading and Go's net.Listen documentation, empty TCP listen addresses yield wildcard HTTP 3100 and gRPC 9095; IPv4/IPv6 depends on Go/OS support.", "components": ["loki", "dskit", "go"], "sources": ["loki:s9fd7d8bd80e3", "dskit:sb19d54a19636", "dskit:s7848c6311aee", "go:s37204ff1b27c"], "status": "REASONED"},
     "loki-samples": {"text": "Local sample uses gRPC 9096/auth_enabled false; production Docker config uses wildcard 3100/9095/auth_enabled true.", "components": ["loki"], "sources": ["loki:s924fd8ffd310", "loki:s985dfb0ea97c"], "status": "REASONED"},
     "memberlist-bind": {"text": "With the memberlist store, TCP gossip defaults 0.0.0.0:7946; an empty list selects wildcard and an empty list entry is invalid.", "components": ["loki", "dskit"], "sources": ["loki:s33f320afa73a", "dskit:s23d81aeedf07", "dskit:s4d546b0d82d4"], "status": "REASONED"},
@@ -2023,12 +2166,14 @@ Claims (full source mapping in the JSON block below):
     "loki-grpc-services": {"text": "From source reading, Loki's init functions register gRPC services only on the main server, some only when enabled: distributor and ingester Pusher, ingester Querier and StreamData, pattern, ingest limits, frontend, scheduler, ruler, compactor, job queue, bloom gateway, index gateway and bloom planner. A non-test search finds their callers only in Loki's own clients and a stream generator tool.", "components": ["loki"], "sources": ["loki:s9f316e1a5fef", "loki:sc2b013001317", "loki:s6b2a91bbd70f", "loki:sd4bf25cf533c", "loki:s6804d0b9ca37", "loki:saa25f09d653e", "loki:s2b784ff2e354", "loki:s1f38431776f2", "loki:s11c2c89339af", "loki:seaa8a690e518", "loki:s4a0aa7492160", "loki:s9a1dda234f64", "loki:sa19fa92e5d02", "loki:s61e16a1ac1f0", "loki:s6ae16575c268", "loki:s82a976e6b93c", "loki:s47c05209cd31", "loki:sc2705694b8c1", "loki:s34e985ffc25f", "loki:scdd1efa4b625", "loki:s9637e24d4a76", "loki:sfbbe8d6f0c8b", "loki:sb7905b55bf8a", "loki:sde152f1440c8", "loki:s158db2e4f90c", "loki:s5391a2d500b5", "loki:s2c42813fbbc1", "loki:s19b349e08fd1", "loki:s8c054d8b740d", "loki:sfca9a77e69b1", "loki:s9de56a5b8b27", "loki:s61779f8269a0"], "status": "REASONED"},
     "loki-grpc-tls": {"text": "Inferred from dskit's server TLS source, gRPC TLS requires compatible TLS on every internal client; local users can reach plaintext loopback and, per Loki's authentication documentation, mTLS does not supply tenant headers.", "components": ["dskit", "loki"], "sources": ["dskit:sd35a28be4391", "loki:s70975c2655fa"], "status": "REASONED"},
     "loki-proxy": {"text": "An authenticating proxy must overwrite X-Scope-OrgID with its identity and be the only caller that can reach Loki.", "components": ["loki"], "sources": ["loki:s70975c2655fa"], "status": "REASONED"},
+    "loki-store-secrets": {"text": "In v3.7.8 S3 keys are plain config strings. Guide advice: prefer instance-role, ADC or managed-identity access, or -config.expand-env=true with ${VAR}; undefined variables become empty strings and expansion does not keep values out of the process.", "components": ["loki"], "sources": ["loki:s29bbf7b1a4d1", "loki:s29bda7bdcb06"], "status": "REASONED"},
     "verify-inventory": {"text": "Guide advice: inventory every TCP/UDP listener. Wildcard defaults, all Loki listeners and off-host isolation were not observed.", "components": ["node", "alert", "push", "jaeger", "dskit"], "sources": ["node:s896899f5a500", "alert:s0fd66cba968e", "push:s5c9f9745f42d", "jaeger:s5619bba2be59", "dskit:sb19d54a19636", "dskit:s23d81aeedf07"], "status": "REASONED", "verify": [1]},
     "verify-external": {"text": "External 200 exposes unauthenticated HTTP; HTTPS 401 shows auth, not isolation. Guide advice: confirm connection failures and a permitted positive control.", "components": ["security", "toolkit", "jaeger-docs"], "sources": ["security:s3ffe42e99660", "toolkit:sbb86207a38e5", "jaeger-docs:s4969c5ffaa59"], "status": "REASONED", "verify": [2]},
     "verify-loki": {"text": "A tenant-header rejection is not authentication. Guide advice: repeat with an arbitrary X-Scope-OrgID and test both families, gRPC and internal RPCs.", "components": ["loki", "curl"], "sources": ["loki:s70975c2655fa", "loki:s057e686b00bb", "curl:s3db522258e44"], "status": "REASONED", "verify": [2]},
     "verify-basic": {"text": "Loopback HTTPS GETs on node/Pushgateway metrics, Alertmanager status and Jaeger v3 services gave no-credential 401 and credentialed 200. The runs covered an earlier form, whose guard refusals ended with status 0 and whose results set no exit status; gate bash -n and ShellCheck passes cover the current form.", "components": ["node", "push", "alert", "jaeger", "toolkit"], "sources": ["node:s896899f5a500", "push:s5c9f9745f42d", "alert:s120d6ecf3fcd", "jaeger:sc6f47d82b947", "toolkit:sbb86207a38e5"], "status": "DEMONSTRATED", "evidence": "The loopback runs gave exactly that pair over HTTPS for GETs of node_exporter `/metrics`, Pushgateway `/metrics`, Alertmanager `/api/v2/status` and Jaeger `/api/v3/services`.", "verify": [3]},
     "verify-loki-mtls": {"text": "Guide advice: authorized HTTP mTLS should succeed, untrusted/missing client certs fail handshake and plaintext fail. No Loki listener/TLS run occurred.", "components": ["loki", "dskit"], "sources": ["loki:s70975c2655fa", "dskit:sd35a28be4391"], "status": "REASONED"},
-    "verify-secret": {"text": "Basic-auth stdin closes argv exposure only; shell history, tracing and your own account's view of the process can still leak the password.", "components": ["toolkit", "curl"], "sources": ["toolkit:sbb86207a38e5", "curl:s5e1383feef7d", "curl:s82a34ee18632"], "status": "REASONED"}
+    "verify-secret": {"text": "Basic-auth stdin closes argv exposure only; shell history, tracing and your own account's view of the process can still leak the password.", "components": ["toolkit", "curl"], "sources": ["toolkit:sbb86207a38e5", "curl:s5e1383feef7d", "curl:s82a34ee18632"], "status": "REASONED"},
+    "verify-receiver-bind": {"text": "Guide advice: rerun the listener inventory on the receiver host while Jaeger runs; a receiver port on a wildcard address is exposure, fixed needs every kept receiver port listed on a private address, and an inventory failure, missing port, empty listing or stopped process is inconclusive. Receiver TLS and auth are not checked. Not run.", "components": ["jaeger"], "sources": ["jaeger:s5619bba2be59"], "status": "REASONED"}
   }
 }
 ````
