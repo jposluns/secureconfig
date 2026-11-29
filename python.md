@@ -347,10 +347,10 @@ Claims (full source mapping in the JSON block below):
 - gunicorn-tls (REASONED; gunicorn): Gunicorn binds 0.0.0.0:8443 with --certfile and --keyfile for direct TLS.
 - uvicorn-tls (REASONED; uvicorn): Uvicorn binds 0.0.0.0:8443 with --ssl-certfile and --ssl-keyfile for direct TLS.
 - django-redirect (REASONED; django): Set SECURE_SSL_REDIRECT=True.
-- django-proxy (REASONED; django): Set SECURE_PROXY_SSL_HEADER only behind a trusted proxy that strips and replaces X-Forwarded-Proto; prevent direct bypass.
+- django-proxy (REASONED; django): Guide advice: set SECURE_PROXY_SSL_HEADER only behind a trusted proxy that strips and replaces X-Forwarded-Proto; prevent direct bypass.
 - django-cookies (REASONED; django): Set SESSION_COOKIE_SECURE and CSRF_COOKIE_SECURE true.
-- django-hsts (REASONED; django): Begin HSTS at 3600 seconds and include-subdomains false; raise duration and scope only after valid HTTPS is confirmed.
-- deploy-check (REASONED; django): Run manage.py check --deploy and fix its findings.
+- django-hsts (REASONED; django): Guide advice: begin HSTS at 3600 seconds and include-subdomains false; raise duration and scope only after valid HTTPS is confirmed.
+- deploy-check (REASONED; django): The Django deployment checklist says to run manage.py check --deploy. Guide advice: fix its findings.
 - django-debug (REASONED; django): Set DEBUG = False in production; Django 6.1 says never to deploy with DEBUG on, as debug pages leak source excerpts, local variables and settings. check --deploy reports security.W018 when DEBUG is True.
 - django-hosts (REASONED; django): Set ALLOWED_HOSTS to the site's host names; it guards against HTTP Host header attacks, a wildcard leaves Host validation to you, and with DEBUG False an empty list returns 400 for every request. check --deploy reports security.W020 when it is empty.
 - verify-django-settings (REASONED; django): manage.py shell -c printing DEBUG, whether a wildcard is in ALLOWED_HOSTS and its length must print False False and 1 or more; anything else, including errors or no output, is not a pass. check --deploy naming W018 or W020 is exposed, but its silence alone is not a pass.
@@ -368,14 +368,14 @@ Claims (full source mapping in the JSON block below):
 - http-server-files (REASONED; python): http.server serves the current directory and follows symlinks outside it; it is unsuitable for production. Share only a non-private directory through an SSH tunnel.
 - verify-tls (REASONED; gunicorn, uvicorn): Public HTTPS must succeed without -k; certificate, chain, hostname and trust failures need investigation.
 - verify-auth (REASONED; django, fastapi): A real protected route denies no credentials with 401/403 and accepts valid file-supplied credentials with 2xx; logs or direct probing distinguish app from proxy enforcement.
-- verify-bind (REASONED; gunicorn, uvicorn): Inspect every listener for loopback behind a same-host proxy or the required managed-ingress address and port.
+- verify-bind (REASONED; gunicorn, uvicorn): Guide advice: inspect every listener for loopback behind a same-host proxy or the required managed-ingress address and port.
 
 ````json
 {
   "schema": 1,
   "checked": "2026-11-06",
   "documentation_checked": "2026-09",
-  "body_sha256": "dd5ca95f25d7065618f4c05c1c8f54f2a70bfc1394f6d934a1ee924aee51e438",
+  "body_sha256": "f245f70292dc45a27a68f660be052322d7d15889101e77d866267345684f63bf",
   "components": {
     "django": {
       "name": "Django documentation",
@@ -647,10 +647,10 @@ Claims (full source mapping in the JSON block below):
     "gunicorn-tls": {"text": "Gunicorn binds 0.0.0.0:8443 with --certfile and --keyfile for direct TLS.", "components": ["gunicorn"], "sources": ["gunicorn:s72daf362300c"], "status": "REASONED"},
     "uvicorn-tls": {"text": "Uvicorn binds 0.0.0.0:8443 with --ssl-certfile and --ssl-keyfile for direct TLS.", "components": ["uvicorn"], "sources": ["uvicorn:s02429a4a09d9"], "status": "REASONED"},
     "django-redirect": {"text": "Set SECURE_SSL_REDIRECT=True.", "components": ["django"], "sources": ["django:s7289e1c111ae"], "status": "REASONED"},
-    "django-proxy": {"text": "Set SECURE_PROXY_SSL_HEADER only behind a trusted proxy that strips and replaces X-Forwarded-Proto; prevent direct bypass.", "components": ["django"], "sources": ["django:s7289e1c111ae"], "status": "REASONED"},
+    "django-proxy": {"text": "Guide advice: set SECURE_PROXY_SSL_HEADER only behind a trusted proxy that strips and replaces X-Forwarded-Proto; prevent direct bypass.", "components": ["django"], "sources": ["django:s7289e1c111ae"], "status": "REASONED"},
     "django-cookies": {"text": "Set SESSION_COOKIE_SECURE and CSRF_COOKIE_SECURE true.", "components": ["django"], "sources": ["django:s7289e1c111ae"], "status": "REASONED"},
-    "django-hsts": {"text": "Begin HSTS at 3600 seconds and include-subdomains false; raise duration and scope only after valid HTTPS is confirmed.", "components": ["django"], "sources": ["django:s7289e1c111ae"], "status": "REASONED"},
-    "deploy-check": {"text": "Run manage.py check --deploy and fix its findings.", "components": ["django"], "sources": ["django:s7289e1c111ae"], "status": "REASONED"},
+    "django-hsts": {"text": "Guide advice: begin HSTS at 3600 seconds and include-subdomains false; raise duration and scope only after valid HTTPS is confirmed.", "components": ["django"], "sources": ["django:s7289e1c111ae"], "status": "REASONED"},
+    "deploy-check": {"text": "The Django deployment checklist says to run manage.py check --deploy. Guide advice: fix its findings.", "components": ["django"], "sources": ["django:s7289e1c111ae"], "status": "REASONED"},
     "django-debug": {"text": "Set DEBUG = False in production; Django 6.1 says never to deploy with DEBUG on, as debug pages leak source excerpts, local variables and settings. check --deploy reports security.W018 when DEBUG is True.", "components": ["django"], "sources": ["django:s7289e1c111ae", "django:sdad568b908d4", "django:s2f10535d1755"], "status": "REASONED"},
     "django-hosts": {"text": "Set ALLOWED_HOSTS to the site's host names; it guards against HTTP Host header attacks, a wildcard leaves Host validation to you, and with DEBUG False an empty list returns 400 for every request. check --deploy reports security.W020 when it is empty.", "components": ["django"], "sources": ["django:s7289e1c111ae", "django:sb6ca09be0c98", "django:sdad568b908d4", "django:s2f10535d1755"], "status": "REASONED"},
     "verify-django-settings": {"text": "manage.py shell -c printing DEBUG, whether a wildcard is in ALLOWED_HOSTS and its length must print False False and 1 or more; anything else, including errors or no output, is not a pass. check --deploy naming W018 or W020 is exposed, but its silence alone is not a pass.", "components": ["django"], "sources": ["django:s70ca478a857d", "django:sb6ca09be0c98", "django:sdad568b908d4", "django:s2f10535d1755"], "status": "REASONED"},
@@ -668,7 +668,7 @@ Claims (full source mapping in the JSON block below):
     "http-server-files": {"text": "http.server serves the current directory and follows symlinks outside it; it is unsuitable for production. Share only a non-private directory through an SSH tunnel.", "components": ["python"], "sources": ["python:s8fae94406709"], "status": "REASONED"},
     "verify-tls": {"text": "Public HTTPS must succeed without -k; certificate, chain, hostname and trust failures need investigation.", "components": ["gunicorn", "uvicorn"], "sources": ["gunicorn:s72daf362300c", "uvicorn:s02429a4a09d9"], "status": "REASONED", "verify": [1]},
     "verify-auth": {"text": "A real protected route denies no credentials with 401/403 and accepts valid file-supplied credentials with 2xx; logs or direct probing distinguish app from proxy enforcement.", "components": ["django", "fastapi"], "sources": ["django:s7289e1c111ae", "fastapi:s077aff608a5c"], "status": "REASONED", "verify": [1]},
-    "verify-bind": {"text": "Inspect every listener for loopback behind a same-host proxy or the required managed-ingress address and port.", "components": ["gunicorn", "uvicorn"], "sources": ["gunicorn:s72daf362300c", "uvicorn:s02429a4a09d9"], "status": "REASONED", "verify": [1]}
+    "verify-bind": {"text": "Guide advice: inspect every listener for loopback behind a same-host proxy or the required managed-ingress address and port.", "components": ["gunicorn", "uvicorn"], "sources": ["gunicorn:s72daf362300c", "uvicorn:s02429a4a09d9"], "status": "REASONED", "verify": [1]}
   }
 }
 ````
