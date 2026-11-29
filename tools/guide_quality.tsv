@@ -43,8 +43,8 @@ identity-providers.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	ea82a301fe879fd4b0e4
 image-gen-uis.md	C	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	93e238f067fe3aba987e3b680a1d2bc708a4b1ddc06cd83e028032d5df3e52d2	2026-11-10	tool	current
 java.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	bd4a63ab6d27db2e7216df9def391858506e70919fb16e9cc18e095f54e696c5	2026-11-10	tool	current
 jupyter.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	8bd756b08cd17b92e88c5b8e5265fece1b77bd290808d6b9a91e81caa617ace6	2026-11-10	tool	current
-kafka.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	33b069b8376e7cd2cfa7059a77fa891cda7f2b5ee1b54c63d5117856a973ca91	2026-11-10	tool	current
-kubernetes.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	208fc7466e1706ca657c867999589968498d6f532ce42052b046bae20551d969	2026-11-10	tool	current
+kafka.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	4675a1f72a6cbdff817779dff3165c89400403caecee836baa227c768cbcc6f0	2026-11-10	tool	current
+kubernetes.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	2afc96722fcec3b1eac67619011ee453d3aa8c51bebaaf46ab55e9d82ed2e1e6	2026-11-10	tool	current
 lighttpd.md	S	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	e1d75f558f3c35eb8bb4dbf76932635f11cc2479cc86c634b16495213cc21f72	2026-11-10	tool	current
 litellm.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	6cda551661000ac9781b7d5c4a611a26b5d173c0e2d09fc9101ac3d4eb3d69c1	2026-11-10	tool	current
 llm-observability.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	a963eae348f96d30654b8f4c826c4dea252de0a7f37dd4c8d4ee301d85f79f56	2026-11-10	tool	current
@@ -57,7 +57,7 @@ mfa.md	X	PARTIAL(M1)	?	?	?	n/a	?	?	?	?	?	SOLID	9f18cf389b2cb6ea64854d8320047a831
 minio.md	S	P	?	?	?	P	?	PARTIAL(F1)	PARTIAL(G1)	?	?	SOLID	2f5fc3e63f39ec70555fd333301f2abbbedededf9175b666d8b9f182222b13dc	2026-11-10	tool	current
 mlflow.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	955c235f0af3f28eb2b388886d814e71dc6cd8003a1df1632ced686a179c524f	2026-11-10	tool	current
 model-servers.md	C	P	?	?	?	P	?	?	PARTIAL(G1) ?(G2,G3)	?	?	SOLID	25df3106abde4cb18e1691ffb86857797e62e5e37dc5fbd0fc72df1b381634c1	2026-11-10	tool	current
-mongodb.md	S	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	f50c4afd073162711a1c9dd94b788f9add7cfe1892d7eb45205f51cbf8ad4eba	2026-11-10	tool	current
+mongodb.md	S	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	5c09a0aeb5e58480d77a6506eb86a7d68a5caebf70d2ac498ab617eafdeaf3be	2026-11-10	tool	current
 mosquitto.md	S	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	2ee9badbff337d69d3a7962a63330af89e8d159424f8be5953910965d898b2ae	2026-11-10	tool	current
 mysql.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	3f6a3def7f80c236b15b35cef7058fd13c60db087602144ca7cd5802f29c314c	2026-11-10	tool	current
 n8n.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	5aaeb55ae9ca2c68e819f417bf159219ccddbf4cdba0456d48f9160a94dab27c	2026-11-10	tool	current
