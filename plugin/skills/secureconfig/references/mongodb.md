@@ -346,7 +346,7 @@ The modes are `plaintext`, `tls`, `scram`, `x509`, and `missing-certificate`. `t
 
 The guard assumes normal Bash builtins. A literal apostrophe requires proper shell escaping rather than direct substitution inside the quotes. Paste the whole block: a fragment starting after its guards cannot be protected, and inherited arguments containing the exact marker and count are indistinguishable from the intended assignment.
 
-**REASONED for every connection mode:** no `mongod`, `mongosh`, Docker, or Podman is available. Expected exposed and fixed outcomes follow each probe below. The options are documented in the [mongosh reference](https://www.mongodb.com/docs/mongodb-shell/reference/options/).
+**REASONED for every connection mode:** no `mongod`, `mongosh`, Docker, or Podman is available. Expected exposed and fixed outcomes follow each probe below. The options are documented in the [mongosh reference](https://www.mongodb.com/docs/mongodb-shell/reference/options/). In November 2026, stub-client runs of the block below under LC_ALL unset and C.UTF-8 refused a non-ASCII host with exit 2 and the punycode message before any probe, and gave the same output as before for ASCII and xn-- values and the placeholders.
 
 ```bash
 # Connection modes; no mongod, mongosh, Docker, Podman or authorized deployment. Expected outcomes and MongoDB sources follow.
@@ -361,8 +361,14 @@ The guard assumes normal Bash builtins. A literal apostrophe requires proper she
   [ "$#" -eq 6 ] || {
     echo "the set -- line needs exactly 6 values; not probing"; exit 2;
   }
+  case "$(LC_ALL=C; case "$2" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   check_values() {
     while [ "$#" -gt 0 ]; do
+      # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this loop checks all six values in turn; the one host, value 2, passes the non-ASCII guard above
       case "$1" in
         ""|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|*example.net*|*example.org*|*203.0.113.*)
           echo "substitute all placeholders inside the quotes; not probing"; return 1 ;;
@@ -1070,7 +1076,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-27",
   "documentation_checked": "2026-09",
-  "body_sha256": "d73359ad81c1a4f3dbadfb6c20c25e85eb311bf9bb4ac30956aa19f917d7aa2c",
+  "body_sha256": "5937d56d6bdb0922c442b50c722c6f6f868c9e4d96d443df18ca059d1ef51810",
   "components": {
     "bind": {
       "name": "MongoDB bind source",
