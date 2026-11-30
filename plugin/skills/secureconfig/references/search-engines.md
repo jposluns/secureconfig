@@ -83,12 +83,22 @@ DEMONSTRATED: following block; the checks below were demonstrated on loopback ag
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo 'Paste the whole block'; exit 2; }
   shift
   [ "$#" -eq 7 ] || { echo 'Expected seven values'; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the origin holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this case checks all seven values joined; the one origin, value 1, passes the non-ASCII guard above, and the path, value 3, must start with /
   case "$*" in
     *REPLACE_WITH_*) echo 'Substitute inside the single quotes'; exit 2 ;;
   esac
   case "$1" in
     https://?*) ;;
     *) echo 'Use your HTTPS origin, without a trailing slash'; exit 2 ;;
+  esac
+  case "$3" in
+    /*) ;;
+    *) echo 'Start the path with /'; exit 2 ;;
   esac
   case "$5" in
     'Authorization: Bearer '|'X-TYPESENSE-API-KEY: ') ;;
@@ -98,6 +108,7 @@ DEMONSTRATED: following block; the checks below were demonstrated on loopback ag
     printf '%s key (empty only for an anonymous negative): ' "$audit_role"
     IFS= read -r -s audit_key || { echo 'secret input failed; stopping'; exit 3; }
     printf '\n'
+    # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the API key read at the hidden prompt, sent as a header value
     case "$audit_key" in
       *REPLACE_WITH_*|*$'\r'*|*$'\n'*) echo 'Invalid key input'; exit 2 ;;
     esac
@@ -188,6 +199,11 @@ REASONED: following block; external isolation follows the cited server configura
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo 'Paste the whole block'; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo 'Expected one address'; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the address holds a non-ASCII character: give an ASCII IP address or the host's punycode (xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     ''|*REPLACE_WITH_*) echo 'Substitute your address inside the quotes'; exit 2 ;;
   esac
@@ -338,7 +354,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-12",
   "documentation_checked": "2026-10",
-  "body_sha256": "0e1138010e580b965bfd783bb3a7c07f78a52431c68b145a91486c6a7b83002b",
+  "body_sha256": "595c0e1a7952534468da4908c02852e6ad8dad760a9390c2acba3e5c80543682",
   "components": {
     "meili": {
       "name": "Meilisearch release reference",

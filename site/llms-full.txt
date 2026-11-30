@@ -24448,13 +24448,13 @@ On AWS (security groups), Google Cloud (VPC firewall rules), and Azure (network 
 3. **SSH is not public.** Restrict port 22 to your addresses, or remove the public rule and use brokered access. AWS SSM Session Manager SSH uses the SSM Agent's outbound TLS connection to Session Manager endpoints and needs no inbound port on the managed node; allow outbound HTTPS 443 to the documented endpoints. GCP IAP TCP forwarding requires a cloud ingress allow from `35.235.240.0/20` (`2600:2d00:1:7::/64` for IPv6 VMs) to SSH's default port 22 or its configured port; where an NSG is applied to the target VM subnet, Azure Bastion requires an inbound SSH rule on default port 22 or a custom port with Standard or Premium SKU. Microsoft's best practice scopes that rule's source to the `AzureBastionSubnet` IP address range. Or use a tailnet ([tailscale.md](https://github.com/jposluns/secureconfig/blob/main/tailscale.md)): Tailscale ordinarily needs no inbound internet firewall port, and Tailscale SSH accepts traffic from the tailnet on port 22. As this guide's reasoning, these broker paths avoid a public SSH rule. As this guide's advice, check the host firewall separately; the cited IAP, Bastion and Tailscale pages do not specify which UFW or firewalld rules, if any, are needed. Then harden the host per [host.md](https://github.com/jposluns/secureconfig/blob/main/host.md).
 4. **Default deny, explicit allow.** Start from no inbound rules and add the minimum; review rules whenever a service is retired. Reference security-group IDs rather than IP ranges where the provider supports it, so app-to-database access survives IP changes without widening.
 5. **Both layers matter on VMs running Docker**: as this guide's advice, use both the cloud firewall and the host's rules, remembering that Docker documents published container traffic bypassing host UFW settings ([docker.md](https://github.com/jposluns/secureconfig/blob/main/docker.md)).
-6. **RDP (TCP 3389) is never open to the internet.** As this guide's advice, no security group, VPC firewall rule, firewall policy rule, NSG rule or Azure Virtual Network Manager security admin rule admits an internet source to a port range that includes 3389, whether `0.0.0.0/0`, `::/0`, `Internet`, `*`, `Any` or a set of ranges that together cover the internet; reach RDP through a provider broker or from a named address. As this guide's reading, none of the fetched AWS WAF, Google Cloud Armor or Azure Web Application Firewall overview pages mentions RDP, so a WAF does not replace this rule.
+6. **RDP (TCP 3389) is never open to the internet.** As this guide's advice, no security group, VPC firewall rule, firewall policy rule, NSG rule or Azure Virtual Network Manager security admin rule admits an internet source to a port range that includes 3389, whether `0.0.0.0/0`, `::/0`, `Internet`, `*`, `Any` or a set of ranges that together cover the internet; reach RDP through a provider broker or from a named address. As this guide's reading, none of the cited AWS WAF, Google Cloud Armor or Azure Web Application Firewall overview pages mentions RDP, so a WAF does not replace this rule.
 
-   On AWS, the EC2 security group rules reference gives the inbound RDP rule a source of "The public IPv4 address of your computer, or a range of IP addresses in your local network", and Security Hub control EC2.14 fails "if the security group allows ingress from 0.0.0.0/0 or ::/0 to port 3389". Remove a world-open IPv4 rule whose From and To ports are both 3389 with `aws ec2 revoke-security-group-ingress --group-id REPLACE_WITH_GROUP_ID --protocol tcp --port 3389 --cidr 0.0.0.0/0`. The CLI reference says the values you specify must match the existing rule exactly, and that in a default VPC a mismatch returns no error. Revoke a wider port range or an all-protocols (`-1`) rule by its rule ID with `--security-group-rule-ids`, and an IPv6 `::/0` rule with the reference's `--ip-permissions` form, then list the rules again. Fleet Manager Remote Desktop connects to Windows Server instances "using the Remote Desktop Protocol (RDP)" from the Systems Manager console, and AWS says "You are not explicitly required to open any inbound ports to use Remote Desktop." Session Manager port forwarding (`--document-name AWS-StartPortForwardingSession` with `portNumber="3389"`) reaches a Windows node's RDP port. EC2 Instance Connect Endpoint's `aws ec2-instance-connect open-tunnel --instance-id i-1234567890abcdef0 --remote-port 3389 --local-port any-port` (replace `any-port` with a free local port) connects "to a Windows instance without a public IPv4 address or public DNS name". AWS WAF monitors "the HTTP and HTTPS requests that are forwarded to your protected web application resources", such as CloudFront, API Gateway and Application Load Balancer; as this guide's reading, it is not an RDP filter. AWS Network Firewall filters "traffic at the perimeter of your VPC" with Suricata-compatible stateful rules, but its fetched overview names no RDP-specific rule, so this guide makes no RDP inspection claim for it.
+   On AWS, the EC2 security group rules reference gives the inbound RDP rule a source of "The public IPv4 address of your computer, or a range of IP addresses in your local network", and Security Hub control EC2.14 fails "if the security group allows ingress from 0.0.0.0/0 or ::/0 to port 3389". Remove a world-open IPv4 rule whose From and To ports are both 3389 with `aws ec2 revoke-security-group-ingress --group-id REPLACE_WITH_GROUP_ID --protocol tcp --port 3389 --cidr 0.0.0.0/0`. The CLI reference says the values you specify must match the existing rule exactly, and that in a default VPC a mismatch returns no error. Revoke a wider port range or an all-protocols (`-1`) rule by its rule ID with `--security-group-rule-ids`, and an IPv6 `::/0` rule with the reference's `--ip-permissions` form, then list the rules again. Fleet Manager Remote Desktop connects to Windows Server instances "using the Remote Desktop Protocol (RDP)" from the Systems Manager console, and AWS says "You are not explicitly required to open any inbound ports to use Remote Desktop." Session Manager port forwarding (`--document-name AWS-StartPortForwardingSession` with `portNumber="3389"`) reaches a Windows node's RDP port. EC2 Instance Connect Endpoint's `aws ec2-instance-connect open-tunnel --instance-id i-1234567890abcdef0 --remote-port 3389 --local-port any-port` (replace `any-port` with a free local port) connects "to a Windows instance without a public IPv4 address or public DNS name". AWS WAF monitors "the HTTP and HTTPS requests that are forwarded to your protected web application resources", such as CloudFront, API Gateway and Application Load Balancer; as this guide's reading, it is not an RDP filter. AWS Network Firewall filters "traffic at the perimeter of your VPC" with Suricata-compatible stateful rules, but its cited overview names no RDP-specific rule, so this guide makes no RDP inspection claim for it.
 
-   On Google Cloud, the default network's pre-populated `default-allow-rdp` rule allows `tcp:3389` from `0.0.0.0/0`, and Google's IAP page says the default SSH and RDP rules "allow SSH and RDP connections from all IP addresses, not only from IAP". Delete it with `gcloud compute firewall-rules delete default-allow-rdp`, the documented `gcloud compute firewall-rules delete RULE_NAME` form. Compute Engine's Windows RDP page says "By default, Compute Engine creates firewall rules that allow RDP access on TCP port 3389" and asks you to verify that they exist; as this guide's advice, do not keep or recreate an internet-sourced rule to satisfy that step. IAP TCP forwarding reaches "Windows instances that don't have an external IP address" with `gcloud compute start-iap-tunnel INSTANCE_NAME 3389 --local-host-port=localhost:LOCAL_PORT --zone=ZONE`, given an ingress allow from `35.235.240.0/20` (`2600:2d00:1:7::/64` for IPv6 VMs) to `tcp:3389`. Cloud Armor's preconfigured WAF rules "mitigate OWASP top 10 web application vulnerability risks". Its security policies attach to load balancer backend services, including the "Regional external passthrough Network Load Balancer (TCP/UDP)", and "permit or deny access to your deployment at the Google Cloud edge"; the fetched overview does not mention RDP. Cloud NGFW intrusion detection and prevention scans packets "for configured threat signatures", and its fetched overview names no RDP signature. Security Command Center's `OPEN_RDP_PORT` finding reports "A firewall is configured to have an open RDP port that allows generic access."
+   On Google Cloud, the default network's pre-populated `default-allow-rdp` rule allows `tcp:3389` from `0.0.0.0/0`, and Google's IAP page says the default SSH and RDP rules "allow SSH and RDP connections from all IP addresses, not only from IAP". Delete it with `gcloud compute firewall-rules delete default-allow-rdp`, the documented `gcloud compute firewall-rules delete RULE_NAME` form. Compute Engine's Windows RDP page says "By default, Compute Engine creates firewall rules that allow RDP access on TCP port 3389" and asks you to verify that they exist; as this guide's advice, do not keep or recreate an internet-sourced rule to satisfy that step. IAP TCP forwarding reaches "Windows instances that don't have an external IP address" with `gcloud compute start-iap-tunnel INSTANCE_NAME 3389 --local-host-port=localhost:LOCAL_PORT --zone=ZONE`, given an ingress allow from `35.235.240.0/20` (`2600:2d00:1:7::/64` for IPv6 VMs) to `tcp:3389`. Cloud Armor's preconfigured WAF rules "mitigate OWASP top 10 web application vulnerability risks". Its security policies attach to load balancer backend services, including the "Regional external passthrough Network Load Balancer (TCP/UDP)", and "permit or deny access to your deployment at the Google Cloud edge"; the cited overview does not mention RDP. Cloud NGFW intrusion detection and prevention scans packets "for configured threat signatures", and its cited overview names no RDP signature. Security Command Center's `OPEN_RDP_PORT` finding reports "A firewall is configured to have an open RDP port that allows generic access."
 
-   On Azure, an NSG rule's source can be "Any, an individual IP address, a CIDR block (for example, 10.0.0.0/24), a service tag, or an application security group"; `Internet` is a service tag, and for `0.0.0.0/0` clients "can use * or Any". Microsoft's network best practices say: "Disable direct RDP and SSH access to your Azure virtual machines from the internet." Azure Bastion provides "RDP/SSH connectivity to your virtual machines directly over TLS", and with it "your virtual machines don't need a public IP address". Where an NSG is applied to the target VM subnet, Bastion needs an inbound rule there on 3389 (or a custom port with Standard or Premium SKU), and Microsoft's best practice is to "scope the source to the AzureBastionSubnet IP address range so that only Bastion can open these ports". Defender for Servers Plan 2 just-in-time access ensures "deny all inbound traffic rules exist for your selected ports in the network security group (NSG) and Azure Firewall rules", and for an approved request allows inbound traffic "from the relevant IP address (or range) for the specified amount of time". Microsoft warns that "If other rules already exist for the selected ports, those existing rules take priority over the new deny all inbound traffic rules", so, as this guide's advice, remove an internet allow on 3389 first; in AWS, the same feature revokes "the relevant rules in the attached EC2 security groups for the selected ports". Azure Web Application Firewall can be deployed with Application Gateway, Application Gateway for Containers, Front Door and, in preview, Azure Content Delivery Network, and protects "your web applications from common exploits and vulnerabilities"; as this guide's reading, it is not an RDP filter. Azure Firewall Premium's IDPS "detects attacks on all ports and protocols for non-encrypted traffic", but the fetched page names no RDP signature and does not say whether it treats RDP traffic as encrypted.
+   On Azure, an NSG rule's source can be "Any, an individual IP address, a CIDR block (for example, 10.0.0.0/24), a service tag, or an application security group"; `Internet` is a service tag, and for `0.0.0.0/0` clients "can use * or Any". Microsoft's network best practices say: "Disable direct RDP and SSH access to your Azure virtual machines from the internet." Azure Bastion provides "RDP/SSH connectivity to your virtual machines directly over TLS", and with it "your virtual machines don't need a public IP address". Where an NSG is applied to the target VM subnet, Bastion needs an inbound rule there on 3389 (or a custom port with Standard or Premium SKU), and Microsoft's best practice is to "scope the source to the AzureBastionSubnet IP address range so that only Bastion can open these ports". Defender for Servers Plan 2 just-in-time access ensures "deny all inbound traffic rules exist for your selected ports in the network security group (NSG) and Azure Firewall rules", and for an approved request allows inbound traffic "from the relevant IP address (or range) for the specified amount of time". Microsoft warns that "If other rules already exist for the selected ports, those existing rules take priority over the new deny all inbound traffic rules", so, as this guide's advice, remove an internet allow on 3389 first; in AWS, the same feature revokes "the relevant rules in the attached EC2 security groups for the selected ports". Azure Web Application Firewall can be deployed with Application Gateway, Application Gateway for Containers, Front Door and, in preview, Azure Content Delivery Network, and protects "your web applications from common exploits and vulnerabilities"; as this guide's reading, it is not an RDP filter. Azure Firewall Premium's IDPS "detects attacks on all ports and protocols for non-encrypted traffic", but the cited page names no RDP signature and does not say whether it treats RDP traffic as encrypted.
 
 ## Verify
 
@@ -24609,7 +24609,7 @@ REASONED: cloud-rule inventory and external reachability checks; no exposed/fixe
 
   Each port must report a refused or timed-out connection; a usage error from `nc` (some netcat variants take one port or a range per invocation) is not a passing result, and neither is exit 1 with no output at all, which is what a denied local socket looks like: in both cases nothing reached the network, so the check is inconclusive rather than passed.
 - REASONED: complete address/port coverage and allowed/disallowed controls, per the guide's cited AWS security group rules, Google Cloud VPC firewall rules and Azure network security group rule properties. No authorized cloud endpoints or separate source networks are available. The related shell blocks passed bash -n and ShellCheck 0.11.0 without diagnostics; rejected placeholder cases reached no nc stub and a substituted address reached five. For the port-probe block, the bash -n, ShellCheck and stub runs recorded here used an earlier form, whose guard refusals left the subshell with status 0; the current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by the stub runs recorded in the item above. No real scan ran. Exposed services answer disallowed sources; fixed services answer only allowed sources, corroborated by effective rules, with unused or failed services remaining inconclusive. The `nc` list above is a non-exhaustive spot-check (it includes RDP 3389 but omits application ports such as 8080 or 9200), and a refused or timed-out port only means nothing answered from here, not that the cloud firewall denies it (an allowed port with no listener refuses too). The strongest reachability test is a full-range external scan of every public IPv4 and IPv6 address (for example with nmap, against your own infrastructure only) from a disallowed source: distinguish open, closed, and filtered, since a closed or refused port is not proof the firewall denies it (a port with no listener also reads closed). For each restricted service, confirm it is reachable from its allowed source and unreachable from a disallowed one, and correlate that with the effective firewall rules before crediting the block to the cloud firewall.
-- REASONED: rule 6's RDP 3389 check, per the fetched AWS security group rules reference and Security Hub EC2.14 control, Google's default-network and IAP TCP forwarding pages, and the Azure NSG overview, Bastion NSG and just-in-time pages. No authorized AWS, Google Cloud or Azure account and no outside probe host were available in the authoring environment, so no inventory or probe ran against a cloud. In the three inventory blocks above, the exposed state is an enabled inbound allow whose port range includes 3389 and whose source reaches the internet, such as an enabled `default-allow-rdp` on Google Cloud. In the fixed state no such rule exists: 3389 is allowed only from a named address, from `35.235.240.0/20` or `2600:2d00:1:7::/64` for IAP, or from the `AzureBastionSubnet` range. From a disallowed source, the port-probe block prints a FINDING line for 3389 and exits 1 in the exposed state, and prints a refused or timed-out line for 3389 in the fixed state. As the item above says, a refused 3389 alone does not prove the firewall denies it, so correlate it with the inventory.
+- REASONED: rule 6's RDP 3389 check, per the cited AWS security group rules reference and Security Hub EC2.14 control, Google's default-network and IAP TCP forwarding pages, and the Azure NSG overview, Bastion NSG and just-in-time pages. No authorized AWS, Google Cloud or Azure account and no outside probe host were available in the authoring environment, so no inventory or probe ran against a cloud. In the three inventory blocks above, the exposed state is an enabled inbound allow whose port range includes 3389 and whose source reaches the internet, such as an enabled `default-allow-rdp` on Google Cloud. In the fixed state no such rule exists: 3389 is allowed only from a named address, from `35.235.240.0/20` or `2600:2d00:1:7::/64` for IAP, or from the `AzureBastionSubnet` range. From a disallowed source, the port-probe block prints a FINDING line for 3389 and exits 1 in the exposed state, and prints a refused or timed-out line for 3389 in the fixed state. As the item above says, a refused 3389 alone does not prove the firewall denies it, so correlate it with the inventory.
 
 ## Sources (checked September 2026)
 
@@ -24698,8 +24698,8 @@ Claims (full source mapping in the JSON block below):
 - azure-admin (REASONED; azure, azure-docs): Azure Virtual Network Manager security admin rules run before NSG rules: Allow continues to NSG evaluation, Always Allow bypasses NSG evaluation, and Deny stops traffic. For a target VM whose virtual network has a Virtual Network Manager configuration applied, review its applied rules in the Azure portal; as this guide's advice, when none is applied, the NSG review alone covers that VM. As this guide's reasoning, this check passes when no applied Always Allow from an unauthorized or internet source reaches a restricted port, including SSH's default port 22 or its configured port; any such rule fails even if the NSG list looks safe. This guide has no sourced CLI command to list applied rules.
 - verify-ports (REASONED; aws, gcp, azure): Outside the admin range, spot-check 22, 3306, 5432, 6379, 27017 and 3389; refusal/timeout is expected, while netcat usage errors or silent local failure are inconclusive.
 - verify-complete (REASONED; aws, gcp, azure): The spot-check includes RDP 3389 but omits apps such as 8080/9200; scan all public IPv4/IPv6 ports, distinguish open/closed/filtered, and correlate allowed/disallowed controls with effective rules.
-- rdp-aws (REASONED; aws): RDP 3389 is never open to the internet. On AWS, scope RDP to your own address (EC2.14 fails 0.0.0.0/0 or ::/0 to 3389) or use Fleet Manager, Session Manager port forwarding or EC2 Instance Connect Endpoint. AWS WAF covers HTTP(S) requests; the fetched Network Firewall overview names no RDP rule.
-- rdp-gcp (REASONED; gcp): On Google Cloud, delete the default network's default-allow-rdp (0.0.0.0/0 to tcp:3389) and use IAP TCP forwarding with 35.235.240.0/20 or 2600:2d00:1:7::/64 to 3389; OPEN_RDP_PORT flags open RDP. The fetched Cloud Armor and Cloud NGFW IPS pages do not mention RDP.
+- rdp-aws (REASONED; aws): RDP 3389 is never open to the internet. On AWS, scope RDP to your own address (EC2.14 fails 0.0.0.0/0 or ::/0 to 3389) or use Fleet Manager, Session Manager port forwarding or EC2 Instance Connect Endpoint. AWS WAF covers HTTP(S) requests; the cited Network Firewall overview names no RDP rule.
+- rdp-gcp (REASONED; gcp): On Google Cloud, delete the default network's default-allow-rdp (0.0.0.0/0 to tcp:3389) and use IAP TCP forwarding with 35.235.240.0/20 or 2600:2d00:1:7::/64 to 3389; OPEN_RDP_PORT flags open RDP. The cited Cloud Armor and Cloud NGFW IPS pages do not mention RDP.
 - rdp-azure (REASONED; azure): On Azure, no NSG allow admits Internet, *, Any or 0.0.0.0/0 to 3389; use Bastion with 3389 from AzureBastionSubnet only, or Defender for Servers Plan 2 just-in-time access, whose deny rules yield to existing rules. Azure WAF fronts web applications; the Firewall Premium IDPS page names no RDP signature.
 - verify-rdp (REASONED; aws, gcp, azure): An enabled inbound allow covering 3389 from an internet source fails; a named address, the IAP ranges or AzureBastionSubnet pass. The port probe prints FINDING and exits 1 when 3389 accepts from a disallowed source.
 
@@ -24708,7 +24708,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-18",
   "documentation_checked": "2026-09",
-  "body_sha256": "119b877387ffce0efee94419084ca62fc9cdb0a191aec5ed2326f16b2f11c924",
+  "body_sha256": "0720e4fef0d328884e0e4c2660d5fce15bfc6a7b5b5cf902de14ce74a87a6b03",
   "components": {
     "aws": {
       "name": "AWS security groups and CLI",
@@ -24807,8 +24807,8 @@ Claims (full source mapping in the JSON block below):
     "azure-admin": {"text": "Azure Virtual Network Manager security admin rules run before NSG rules: Allow continues to NSG evaluation, Always Allow bypasses NSG evaluation, and Deny stops traffic. For a target VM whose virtual network has a Virtual Network Manager configuration applied, review its applied rules in the Azure portal; as this guide's advice, when none is applied, the NSG review alone covers that VM. As this guide's reasoning, this check passes when no applied Always Allow from an unauthorized or internet source reaches a restricted port, including SSH's default port 22 or its configured port; any such rule fails even if the NSG list looks safe. This guide has no sourced CLI command to list applied rules.", "components": ["azure", "azure-docs"], "sources": ["azure:s3d55deda04f8", "azure-docs:s03ca867c4276", "azure-docs:s382379ec555c"], "status": "REASONED", "verify": [3]},
     "verify-ports": {"text": "Outside the admin range, spot-check 22, 3306, 5432, 6379, 27017 and 3389; refusal/timeout is expected, while netcat usage errors or silent local failure are inconclusive.", "components": ["aws", "gcp", "azure"], "sources": ["aws:s5594f61a25d6", "gcp:s1c06c98a99c9", "azure:s3d55deda04f8"], "status": "REASONED", "verify": [4]},
     "verify-complete": {"text": "The spot-check includes RDP 3389 but omits apps such as 8080/9200; scan all public IPv4/IPv6 ports, distinguish open/closed/filtered, and correlate allowed/disallowed controls with effective rules.", "components": ["aws", "gcp", "azure"], "sources": ["aws:s5594f61a25d6", "gcp:s1c06c98a99c9", "azure:s3d55deda04f8"], "status": "REASONED", "verify": [4]},
-    "rdp-aws": {"text": "RDP 3389 is never open to the internet. On AWS, scope RDP to your own address (EC2.14 fails 0.0.0.0/0 or ::/0 to 3389) or use Fleet Manager, Session Manager port forwarding or EC2 Instance Connect Endpoint. AWS WAF covers HTTP(S) requests; the fetched Network Firewall overview names no RDP rule.", "components": ["aws"], "sources": ["aws:s287bc47939bc", "aws:se917eba16c87", "aws:sc5ce02bfeaea", "aws:scc1bccd989e5", "aws:s7046ff8fff0f", "aws:sb313b8d6c8e6", "aws:s75b0771bae45", "aws:s6d99358b5862"], "status": "REASONED"},
-    "rdp-gcp": {"text": "On Google Cloud, delete the default network's default-allow-rdp (0.0.0.0/0 to tcp:3389) and use IAP TCP forwarding with 35.235.240.0/20 or 2600:2d00:1:7::/64 to 3389; OPEN_RDP_PORT flags open RDP. The fetched Cloud Armor and Cloud NGFW IPS pages do not mention RDP.", "components": ["gcp"], "sources": ["gcp:s1c06c98a99c9", "gcp:s2c8b7ee2152e", "gcp:s2c425bc1af2c", "gcp:sa9c8c83a772e", "gcp:s741cdfecce29", "gcp:s51a9053ea335", "gcp:s56eb181055c1"], "status": "REASONED"},
+    "rdp-aws": {"text": "RDP 3389 is never open to the internet. On AWS, scope RDP to your own address (EC2.14 fails 0.0.0.0/0 or ::/0 to 3389) or use Fleet Manager, Session Manager port forwarding or EC2 Instance Connect Endpoint. AWS WAF covers HTTP(S) requests; the cited Network Firewall overview names no RDP rule.", "components": ["aws"], "sources": ["aws:s287bc47939bc", "aws:se917eba16c87", "aws:sc5ce02bfeaea", "aws:scc1bccd989e5", "aws:s7046ff8fff0f", "aws:sb313b8d6c8e6", "aws:s75b0771bae45", "aws:s6d99358b5862"], "status": "REASONED"},
+    "rdp-gcp": {"text": "On Google Cloud, delete the default network's default-allow-rdp (0.0.0.0/0 to tcp:3389) and use IAP TCP forwarding with 35.235.240.0/20 or 2600:2d00:1:7::/64 to 3389; OPEN_RDP_PORT flags open RDP. The cited Cloud Armor and Cloud NGFW IPS pages do not mention RDP.", "components": ["gcp"], "sources": ["gcp:s1c06c98a99c9", "gcp:s2c8b7ee2152e", "gcp:s2c425bc1af2c", "gcp:sa9c8c83a772e", "gcp:s741cdfecce29", "gcp:s51a9053ea335", "gcp:s56eb181055c1"], "status": "REASONED"},
     "rdp-azure": {"text": "On Azure, no NSG allow admits Internet, *, Any or 0.0.0.0/0 to 3389; use Bastion with 3389 from AzureBastionSubnet only, or Defender for Servers Plan 2 just-in-time access, whose deny rules yield to existing rules. Azure WAF fronts web applications; the Firewall Premium IDPS page names no RDP signature.", "components": ["azure"], "sources": ["azure:sdcde1d24a25a", "azure:s8686eacfabe1", "azure:sd51bcd6e1a21", "azure:s4e292b3bbcdb", "azure:s5811075d29ef", "azure:sf4c15f1fa410", "azure:sfef839169000"], "status": "REASONED"},
     "verify-rdp": {"text": "An enabled inbound allow covering 3389 from an internet source fails; a named address, the IAP ranges or AzureBastionSubnet pass. The port probe prints FINDING and exits 1 when 3389 accepts from a disallowed source.", "components": ["aws", "gcp", "azure"], "sources": ["aws:s287bc47939bc", "aws:se917eba16c87", "gcp:s2c8b7ee2152e", "gcp:s2c425bc1af2c", "azure:sdcde1d24a25a", "azure:s4e292b3bbcdb", "azure:s5811075d29ef"], "status": "REASONED", "verify": [1, 2, 3, 4]}
   }
@@ -31622,6 +31622,11 @@ For the local-only configuration, Redis TCP listeners should be on loopback. An 
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 host; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute your Redis host; not probing"; exit 2 ;;
   esac
@@ -31752,6 +31757,11 @@ The section 12 network comparison in the following block is REASONED from the ci
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 3 ] || { echo "the set -- line needs exactly 1 host, 1 port, and 1 location; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute the host; not probing"; exit 2 ;;
   esac
@@ -31827,6 +31837,11 @@ From an allowed client location, probe that same primary endpoint. Substitute a 
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo "the set -- line needs exactly 1 host and 1 port; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute the host; not probing"; exit 2 ;;
   esac
@@ -31904,6 +31919,16 @@ These OpenSSL probes require TLS 1.2 to be enabled on the test endpoint and GNU 
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 3 ] || { echo "the set -- line needs exactly 1 host, 1 port, and 1 expected peer name; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  case "$(LC_ALL=C; case "$3" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the expected peer name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute the host; not probing"; exit 2 ;;
   esac
@@ -31982,6 +32007,11 @@ An exposed plaintext bus has no TLS certificate gate and will fail the TLS posit
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 host; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute your Sentinel host; not probing"; exit 2 ;;
   esac
@@ -32048,6 +32078,16 @@ The peer-name comparison in the following block is REASONED from the cited pinne
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 4 ] || { echo "the set -- line needs exactly 1 host, 1 port, 1 expected peer name, and 1 phase; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  case "$(LC_ALL=C; case "$3" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the expected peer name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute the host; not probing"; exit 2 ;;
   esac
@@ -32476,7 +32516,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "d4e35ac5ce680db4fecafd1a47a98aed09e91943ac69fc7c0ff3a5ee4916356b",
+  "body_sha256": "8e3651197597396572e2b60c21ab317c90a2be9d62a0dc613cfaedfc892d98ad",
   "components": {
     "r60": {
       "name": "Redis configuration",
@@ -37204,15 +37244,23 @@ Mosquitto 2.0 drops privileges immediately after reading configuration, earlier 
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 4 ] || { echo "provide exactly 4 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"") echo "substitute the broker host"; exit 2 ;;
   esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the CA file path
   case "$2" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"") echo "substitute the CA path"; exit 2 ;;
   esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the device client configuration file path
   case "$3" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"") echo "substitute the device config path"; exit 2 ;;
   esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the anonymous client configuration file path
   case "$4" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"") echo "substitute the anonymous config path"; exit 2 ;;
   esac
@@ -37282,6 +37330,11 @@ Mosquitto 2.0 drops privileges immediately after reading configuration, earlier 
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"") echo "substitute the broker's public host on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -37314,12 +37367,19 @@ Mosquitto 2.0 drops privileges immediately after reading configuration, earlier 
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 3 ] || { echo "provide exactly 3 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"") echo "substitute the broker host"; exit 2 ;;
   esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the CA file path
   case "$2" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"") echo "substitute the CA path"; exit 2 ;;
   esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the observer client configuration file path
   case "$3" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"") echo "substitute the observer config path"; exit 2 ;;
   esac
@@ -37350,18 +37410,27 @@ Mosquitto 2.0 drops privileges immediately after reading configuration, earlier 
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 6 ] || { echo "provide exactly 6 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"") echo "substitute the broker host"; exit 2 ;;
   esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the CA file path
   case "$2" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"") echo "substitute the CA path"; exit 2 ;;
   esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the publisher client configuration file path
   case "$3" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"") echo "substitute the publisher config path"; exit 2 ;;
   esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the MQTT test topic
   case "$4" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"") echo "substitute the test topic"; exit 2 ;;
   esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the non-secret marker message payload
   case "$5" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"") echo "substitute the non-secret marker"; exit 2 ;;
   esac
@@ -37519,7 +37588,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-05",
   "documentation_checked": "2026-10",
-  "body_sha256": "2ee9badbff337d69d3a7962a63330af89e8d159424f8be5953910965d898b2ae",
+  "body_sha256": "ddc7973aab61b545d5171dfbf85bd7be41763e3d16601565ec546449dc10f7ff",
   "components": {
     "v20": {
       "name": "Mosquitto",
@@ -38106,6 +38175,11 @@ The client TLS positive control must validate the broker hostname and certificat
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "provide exactly one broker hostname; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"")
       echo "substitute the broker hostname; not probing"; exit 2 ;;
@@ -38135,6 +38209,11 @@ Repeat the valid-certificate control from a network that must not reach `INTERNA
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "provide exactly one broker endpoint; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host:port holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"")
       echo "substitute the broker endpoint; not probing"; exit 2 ;;
@@ -38169,6 +38248,11 @@ Repeat the valid-certificate control from a network that must not reach `INTERNA
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "provide exactly one controller hostname; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"")
       echo "substitute the controller hostname; not probing"; exit 2 ;;
@@ -38214,6 +38298,11 @@ Kafka 4.3.0's [ConsoleConsumer implementation](https://github.com/apache/kafka/b
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "provide exactly one broker endpoint; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host:port holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"")
       echo "substitute the broker endpoint; not probing"; exit 2 ;;
@@ -38271,6 +38360,11 @@ The consumer timeout is an idle timeout, not a wall-clock limit. Use a quiet tes
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "provide exactly one broker endpoint; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host:port holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"")
       echo "substitute the broker endpoint; not probing"; exit 2 ;;
@@ -38340,6 +38434,11 @@ The ACL inspection must show no literal, wildcard, or prefix match for the tempo
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "provide exactly one broker endpoint; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host:port holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"")
       echo "substitute the broker endpoint; not probing"; exit 2 ;;
@@ -38427,6 +38526,11 @@ No live cluster with the application roles is available here. First complete the
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "provide exactly one broker endpoint; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host:port holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"")
       echo "substitute the broker endpoint; not probing"; exit 2 ;;
@@ -38476,6 +38580,11 @@ Inspect every broker's effective values and their configuration sources. For a t
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "provide exactly one broker endpoint; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host:port holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"")
       echo "substitute the broker endpoint; not probing"; exit 2 ;;
@@ -38520,6 +38629,11 @@ This producer workload does not demonstrate consumer quotas, controller mutation
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "provide exactly one broker endpoint; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host:port holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"")
       echo "substitute the broker endpoint; not probing"; exit 2 ;;
@@ -38548,6 +38662,7 @@ The block checks the DEBUG outcome. Repeat the same requests at INFO to establis
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "provide exactly one log path; not probing"; exit 2; }
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the collected authorizer log file path, read locally by grep
   case "$1" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"")
       echo "substitute the log path; not probing"; exit 2 ;;
@@ -38852,7 +38967,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "da84e6903770432ef83999b54bbed7cf4454de30a5080a34726238ad0aee78c0",
+  "body_sha256": "c2a8c5462b7f5b81bca735920f6ca7a67621502ebfb9a846a48437efdcef0085",
   "components": {
     "default": {
       "name": "Kafka listener default",
@@ -41525,6 +41640,7 @@ Do not substitute `-o no_lru_crawler` for `-X`. It disables the background crawl
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "supply exactly one PID; not probing"; exit 2; }
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the memcached process ID, a number
   case "$1" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"")
       echo "replace the PID; not probing"; exit 2 ;;
@@ -41575,6 +41691,11 @@ Do not substitute `-o no_lru_crawler` for `-X`. It disables the background crawl
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo "supply exactly one address and one observer; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the address holds a non-ASCII character: give an ASCII IP address or the host's punycode (xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|""|-*|*[[:space:]]*)
       echo "replace the address; not probing"; exit 2 ;;
@@ -41619,6 +41740,11 @@ Do not substitute `-o no_lru_crawler` for `-X`. It disables the background crawl
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "supply exactly one address; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the address holds a non-ASCII character: give an ASCII IP address or the host's punycode (xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"")
       echo "replace the address; not probing"; exit 2 ;;
@@ -41666,6 +41792,11 @@ Do not substitute `-o no_lru_crawler` for `-X`. It disables the background crawl
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "supply exactly one address; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the address holds a non-ASCII character: give an ASCII IP address or the host's punycode (xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|""|-*|*[[:space:]]*)
       echo "replace the address; not probing"; exit 2 ;;
@@ -41708,6 +41839,11 @@ Replace the address with `127.0.0.1` only after confirming that this port belong
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "supply exactly one address; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the address holds a non-ASCII character: give an ASCII IP address or the host's punycode (xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"")
       echo "replace the disposable cache address; not probing"; exit 2 ;;
@@ -41898,7 +42034,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-15",
   "documentation_checked": "2026-09",
-  "body_sha256": "04e1d1db846e352bec655ee0cc4c00f5e5d75c0af4de1f0a62b27bc03b14d069",
+  "body_sha256": "d5a331c02ae4390f1b1cfa6da9b4fc0f365189690b2fe85e2eab2a029d224ac1",
   "components": {
     "stable": {
       "name": "memcached source",
@@ -43818,10 +43954,18 @@ The first publish is the allowed control. The subsequent operations deliberately
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo 'paste the whole block; not probing'; exit 2; }
   shift
   [ "$#" -eq 4 ] || { echo 'provide exactly 4 values; not probing'; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   { command -v nats && command -v timeout; } >/dev/null || { echo 'nats or timeout is not installed here; not probing'; exit 2; }
   case "$1" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'substitute the host'; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the client certificate file path
   case "$2" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'substitute the certificate path'; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the client key file path
   case "$3" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'substitute the key path'; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the CA file path
   case "$4" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'substitute the CA path'; exit 2 ;; esac
   case "$1" in *[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-]*|-*) echo 'use a DNS hostname or IPv4 address only'; exit 2 ;; esac
   { unset -n v f pw srv opts marker NATS_USER NATS_PASSWORD NATS_CERT NATS_KEY NATS_CA &&
@@ -43838,6 +43982,7 @@ The first publish is the allowed control. The subsequent operations deliberately
   srv="nats://$1:4222"
   IFS= read -r -s -t 60 -p 'order-svc password: ' pw < /dev/tty || { echo 'password input failed'; exit 3; }
   printf '\n'
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the order-svc password read at the hidden prompt
   case "$pw" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'supply a real password'; exit 2 ;; esac
   export NATS_USER=order-svc || { echo 'credential export failed'; exit 2; }
   [ "$NATS_USER" = order-svc ] || { echo 'username mismatch'; exit 2; }
@@ -43904,10 +44049,18 @@ Terminal 1 is self-contained and reads its password inside the guarded subshell.
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo 'paste the whole block; not probing'; exit 2; }
   shift
   [ "$#" -eq 4 ] || { echo 'provide exactly 4 values; not probing'; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   { command -v nats && command -v timeout; } >/dev/null || { echo 'nats or timeout is not installed here; not probing'; exit 2; }
   case "$1" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'substitute the host'; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the consumer certificate file path
   case "$2" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'substitute the certificate path'; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the consumer key file path
   case "$3" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'substitute the key path'; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the CA file path
   case "$4" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'substitute the CA path'; exit 2 ;; esac
   case "$1" in *[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-]*|-*) echo 'use a DNS hostname or IPv4 address only'; exit 2 ;; esac
   { unset -n v f pw srv opts marker NATS_USER NATS_PASSWORD NATS_CERT NATS_KEY NATS_CA &&
@@ -43924,6 +44077,7 @@ Terminal 1 is self-contained and reads its password inside the guarded subshell.
   srv="nats://$1:4222"
   IFS= read -r -s -t 60 -p 'order-consumer password: ' pw < /dev/tty || { echo 'password input failed'; exit 3; }
   printf '\n'
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the order-consumer password read at the hidden prompt
   case "$pw" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'supply a real password'; exit 2 ;; esac
   export NATS_USER=order-consumer || { echo 'credential export failed'; exit 2; }
   if NATS_PASSWORD="$pw" timeout 45s nats --no-context --server "$srv" --timeout 3s sub 'orders.>' --count 1; then
@@ -43945,10 +44099,18 @@ Terminal 2 independently establishes its target, TLS configuration, and credenti
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo 'paste the whole block; not probing'; exit 2; }
   shift
   [ "$#" -eq 4 ] || { echo 'provide exactly 4 values; not probing'; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   { command -v nats && command -v timeout; } >/dev/null || { echo 'nats or timeout is not installed here; not probing'; exit 2; }
   case "$1" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'substitute the host'; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the client certificate file path
   case "$2" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'substitute the certificate path'; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the client key file path
   case "$3" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'substitute the key path'; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the CA file path
   case "$4" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'substitute the CA path'; exit 2 ;; esac
   case "$1" in *[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-]*|-*) echo 'use a DNS hostname or IPv4 address only'; exit 2 ;; esac
   { unset -n v f pw srv opts marker NATS_USER NATS_PASSWORD NATS_CERT NATS_KEY NATS_CA &&
@@ -43965,6 +44127,7 @@ Terminal 2 independently establishes its target, TLS configuration, and credenti
   srv="nats://$1:4222"
   IFS= read -r -s -t 60 -p 'order-svc password: ' pw < /dev/tty || { echo 'password input failed'; exit 3; }
   printf '\n'
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the order-svc password read at the hidden prompt
   case "$pw" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'supply a real password'; exit 2 ;; esac
   export NATS_USER=order-svc || { echo 'credential export failed'; exit 2; }
   marker=$(date +%s%N) || { echo 'marker generation failed; not publishing'; exit 3; }
@@ -43993,13 +44156,23 @@ The following self-contained request block is also used by V4 and V5. Its last t
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo 'paste the whole block; not probing'; exit 2; }
   shift
   [ "$#" -eq 7 ] || { echo 'provide exactly 7 values; not probing'; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   { command -v nats && command -v timeout; } >/dev/null || { echo 'nats or timeout is not installed here; not probing'; exit 2; }
   case "$1" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'substitute the host'; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the client certificate file path
   case "$2" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'substitute the certificate path'; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the client key file path
   case "$3" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'substitute the key path'; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the CA file path
   case "$4" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'substitute the CA path'; exit 2 ;; esac
   case "$5" in order-svc|orders-provisioner|sys-admin) ;; *) echo 'select a listed test identity'; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the NATS request subject, such as orders.lookup
   case "$6" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'substitute the request subject'; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the JSON request body, such as {}
   case "$7" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'substitute the request body'; exit 2 ;; esac
   case "$1" in *[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-]*|-*) echo 'use a DNS hostname or IPv4 address only'; exit 2 ;; esac
   { unset -n v f pw srv opts marker NATS_USER NATS_PASSWORD NATS_CERT NATS_KEY NATS_CA &&
@@ -44016,6 +44189,7 @@ The following self-contained request block is also used by V4 and V5. Its last t
   srv="nats://$1:4222"
   IFS= read -r -s -t 60 -p "$5 password: " pw < /dev/tty || { echo 'password input failed'; exit 3; }
   printf '\n'
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the selected identity's password read at the hidden prompt
   case "$pw" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'supply a real password'; exit 2 ;; esac
   export NATS_USER="$5" || { echo 'credential export failed'; exit 2; }
   if NATS_PASSWORD="$pw" timeout 10s nats --no-context --server "$srv" --timeout 3s \
@@ -44126,6 +44300,11 @@ First complete the listener inventory in V1. Run this whole block from the inten
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo 'paste the whole block; not probing'; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo 'provide exactly 2 values; not probing'; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'substitute the monitor host'; exit 2 ;; esac
   case "$1" in *[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-]*|-*) echo 'use a DNS hostname or IPv4 address only'; exit 2 ;; esac
   case "$2" in collector|observer) ;; *) echo 'set the second value to collector or observer; not probing'; exit 2 ;; esac
@@ -44382,7 +44561,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-06",
   "documentation_checked": "2026-09",
-  "body_sha256": "64b78389d8a30043acbfe00856219f859be668232fb016270056033c7451250f",
+  "body_sha256": "eed4d03059786fb32a3f7c9108b173dd02d2765ae076c943e196b98435d5b1b3",
   "components": {
     "server": {
       "name": "NATS Server",
@@ -44687,12 +44866,22 @@ DEMONSTRATED: following block; the checks below were demonstrated on loopback ag
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo 'Paste the whole block'; exit 2; }
   shift
   [ "$#" -eq 7 ] || { echo 'Expected seven values'; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the origin holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this case checks all seven values joined; the one origin, value 1, passes the non-ASCII guard above, and the path, value 3, must start with /
   case "$*" in
     *REPLACE_WITH_*) echo 'Substitute inside the single quotes'; exit 2 ;;
   esac
   case "$1" in
     https://?*) ;;
     *) echo 'Use your HTTPS origin, without a trailing slash'; exit 2 ;;
+  esac
+  case "$3" in
+    /*) ;;
+    *) echo 'Start the path with /'; exit 2 ;;
   esac
   case "$5" in
     'Authorization: Bearer '|'X-TYPESENSE-API-KEY: ') ;;
@@ -44702,6 +44891,7 @@ DEMONSTRATED: following block; the checks below were demonstrated on loopback ag
     printf '%s key (empty only for an anonymous negative): ' "$audit_role"
     IFS= read -r -s audit_key || { echo 'secret input failed; stopping'; exit 3; }
     printf '\n'
+    # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the API key read at the hidden prompt, sent as a header value
     case "$audit_key" in
       *REPLACE_WITH_*|*$'\r'*|*$'\n'*) echo 'Invalid key input'; exit 2 ;;
     esac
@@ -44792,6 +44982,11 @@ REASONED: following block; external isolation follows the cited server configura
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo 'Paste the whole block'; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo 'Expected one address'; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the address holds a non-ASCII character: give an ASCII IP address or the host's punycode (xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     ''|*REPLACE_WITH_*) echo 'Substitute your address inside the quotes'; exit 2 ;;
   esac
@@ -44942,7 +45137,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-12",
   "documentation_checked": "2026-10",
-  "body_sha256": "0e1138010e580b965bfd783bb3a7c07f78a52431c68b145a91486c6a7b83002b",
+  "body_sha256": "595c0e1a7952534468da4908c02852e6ad8dad760a9390c2acba3e5c80543682",
   "components": {
     "meili": {
       "name": "Meilisearch release reference",
@@ -47528,6 +47723,11 @@ REASONED: the outside-host and trusted-host VictoriaMetrics cluster RPC reachabi
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo "the set -- line needs exactly 2 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the address holds a non-ASCII character: give an ASCII IP address or the host's punycode (xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute the storage node IP; not probing"; exit 2 ;;
   esac
@@ -47584,6 +47784,11 @@ REASONED: the expected exposed and fixed RPC outcomes, per the guide's cited Vic
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute a full URL on the set -- line above; not probing"; exit 2 ;;
     http://*|https://*) : ;;
@@ -47735,7 +47940,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "154e2fb23480014e633b6d83f26537597976894a4c346e3277b349bc9d657b2c",
+  "body_sha256": "a7b9071dac5abffe8c4f371aa259c8e3c71d26a8541d38faa48bf26844a25d2f",
   "components": {
     "influx2": {
       "name": "InfluxDB OSS",
