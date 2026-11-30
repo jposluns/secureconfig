@@ -48,7 +48,7 @@ nodejs.md	F1	PARTIAL	no		the Verify declaration sits on the Verify H2	move the d
 nomad-consul.md	M1	PARTIAL	no		1 deferred-work entries and waivers without a reason across the five baseline and allow files	finish the deferred work and remove its entry, or give each waiver its reason		2026-11-10		computed
 nomad-consul.md	G1	PARTIAL	no		6 sentence(s) repeated, max 6 times	state the shared limitation once at the top of Verify and reference it		2026-11-10		computed
 object-storage.md	M1	PARTIAL	no		1 deferred-work entries and waivers without a reason across the five baseline and allow files	finish the deferred work and remove its entry, or give each waiver its reason		2026-11-10		computed
-object-storage.md	G1	PARTIAL	no		4 sentence(s) repeated, max 5 times	state the shared limitation once at the top of Verify and reference it		2026-11-10		computed
+object-storage.md	G1	PARTIAL	no		5 sentence(s) repeated, max 5 times	state the shared limitation once at the top of Verify and reference it		2026-11-10		computed
 oidc-integration.md	M1	PARTIAL	no		2 deferred-work entries and waivers without a reason across the five baseline and allow files	finish the deferred work and remove its entry, or give each waiver its reason		2026-11-10		computed
 open-webui.md	G1	PARTIAL	no		1 sentence(s) repeated, max 14 times	state the shared limitation once at the top of Verify and reference it		2026-11-10		computed
 paas.md	M1	PARTIAL	no		2 deferred-work entries and waivers without a reason across the five baseline and allow files	finish the deferred work and remove its entry, or give each waiver its reason		2026-11-10		computed
