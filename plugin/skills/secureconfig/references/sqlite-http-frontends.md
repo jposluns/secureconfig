@@ -317,7 +317,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 
 Applicability checked on 2026-09-18: Datasette stable documentation then listed 0.65.5; the container-generator discussion here is scoped to commit `caf238aac86ebe370959b25384d6e05f6a1e2359`, not a tagged release or the separately pinned Cloud Run implementation. On 2026-11-26 the Datasette changelog was rechecked, and it now lists 0.65.6 (2026-11-15); the other Sources items keep their recorded check dates, and no run used 0.65.6. The sqlite-web source was inspected on moving `master`, identifying itself as 0.8.1; the released 0.8.1 package matched it for the flags and routes the loopback runs exercised. Runtime confirmation used Datasette 0.65.5, datasette-auth-passwords 1.1.1, datasette-write 0.4 and sqlite-web 0.8.1 from PyPI.
 
-Every URL listed below was fetched during authoring, except the sqlite-web 0.8.1 tag entries, which were checked against the locally extracted tag snapshot in October 2026, and the sudo sudoers manual entry, which was checked against the file at its tag on 2026-10-31. This list also records the source-fetch review.
+Every URL listed below was checked against the published page, except the sqlite-web 0.8.1 tag entries, which were checked against the locally extracted tag snapshot in October 2026, and the sudo sudoers manual entry, which was checked against the file at its tag on 2026-10-31. This list also records the source review.
 
 - Datasette CLI reference (rolling documentation, checked September 2026; `serve` `--secret` option rechecked November 2026): https://docs.datasette.io/en/stable/cli-reference.html
 - Datasette authentication and permissions (rolling documentation, checked September 2026; signed `ds_actor` cookie passage rechecked November 2026): https://docs.datasette.io/en/stable/authentication.html
@@ -473,7 +473,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-27",
   "documentation_checked": "2026-09",
-  "body_sha256": "a3e19e4d5b647f31dc08b7d0250ad918e73841a2148ae1da3d19662fe2b4a993",
+  "body_sha256": "ff7322da6391d123ed6de09a1bc94903e336be67fdc0c13f051abdca3ac32328",
   "components": {
     "ds-container": {
       "name": "Datasette container generator",
