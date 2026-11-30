@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-30
 
+- `tools/check_exposure_index.py` now reads an `HTTPPort` identifier and a lowercase Dockerfile `expose` whose tokens are all ports, and drops a no-op flag group. Each link in an index row's Documented in cell must now show its target guide's filename, or the row fails and maps nothing. (#1490)
 - `headers.md`'s Verify block and the two `kafka.md` Connect REST and Schema Registry reachability blocks now refuse a non-ASCII target with status 2. The check runs right after each block's value-count check, before its placeholder refusal, reserved-name checks and probe. It tests the bytes in the C locale and asks for the ASCII punycode (`xn--`) form (#1482).
 - Verify blocks in six guides now check for bash or a required tool before first use and refuse with status 2. Python steps in three guides run as `python3 -I`, so a module in the working directory is not imported (#1485)
 - The llms-full link check now checks more repository-link spellings against git-tracked files, including blame and edit routes, HEAD and heads/main refs, and raw.githubusercontent.com. It refuses backslashes, including encoded ones in hosts and GitHub paths, non-ASCII or punycode hosts, non-ASCII GitHub paths, malformed hosts and dot or empty segments. The rewrite changes only real link destinations, leaving link-shaped prose and multi-line code as written (#1484)
