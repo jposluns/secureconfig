@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-30
 
+- tools/check_draft.py PART 3 reads published-index links with html.parser, a CommonMark destination and autolink reader, and browser-style URL decoding. It refuses leading controls, split percent escapes, spaced meta refreshes, and any script, style, srcdoc, event handler, or javascript: or data: URL. For each single-form case, tools/test_draft.py names the catching form, and it copies a minimal fixture instead of the whole site (#1487)
 - Verify fixes: `ruby.md` probes a login path you name, not `/dashboard`; `egress-metadata.md` treats any HTTP answer to the IMDSv2 token PUT as a finding. `litellm.md` reports a named non-loopback port 4000 bind as inconclusive; `ruby.md` refuses a missing curl, grep, awk or git with 2. `devops-uis.md` refuses with 2 when the shell exports a `DOCKER_` variable its `env -u` list does not clear (#1486)
 - In vector-databases.md the Qdrant probe passes `--http0.9` and refuses without curl, and in postgresql.md a libpq non-SCRAM refusal is now a finding. The Vast.ai section of gpu-clouds.md quotes the CLI page: an expired 2FA session falls back to the plain API key. The CSP comma handling in headers.md already matches CSP3 and is unchanged. (#1494)
 - CI retries a failed setup-python once, and `npm ci` and `playwright install` up to 3 times, with unchanged pins and checks. A run started for a draft pull request no longer cancels the run of a ready one (#1488)
