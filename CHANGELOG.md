@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-30
 
+- In vector-databases.md the Qdrant probe passes `--http0.9` and refuses without curl, and in postgresql.md a libpq non-SCRAM refusal is now a finding. The Vast.ai section of gpu-clouds.md quotes the CLI page: an expired 2FA session falls back to the plain API key. The CSP comma handling in headers.md already matches CSP3 and is unchanged. (#1494)
 - CI retries a failed setup-python once, and `npm ci` and `playwright install` up to 3 times, with unchanged pins and checks. A run started for a draft pull request no longer cancels the run of a ready one (#1488)
 - The opt-in C5-NON-ASCII-TARGET rule (`--non-ascii-guards`) in `tools/check_guard_conventions.py` now checks every placeholder-guarded Verify block, whatever client takes the value. Each value's non-ASCII guard must come before its first use or probe, and the default run is unchanged (#1493).
 - `tools/run_all_checks.sh`: the local-links gate's `heading_slugs` now strips HTML comments only outside fenced code, read with the shared `Fences` of `tools/_markdown.py`. A comment opener inside a code block, like a shell case pattern holding `'<!--'`, no longer hides every later heading. `tools/test_version_basis.py` adds a regression case. (#1492)
