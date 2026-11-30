@@ -27,7 +27,7 @@ This is the recommended path when the host cannot or should not accept inbound c
 ## 1. Prerequisites
 
 - A domain added to Cloudflare (the free plan is sufficient), with Cloudflare as its DNS.
-- A Zero Trust organization on the account. Check current plan limits, including the free plan's, with Cloudflare; the fetched [plans page](https://www.cloudflare.com/plans/zero-trust-services/) did not state a user limit, and this guide does not establish one.
+- A Zero Trust organization on the account. Check current plan limits, including the free plan's, with Cloudflare; the cited [plans page](https://www.cloudflare.com/plans/zero-trust-services/) did not state a user limit, and this guide does not establish one.
 - `cloudflared` installed on the host that can reach the service (packages for Linux, macOS, and Windows: https://github.com/cloudflare/cloudflared).
 
 ## 2. Create the tunnel (dashboard-managed, recommended)
@@ -320,7 +320,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Cloudflare Zero Trust documentation: https://developers.cloudflare.com/cloudflare-one/
 - Create a remotely-managed tunnel: https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel/
 - cloudflared releases: https://github.com/cloudflare/cloudflared
-- Cloudflare Zero Trust plans (rolling; fetched page did not state a user limit; check current plan limits, including the free plan's, with Cloudflare, checked October 2026): https://www.cloudflare.com/plans/zero-trust-services/
+- Cloudflare Zero Trust plans (rolling; the cited page did not state a user limit; check current plan limits, including the free plan's, with Cloudflare, checked October 2026): https://www.cloudflare.com/plans/zero-trust-services/
 - Cloudflare Quick Tunnels (temporary URL, access by URL without allowed-mail, email PIN option and testing/development use; pinned commit c896795b8e8bab68d05ae78d64c9cbcda1fdb104, lines 13-42, checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/tunnel/get-started/quick-tunnels/index.mdx#L13-L42
 - cloudflared TryCloudflare testing note (pinned tag 2026.9.3, lines 50-52, checked October 2026): https://github.com/cloudflare/cloudflared/blob/2026.9.3/README.md#L50-L52
 - Authenticated Origin Pulls (the origin must validate the client certificate; shared vs zone-level cert): https://developers.cloudflare.com/ssl/origin-configuration/authenticated-origin-pull/
@@ -370,7 +370,7 @@ Components (recorded basis):
 Claims (full source mapping in the JSON block below):
 
 - outbound (REASONED; cf): cloudflared opens an outbound-only encrypted tunnel; edge HTTPS needs no inbound firewall ports.
-- prerequisites (REASONED; cf): Cloudflare DNS domain and Zero Trust organization required. Guide advice: check current plan limits, including the free plan's, with Cloudflare. The fetched plans page did not state a user limit, and this guide does not establish one.
+- prerequisites (REASONED; cf): Cloudflare DNS domain and Zero Trust organization required. Guide advice: check current plan limits, including the free plan's, with Cloudflare. The cited plans page did not state a user limit, and this guide does not establish one.
 - remote (REASONED; cf, token-file): Copy the dashboard tunnel token to a protected file and configure the OS service to use it; publish the hostname route to http://localhost:3000 only after Access is in place.
 - publish-order (REASONED; cf): Create Access before publishing the route, or keep the app stopped; routing alone exposes it without login and a stopped origin still has public DNS.
 - tls-hops (REASONED; cf): Edge terminates TLS, the tunnel is encrypted, and HTTP to localhost:3000 stays on the host.
@@ -405,7 +405,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-18",
   "documentation_checked": "2026-09",
-  "body_sha256": "92329cd9c3a5b85d3036c8d6f0c15daa81754627abbc5b5aa66a143cf47ba200",
+  "body_sha256": "5efb741c54c5c1aa14e5b1584c0ca6ff89e9be98f923b6f44447ce5d32e42dd6",
   "components": {
     "token-file": {
       "name": "cloudflared token-file minimum",
@@ -479,7 +479,7 @@ Claims (full source mapping in the JSON block below):
   },
   "claims": {
     "outbound": {"text": "cloudflared opens an outbound-only encrypted tunnel; edge HTTPS needs no inbound firewall ports.", "components": ["cf"], "sources": ["cf:s536e61cfd1d0", "cf:s160a7accb558"], "status": "REASONED"},
-    "prerequisites": {"text": "Cloudflare DNS domain and Zero Trust organization required. Guide advice: check current plan limits, including the free plan's, with Cloudflare. The fetched plans page did not state a user limit, and this guide does not establish one.", "components": ["cf"], "sources": ["cf:s536e61cfd1d0", "cf:s160a7accb558", "cf:s8d2f573a9d81"], "status": "REASONED"},
+    "prerequisites": {"text": "Cloudflare DNS domain and Zero Trust organization required. Guide advice: check current plan limits, including the free plan's, with Cloudflare. The cited plans page did not state a user limit, and this guide does not establish one.", "components": ["cf"], "sources": ["cf:s536e61cfd1d0", "cf:s160a7accb558", "cf:s8d2f573a9d81"], "status": "REASONED"},
     "remote": {"text": "Copy the dashboard tunnel token to a protected file and configure the OS service to use it; publish the hostname route to http://localhost:3000 only after Access is in place.", "components": ["cf", "token-file"], "sources": ["cf:s160a7accb558", "cf:sd043afad3d8a", "token-file:sde222f01d112"], "status": "REASONED"},
     "publish-order": {"text": "Create Access before publishing the route, or keep the app stopped; routing alone exposes it without login and a stopped origin still has public DNS.", "components": ["cf"], "sources": ["cf:s160a7accb558", "cf:s536e61cfd1d0"], "status": "REASONED"},
     "tls-hops": {"text": "Edge terminates TLS, the tunnel is encrypted, and HTTP to localhost:3000 stays on the host.", "components": ["cf"], "sources": ["cf:s160a7accb558"], "status": "REASONED"},

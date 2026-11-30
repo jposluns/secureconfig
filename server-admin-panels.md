@@ -99,7 +99,7 @@ according to pve-docs 9.2.12. **Implementation qualification:** when creating a 
 `LISTEN_IP`, libpve-common-perl 9.1.21 tries `::`, then `0.0.0.0` if that fails, rather than guaranteeing
 both families; its restart path can reuse an existing socket. Dual-stack acceptance and the documented
 IPv6-only effect of `net.ipv6.bindv6only=1` remain documentation-backed: the socket-library implementation
-was not fetched or tested. The fetched files also do not trace PVE::HTTPServer inheritance.
+was not reviewed or tested. The cited files also do not trace PVE::HTTPServer inheritance.
 Check the running listeners and each public address as below.
 `LISTEN_IP` in `/etc/default/pveproxy` restricts the bind, but the vendor warns that it is "not
 recommended" on clustered systems, whose nodes need each other's `pveproxy`, possibly across subnets.
@@ -448,7 +448,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-18",
   "documentation_checked": "2026-09",
-  "body_sha256": "bac493718a70fb97fcc2700e9b036adff9dd79c8632a4f386b22f18b53730855",
+  "body_sha256": "6b673588ffd4152ac3aa695c5d3f29e80b4e462a6ad7d7c9ea399306bc86fd41",
   "components": {
     "cockpit": {
       "name": "Cockpit",

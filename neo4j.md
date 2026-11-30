@@ -888,7 +888,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Ports: https://neo4j.com/docs/operations-manual/current/configuration/ports/
 - Set an initial password: https://neo4j.com/docs/operations-manual/current/configuration/set-initial-password/
 - Exact configuration settings, defaults, editions, and error-obfuscation version (current-series error obfuscation since 2026.01.3): https://neo4j.com/docs/operations-manual/current/configuration/configuration-settings/
-- Neo4j 5.26 (LTS), fetched 2026-09-26, Enterprise cluster and monitoring ports: https://neo4j.com/docs/operations-manual/5/configuration/ports/#_cluster
+- Neo4j 5.26 (LTS), as of 2026-09-26, Enterprise cluster and monitoring ports: https://neo4j.com/docs/operations-manual/5/configuration/ports/#_cluster
 - Neo4j 5.26 (LTS) cluster deployment and discovery-version conditions (discovery v2 deployment from 5.23): https://neo4j.com/docs/operations-manual/5/clustering/setup/deploy/#cluster-example-configure-a-three-primary-cluster
 - OpenSSL 3 TLS probe options: https://docs.openssl.org/3.0/man1/openssl-s_client/
 - TLS 1.3 client-certificate validation and alerts: https://www.rfc-editor.org/rfc/rfc8446.html
@@ -1063,7 +1063,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "07a3da74ae16c499ad09b6b9fffcdb797475798a0ab0f8baf7cfca6caa25cdfa",
+  "body_sha256": "35c44916c38978208779a42d4cbca6970e44d17abc31135923dd173ae2a74f4b",
   "components": {
     "cluster": {
       "name": "Neo4j Enterprise",

@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-30
 
+- 94 lines in 21 guides, and the 20 claim-JSON twins of edited claim lines, no longer say how their sources were collected. They now say "cited", "as of" a date, or "this guide has not reviewed" where they said `fetched`. Every fact, citation, version, date and qualifier is kept. (#1506)
 - `tools/exposure_index_allowlist.txt` drops its `stale-pending` hold on the 3389 row's cloud-firewalls.md citation, because the maintainer's ruling on that row is recorded. Rule 6 of cloud-firewalls.md now names TCP 3389, so the row passes the stale-citation check on real support (#1507).
 - The inline Python in a `kubernetes.md` and a `model-servers.md` Verify block and in `rabbitmq.md`'s definitions export check now runs as `python3 -I`. A module in the working directory is no longer imported. `rabbitmq.md`'s AMQP check keeps `python3 -`, because `-I` would hide a Pika installed in user site-packages or on PYTHONPATH (#1501)
 - `nodejs.md` and `python.md` now name the package and release each snippet's third-party import needs, citing the npm or PyPI release entry. Each install line is the one a cited page shows; the helmet and express-rate-limit notes give none. `python.md` says that `argon2-cffi` imports as `argon2` and shows the Flask import its first snippet assumes (#1505)
