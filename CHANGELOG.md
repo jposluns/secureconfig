@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-29
 
+- `rabbitmq.md`: nine Verify fences now exit 2 before running anything when sudo, epmd, curl, sleep or openssl is missing, as rule 6 requires. Tools that sudo runs stay unguarded (#1497)
 - `rabbitmq.md`: qualified the management TLS statement with the v4.4.0 fallback for extra TLS listeners, citing pinned source lines. Verify checks 2, 3 and 7 now exit once with a classified status. Checks 6 and 7 exit 2 without python3 (#1481)
 - `tools/check_guard_conventions.py` gains an opt-in C5-NON-ASCII-TARGET rule, `--non-ascii-guards`: in a Verify guard block, each placeholder-checked value must pass the non-ASCII refusal before the first probe. The default run is unchanged. The opt-in run lists the blocks still to guard or waive (#1483).
 - Four guide blocks no longer end 0 in these exposed or failed states: paas.md malformed Location, java.md error-body 404, object-storage.md 200/200/200, kafka.md cluster-ID failure. Each now follows CONTRIBUTING.md rule 6, exiting 1 for a finding or 3 for a failed or inconclusive check. Stub runs recorded in each guide show old and new statuses; no live service was probed, and java.md still leaves a traced 500 unclassified. (#1479)
