@@ -218,7 +218,7 @@ Consider `launch(run_history=False)`. In 6.31.0 its default is `None`, resolving
 
 **REASONED:** Native versus proxy authorization, per the guide's cited Gradio 6.31.0 routes source; no live Gradio behind an authenticated proxy is supplied here. The helper's stubbed GET retained the protected header-file argument and printed 'STUB curl called; no HTTP observation'. That stub run covered the protected request helper in an earlier form, whose guard refusals exited with status 1; it was not re-run on the current form, whose guard refusals exit with status 2. Expect API information without native auth, native 401 without its cookie after enabling auth, and 200 with a fresh cookie while proxy authorization stays constant. Keep the request otherwise identical to a real client, including any fronting-proxy authorization, so the ONLY thing removed is the Gradio cookie - then a 401 can be attributed to Gradio's native auth, not the proxy. Supply proxy credentials from a protected header file using the helper below; never put them in command arguments. `auth_dependency` deployments need the separate external-auth comparison below.
 
-**REASONED:** following block; base-URL substitution, native API authentication, and TLS, per the guide's cited Gradio 6.31.0 routes source and Gradio Blocks.launch() parameters (rolling documentation, checked September 2026). No live HTTPS Gradio or outside client is supplied here: expect exposed 200, native-auth 401, and, via the protected helper below, fresh-cookie 200. Locally bash -n and ShellCheck 0.11.0 exited 0 without output; missing marker/assignment, wrong count, empty/placeholder/example/angle/control-character URLs, and HTTP were rejected with explanatory messages and zero stub curl calls. A substituted HTTPS prefix reached stub curl with /gradio_api/info and printed 'STUB curl called; no HTTP observation'. The bash -n, ShellCheck and stub runs recorded here covered the following block in an earlier form, whose guard refusals exited with status 1; none was re-run on the current form, whose guard refusals exit with status 2. Substitute the actual base URL inside the quotes. For a fronting proxy this might be `https://gradio.example.com`; for a direct section-2 TLS launch use the actual host with `:8443`. Include any `root_path` prefix, and use the SAME base URL (host, port, prefix) for `/login` below. Do not put credentials or signed URLs in the substitution. A literal apostrophe requires proper shell quoting. Paste whole blocks; the marker and count checks do not protect fragments pasted below their guards or shells with shadowed builtins.
+**REASONED:** following block; base-URL substitution, native API authentication, and TLS, per the guide's cited Gradio 6.31.0 routes source and Gradio Blocks.launch() parameters (rolling documentation, checked September 2026). No live HTTPS Gradio or outside client is supplied here: expect exposed 200, native-auth 401 with Gradio's login page at the same base URL, and, via the protected helper below, fresh-cookie 200. Locally bash -n and ShellCheck 0.11.0 exited 0 without output; missing marker/assignment, wrong count, empty/placeholder/example/angle/control-character URLs, and HTTP were rejected with explanatory messages and zero stub curl calls. A substituted HTTPS prefix reached stub curl with /gradio_api/info and printed 'STUB curl called; no HTTP observation'. The bash -n, ShellCheck and stub runs recorded here covered the following block in an earlier form, whose guard refusals exited with status 1; none was re-run on the current form, whose guard refusals exit with status 2. A later review ran the current form locally under bash with a recording curl stub; bash -n exited 0, and the gate suite's ShellCheck 0.11.0 pass covered it. In those stub runs an unsubstituted URL or a missing curl exited 2 with no curl call, an API 200 exited 1, and an API 502 or an API transport failure exited 3. An API 401 exited 0 only when the base URL answered 200 and, outside any HTML comment, its `window.gradio_config = {` statement carried `"auth_required":true` before its closing script tag (the block also accepts `window.gradio_config={` and `"auth_required": true`). It exited 3 when that text appeared only inside an HTML comment or outside the statement, when the page lacked it, answered 401, or failed in transport. That review did not re-open the cited routes source or Gradio's page template to confirm the statement's form, and no stub run observes a real Gradio page. A page that copies the statement outside a comment would also exit 0. Substitute the actual base URL inside the quotes. For a fronting proxy this might be `https://gradio.example.com`; for a direct section-2 TLS launch use the actual host with `:8443`. Include any `root_path` prefix, and use the SAME base URL (host, port, prefix) for `/login` below. Do not put credentials or signed URLs in the substitution. A literal apostrophe requires proper shell quoting. Paste whole blocks; the marker and count checks do not protect fragments pasted below their guards or shells with shadowed builtins.
 
 ```bash
 # REASONED: native API authentication and TLS; no live HTTPS Gradio fixture or outside client here. Expected exposed/fixed outcomes follow the cited 6.31.0 handlers.
@@ -228,6 +228,7 @@ Consider `launch(run_history=False)`. In 6.31.0 its default is `None`, resolving
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "provide exactly one base URL; not probing"; exit 2; }
+  command -v curl >/dev/null || { echo "curl is not installed here; not probing"; exit 2; }
   case "$1" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|""|*[[:cntrl:]]*)
       echo "substitute the actual base URL inside the quotes; not probing"; exit 2 ;;
@@ -238,7 +239,33 @@ Consider `launch(run_history=False)`. In 6.31.0 its default is `None`, resolving
       set -- "$1" "${2##*$'\n'}" "${2%$'\n'*}"   # curl's exit status, then its output
       printf '%s\n' "${3%$'\n'*}"         # the response headers and the anon= line
       case "$2:${3##*$'\n'}" in
-        0:401) echo "pass: /gradio_api/info refused the request with 401; a fronting proxy's own 401 looks the same, so attribute it with the protected helper below"; exit 0 ;;
+        0:401)                            # a bare 401 may be a fronting proxy's own, so ask the same base URL for Gradio's login page
+          set -- "$1" "$(if curl -q -g -sS --noproxy '*' --connect-timeout 5 --max-time 20 \
+            -w '\nlogin-page=%{http_code} exit=%{exitcode} err=%{errormsg}\n%{http_code}' \
+            "${1%/}/"; then printf '\n0'; else printf '\n%s' "$?"; fi)"
+          set -- "$1" "${2##*$'\n'}" "${2%$'\n'*}"   # curl's exit status, then the page and its write-out
+          set -- "$1" "$2" "${3##*$'\n'}" "${3%$'\n'*}"   # then the HTTP code, then the page and the login-page= line
+          printf '%s\n' "${4##*$'\n'}"        # the login-page= line only, not the page
+          set -- "$1" "$2" "$3" "${4%$'\n'*}"   # the page alone
+          while :; do                         # drop HTML comments, so text inside one cannot count as Gradio's
+            case "$4" in
+              *'<!--'*'-->'*) set -- "$1" "$2" "$3" "${4%%'<!--'*} ${4#*'<!--'*'-->'}" ;;
+              *'<!--'*) set -- "$1" "$2" "$3" "${4%%'<!--'*}"; break ;;
+              *) break ;;
+            esac
+          done
+          case "$4" in                        # keep only Gradio's own config statement, up to the end of its script element
+            *'window.gradio_config = {'*) set -- "$1" "$2" "$3" "{${4#*'window.gradio_config = {'}" ;;
+            *'window.gradio_config={'*) set -- "$1" "$2" "$3" "{${4#*'window.gradio_config={'}" ;;
+            *) set -- "$1" "$2" "$3" '' ;;
+          esac
+          set -- "$1" "$2" "$3" "${4%%'</script>'*}"
+          case "$2:$3:$4" in
+            0:200:*'"auth_required":true'*|0:200:*'"auth_required": true'*) echo "pass: /gradio_api/info refused the request with 401 and the same base URL served a window.gradio_config statement with auth_required true outside any HTML comment; confirm with the fresh-cookie positive control below"; exit 0 ;;
+            0:200:*) echo "/gradio_api/info answered 401, but the base URL's 200 page has no Gradio login config outside comments, so a fronting proxy may have sent the 401; inconclusive"; exit 3 ;;
+            0:*) echo "/gradio_api/info answered 401, but the base URL answered HTTP $3 instead of Gradio's login page, and a fronting proxy's own 401 looks the same; inconclusive"; exit 3 ;;
+            *) echo "/gradio_api/info answered 401, but the login-page request failed with curl exit $2; inconclusive"; exit 3 ;;
+          esac ;;
         0:200) echo "FINDING: /gradio_api/info answered 200 without a Gradio session cookie"; exit 1 ;;
         0:*) echo "HTTP ${3##*$'\n'} is neither native authentication's 401 nor the exposed 200; inconclusive"; exit 3 ;;
         *) echo "curl exit $2: a TLS, DNS or connection failure is not an authentication refusal; inconclusive"; exit 3 ;;
@@ -249,7 +276,7 @@ Consider `launch(run_history=False)`. In 6.31.0 its default is `None`, resolving
 )
 ```
 
-**REASONED:** preceding block; TLS and native API probing, including its URL guards and request options, per the guide's cited Gradio 6.31.0 routes source and Gradio Blocks.launch() parameters (rolling documentation, checked September 2026). No live HTTPS endpoint or deployment CA is supplied here; expect API 200 before native auth, 401 without its cookie afterwards, and, via the helper below, 200 with a fresh cookie, not a transport failure. Local bash -n and ShellCheck 0.11.0 exited 0 without output; guard failures made no stub curl calls, and valid HTTPS preserved -q, -g, --noproxy '*' and the prefix, printing 'STUB curl called; no HTTP observation'. The bash -n, ShellCheck and stub runs recorded here covered the preceding block in an earlier form, whose guard refusals exited with status 1; none was re-run on the current form, whose guard refusals exit with status 2. `--noproxy '*'` prevents a client proxy from answering. With a self-signed certificate from section 2, add `--cacert your-ca.pem` using your actual CA file, never `-k`. `-D -` shows status and headers rather than just the body. A TLS, DNS, or connection failure is not an authentication refusal.
+**REASONED:** preceding block; TLS and native API probing, including its URL guards and request options, per the guide's cited Gradio 6.31.0 routes source and Gradio Blocks.launch() parameters (rolling documentation, checked September 2026). No live HTTPS endpoint or deployment CA is supplied here; expect API 200 before native auth, 401 without its cookie afterwards, and, via the helper below, 200 with a fresh cookie, not a transport failure. Local bash -n and ShellCheck 0.11.0 exited 0 without output; guard failures made no stub curl calls, and valid HTTPS preserved -q, -g, --noproxy '*' and the prefix, printing 'STUB curl called; no HTTP observation'. The bash -n, ShellCheck and stub runs recorded here covered the preceding block in an earlier form, whose guard refusals exited with status 1; none was re-run on the current form, whose guard refusals exit with status 2; the later stub runs of the current form are recorded in the paragraph before the block. A 401 from the API alone is inconclusive (exit 3), because a fronting proxy's own 401 looks the same; the block passes (exit 0) only when the same base URL also serves Gradio's login page. `--noproxy '*'` prevents a client proxy from answering. With a self-signed certificate from section 2, add `--cacert your-ca.pem` using your actual CA file, never `-k`. `-D -` shows status and headers rather than just the body. A TLS, DNS, or connection failure is not an authentication refusal.
 
 **REASONED:** Login positive control, per the guide's cited Gradio 6.31.0 routes source; no live Gradio or browser fixture is supplied here. Stubbed LOGIN and GET printed 'STUB curl called; no HTTP observation', retained file-based request arguments, and created response files with mode 0600 in mode-0700 directories. Those stub runs covered the protected request helper in an earlier form, whose guard refusals exited with status 1; none was re-run on the current form, whose guard refusals exit with status 2. Expect cookie-free native 401 after enabling auth and fresh-cookie 200 with app content; browser gating and real cookie issuance remain unobserved. Positive control: get a Gradio session cookie by POSTing your credentials to `/login` (form fields `username` and `password`), then re-request that same route WITH the cookie and confirm 200 with app content. Static assets are public, so test a protected route, not the home page. In a private browser the login form should appear before the app (necessary, not sufficient).
 
@@ -454,7 +481,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-07",
   "documentation_checked": "2026-09",
-  "body_sha256": "bec410f284144a3442417675c3044b0b78c257c0540c3dce048c062de015dd39",
+  "body_sha256": "031ccf8ebbdb1c6c12ddd1595c0f331cbd043c30c12e8f5173bd51fe41a3c3be",
   "components": {
     "gradio": {
       "name": "Gradio",
