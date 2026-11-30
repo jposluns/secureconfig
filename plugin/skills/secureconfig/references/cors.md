@@ -243,12 +243,12 @@ Keep the origin list in configuration per environment rather than hardcoding loc
 
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
 
-- MDN: Cross-Origin Resource Sharing, for the protocol itself and for `Vary: Origin` (that passage checked November 2026; MDN records no version, and the page as fetched 2026-11-29 shows it was last modified on Oct 28, 2026): https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS
-- MDN: `Access-Control-Allow-Origin` reference, for the `null` value and CORS and caching (checked November 2026; MDN records no version, and the page as fetched 2026-11-29 shows it was last modified on Nov 21, 2025): https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Access-Control-Allow-Origin
+- MDN: Cross-Origin Resource Sharing, for the protocol itself and for `Vary: Origin` (that passage checked November 2026; MDN records no version, and the page as of 2026-11-29 shows it was last modified on Oct 28, 2026): https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS
+- MDN: `Access-Control-Allow-Origin` reference, for the `null` value and CORS and caching (checked November 2026; MDN records no version, and the page as of 2026-11-29 shows it was last modified on Nov 21, 2025): https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Access-Control-Allow-Origin
 - Fetch Standard, definition of credentials: https://fetch.spec.whatwg.org/#credentials
-- Fetch Standard, `Access-Control-Allow-Origin` response header, whose value can be `null` (checked November 2026; Living Standard, last updated 20 November 2026 as fetched 2026-11-29): https://fetch.spec.whatwg.org/#http-access-control-allow-origin
-- Fetch Standard, CORS protocol and HTTP caches, for when `Vary: Origin` is used (checked November 2026; Living Standard, last updated 20 November 2026 as fetched 2026-11-29): https://fetch.spec.whatwg.org/#cors-protocol-and-http-caches
-- HTML Standard, serialization of an origin, for an opaque origin serializing as `null` (checked November 2026; Living Standard, last updated 27 November 2026 as fetched 2026-11-29): https://html.spec.whatwg.org/multipage/browsers.html#ascii-serialisation-of-an-origin
+- Fetch Standard, `Access-Control-Allow-Origin` response header, whose value can be `null` (checked November 2026; Living Standard, last updated 20 November 2026 as of 2026-11-29): https://fetch.spec.whatwg.org/#http-access-control-allow-origin
+- Fetch Standard, CORS protocol and HTTP caches, for when `Vary: Origin` is used (checked November 2026; Living Standard, last updated 20 November 2026 as of 2026-11-29): https://fetch.spec.whatwg.org/#cors-protocol-and-http-caches
+- HTML Standard, serialization of an origin, for an opaque origin serializing as `null` (checked November 2026; Living Standard, last updated 27 November 2026 as of 2026-11-29): https://html.spec.whatwg.org/multipage/browsers.html#ascii-serialisation-of-an-origin
 - Express `cors` middleware, for the `origin` and `credentials` options used above: https://expressjs.com/en/resources/middleware/cors/
 - FastAPI CORS, for `CORSMiddleware` and its parameters: https://fastapi.tiangolo.com/tutorial/cors/
 
@@ -296,7 +296,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-27",
   "documentation_checked": "2026-09",
-  "body_sha256": "97d8cedb1e20b27824bfe3cd8cff3137c9bdec9c3ce2f06138afc8f1b8423cf4",
+  "body_sha256": "f3681e11f1f2f7b3d2531126152d566da773c4c06b89aa8ffc1a6e79c9321f7a",
   "components": {
     "protocol": {
       "name": "MDN CORS documentation",
