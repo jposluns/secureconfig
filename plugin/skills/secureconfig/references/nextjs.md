@@ -68,6 +68,8 @@ export async function deleteRecord(formData: FormData) {
 }
 ```
 
+This snippet imports `next/headers` and `next/navigation` from the `next` package, `cache` from the `react` package, and the `server-only` package. Install `next` and `react` with `npm i next@latest react@latest react-dom@latest`, the manual install line in the [Next.js v16.3.8 installation page](https://github.com/vercel/next.js/blob/v16.3.8/docs/01-app/01-getting-started/01-installation.mdx); its `@latest` suffixes install whichever releases the registry tags `latest` at install time, while the release cited here, from the 16.3 line this guide records, is 16.3.8 in the npm registry's [next 16.3.8 entry](https://registry.npmjs.org/next/16.3.8). Release 19.3.1 is in the npm registry's [react 19.3.1 entry](https://registry.npmjs.org/react/19.3.1) and falls inside the `^19.0.0` part of the `react` peer range in [Next.js v16.3.8's package.json](https://github.com/vercel/next.js/blob/v16.3.8/packages/next/package.json). Install the `server-only` package with `npm install server-only`, the install line in the [Next.js v16.3.8 server and client components page](https://github.com/vercel/next.js/blob/v16.3.8/docs/01-app/01-getting-started/05-server-and-client-components.mdx), which calls installing it optional in Next.js; release 0.0.1 is in the npm registry's [server-only 0.0.1 entry](https://registry.npmjs.org/server-only/0.0.1).
+
 Also check ownership of the specific resource inside the DAL (authorization, not only authentication), and return only the fields the client needs. The snippets above are fragments: `session.role` must come from your trusted user store (not from the cookie alone for sensitive checks), and each handler still returns its real success response, so wire in your own imports and data calls.
 
 ## 3. Sessions: signed payload, hardened cookie
@@ -91,6 +93,8 @@ export async function createSession(userId: string, role: string) {
 }
 ```
 
+This snippet imports the `jose` package, release 6.2.19 in the npm registry's [jose 6.2.19 entry](https://registry.npmjs.org/jose/6.2.19). Its `server-only` and `next/headers` imports come from the `server-only` and `next` packages whose install lines section 2 gives.
+
 `decrypt()` is `jwtVerify(session, key, { algorithms: ['HS256'] })`, returning the payload or `undefined`. Cookies can only be set or deleted in a Server Function or Route Handler; logout is `(await cookies()).delete('session')`. Keep the payload to the user ID and role, no PII. For sensitive operations the guide recommends database sessions verified against the store, not the cookie alone.
 
 ## 4. Keep secrets out of the client bundle
@@ -112,6 +116,8 @@ import { handlers } from "@/auth"
 export const { GET, POST } = handlers
 ```
 
+Install the `next-auth` package with `npm install next-auth@beta`, the Next.js install line in the [next-auth@5.0.0-beta.32 installation page](https://github.com/nextauthjs/next-auth/blob/next-auth%405.0.0-beta.32/docs/pages/getting-started/installation.mdx); release 5.0.0-beta.32 is in the npm registry's [next-auth 5.0.0-beta.32 entry](https://registry.npmjs.org/next-auth/5.0.0-beta.32). This snippet follows that page's Next.js `auth.ts` and Route Handler example, and its `@/auth` import is that `auth.ts` in your app.
+
 Providers are configured from `AUTH_<PROVIDER>_ID`, `AUTH_<PROVIDER>_SECRET`, and for OIDC `AUTH_<PROVIDER>_ISSUER`; provider setup and the allowlist check are in [oidc-integration.md](oidc-integration.md) and [identity-providers.md](identity-providers.md). Behind a reverse proxy set `AUTH_TRUST_HOST=true` (automatic on Vercel). Server code calls `const session = await auth()`. Wrapping a Route Handler with `auth(...)` only fills in `req.auth`; nothing refuses the request for you, so the handler must check the session, then authorize, then touch data:
 
 ```ts
@@ -125,6 +131,8 @@ export const GET = auth(async function GET(req) {
   return NextResponse.json(await loadNotes(req.auth.user))
 })
 ```
+
+This snippet imports `NextResponse` from the `next` package's `next/server`, installed as section 2 says, and `auth` from your app's `auth.ts`.
 
 `export { auth as proxy }` in `proxy.ts` is the optimistic layer, but with an empty `providers` and no `callbacks.authorized` it authorizes every request by default, so add an `authorized` callback (or a redirecting wrapper) if you use it to gate; Auth.js says not to rely on it exclusively regardless. MFA is not part of this configuration; enforce it at the identity provider ([mfa.md](mfa.md)).
 
@@ -145,6 +153,8 @@ export const auth = betterAuth({
 import { toNextJsHandler } from "better-auth/next-js"
 export const { GET, POST } = toNextJsHandler(auth)
 ```
+
+This snippet imports the `better-auth` package, release 1.7.29 in the npm registry's [better-auth 1.7.29 entry](https://registry.npmjs.org/better-auth/1.7.29). That entry lists `./next-js` and `./plugins`, which this snippet imports as `better-auth/next-js` and `better-auth/plugins`, and `./client/plugins`, the `better-auth/client/plugins` named below, as exports of the same package.
 
 Server-side check: assign and REJECT - `const session = await auth.api.getSession({ headers: await headers() })`, then reject before authorizing. The rejection differs by surface: a Route Handler returns `new Response(null, { status: 401 })`; a Server Component redirects or throws; a Server Action redirects, throws, or returns a serializable error, since a `Response` is not a valid Server Component render result or Server Action return value. Do this in Route Handlers, Server Actions, and Server Components; calling `getSession` and discarding its result gates nothing. `getSessionCookie(request)` in `proxy.ts` only proves a cookie exists; Better Auth says to check in each page and route. `twoFactor()` makes TOTP (default), emailed or SMS OTP, and backup codes AVAILABLE, not enrolled or enforced: users must enroll, emailed or SMS OTP additionally needs `otpOptions.sendOTP`, and requiring 2FA for an operation is a separate check. Add `twoFactorClient()` from `better-auth/client/plugins` on the client and run the schema migration the plugin page documents before enabling it.
 
@@ -326,6 +336,16 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Node.js `server.listen()` without a host binds the unspecified IPv6 address `::` when available, otherwise `0.0.0.0`: https://github.com/nodejs/node/blob/v22.22.1/doc/api/net.md
 - Commander 12.1.0 (the version Next.js v16.3.6 pins): an option that takes a value is `undefined` unless specified on the command line: https://github.com/tj/commander.js/blob/v12.1.0/Readme.md#L203-L205
 - Next.js v16.3.6 pins `commander` at `12.1.0` (pinned tag v16.3.6): https://github.com/vercel/next.js/blob/v16.3.6/packages/next/package.json#L246
+- Next.js manual install line `npm i next@latest react@latest react-dom@latest` (v16.3.8, checked November 2026): https://github.com/vercel/next.js/blob/v16.3.8/docs/01-app/01-getting-started/01-installation.mdx
+- npm registry entry for next (16.3.8, checked November 2026): https://registry.npmjs.org/next/16.3.8
+- Next.js `react` peer range `^18.2.0 || 19.0.0-rc-de68d2f4-20241204 || ^19.0.0` (pinned tag v16.3.8; checked November 2026): https://github.com/vercel/next.js/blob/v16.3.8/packages/next/package.json
+- npm registry entry for react (19.3.1, checked November 2026): https://registry.npmjs.org/react/19.3.1
+- Next.js `server-only` install line, optional in Next.js (v16.3.8, checked November 2026): https://github.com/vercel/next.js/blob/v16.3.8/docs/01-app/01-getting-started/05-server-and-client-components.mdx
+- npm registry entry for server-only (0.0.1, checked November 2026): https://registry.npmjs.org/server-only/0.0.1
+- npm registry entry for jose (6.2.19, checked November 2026): https://registry.npmjs.org/jose/6.2.19
+- Auth.js Next.js install line `npm install next-auth@beta` (next-auth@5.0.0-beta.32, checked November 2026): https://github.com/nextauthjs/next-auth/blob/next-auth%405.0.0-beta.32/docs/pages/getting-started/installation.mdx
+- npm registry entry for next-auth (5.0.0-beta.32, checked November 2026): https://registry.npmjs.org/next-auth/5.0.0-beta.32
+- npm registry entry for better-auth, with its `./next-js`, `./plugins` and `./client/plugins` exports (1.7.29, checked November 2026): https://registry.npmjs.org/better-auth/1.7.29
 - curl `--header @-` (header lines read from stdin): https://curl.se/docs/manpage.html#-H . GNU grep `-f -` ("When file is '-', read patterns from standard input"), `-l` ("print the name of each input file from which output would normally have been printed") and its exit status (0 if a line is selected, 1 if none, 2 on error). GNU grep sources: https://www.gnu.org/software/grep/manual/html_node/Matching-Control.html , https://www.gnu.org/software/grep/manual/html_node/General-Output-Control.html and https://www.gnu.org/software/grep/manual/html_node/Exit-Status.html
 
 
@@ -392,7 +412,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "b516e5224080541a6f896781922cceabed88026722411f5cb70d36017baedf0c",
+  "body_sha256": "7edc198e75df19ee2fd38cda448c6fe540e20622772c50fe354105ccc0a764c9",
   "components": {
     "next-pin": {
       "name": "Next.js listener source",
