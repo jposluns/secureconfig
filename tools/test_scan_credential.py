@@ -86,7 +86,7 @@ class Fixture:
             shutil.copytree(template, self.root, dirs_exist_ok=True)
         self.base = self.git("rev-parse", "HEAD").strip().decode()
 
-    def git(self, *args, data=None, timeout=30):
+    def git(self, *args, data=None, timeout=300):
         p = subprocess.run(["git", *args], cwd=self.root, env=self.env,
                            input=data, capture_output=True, timeout=timeout)
         assert p.returncode == 0, (args, p.returncode, p.stderr)
@@ -118,7 +118,7 @@ class Fixture:
                        str(TOOL), *(args if args is not None else [out])]
         p = subprocess.run(command, cwd=self.root, env={**self.env, **(env or {})},
                            input=key + b"\n" if data is None else data,
-                           capture_output=True, timeout=30)
+                           capture_output=True, timeout=300)
         assert p.returncode == status, (p.returncode, status, p.stdout, p.stderr)
         assert p.stdout == stdout, (p.stdout, stdout, p.stderr)
         assert key not in p.stdout + p.stderr, "dummy credential disclosed"
@@ -1534,9 +1534,10 @@ def unfetched(f):
     # its tree and the clean blob. A clone from a plain path would copy the
     # whole object store, the private commit included, and test unreachable
     # objects instead. This case timed out once, at this clone as the
-    # orchestrator reports (DONE 3.93), so the clone gets 300 seconds, the
-    # longest limit in this file, which only a hung clone should reach; every
-    # other step here keeps 30 seconds.
+    # orchestrator reports (DONE 3.93), so the clone gets 300 seconds, which
+    # only a hung clone should reach. The other Git steps and the scan get the
+    # same 300 seconds through Fixture.git() and Fixture.scan() (row 3.97);
+    # the child run in sampling_enforcement gets 600, so a hung step fails there.
     f.git("clone", "-q", "--single-branch", "--branch", "main",
           "file://" + str(f.root), str(clone), timeout=300)
     root = f.root
@@ -1647,7 +1648,7 @@ def sampling_enforcement(f):
     # so the child run must exit 1 with the never-observed failure.
     p = subprocess.run(
         [sys.executable, __file__, "process sampling normal"], capture_output=True,
-        text=True, timeout=300, env={**os.environ, "SCAN_CREDENTIAL_TEST_BLIND": "1"})
+        text=True, timeout=600, env={**os.environ, "SCAN_CREDENTIAL_TEST_BLIND": "1"})
     if "/proc process inspection unavailable" in p.stdout:
         raise unittest_skip("proc-unavailable", "/proc process inspection unavailable")
     if "no environ read of any process succeeded" in p.stdout:

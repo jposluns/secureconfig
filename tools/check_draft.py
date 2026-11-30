@@ -125,46 +125,72 @@ PART 2, SELF-CONTAINED:
 
 PART 3, THE PUBLISHED INDEXES (site/llms.txt, site/llms-full.txt,
 site/secureconfig-instructions.md, site/robots.txt and site/.well-known/security.txt): none of
-them refers to /draft/. The rule is
-fail-closed and parses no URL, since 2 rounds of URL parsing each missed spellings:
-  - the whole file text is normalized: the round { percent-decode; `html.unescape` } repeats until
-    the text stops changing, at most 8 rounds (text still changing in a 9th round is refused);
-    then Unicode NFKC, case folding and every `\\` read as `/`. That gives the KEPT text, and the
-    kept text with every ASCII tab and CR deleted gives the DELETED text (a browser deletes both
-    from a URL; the `\\n`s stay). Each text is normalized piece by piece between its `\\n`s and
-    the pieces joined with `\\n` again, which is the same text, as no step reads across a `\\n`;
-    so a match maps to the original line it starts on;
+them refers to /draft/. The rule is fail-closed: every reading below runs, and a line any of
+them refuses is refused (reported once, naming the first form found on it):
+  - each line (split at `\\n` only) is normalized twice, each round repeating until the line stops
+    changing, at most 8 rounds (a line still changing in a 9th round is refused as undecodable),
+    then Unicode NFKC, case folding and every `\\` read as `/`. The KEPT text's round is
+    { percent-decode; `html.unescape` }; the DELETED text's round is { delete every C0 control
+    but LF; percent-decode; `html.unescape` }, so a tab, CR or other control that splits a
+    percent escape or a character reference, or that a decoding produces, is deleted before the
+    next decoding reads it (`/dr%6<TAB>1ft/` reads as `/draft/`). Lines keep their numbers;
   - site/llms.txt, site/robots.txt and site/.well-known/security.txt are hand-written indexes that
-    never need the word, so any literal `draft` anywhere in their deleted text is refused (deleting
-    only joins characters, so the deleted text holds every `draft` the kept text holds);
+    never need the word, so any literal `draft` in their deleted text is refused (form `word`),
+    so a word split by a control character is refused too, and their markup is read by the
+    `attribute`, `unparsed` and `carrier` forms, so a URL split by a line end is refused (a line
+    end joins no prose, so "called" ending a line and "Raft" opening the next are accepted);
   - site/llms-full.txt, the generated guide corpus, uses "draft" in prose and in `draft-ietf-...`
     names, and site/secureconfig-instructions.md, the generated chat fallback file, is built from
-    sources that may, so in each of them a match of any of these, on the kept text and on the
-    deleted text, is
-    refused, and a line matched in either is reported once (each read across a line end too, as a
-    Markdown link may break there). The kept text keeps a tab or CR that alone separates a word
-    from the path, which deleting would join to it; the deleted text joins a path a tab or CR
-    splits:
-      a. `/draft(?![a-z0-9_-])`;
-      b. `(?<![a-z0-9_-])draft/`;
-      c. a Markdown link destination whose first segment is `draft`, with any whitespace, line
-         ends and blockquote `>` markers before it or its `<`:
-         `\\]\\([\\s>]*<?[\\s>]*(?:\\./)*draft(?![a-z0-9_-])`;
-      d. a reference definition, with no line-start anchor, so its label may span lines and it
-         may sit in a blockquote or a list item, and with any whitespace, line ends and
-         blockquote `>` markers before its destination or its `<`, so the destination may be on
-         the next line: `\\]:[\\s>]*<?[\\s>]*(?:\\./)*draft(?![a-z0-9_-])`;
-      e. an HTML attribute value:
-         `\\b(?:href|src|action|formaction|content|url)\\s*=\\s*["']?\\s*(?:\\./)*draft(?![a-z0-9_-])`.
+    sources that may, so each of them is read structurally, each form on the kept and on the
+    deleted text:
+      `path`: a slash beside the word in prose, `/draft(?![a-z0-9_-])` or
+         `(?<![a-z0-9_-])draft/`, which covers a path or URL written as text
+         (`secureconfig.ai/draft/`, `%2Fdraft%2F`, `\\draft\\`, `/draft.html`);
+      `destination`: every Markdown inline link `](` and reference definition `]:`, its
+         destination read as CommonMark delimits one (after any whitespace, line ends and
+         blockquote `>` markers, so a label spanning lines, a blockquote or list item and a
+         destination on the next line are read; `<...>` on one line, or a run without
+         whitespace whose parentheses balance; a `<` that never closes yields the rest of its
+         line), and every CommonMark autolink `<scheme:...>`;
+      `attribute`: html.parser (as the site's other HTML gates read pages) reads the raw text
+         and the kept text; every value of an attribute that can navigate (a name ending in
+         `href`, `src`, `action` or `srcset`, and `ping`, `poster`, `background`, `data`, `cite`,
+         `codebase`, `longdesc`, `manifest`, `url`, `archive`, `usemap`, `itemid`, `profile`),
+         whole and split at whitespace and commas, and every `content` value, whole and as a
+         meta refresh URL parsed by the HTML standard's declarative refresh steps (`0;url=x`,
+         `0, x`, `0 x`) on any element whatever its http-equiv. No element switches the parser
+         into raw text (a `<script>` or `<title>` in prose cannot hide what follows), and a
+         comment is read again as markup;
+      `unparsed`: a tag start html.parser handed back as text, or left unfinished at the end of
+         the file, that carries the word once its deleted form is read; and a URL urllib cannot
+         split;
+      `carrier` (in every published index): what holds script, CSS or a document, which this
+         gate does not parse and which can build a URL from pieces or escapes, is refused
+         whatever it holds: a `<script>` or `<style>` element (on the kept and deleted text), an
+         `on...` handler, a `style` or `srcdoc` value, and a javascript:, vbscript: or data: URL
+         in any attribute value, destination or autolink; an SVG animation value (`to`, `from`,
+         `values`, `by`), a <param> `value`, and a URL with another scheme than http or https,
+         are refused when they carry the word.
+    A destination or attribute value is read as a browser reads a URL: tab, LF and CR deleted
+    anywhere, every C0 control and space stripped from both ends, percent escapes and character
+    references decoded until stable (at most 8 rounds, else `undecodable`), NFKC, case folded,
+    `\\` read as `/`, then resolved against https://secureconfig.ai/llms-full.txt, dot segments
+    removed on any host (a `?` or `#` decoded from `%3F` or `%23` is read both as ending the path
+    and inside it); it is refused when the first segment of the resolved path is `draft` or
+    `draft` followed by a character outside `[a-z0-9_-]` (`draft.html`, `draft#top`); a relative
+    value opening with `draft` and such a character is refused before urlsplit reads it, as decoding
+    can turn `draft%3Ax` into what urlsplit reads as a scheme.
     So `/draft/`, `./draft/`, `[x](draft)`, `[x](<draft>)`, `[x](draft#top)`, `[x]: draft`,
-    `> [x]: draft`, `- [x]: draft`, `href="draft"`, `secureconfig.ai/draft/`, `%2Fdraft%2F`,
-    `/&#100;raft/`, `/dr&#9;aft/`, `/dr&#13;aft/`, a raw CR inside `/draft/`, a tab alone between
-    `/draft` and "for", between "see" and `draft/`, and between `<a` and `href="draft"`,
-    `\\draft\\` and `/draft.html` are refused, while "drafting", "drafted", "a draft.",
-    "the draft's", "draft / final", "and Raft", "draft-ietf-oauth-v2-1" and
-    `https://datatracker.ietf.org/doc/draft-ietf-oauth-v2-1/` are accepted.
-  Each finding names the file and the line, counting `\\n` only (a U+2028 or a `\\r` ends no line),
-  and the file is read without newline translation.
+    `> [x]: draft`, `- [x]: draft`, `href="draft"`, `href="<U+0001>draft"`,
+    `content="0 draft"`, `href="htt<LF>ps:draft"`, `href="dr%6<TAB>1ft"`, `srcset="x 1x, draft 2x"`,
+    `secureconfig.ai/draft/`, `%2Fdraft%2F`, `/&#100;raft/`, `/dr&#9;aft/`, `/dr&#13;aft/`, a raw
+    CR inside `/draft/`, a tab alone between `/draft` and "for", between "see" and `draft/`, and
+    between `<a` and `href="draft"`, `\\draft\\` and `/draft.html` are refused, while "drafting",
+    "drafted", "a draft.", "the draft's", "draft / final", "and Raft", "draft-ietf-oauth-v2-1",
+    `content="This is a draft."` and `https://datatracker.ietf.org/doc/draft-ietf-oauth-v2-1/`
+    are accepted.
+  Each finding names the file, the line and the form, counting `\\n` only (a U+2028 or a `\\r`
+  ends no line), and the file is read without newline translation.
 
 Exit 0 ok, 1 on a finding, 2 on a read error.
 Usage: python3 -I -B tools/check_draft.py [--root <repository root>]
@@ -178,7 +204,7 @@ import unicodedata
 from bisect import bisect_right
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_csp_hashes import name_suffix  # noqa: E402  (the CSP gate's page-name rule)
@@ -250,14 +276,40 @@ NO_CANONICAL_PAGES = {NOTFOUND: "the 404 page",
 STRICT_INDEXES = ("llms.txt", "robots.txt", ".well-known/security.txt")
 CORPUS_INDEXES = ("llms-full.txt", "secureconfig-instructions.md")
 DRAFT_WORD = re.compile(r"draft")
-# The corpus forms a to e of the docstring, each matched on its own.
-DRAFT_REFS = (
-    re.compile(r"/draft(?![a-z0-9_-])"),
-    re.compile(r"(?<![a-z0-9_-])draft/"),
-    re.compile(r"\]\([\s>]*<?[\s>]*(?:\./)*draft(?![a-z0-9_-])"),
-    re.compile(r"\]:[\s>]*<?[\s>]*(?:\./)*draft(?![a-z0-9_-])"),
-    re.compile(r"""\b(?:href|src|action|formaction|content|url)\s*=\s*["']?\s*(?:\./)*draft(?![a-z0-9_-])"""),
-)
+# The PATH form: a slash on either side of the word, as a path or URL in prose carries it.
+DRAFT_PATH = re.compile(r"/draft(?![a-z0-9_-])|(?<![a-z0-9_-])draft/")
+# A path segment that names the draft tree: `draft` itself or `draft` followed by a mark that
+# no longer reads as one name (`draft.html`, `draft#top`, `draft?x`).
+DRAFT_SEGMENT = re.compile(r"draft(?![a-z0-9_-])")
+# A relative URL in a published index resolves against the corpus file's own URL.
+INDEX_BASE = f"https://{SITE_HOST}/llms-full.txt"
+# What a browser strips from both ends of a URL (every C0 control and the space), and what it
+# deletes anywhere inside one (tab, LF and CR).
+URL_STRIP = "".join(map(chr, range(0x21)))
+URL_DELETE = dict.fromkeys(map(ord, "\t\n\r"))
+# Every C0 control but LF, deleted from the DELETED text (LF stays, so lines keep their numbers).
+C0_DELETE = dict.fromkeys(c for c in range(0x20) if c != 0x0A)
+HTML_SPACE = " \t\n\f\r"
+# The attribute names whose value can navigate: any name ending in href, src, action or srcset
+# (so xlink:href, formaction, data-src and imagesrcset too) and these whole names. `content` is
+# read as itself and as a meta refresh URL, on any element and whatever its http-equiv.
+NAV_SUFFIX = re.compile(r"(?:href|src|action|srcset)\Z")
+NAV_NAMES = {"ping", "poster", "background", "data", "cite", "codebase", "longdesc", "manifest",
+             "url", "content", "archive", "usemap", "itemid", "profile"}
+# A tag start html.parser handed back as text, which it therefore did not parse.
+TAG_START = re.compile(r"<[a-z/!?]", re.I)
+# A CommonMark autolink, `<scheme:...>`, whose URL is read as a destination.
+AUTOLINK = re.compile(r"<([a-z][a-z0-9+.-]{1,31}:[^\s<>]*)>", re.I)
+# Values that hold script, CSS or a document, which this gate does not parse and which can
+# build a URL from pieces or escapes, so any of them is refused (form `carrier`): an `on...`
+# handler, a `style` or `srcdoc` value, a javascript:, vbscript: or data: URL, and a <script> or
+# <style> element (matched on the decoded text). SVG animation values and a <param> value hold
+# a literal URL, so they are refused when they carry the word.
+SCRIPT_URL = re.compile(r"(?:java|vb)script:|data:", re.I)
+SCRIPT_SCHEMES = ("javascript", "vbscript", "data")
+CARRIER_NAMES = {"style", "srcdoc"}
+WORD_CARRIER_NAMES = {"to", "from", "values", "by", "value"}
+CARRIER_ELEMENT = re.compile(r"<(?:script|style)(?![a-z0-9-])")
 DECODE_ROUNDS = 8
 # A redirect field is one exact literal path, so each of these marks is refused in a decoded
 # root-relative field: a host can read `*` as a splat and `:` as a placeholder, each matching
@@ -421,59 +473,307 @@ def resolves(root, path):
     return target is not None and target.is_file()
 
 
-def normalized(text):
-    """Published-index text (PART 3) put through { percent-decode; html.unescape } until stable,
-    then NFKC, case folded and with `\\` read as `/` (the kept text), or None when it still
-    changes in round DECODE_ROUNDS + 1."""
+def normalized(text, delete=None):
+    """Published-index text (PART 3) put through { delete; percent-decode; html.unescape } until
+    stable, then NFKC, case folded and with `\\` read as `/`, or None when it still changes in
+    round DECODE_ROUNDS + 1. delete is a str.translate table of characters deleted in every
+    round (None deletes nothing: the KEPT text; C0_DELETE gives the DELETED text), so a control
+    that splits a percent escape or a character reference, or that a decoding produces, is
+    deleted before the next decoding reads it."""
     for _ in range(DECODE_ROUNDS + 1):
-        decoded = html.unescape(unquote(text))
+        decoded = text.translate(delete) if delete else text
+        decoded = html.unescape(unquote(decoded))
         if decoded == text:
             return unicodedata.normalize("NFKC", text).casefold().replace("\\", "/")
         text = decoded
     return None
 
 
-def deleted(text):
-    """The kept text with every tab and CR deleted (a browser deletes them from a URL)."""
-    return text.replace("\t", "").replace("\r", "")
+def refresh_url(content):
+    """The URL of a meta refresh content value, parsed as the HTML standard's shared declarative
+    refresh steps parse it (`0;url=x`, `0, 'x'`, `0 x`), or None when it is no refresh."""
+    rest = content.lstrip(HTML_SPACE)
+    digits = re.match(r"[0-9]*(?:\.[0-9.]*)?", rest).end()
+    if not digits:
+        return None
+    rest = rest[digits:]
+    if rest and rest[0] not in ";," + HTML_SPACE:
+        return None
+    rest = rest.lstrip(HTML_SPACE)
+    if rest[:1] in (";", ","):
+        rest = rest[1:].lstrip(HTML_SPACE)
+    if rest[:3].lower() == "url":
+        after = rest[3:].lstrip(HTML_SPACE)
+        if after[:1] == "=":
+            rest = after[1:].lstrip(HTML_SPACE)
+    if rest[:1] in ("'", '"'):
+        rest = rest[1:].split(rest[0], 1)[0]
+    return rest or None
+
+
+def draft_url(value, schemes=True):
+    """'draft' when value, read as a browser reads a URL (tab, LF and CR deleted anywhere, C0
+    controls and spaces stripped at both ends, percent escapes and character references decoded
+    until stable, NFKC, case folded, `\\` read as `/`) and resolved against INDEX_BASE, has a
+    first path segment naming the draft tree (DRAFT_SEGMENT), on any host; a relative value
+    opening with `draft` and a non-name character is refused before urlsplit reads it;
+    'carrier' when schemes is true and the value has a scheme other than http or https and
+    carries the word; 'undecodable' when the decoding does not settle in DECODE_ROUNDS rounds;
+    'unparsed' when urllib cannot read it; else None. schemes is false only for a whole
+    `content` value, which is prose unless it is a refresh, and for a piece of an attribute value
+    split at whitespace and commas, whose whole value is read with schemes true."""
+    for _ in range(DECODE_ROUNDS + 1):
+        decoded = html.unescape(unquote(value.translate(URL_DELETE).strip(URL_STRIP)))
+        if decoded == value:
+            break
+        value = decoded
+    else:
+        return "undecodable"
+    value = unicodedata.normalize("NFKC", value).translate(URL_DELETE).strip(URL_STRIP)
+    value = value.casefold().replace("\\", "/")
+    # A relative value that opens with the word: decoding can turn `draft%3ax` into `draft:x`,
+    # which urlsplit reads as a scheme though a browser resolves the encoded form to /draft%3ax.
+    if DRAFT_SEGMENT.match(re.sub(r"\A(?:\./)+", "", value)):
+        return "draft"
+    try:
+        scheme = urlsplit(value).scheme
+        path = urlsplit(urljoin(INDEX_BASE, value)).path
+        # urljoin keeps the dot segments of a value with its own host (`//host/x/../draft`),
+        # which a browser removes, so the path is resolved once more as a root-relative one.
+        path = urlsplit(urljoin(INDEX_BASE, "/." + path)).path
+    except ValueError:
+        return "unparsed"
+    # Decoding turns `%3F` and `%23` into `?` and `#`, which end the path, though a browser
+    # keeps them encoded inside it (`x%3F/../draft` is /draft), so the path is also read with
+    # both kept in it. Kept in, a `?` or `#` before the host's end moves what follows it into
+    # the authority (`https://host?a[0]=1`, or `https://a%3F[@host/draft`, a user name a browser
+    # reads before the host), where a bracket makes urlsplit raise, so `[` and `]` are kept
+    # encoded in this reading too; neither starts or ends a path segment.
+    try:
+        whole = value.replace("?", "%3f").replace("#", "%23").replace("[", "%5b")
+        whole = urlsplit(urljoin(INDEX_BASE, whole.replace("]", "%5d"))).path
+        whole = urlsplit(urljoin(INDEX_BASE, "/." + whole)).path
+    except ValueError:
+        return "unparsed"
+    # A javascript:, vbscript: or data: URL is not parsed, so any is refused; another scheme
+    # than http or https is not resolved as a path, so carrying the word refuses it.
+    if schemes and (scheme in SCRIPT_SCHEMES
+                    or scheme not in ("", "http", "https") and DRAFT_WORD.search(value)):
+        return "carrier"
+    firsts = (p.lstrip("/").split("/", 1)[0] for p in (path, whole))
+    return "draft" if any(DRAFT_SEGMENT.match(first) for first in firsts) else None
+
+
+class IndexMarkup(HTMLParser):
+    """Every navigating attribute value in a published index (html.parser, as the site's other
+    HTML gates read pages), the meta refresh URL of every `content` value, and each tag start it
+    handed back as text. No element switches it into raw text, so a `<script>`, `<title>` or
+    `<textarea>` named in prose cannot hide the rest of the file; a comment is read again as
+    markup, so a tag inside one is read too."""
+    CDATA_CONTENT_ELEMENTS = ()
+    RCDATA_CONTENT_ELEMENTS = ()
+
+    def __init__(self, line_offset=0):
+        super().__init__(convert_charrefs=True)
+        self.line_base = line_offset
+        self.urls = []          # (line, attribute, value, schemes)
+        self.unparsed = []      # (line, text)
+        self.carriers = []      # (line, text)
+
+    def handle_starttag(self, tag, attrs):
+        line = self.getpos()[0] + self.line_base
+        for k, v in attrs:
+            if not v:
+                continue
+            # Script, CSS and inner documents are not parsed, and script or CSS can build a URL
+            # from pieces or escapes, so an `on...` handler, a `style` or `srcdoc` value and any
+            # value that is a javascript:, vbscript: or data: URL is refused whatever it holds;
+            # an SVG animation value or a <param> value carrying the word is refused too (form
+            # `carrier`). A value that does not settle is read as carrying the word.
+            decoded = normalized(v, C0_DELETE) or "draft"
+            if (k.startswith("on") or k in CARRIER_NAMES
+                    or SCRIPT_URL.match(decoded.lstrip(URL_STRIP))):
+                self.carriers.append((line, f"{k}={v}"))
+                continue
+            # The value is read with its line ends deleted, as a browser deletes them from the URL.
+            if k in WORD_CARRIER_NAMES and DRAFT_WORD.search(decoded.translate(URL_DELETE)):
+                self.carriers.append((line, f"{k}={v}"))
+            if k == "content":
+                values = [(v, False), (refresh_url(v), True)]
+            elif NAV_SUFFIX.search(k) or k in NAV_NAMES:
+                # A piece split at whitespace or a comma (a srcset or ping candidate) is read for
+                # its path only: splitting `htt<LF>ps:x` makes a scheme the whole value lacks.
+                values = [(v, True), *((p, False) for p in re.split(r"[\s,]+", v))]
+            else:
+                continue
+            self.urls.extend((line, k, value, s) for value, s in values if value)
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+
+    def handle_comment(self, data):
+        inner = IndexMarkup(self.getpos()[0] + self.line_base - 1)
+        inner.feed(data)
+        inner.close()
+        self.urls.extend(inner.urls)
+        self.unparsed.extend(inner.unparsed)
+        self.carriers.extend(inner.carriers)
+
+    def handle_data(self, data):
+        line = self.getpos()[0] + self.line_base
+        for m in TAG_START.finditer(data):
+            end = data.find(">", m.end())
+            piece = data[m.start():] if end < 0 else data[m.start():end + 1]
+            if DRAFT_WORD.search(normalized(piece, C0_DELETE) or "draft"):
+                self.unparsed.append((line + data.count("\n", 0, m.start()), piece))
+
+
+def markup_refs(text):
+    """(line, form, value) for each navigating attribute value or refresh URL in text that names
+    the draft tree or cannot be read, and for each tag start html.parser did not parse that
+    carries the word."""
+    parser = IndexMarkup()
+    parser.feed(text)
+    # What feed() left unread is markup it could not finish (a tag still open at the end of the
+    # file, which close() would drop), so it is refused when it carries the word.
+    left = parser.rawdata
+    parser.close()
+    refs = [(line, "unparsed", piece) for line, piece in parser.unparsed]
+    for m in TAG_START.finditer(left):
+        piece = left[m.start():]
+        if DRAFT_WORD.search(normalized(piece, C0_DELETE) or "draft"):
+            line = text.count("\n", 0, len(text) - len(left) + m.start()) + 1
+            refs.append((line, "unparsed", piece[:60]))
+            break
+    if parser.rawdata:
+        refs.append((text.count("\n") + 1, "unparsed", parser.rawdata[:60]))
+    refs.extend((line, "carrier", piece) for line, piece in parser.carriers)
+    for line, name, value, schemes in parser.urls:
+        verdict = draft_url(value, schemes)
+        if verdict:
+            form = "attribute" if verdict == "draft" else verdict
+            refs.append((line, form, f"{name}={value}"))
+    return refs
+
+
+def destinations(joined):
+    """(offset, destination) for each Markdown inline link `](` and reference definition `]:`
+    in joined, read as CommonMark reads a destination: after any whitespace, line ends and
+    blockquote `>` markers, either `<...>` on one line or a run without whitespace whose
+    parentheses balance. A `<` with no closing `>` on its line yields the rest of that line, so
+    a destination this reader cannot delimit is still read whole."""
+    for m in re.finditer(r"\]\(|\]:", joined):
+        i = m.end()
+        while i < len(joined) and joined[i] in " \t\r\n\f\v>":
+            i += 1
+        if joined[i:i + 1] == "<":
+            line_end = joined.find("\n", i)
+            line_end = len(joined) if line_end < 0 else line_end
+            close = joined.find(">", i + 1, line_end)
+            yield m.start(), joined[i + 1:line_end if close < 0 else close]
+            continue
+        j, depth = i, 0
+        while j < len(joined) and not joined[j].isspace():
+            if joined[j] == "(":
+                depth += 1
+            elif joined[j] == ")":
+                if depth == 0 and m.group() == "](":
+                    break
+                depth -= 1
+            j += 1
+        yield m.start(), joined[i:j]
+
+
+def index_refs(name, text):
+    """(line, form, excerpt) for each PART 3 refusal in 1 published index, lines counted by `\\n`
+    only. Forms: `undecodable` (a line or URL still changing after DECODE_ROUNDS rounds), `word`
+    (a hand-written index carrying the literal word), `path` (DRAFT_PATH in prose),
+    `destination` (a Markdown destination naming the draft tree), `attribute` (a navigating
+    attribute or refresh URL naming it), `unparsed` (markup the parser did not read that
+    carries the word, or a URL urllib cannot read) and `carrier` (script, CSS, an inner
+    document or a non-http URL, which the gate does not parse)."""
+    refs = []
+    kept, cut = [], []
+    for n, line in enumerate(text.split("\n"), 1):
+        k, c = normalized(line), normalized(line, C0_DELETE)
+        if k is None or c is None:
+            refs.append((n, "undecodable", line[:60]))
+        kept.append(k or "")
+        cut.append(c or "")
+
+    def matches(lines, pattern, form, join="\n"):
+        starts, at = [], 0
+        for line in lines:
+            starts.append(at)
+            at += len(line) + len(join)
+        joined = join.join(lines)
+        for m in pattern.finditer(joined):
+            refs.append((bisect_right(starts, m.start()),
+                         form, joined[max(0, m.start() - 20):m.end() + 20]))
+        return joined, starts
+
+    if name in STRICT_INDEXES:
+        # The literal word on the deleted text; a URL split by a line end is read by the
+        # attribute form below (a browser deletes a line end inside a URL, but joins no prose).
+        joined, starts = matches(cut, DRAFT_WORD, "word")
+        for m in CARRIER_ELEMENT.finditer(joined):
+            refs.append((bisect_right(starts, m.start()), "carrier",
+                         joined[m.start():m.end() + 40]))
+        # A javascript:, vbscript: or data: URL as a Markdown destination or autolink is a
+        # carrier here too (`<javascript:location='/dr'+'aft/'>` holds no literal word).
+        for at, value in destinations(joined):
+            if draft_url(value) == "carrier":
+                refs.append((bisect_right(starts, at), "carrier", joined[at:at + len(value) + 22]))
+        for m in AUTOLINK.finditer(joined):
+            if draft_url(m.group(1)) == "carrier":
+                refs.append((bisect_right(starts, m.start()), "carrier", m.group()))
+        refs.extend(markup_refs(text))
+        return refs
+    for lines in (kept, cut):
+        joined, starts = matches(lines, DRAFT_PATH, "path")
+        for at, value in destinations(joined):
+            verdict = draft_url(value)
+            if verdict:
+                form = "destination" if verdict == "draft" else verdict
+                refs.append((bisect_right(starts, at), form, joined[at:at + len(value) + 22]))
+        for m in AUTOLINK.finditer(joined):
+            verdict = draft_url(m.group(1))
+            if verdict:
+                form = "destination" if verdict == "draft" else verdict
+                refs.append((bisect_right(starts, m.start()), form, m.group()))
+        # A <script> or <style> element is not parsed, so any is refused.
+        for m in CARRIER_ELEMENT.finditer(joined):
+            refs.append((bisect_right(starts, m.start()), "carrier",
+                         joined[m.start():m.end() + 40]))
+    refs.extend(markup_refs(text))
+    refs.extend(markup_refs("\n".join(kept)))
+    return refs
 
 
 def index_findings(name, text):
-    """The PART 3 findings for 1 published index under site/, each naming the file and line."""
+    """The PART 3 findings for 1 published index under site/, each naming the file and line, one
+    per line (the first form found on it named)."""
+    first = {}
+    for n, form, excerpt in index_refs(name, text):
+        first.setdefault(n, (form, excerpt))
     findings = []
-    kept = []
-    # Lines end at `\n` only. No normalization step reads across a `\n`, so normalizing each piece
-    # and joining them with `\n` gives the whole text's normalization.
-    for n, line in enumerate(text.split("\n"), 1):
-        line = normalized(line)
-        if line is None:
-            findings.append(f"{SITE}/{name}:{n}: the published-index rule refuses a line still "
-                            f"changing after {DECODE_ROUNDS} rounds of percent-decoding and "
-                            f"character-reference decoding; no published index refers to /draft/")
-            line = ""
-        kept.append(line)
-    # The literal word is read on the deleted text only, which holds every `draft` the kept text
-    # holds; the corpus forms on both, as deleting a tab or CR may join a word to the path.
-    if name in STRICT_INDEXES:
-        texts = ([deleted(line) for line in kept],)
-        patterns, why = (DRAFT_WORD,), "this hand-written index never carries the word draft"
-    else:
-        texts = (kept, [deleted(line) for line in kept])
-        patterns, why = DRAFT_REFS, "a reference to the draft path"
-    # Matched on the joined text, so a Markdown link broken across a line end is still read; a
-    # match is reported on the original line it starts on, once whichever text it is found in.
-    excerpts = {}
-    for norm in texts:
-        starts, at = [], 0
-        for line in norm:
-            starts.append(at)
-            at += len(line) + 1
-        joined = "\n".join(norm)
-        for start, end in sorted((m.start(), m.end()) for p in patterns for m in p.finditer(joined)):
-            excerpts.setdefault(bisect_right(starts, start), joined[max(0, start - 20):end + 20])
-    for n, excerpt in sorted(excerpts.items()):
-        findings.append(f"{SITE}/{name}:{n}: the published-index rule refuses {excerpt!r} ({why}); "
-                        f"no published index refers to /draft/")
+    for n, (form, excerpt) in sorted(first.items()):
+        if form == "undecodable":
+            why = (f"a line still changing after {DECODE_ROUNDS} rounds of percent-decoding and "
+                   f"character-reference decoding")
+            findings.append(f"{SITE}/{name}:{n}: the published-index rule refuses {why} "
+                            f"({excerpt!r}); no published index refers to /draft/")
+            continue
+        why = {"word": "this hand-written index never carries the word draft",
+               "path": "a path naming the draft tree",
+               "destination": "a Markdown link destination resolving to /draft/",
+               "attribute": "an attribute or meta refresh URL resolving to /draft/",
+               "unparsed": "markup or a URL the parser could not read, so it is refused",
+               "carrier": "script, CSS or an inner document, refused whatever it holds, or a "
+                          "URL with another scheme than http or https carrying the word, which "
+                          "the gate does not parse"}[form]
+        findings.append(f"{SITE}/{name}:{n}: the published-index rule refuses {excerpt!r} "
+                        f"({form}: {why}); no published index refers to /draft/")
     return findings
 
 
