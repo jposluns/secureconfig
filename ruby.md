@@ -34,6 +34,8 @@ bind "tcp://127.0.0.1:3000"
 # bind "ssl://0.0.0.0:8443?key=/etc/ssl/private/server.key&cert=/etc/ssl/certs/server.crt"
 ```
 
+Install the `puma` gem with `gem install puma`, the install line in the [v8.0.5 README](https://github.com/puma/puma/blob/v8.0.5/README.md); [RubyGems' puma 8.0.5 page](https://rubygems.org/gems/puma/versions/8.0.5) shows `gem install puma -v 8.0.5` and the Gemfile line `gem 'puma', '>= 8.0.5'`, as the page displays it. Release 8.0.5 is the newest 8.0 release as of 2026-11-30; the defaults above are recorded at v8.0.2. That README says Puma is the default server for Rails, included in the generated Gemfile, and that Puma looks for `config/puma.rb` when no configuration file is specified.
+
 `bind` accepts only `tcp://`, `unix://`, and `ssl://` URIs. The `ssl://` query string also takes `ca=` and `verify_mode=` for client certificates ([machine-auth.md](machine-auth.md)).
 
 ## 2. Rails behind the proxy
@@ -45,6 +47,8 @@ config.assume_ssl = true     # Rails 7.1+: the proxy terminated TLS and forwards
 config.hosts << "app.example.com"   # Host header allowlist (DNS rebinding)
 config.session_store :cookie_store, key: "_app_session", secure: true, httponly: true, same_site: :lax, expire_after: 14.days
 ```
+
+The [Rails 8.0 getting started guide](https://guides.rubyonrails.org/v8.0/getting_started.html) shows no install line for Rails: it points to its Install Ruby on Rails guide and creates an app with `rails new store`. This guide reasons that these settings, documented in the Rails 8.0 configuring guide in Sources, come with the app's own `rails` gem, so the file needs no `require` line.
 
 In Rails 8.0, `config.action_dispatch.trusted_proxies` already covers the loopback and private ranges (`127.0.0.0/8`, `::1`, `fc00::/7`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), so a same-host proxy needs nothing more. A proxy on a public address must be listed as an enumerable, for example `config.action_dispatch.trusted_proxies = [IPAddr.new("203.0.113.10")]`; a single value is not supported, and the enumerable replaces the default list, so also list any loopback or private proxy you still rely on. Without any proxy, `X-Forwarded-For` is client-controlled, so do not trust `request.remote_ip` for rate limits or allowlists. `config.action_dispatch.cookies_same_site_protection` defaults to `:lax` from `load_defaults 6.1`.
 
@@ -62,6 +66,8 @@ class SessionsController < ApplicationController
 end
 ```
 
+`rate_limit` is part of Action Controller, as the Rails 8.0 `ActionController::RateLimiting` API page in Sources shows. This guide reasons that, like the section 2 settings, it comes with the app's `rails` gem and that `ApplicationController` is the app's own base class, so this snippet needs no install line or `require` line.
+
 - For path-level throttles and blocklists, [Rack::Attack](https://github.com/rack/rack-attack) (`gem "rack-attack"`, configured in `config/initializers/rack_attack.rb`; its railtie adds the middleware in Rails).
 - Secrets live in `config/credentials.yml.enc`, edited with `bin/rails credentials:edit`; the decryption key is `config/master.key` (Rails adds it to `.gitignore`) or `ENV["RAILS_MASTER_KEY"]`, which takes precedence. Set `config.require_master_key = true` so a deployment without the key refuses to boot instead of running half-configured.
 - MFA: Rails has no built-in second factor. Add TOTP in the app or front it with an identity layer; options in [mfa.md](mfa.md). OIDC login follows [oidc-integration.md](oidc-integration.md).
@@ -74,6 +80,8 @@ require "sidekiq/web"
 mount Sidekiq::Web => "/sidekiq"
 ```
 
+This snippet and the Basic Auth one below use the `sidekiq` gem, loaded by their `require "sidekiq/web"` line. Install it with `bundle add sidekiq`, the install line in the [v8.1.7 README](https://github.com/sidekiq/sidekiq/blob/v8.1.7/README.md); [RubyGems' sidekiq 8.1.7 page](https://rubygems.org/gems/sidekiq/versions/8.1.7) shows `gem install sidekiq` and the Gemfile line `gem 'sidekiq', '>= 8.1.7'`, as the page displays it. Release 8.1.7 is the latest Sidekiq release as of 2026-11-30.
+
 Anyone who reaches `/sidekiq` can read the arguments of the jobs it lists, which routinely carry tokens, email addresses, and record IDs, and can retry, kill, or clear queues. Gate the mount; these route snippets go inside your `Rails.application.routes.draw` block. With Devise, wrap it in an `authenticate` constraint so only a signed-in admin reaches it:
 
 ```ruby
@@ -81,6 +89,8 @@ authenticate :user, ->(u) { u.admin? } do
   mount Sidekiq::Web => "/sidekiq"
 end
 ```
+
+The `authenticate` block comes from the `devise` gem, which this snippet needs as well as `sidekiq`; keep the `require "sidekiq/web"` line from the snippet above. Install Devise with `bundle add devise`, the install line in the [v5.0.4 README](https://github.com/heartcombo/devise/blob/v5.0.4/README.md), whose next step is `rails generate devise:install`. [RubyGems' devise 5.0.4 page](https://rubygems.org/gems/devise/versions/5.0.4) shows `gem install devise` and the Gemfile line `gem 'devise', '>= 5.0.4'`, as the page displays it; 5.0.4 is the latest Devise release as of 2026-11-30.
 
 Without Devise, put HTTP Basic Auth in front of the Rack app, a separate credential kept out of source and compared in constant time (the SHA256 digests give `secure_compare` equal-length inputs, and `&` avoids a short-circuit that would leak which half matched):
 
@@ -95,6 +105,8 @@ Sidekiq::Web.use(Rack::Auth::Basic) do |user, password|
 end
 ```
 
+This initializer loads the `sidekiq` gem's Web UI with its own `require "sidekiq/web"` line. This guide reasons that `ActiveSupport::SecurityUtils` comes with Rails' Active Support, so it needs no install line of its own.
+
 Never mount it bare, and keep it off the public internet even behind auth.
 
 ## 4. Client-side TLS discipline
@@ -106,6 +118,8 @@ Net::HTTP.start("api.example.com", 443,
   http.request(Net::HTTP::Get.new("/"))
 end
 ```
+
+This guide reasons that `Net::HTTP` comes with Ruby, so this snippet needs no install line, and that the snippet needs `require "net/http"` above it unless your app has already loaded it.
 
 `Net::HTTP.start` takes `use_ssl`, `ca_file`, `verify_mode`, and the other SSL settings in its options hash and applies them when it opens the connection. Assigning `http.ca_file` inside the block comes after the handshake and does not affect it; to set attributes on an instance, use `Net::HTTP.new` and set them before calling `start`.
 
@@ -221,7 +235,10 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Puma DSL (`bind`, `ssl_bind`, default bind): https://github.com/puma/puma/blob/d70de8b4e926f1f5fa0269dc46cdfadf52562628/lib/puma/dsl.rb
 - Puma default TCP port `9292` (`tcp_port: 9292`, L174) and default bind host (L369-L384): `::` when a non-loopback IPv6 interface exists, else `0.0.0.0` (pinned tag v8.0.2): https://github.com/puma/puma/blob/v8.0.2/lib/puma/configuration.rb#L369-L384 and https://github.com/puma/puma/blob/v8.0.2/lib/puma/configuration.rb#L174
 - Puma `UNSPECIFIED_IPV4 = "0.0.0.0"` and `UNSPECIFIED_IPV6 = "::"` (pinned tag v8.0.2): https://github.com/puma/puma/blob/v8.0.2/lib/puma/const.rb#L214-L215
+- Puma README, `gem install puma`, the Rails default server and `config/puma.rb` lookup (v8.0.5, checked November 2026): https://github.com/puma/puma/blob/v8.0.5/README.md
+- RubyGems page for puma, with `gem install puma -v 8.0.5` and its Gemfile line (8.0.5, checked November 2026): https://rubygems.org/gems/puma/versions/8.0.5
 - Rails 8.0 configuring guide (`force_ssl`, `assume_ssl`, `ssl_options`, `hosts`, `session_store`, `cookies_same_site_protection`, `require_master_key`; checked November 2026): https://guides.rubyonrails.org/v8.0/configuring.html
+- Rails 8.0 getting started guide (no Rails install line, `rails new store`; checked November 2026): https://guides.rubyonrails.org/v8.0/getting_started.html
 - Action Pack 7.1 changelog (`ActionDispatch::AssumeSSL`): https://github.com/rails/rails/blob/ffcbf6f205363f8c2fb3e9834bc86690dd59f1cb/actionpack/CHANGELOG.md
 - Rails 8.0 API, `ActionDispatch::RemoteIp` (default trusted proxies, an enumerable replacing them, spoofing warning; page shows v8.0.5.2, checked November 2026): https://api.rubyonrails.org/v8.0/classes/ActionDispatch/RemoteIp.html
 - Rails 8.0 API, `ActionDispatch::Session::CookieStore` options (page shows v8.0.5.2, checked November 2026): https://api.rubyonrails.org/v8.0/classes/ActionDispatch/Session/CookieStore.html
@@ -231,6 +248,10 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - `bin/rails credentials:help` text (`master.key`, `RAILS_MASTER_KEY`): https://github.com/rails/rails/blob/e4cd6ae6f1f0a847958b3aa846c9fd8a3014922a/railties/lib/rails/commands/credentials/USAGE
 - Rack::Attack README: https://github.com/rack/rack-attack
 - Sidekiq Web UI security (the mount, the Devise `authenticate` constraint, and `Rack::Auth::Basic`): https://github.com/sidekiq/sidekiq/wiki/Monitoring
+- Sidekiq README, `bundle add sidekiq` (v8.1.7, checked November 2026): https://github.com/sidekiq/sidekiq/blob/v8.1.7/README.md
+- RubyGems page for sidekiq, with `gem install sidekiq` and its Gemfile line (8.1.7, checked November 2026): https://rubygems.org/gems/sidekiq/versions/8.1.7
+- Devise README, `bundle add devise` (v5.0.4, checked November 2026): https://github.com/heartcombo/devise/blob/v5.0.4/README.md
+- RubyGems page for devise, with `gem install devise` and its Gemfile line (5.0.4, checked November 2026): https://rubygems.org/gems/devise/versions/5.0.4
 - Net::HTTP source (`verify_mode`, `ca_file`, `VERIFY_PEER` default): https://github.com/ruby/net-http/blob/39cf5f648a9e5e25312909a2dc26681edaa2402c/lib/net/http.rb
 - Ruby OpenSSL `SSLContext` defaults (`DEFAULT_CERT_STORE.set_default_paths`, `VERIFY_PEER`): https://github.com/ruby/openssl/blob/a77ed4b9908e179cea8f018f7e245535301746a8/lib/openssl/ssl.rb
 - OpenSSL environment variables (`SSL_CERT_FILE`, `SSL_CERT_DIR`): https://docs.openssl.org/master/man7/openssl-env/
@@ -295,7 +316,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "37dfa6fa4866443a082544a0d9eb9286f968363ee1cc6a11c2add3df4e0e390a",
+  "body_sha256": "f685afa119a12dc2f0c2255cef8e265735e6ee1ef83826d003eb3a90008a513d",
   "components": {
     "rails": {
       "name": "Rails documentation",

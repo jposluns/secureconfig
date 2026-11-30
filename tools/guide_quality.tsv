@@ -74,7 +74,7 @@ ollama.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	007abcf8c3bd188ad60f5564ce0e5dc652e7310525
 open-webui.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	bd837562596dd63c60e260027b6c4cf2978f3b00a3745afaee78c8de47668f09	2026-11-10	tool	current
 openclaw.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	104b488df3f27e73893a88da1f17271cd84118a05db48bec3a8c574de4c50dbc	2026-11-10	tool	current
 paas.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	c80053b1784c73c55cfb0e4c60cef4335221b867239c1ced727ca5e60f99452b	2026-11-10	tool	current
-php.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	dc18d8ab3a38e02187597e1298aa38caec2eb3e1d84ce5f49b60536393959cc8	2026-11-10	tool	current
+php.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	9812dba159400a8acc1ecb3784df52d05d9ede4bccb185c6496887ef4047ccc2	2026-11-10	tool	current
 pocketbase.md	C	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	107d244c62af66bd63dbcde4e6a790ba50f6e26a296e730ee2a661785bdb68c4	2026-11-10	tool	current
 postgresql.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	96d41b65691dad05ee156a0a3adb8f0ca771ecb3d39fb83eb896656d51c16e62	2026-11-10	tool	current
 python.md	S	PARTIAL(M1)	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	950f121c485c1c87d322410f132a72d91170fbc516e984d4a51def6e32589cbe	2026-11-10	tool	current
@@ -83,7 +83,7 @@ ray.md	S	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	0d05eb7d0ab1b9b1509920bb42081eed43e
 realtime-voice-infra.md	C	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	f65e69220dca391a9b37e63a3abe56505a0542b86715f068b4328ff9e2174e8c	2026-11-10	tool	current
 realtime-webhooks.md	X	P	?	?	?	P	?	?	?	?	?	SOLID	0f12ab65dcefe12b18bdde052d355bcbc7a836838d1772f6ed17243c779a3297	2026-11-10	tool	current
 redis.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	8e3651197597396572e2b60c21ab317c90a2be9d62a0dc613cfaedfc892d98ad	2026-11-10	tool	current
-ruby.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	37dfa6fa4866443a082544a0d9eb9286f968363ee1cc6a11c2add3df4e0e390a	2026-11-10	tool	current
+ruby.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	f685afa119a12dc2f0c2255cef8e265735e6ee1ef83826d003eb3a90008a513d	2026-11-10	tool	current
 search-engines.md	C	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	595c0e1a7952534468da4908c02852e6ad8dad760a9390c2acba3e5c80543682	2026-11-10	tool	current
 secrets.md	X	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	93d96bdc29508d29835f7d8915dec7bd0859502b437d8d38a8656006d44c38b7	2026-11-10	tool	current
 self-hosted-ci-runners.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	3e22cf0ca2bfde15377350506e2a39d326d532de5abdc18d3e230623de56044a	2026-11-10	tool	current

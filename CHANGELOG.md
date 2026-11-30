@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-30
 
+- `ruby.md` and `php.md` snippets now carry notes naming the gem, Composer package or PHP extension each uses and its `require` or `use` lines. Install lines appear only where a cited page shows one: Puma, Sidekiq and Devise. Rails, Laravel and the PHP curl extension get none, and Sources cite each page used (#1514)
 - `nextjs.md` now names the package and release each snippet's third-party import needs, citing npm registry entries and quoting any install line a cited page shows. The jose and better-auth notes give none. `frontend-frameworks.md` says its Nuxt snippet has no import line and needs no install line, reading `defineEventHandler` as a Nuxt auto import (#1511)
 - Seven more guides' Verify blocks now refuse a non-ASCII host or URL with exit 2 before probing, asking for its ASCII (`xn--`) form. File paths, passwords, keys, topics and other values that are not hosts carry C5 waivers instead. rabbitmq.md and vector-databases.md follow in a later family (#1510).
 - In `cloud-firewalls.md`, 7 rendered lines and the claim-JSON twins of the 2 RDP claims among them no longer say how their sources were collected. They now say "cited" where they said `fetched`. Every fact, URL, page reference, date and qualifier is kept. (#1509)
