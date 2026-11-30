@@ -43,9 +43,12 @@ def gate_case(gate, name, violation):
         git(root, "init", "-q")
         (root / "tools").mkdir()
         for module in (*GATES, "_walk", "_markdown", "_reason", "_standards", "_gen_common",
-                       "version_basis"):
+                       "version_basis", "check_guide_quality"):
             shutil.copyfile(TOOLS / (module + ".py"), root / "tools" / (module + ".py"))
         write(root, "guide.md", "# Guide\n\n```bash\necho ok\n```\n")
+        # The prose gate scopes its collection-wording rule to enrolled guides and fails
+        # closed without the list, so the fixture enrols its one guide.
+        write(root, "tools/version_basis_guides.txt", "guide.md\n")
         write(root, "site/index.html", "<!doctype html><title>T</title><p>ok</p>")
         write(root, ".github/workflows/check.yml",
               "steps:\n  - uses: actions/checkout@" + "a" * 40 + "  # v1.2.3\n")
