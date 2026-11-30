@@ -9,7 +9,7 @@ bi-dashboards.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	0d1bbda5cf7c19ba30e1581c7592e094071
 caddy.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	828765747d3cfc2261107c91a0aa91e9452c082132eb48bb43d0c2e8851012e7	2026-11-10	tool	current
 chat-uis.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	db19a9fa53c158dd4129ba274cc72219ae742497b4a8bf7b2e86bafd274777ad	2026-11-10	tool	current
 clickhouse.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	c7b340454d96cdcbe60e5d8c5b0340751b6b4b1019553d3163645bbcfadb1823	2026-11-10	tool	current
-cloud-firewalls.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	466740089712ed353ed50c934f4278a0401533ec83704ca772d8666f26b5ac38	2026-11-10	tool	current
+cloud-firewalls.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	4054f02b23459370fa87ef3cef55be945f8a901d17750423ab38f9f93ee04344	2026-11-10	tool	current
 cloud-identity-proxies.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	b4c7dfd4099c0cbe0d4c35bbc41a40a0e7590a878c5b3203e66008319ec9ca78	2026-11-10	tool	current
 cloudflare.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	92329cd9c3a5b85d3036c8d6f0c15daa81754627abbc5b5aa66a143cf47ba200	2026-11-10	tool	current
 code-server.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	a1835d6ff4a8607f5ebceb9773e8ca77095b9e12cb56a73f41411b09da8b8124	2026-11-10	tool	current
