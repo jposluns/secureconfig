@@ -65,8 +65,8 @@ gate admits exactly one X-Robots-Tag, `noindex` under /advisories/*, which keeps
 advisory pages out of search; removing it, giving it another value, duplicating it, detaching it, or
 any X-Robots-Tag under another rule or under /* fails. A comment between the rule and its headers
 passes, as Cloudflare allows.
-X-Frame-Options, Permissions-Policy and Cross-Origin-Opener-Policy each fail when missing or
-changed, and X-Frame-Options also when set twice, set only under a narrower rule or detached;
+X-Frame-Options, Permissions-Policy and Cross-Origin-Opener-Policy each fail when missing, changed
+or detached, and X-Frame-Options also when set twice or set only under a narrower rule;
 X-Content-Type-Options, Referrer-Policy and Strict-Transport-Security fail when set, and
 Referrer-Policy also when detached.
 
@@ -583,9 +583,9 @@ CASES = [
     ("X-Frame-Options only under /guides/*",
      None, edited(HEADERS, XFO_LINE, "") + "\n/guides/*\n" + XFO_LINE, True,
      "sets X-Frame-Options under the rule /guides/*"),
-    ("X-Frame-Options detached under /guides/*",
-     None, HEADERS + "\n/guides/*\n  ! X-Frame-Options\n", True,
-     "detaches X-Frame-Options under /guides/*"),
+    *[(f"{name} detached under /guides/*",
+       None, HEADERS + f"\n/guides/*\n  ! {name}\n", True, f"detaches {name} under /guides/*")
+      for name in ("X-Frame-Options", "Permissions-Policy", "Cross-Origin-Opener-Policy")],
     ("Permissions-Policy removed",
      None, edited(HEADERS, "  Permissions-Policy: ", "  X-Other: "), True,
      "sets Permissions-Policy 0 times"),
@@ -599,13 +599,13 @@ CASES = [
      True, "sets Cross-Origin-Opener-Policy under /* to same-origin-allow-popups"),
     *[(f"{name} set under /*",
        None, edited(HEADERS, XFO_LINE, XFO_LINE + f"  {name}: {value}\n"), True,
-       f"sets or detaches {name.lower()}, {CLOUDFLARE_SENDS}")
+       f"sets or detaches {name}, {CLOUDFLARE_SENDS}")
       for name, value in (("X-Content-Type-Options", "nosniff"),
                           ("Referrer-Policy", "strict-origin-when-cross-origin"),
                           ("Strict-Transport-Security", "max-age=31536000"))],
     ("Referrer-Policy detached under /guides/*",
      None, HEADERS + "\n/guides/*\n  ! Referrer-Policy\n", True,
-     f"sets or detaches referrer-policy, {CLOUDFLARE_SENDS}"),
+     f"sets or detaches Referrer-Policy, {CLOUDFLARE_SENDS}"),
 ]
 
 # Cases carried by run_against arguments rather than page/headers overrides.
