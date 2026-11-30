@@ -57,27 +57,42 @@ fi
 # manifest, icon, lowsrc, dynsrc and profile, each URL in ping and archive, the url= part of a
 # meta content attribute, and each url(...) in a style attribute or style element. A target
 # passes only if it is an in-page anchor or has a scheme, and one that urllib.parse cannot split
-# fails. An http or https URL whose host is github.com, ignoring case, a leading www. and a
-# trailing dot, and whose first two path segments are jposluns and secureconfig in any case is a
-# link into this repository. Its blob/main/ and raw/main/ routes must name a file present in
-# this checkout and its tree/main/ route a directory, after percent-decoding, with the route
-# name in any case and the branch spelled main. An empty path, a leading slash or a .. segment
-# fails. Its other routes, such as another branch or commit, a pull request or the repository
-# itself, pass as URLs with a scheme and are not checked. Any srcset or imagesrcset fails, as
+# fails. A target holding a backslash fails, since a browser reads one as a slash, and so does an
+# http or https URL whose host holds one after percent-decoding (the parser encodes a Markdown
+# backslash), or without exactly two slashes after the scheme or with an empty host. So does
+# an http or https URL whose host, after percent-decoding, holds a character outside ASCII or a
+# label starting xn-- in any case: a browser maps such a host under IDNA, which drops ignorable
+# characters such as a soft hyphen or zero-width space and reads an ideographic full stop as a
+# dot, so the host it reaches may be github.com, and the check refuses the host rather than map
+# every spelling. Any other host is percent-decoded and case-folded, without a leading www. or a
+# trailing dot. A github.com or raw.githubusercontent.com URL whose path, after percent-decoding,
+# holds a character outside ASCII, a backslash, a . or .. segment or an empty segment before its
+# last fails.
+# A github.com URL whose first two path segments are jposluns and secureconfig (or
+# secureconfig.git) in any case is a link into this repository, and so is a
+# raw.githubusercontent.com URL with those segments. Its blob, raw, blame and edit routes on
+# github.com and its raw.githubusercontent.com path must name a file git ls-files lists and the
+# checkout holds, and its tree route a directory holding one, with the route name in any case
+# and the branch spelled main, HEAD, heads/main or refs/heads/main in any case. An empty path or
+# ref fails, and so does a file path ending in a slash. Its other routes, such as another branch
+# or commit, a pull request or the repository itself, pass as URLs with a scheme and are not
+# checked. Any srcset or imagesrcset fails, as
 # does CSS that holds a backslash, @import, image-set( or src(, a url( that does not close, a
 # style element that continues outside the HTML that opens it, and raw HTML that html.parser
 # leaves unfinished, such as a tag still open at the end of the piece. Code spans, fenced code
 # and indented code are code to the parser, so a link-shaped string inside them is not checked.
 # A self-test runs before the bundle is read, so what checks the bundle is the shipped rule. It
 # has at least one mutation for each form, HTML attribute and CSS form named here and for each
-# spelling of a repository link, and clean cases. It reads only the working tree, so it stays
-# offline. The build runs it on its output before writing site/llms-full.txt, and the gate in
+# spelling of a repository link, and clean cases. It reads only the working tree and the list git
+# ls-files gives, so it stays offline; when git cannot list the tracked files, the check fails.
+# The build runs it on its output before writing site/llms-full.txt, and the gate in
 # tools/run_all_checks.sh runs it on the committed file through --check-links, so the build and
 # the gate apply one rule.
 IFS= read -r -d '' certify <<'PY' || true
 import html.parser
 import os
 import re
+import subprocess
 import sys
 from urllib.parse import unquote, urlsplit
 
@@ -86,8 +101,14 @@ from check_verify_marking import ParserUnavailable, gate_parser
 
 SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 REPO = "https://github.com/jposluns/secureconfig"
-# The routes into this repository's main branch that name a path, and what each path must be.
-ROUTES = {"blob": "file", "raw": "file", "tree": "directory"}
+RAW = "https://raw.githubusercontent.com/jposluns/secureconfig"
+# The hosts that serve this repository, its owner and the names it answers to.
+HOSTS = ("github.com", "raw.githubusercontent.com")
+OWNER, NAMES = "jposluns", ("secureconfig", "secureconfig.git")
+# The github.com routes into this repository that name a path, and what each path must be.
+ROUTES = {"blob": "file", "raw": "file", "blame": "file", "edit": "file", "tree": "directory"}
+# The spellings of the main branch GitHub may resolve, as case-folded path segments.
+MAIN = (["main"], ["head"], ["heads", "main"], ["refs", "heads", "main"])
 # HTML attributes whose value is one URL, and those whose value is a space-separated URL list.
 ONE_URL = {
     "href", "xlink:href", "src", "longdesc", "poster", "action", "formaction", "data", "cite",
@@ -181,6 +202,64 @@ MUTATIONS = [
     f"[x]: {REPO}/blob/main/nope-missing.md",
     f'<a href="{REPO}/blob/main/nope-missing.md">x</a>',
     '<a href="HTTP://GitHub.com/jposluns/secureconfig/blob/main/nope-missing.md">x</a>',
+    # Other spellings of a link into this repository (TODO row TP:413).
+    f"[x]({REPO}/blob/HEAD/nope-missing.md)",
+    f"[x]({REPO}/blob/refs/heads/main/nope-missing.md)",
+    f"[x]({REPO}/tree/REFS/Heads/Main/mfa.md/)",
+    f"[x]({REPO}/blame/main/nope-missing.md)",
+    "[x](https://GitHub.com/JPOSLUNS/SECURECONFIG/BLAME/head/nope-missing.md)",
+    f"[x]({REPO}.git/blob/main/nope-missing.md)",
+    f"[x]({RAW}/main/nope-missing.md)",
+    f"[x]({RAW}/refs/heads/main/nope-missing.md)",
+    "[x](https://RAW.GitHubUserContent.com/jposluns/secureconfig/HEAD/nope-missing.md)",
+    f"[x]({RAW}/main/tools/)",
+    '<a href="https:\\\\github.com/jposluns/secureconfig/blob/main/nope-missing.md">x</a>',
+    '<a href="https://github.com\\jposluns/secureconfig/blob/main/nope-missing.md">x</a>',
+    "[x](https:/github.com/jposluns/secureconfig/blob/main/nope-missing.md)",
+    "[x](https:///github.com/jposluns/secureconfig/blob/main/nope-missing.md)",
+    "[x](https:github.com/jposluns/secureconfig/blob/main/nope-missing.md)",
+    "[x](https://github%2Ecom/jposluns/secureconfig/blob/main/nope-missing.md)",
+    '<a href="https://\uff47\uff49\uff54\uff48\uff55\uff42.com/jposluns/secureconfig/blob/main/nope-missing.md">x</a>',
+    "[x](https://github.com/x/../jposluns/secureconfig/blob/main/nope-missing.md)",
+    "[x](https://github.com/%2e/jposluns/secureconfig/blob/main/nope-missing.md)",
+    f"[x]({REPO}/blob/main/./mfa.md)",
+    # Hosts a browser may map to github.com under IDNA, with an ideographic full stop or a
+    # character IDNA ignores, raw, as a character reference, percent-encoded or as a punycode
+    # label, and a GitHub path holding a character outside ASCII. Each fails, even for a file
+    # this checkout tracks.
+    '<a href="https://github\u3002com/jposluns/secureconfig/blob/main/nope-missing.md">x</a>',
+    '<a href="https://github\uff61com/jposluns/secureconfig/blob/main/nope-missing.md">x</a>',
+    '<a href="https://git&shy;hub.com/jposluns/secureconfig/blob/main/nope-missing.md">x</a>',
+    '<a href="https://git&shy;hub.com/jposluns/secureconfig/blob/main/mfa.md">x</a>',
+    '<a href="https://git\u00adhub.com/jposluns/secureconfig/blob/main/nope-missing.md">x</a>',
+    '<a href="https://git\u200bhub.com/jposluns/secureconfig/blob/main/nope-missing.md">x</a>',
+    '<a href="https://git\u2060hub.com/jposluns/secureconfig/blob/main/nope-missing.md">x</a>',
+    '<a href="https://git\ufe0fhub.com/jposluns/secureconfig/blob/main/nope-missing.md">x</a>',
+    "[x](https://git\u00adhub.com/jposluns/secureconfig/blob/main/nope-missing.md)",
+    "[x](https://git%C2%ADhub.com/jposluns/secureconfig/blob/main/nope-missing.md)",
+    "[x](https://github%E3%80%82com/jposluns/secureconfig/blob/main/nope-missing.md)",
+    "[x](https://github%EF%BD%A1com/jposluns/secureconfig/blob/main/nope-missing.md)",
+    "[x](https://git%E2%80%8Bhub.com/jposluns/secureconfig/blob/main/nope-missing.md)",
+    "[x](https://git%E2%81%A0hub.com/jposluns/secureconfig/blob/main/nope-missing.md)",
+    "[x](https://git%EF%B8%8Fhub.com/jposluns/secureconfig/blob/main/nope-missing.md)",
+    "[x](https://xn--github-dja.com/jposluns/secureconfig/blob/main/nope-missing.md)",
+    '<a href="https://XN--GITHUB-DJA.COM/jposluns/secureconfig/blob/main/nope-missing.md">x</a>',
+    '<a href="https://github.com/jpos&shy;luns/secureconfig/blob/main/nope-missing.md">x</a>',
+    "[x](https://github.com/jposluns/secure%E2%80%8Bconfig/blob/main/nope-missing.md)",
+    # A Markdown backslash the parser percent-encodes, in the host and in a GitHub path.
+    "[x](https://github.com\\jposluns/secureconfig/blob/main/nope-missing.md)",
+    "<https://github.com\\jposluns/secureconfig/blob/main/nope-missing.md>",
+    "[x](https://github.com/jposluns/secureconfig/blob/main\\nope-missing.md)",
+    f"[x]({REPO}/edit/main/nope-missing.md)",
+    f"[x]({REPO}/blob/heads/main/nope-missing.md)",
+    # An empty owner or repository, a file path ending in a slash and an untracked path (TP:418).
+    # A checkout's .git is a file or a directory and git never tracks it.
+    "[x](https://github.com//jposluns/secureconfig/blob/main/nope-missing.md)",
+    "[x](https://github.com/jposluns//secureconfig/blob/main/nope-missing.md)",
+    f"[x]({REPO}/blob/main/mfa.md/)",
+    f"[x]({REPO}/blob/main/.git)",
+    f"[x]({REPO}/tree/main/.git)",
+    f"[x]({REPO}/blob/)",
 ]
 CLEAN = [
     f"[x]({REPO}/blob/main/mfa.md)",
@@ -204,6 +283,13 @@ CLEAN = [
     'Text.\n\n    [x](mfa.md)\n    <a href="mfa.md">x</a>',
     '<!-- <a href="mfa.md">x</a> -->',
     '<a id="ai-assistant-prompt"></a>',
+    f"[x]({REPO}/blob/HEAD/mfa.md) and [y]({REPO}/blob/refs/heads/main/mfa.md)",
+    f"[x]({REPO}/blame/main/mfa.md) and [y]({REPO}.git/tree/main/tools/)",
+    f"[x]({RAW}/main/mfa.md) and [y]({RAW}/refs/heads/main/tools/_markdown.py)",
+    f"[x]({RAW}/0123abc/nope-missing.md) and [y]({REPO}/commits/main/nope-missing.md)",
+    "[x](https://github.com/) and [y](https://github.com/other/repo/blob/main/nope-missing.md)",
+    '[x](https://example.com/caf%C3%A9) and <a href="https://example.com/caf\u00e9">y</a>',
+    f"[x]({REPO}/edit/main/mfa.md) and [y]({REPO}/tree/heads/main/tools/)",
 ]
 
 
@@ -286,23 +372,85 @@ def verdict(form, target):
         return f"{form} is never certified", False
     if target.startswith("#"):
         return None, False
+    if "\\" in target:
+        return f'{form} target "{target}" holds a backslash, which a browser reads as a slash', False
     try:
         parts = urlsplit(target)
-        host = (parts.hostname or "").casefold().rstrip(".").removeprefix("www.")
+        host = host_of(parts.netloc)
     except ValueError:
         return f'{form} target "{target}" cannot be split as a URL', False
-    segments = parts.path.split("/")
-    owner, repo, route, ref = [unquote(segment) for segment in segments[1:5] + ["", "", "", ""]][:4]
-    if (parts.scheme in ("http", "https") and host == "github.com" and owner.casefold() == "jposluns"
-            and repo.casefold() == "secureconfig" and route.casefold() in ROUTES and ref == "main"):
-        what, path = ROUTES[route.casefold()], unquote("/".join(segments[5:])).rstrip("/")
-        found = os.path.isdir(path) if what == "directory" else os.path.isfile(path)
-        if not path or path.startswith("/") or ".." in path.split("/") or not found:
-            return f"{form} {target} names no {what} in this checkout", True
-        return None, True
-    if SCHEME.match(target):
+    web = parts.scheme in ("http", "https")
+    if web and host is None:
+        return (f'{form} target "{target}" has a host holding a character outside ASCII or a '
+                "punycode label, which a browser may map to another host"), False
+    if web and "\\" in host:
+        return (f'{form} target "{target}" has a host holding an encoded backslash, which the '
+                "text shows as a backslash a browser reads as a slash"), False
+    after = target[len(parts.scheme) + 1:]
+    if web and (not after.startswith("//") or after.startswith("///") or not host):
+        return f'{form} target "{target}" needs exactly two slashes and a host after its scheme', False
+    if not web or host not in HOSTS:
+        if SCHEME.match(target):
+            return None, False
+        return f'{form} target "{target}" is not absolute, a scheme or an in-page anchor', False
+    decoded = unquote(parts.path)
+    if not decoded.isascii() or "\\" in decoded:
+        return f"{form} {target} has a GitHub path holding a character outside ASCII or a backslash", False
+    segments = decoded.split("/")[1:]
+    if any(segment in (".", "..") for segment in segments) or "" in segments[:-1]:
+        return f"{form} {target} has a dot or empty segment, which a browser may resolve elsewhere", False
+    owner, repo = [s.casefold() for s in (segments + ["", ""])[:2]]
+    if owner != OWNER or repo not in NAMES:
         return None, False
-    return f'{form} target "{target}" is not absolute, a scheme or an in-page anchor', False
+    rest = segments[2:]
+    if host == "github.com":
+        if not rest or rest[0].casefold() not in ROUTES:
+            return None, False
+        what, rest = ROUTES[rest[0].casefold()], rest[1:]
+    else:
+        what = "file"
+    ref = next((len(m) for m in MAIN if [s.casefold() for s in rest[:len(m)]] == m), None)
+    if ref is None:
+        if not rest or not rest[0]:
+            return f"{form} {target} names no ref", True
+        return None, False
+    path = rest[ref:]
+    if what == "directory" and path[-1:] == [""]:
+        path = path[:-1]
+    path = "/".join(path)
+    found = path in DIRS and os.path.isdir(path) if what == "directory" else (
+        path in FILES and os.path.isfile(path))
+    if not path or "" in path.split("/") or not found:
+        return f"{form} {target} names no {what} git tracks in this checkout", True
+    return None, True
+
+
+def host_of(netloc):
+    """The host in a netloc, percent-decoded and case-folded, without user information, port,
+    trailing dot or leading www., or None when it holds a character outside ASCII or a label
+    starting xn--: a browser maps such a host under IDNA, so it may reach github.com."""
+    host = unquote(netloc.rpartition("@")[2])
+    if not host.isascii():
+        return None
+    host = host.casefold()
+    host = host if host.startswith("[") else host.partition(":")[0]
+    if any(label.startswith("xn--") for label in host.split(".")):
+        return None
+    return host.rstrip(".").removeprefix("www.")
+
+
+def tracked():
+    """The files git ls-files lists for this checkout, and every directory that holds one."""
+    try:
+        done = subprocess.run(["git", "ls-files", "-z"], capture_output=True, check=False)
+    except OSError as exc:
+        sys.exit(f"the link check needs git ls-files to list the tracked files: {exc}")
+    if done.returncode:
+        cause = " ".join(done.stderr.decode("utf-8", "replace").split())
+        sys.exit(f"the link check needs git ls-files to list the tracked files: {cause}")
+    files = set(done.stdout.decode("utf-8", "surrogateescape").split("\0")) - {""}
+    dirs = {"/".join(f.split("/")[:n]) for f in files for n in range(1, f.count("/") + 1)}
+    return files, dirs
 
 
 def check(text):
@@ -337,6 +485,7 @@ except Exception as exc:  # noqa: BLE001  any failure to load the parser leaves 
              f"tools/requirements-gates.txt and the installed markdown-it-py and mdurl: {cause}")
 for parser in PARSERS:
     parser.options["inline_definitions"] = True
+FILES, DIRS = tracked()
 problems = []
 for case in MUTATIONS:
     if not check(case)[0]:
@@ -386,9 +535,12 @@ python3 tools/version_basis.py --check
 # line at a time, so it does not handle every form the parser does, such as a relative HTML
 # attribute or a definition whose label spans lines. The link check above therefore runs on the
 # built text before it replaces site/llms-full.txt, and any target it cannot certify fails the
-# build. The build also parses each guide before and after the rewrite and fails if any code
-# span, code block or raw HTML changed, so a line the rewrite reads as prose but the parser reads
-# as code is refused rather than altered.
+# build. Each target the line rewrite finds is first replaced by a numbered marker, and the
+# parser decides: a marker that is the whole destination of a link, image or definition becomes
+# the absolute URL, and any other, in prose, a code span that spans lines, indented code or raw
+# HTML, is put back as written. The build then parses each guide before and after the rewrite and
+# fails if anything but a relative link destination changed, or if any code span, code block or
+# raw HTML changed, so a misread line is refused rather than altered.
 IFS= read -r -d '' absolutize <<'PY' || true
 import os
 import posixpath
@@ -408,7 +560,12 @@ INLINE = re.compile(r"(\]\([ \t]*)(?:<([^<>\n]*)>|([^\s<>()]+)(?=[ \t]|\)))")
 # A link reference definition at the start of a line, inside a block quote or list item or not.
 DEFINE = re.compile(r"^([ \t>]*(?:(?:[-+*]|\d{1,9}[.)])[ \t]+)*\[[^\]]+\]:[ \t]*)(?:<([^<>\n]*)>|(\S+))")
 LITERAL = ("code_inline", "code_block", "fence", "html_inline", "html_block")
+# The marker that stands for a found target until the parser says whether it is a destination.
+SENTINEL = "llmsfullrewritetarget"
+MARK = re.compile(SENTINEL + r"(\d+)z")
+DESTINATION = {"link_open": "href", "image": "src"}
 name = sys.argv[1]
+targets = []
 
 
 def absolute(target):
@@ -428,8 +585,10 @@ def absolute(target):
 def swap(match):
     head, angled, bare = match.groups()
     target = bare if angled is None else angled
-    if not KEEP.match(target):
-        target = absolute(target)
+    if KEEP.match(target):
+        return match.group(0)
+    targets.append(target)
+    target = f"{SENTINEL}{len(targets) - 1}z"
     return head + (target if angled is None else f"<{target}>")
 
 
@@ -457,15 +616,43 @@ def rewrite(line):
     return "".join(out)
 
 
-def literal(text):
-    """The text of each code span, code block and piece of raw HTML, in order."""
+def tokens(text):
+    """Every token of some Markdown, children after their parent, in order."""
     found, pending = [], list(reversed(parser.parse(text)))
     while pending:
         token = pending.pop()
-        if token.type in LITERAL:
-            found.append((token.type, token.content))
+        found.append(token)
         pending.extend(reversed(token.children or []))
     return found
+
+
+def destination(token):
+    """The destination of a link, image or definition token, or None for any other token."""
+    if token.type == "definition":
+        return token.meta.get("url", "")
+    return token.attrs.get(DESTINATION[token.type], "") if token.type in DESTINATION else None
+
+
+def literal(found):
+    """The text of each code span, code block and piece of raw HTML, in order."""
+    return [(token.type, token.content) for token in found if token.type in LITERAL]
+
+
+def shape(found):
+    """Each token without its destination or source text, and the destinations, in order."""
+    rest, ends = [], []
+    for token in found:
+        end = destination(token)
+        if end is not None:
+            ends.append(end)
+        attrs, meta = dict(token.attrs or {}), dict(token.meta or {})
+        attrs.pop(DESTINATION.get(token.type), None)
+        if token.type == "definition":
+            meta.pop("url", None)
+        content = "" if token.type in ("inline", "definition") else token.content
+        rest.append((token.type, token.tag, token.nesting, token.map, token.markup, token.info,
+                     content, sorted(map(repr, attrs.items())), sorted(map(repr, meta.items()))))
+    return rest, ends
 
 
 # As in the link check, a parser that cannot be loaded at all is refused in one line naming the
@@ -478,15 +665,31 @@ except Exception as exc:  # noqa: BLE001  any failure to load the parser stops t
     cause = " ".join(f"{type(exc).__name__}: {exc}".split())
     sys.exit(f"{name}: the build needs the pinned parser, which cannot be loaded from "
              f"tools/requirements-gates.txt and the installed markdown-it-py and mdurl: {cause}")
+parser.options["inline_definitions"] = True
 fences = Fences()
 source = sys.stdin.buffer.read().decode("utf-8")
+if SENTINEL in source:
+    sys.exit(f"{name}: the text holds {SENTINEL}, which the rewrite uses to mark link targets")
 lines = source.split("\n")
 for i, line in enumerate(lines):
     if not fences.feed(line) and not fences.inside:
         lines[i] = rewrite(line)
-result = "\n".join(lines)
-if literal(result) != literal(source):
+marked = "\n".join(lines)
+# A marker that is a whole destination is a link; any other is prose or code, put back as written.
+links = set()
+for token in tokens(marked):
+    found = MARK.fullmatch(destination(token) or "")
+    if found:
+        links.add(int(found.group(1)))
+result = MARK.sub(lambda found: (absolute if int(found.group(1)) in links else str)(
+    targets[int(found.group(1))]), marked)
+before, after = tokens(source), tokens(result)
+if literal(after) != literal(before):
     sys.exit(f"{name}: the rewrite changed a code span, code block or raw HTML, which must stay as written")
+(rest, old), (rest_after, new) = shape(before), shape(after)
+if rest != rest_after or len(old) != len(new) or any(
+        a != b and (KEEP.match(a) or not b.startswith(f"{BASE}/")) for a, b in zip(old, new)):
+    sys.exit(f"{name}: the rewrite changed more than relative link destinations, which it must not")
 sys.stdout.buffer.write(result.encode("utf-8"))
 PY
 
