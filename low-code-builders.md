@@ -275,8 +275,9 @@ At v3.46.0, each user has at most one API key: generating a key stores it in tha
 Windmill runs scripts in Python, TypeScript, Go, Bash and more on its workers, so a Windmill login is
 code execution on your worker hosts. The server listens on port 8000 on every interface by default
 (`DEFAULT_SERVER_BIND_ADDR` is `0.0.0.0`; `SERVER_BIND_ADDR` changes it when you run the binary). In the
-vendor's Compose file the server only `expose`s 8000 to the Compose network, and the bundled Caddy
+vendor's [Compose file](https://raw.githubusercontent.com/windmill-labs/windmill/v1.864.1/docker-compose.yml) the server `expose`s 8000 and 2525 to the Compose network, and the bundled Caddy
 publishes `80:80` and `25:25` on every host interface, so port 80 is where the login page is reachable.
+The vendor's [Caddyfile](https://raw.githubusercontent.com/windmill-labs/windmill/v1.864.1/Caddyfile) has a `layer4` route on `:25` whose proxy has `upstream windmill_server:2525`, so the published port 25 reaches the server's 2525 (this guide's reading).
 A fresh database has one password user, `admin@windmill.dev`, a super admin whose password is
 `changeme`; the README gives them as the default credentials.
 
@@ -1065,6 +1066,8 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Windmill v1.864.1 server defaults: https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/src/main.rs
 - Windmill v1.864.1 worker (`DISABLE_NSJAIL`): https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/windmill-worker/src/worker.rs
 - Windmill v1.864.1 Compose file: https://github.com/windmill-labs/windmill/blob/v1.864.1/docker-compose.yml
+- Windmill v1.864.1 Compose file, raw (`windmill_server` `expose`s 8000 and 2525; checked November 2026): https://raw.githubusercontent.com/windmill-labs/windmill/v1.864.1/docker-compose.yml
+- Windmill v1.864.1 Caddyfile (`layer4` route on `:25` to `windmill_server:2525`; checked November 2026): https://raw.githubusercontent.com/windmill-labs/windmill/v1.864.1/Caddyfile
 - Windmill v1.864.1 worker sandbox check (`is_sandboxing_enabled`; checked November 2026): https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/windmill-worker/src/worker.rs#L1084-L1086
 - Windmill v1.864.1 Dockerfile (`nsjail` binary copied into the image; checked November 2026): https://github.com/windmill-labs/windmill/blob/v1.864.1/Dockerfile#L360
 - Windmill v1.864.1 threat model (outbound network from user code unrestricted by default; checked November 2026): https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/THREAT_MODEL.md#L140
@@ -1194,7 +1197,7 @@ Claims (full source mapping in the JSON block below):
 - budibase-seed (REASONED; budibase): Guide advice: claim admin before exposure, manually or with BB_ADMIN_USER_EMAIL/BB_ADMIN_USER_PASSWORD. Startup attempts seeding only with SELF_HOSTED truthy, MULTI_TENANCY falsy and both values non-empty; in tenancy.getTenantId() context, it calls createAdminUser when the admin checklist is not checked OR the email does not exist, with hashPassword/requirePassword/skipPasswordValidation true.
 - windmill-code (REASONED; windmill): Workers execute user scripts; a login enables code execution on worker hosts.
 - windmill-bind (REASONED; windmill): Default 0.0.0.0:8000; SERVER_BIND_ADDR changes binary binding. Default wildcard bind was not observed.
-- windmill-compose (REASONED; windmill): Compose exposes server 8000 internally; Caddy publishes 80/25 on all host interfaces. Guide advice: bind publications privately. Container loopback cutting Caddy off is inferred.
+- windmill-compose (REASONED; windmill): Compose exposes server 8000 and 2525 internally; Caddy publishes 80/25 on all host interfaces, and its `:25` route reaches 2525. Guide advice: bind publications privately. Container loopback cutting Caddy off is inferred.
 - windmill-sandbox (REASONED; windmill): DISABLE_NSJAIL defaults true; sandboxing is not enabled by default.
 - windmill-privileged (REASONED; windmill): Shipped worker uses privileged=true.
 - windmill-smtp (REASONED; windmill): Port 25 serves email triggers. Guide advice: do not publish unless used.
@@ -1260,7 +1263,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "45f929022dcdb52f9516d3e3e814ebf25c9af611bef79bff414cde88bb45faa6",
+  "body_sha256": "72b648e8cc31e6df106e3d4aae374cbbd0cb6b804114e1e66779de1265ed36f5",
   "components": {
     "nocodb": {
       "name": "NocoDB",
@@ -1483,6 +1486,8 @@ Claims (full source mapping in the JSON block below):
         "s9186f1630378": "https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/src/main.rs",
         "s6a71d3938c7a": "https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/windmill-worker/src/worker.rs",
         "s6a7eeac413b7": "https://github.com/windmill-labs/windmill/blob/v1.864.1/docker-compose.yml",
+        "sae884d4c3429": "https://raw.githubusercontent.com/windmill-labs/windmill/v1.864.1/docker-compose.yml",
+        "s56dfe8415450": "https://raw.githubusercontent.com/windmill-labs/windmill/v1.864.1/Caddyfile",
         "sdcc9601405df": "https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/migrations/20220123221903_first.up.sql",
         "s8927ade6b336": "https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/migrations/20220816185849_remove_non_admin_users.up.sql",
         "s197472c83650": "https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/windmill-common/src/login_rate_limit.rs",
@@ -1708,7 +1713,7 @@ Claims (full source mapping in the JSON block below):
     "budibase-seed": {"text": "Guide advice: claim admin before exposure, manually or with BB_ADMIN_USER_EMAIL/BB_ADMIN_USER_PASSWORD. Startup attempts seeding only with SELF_HOSTED truthy, MULTI_TENANCY falsy and both values non-empty; in tenancy.getTenantId() context, it calls createAdminUser when the admin checklist is not checked OR the email does not exist, with hashPassword/requirePassword/skipPasswordValidation true.", "components": ["budibase"], "sources": ["budibase:saef5b25a8f2f", "budibase:s7c48a35c5ba4", "budibase:sbe9669fee3b8", "budibase:s764d9142f68c"], "status": "REASONED"},
     "windmill-code": {"text": "Workers execute user scripts; a login enables code execution on worker hosts.", "components": ["windmill"], "sources": ["windmill:s3934703e8ba2", "windmill:s6a71d3938c7a"], "status": "REASONED"},
     "windmill-bind": {"text": "Default 0.0.0.0:8000; SERVER_BIND_ADDR changes binary binding. Default wildcard bind was not observed.", "components": ["windmill"], "sources": ["windmill:s9186f1630378"], "status": "REASONED"},
-    "windmill-compose": {"text": "Compose exposes server 8000 internally; Caddy publishes 80/25 on all host interfaces. Guide advice: bind publications privately. Container loopback cutting Caddy off is inferred.", "components": ["windmill"], "sources": ["windmill:s6a7eeac413b7"], "status": "REASONED"},
+    "windmill-compose": {"text": "Compose exposes server 8000 and 2525 internally; Caddy publishes 80/25 on all host interfaces, and its `:25` route reaches 2525. Guide advice: bind publications privately. Container loopback cutting Caddy off is inferred.", "components": ["windmill"], "sources": ["windmill:s6a7eeac413b7", "windmill:sae884d4c3429", "windmill:s56dfe8415450"], "status": "REASONED"},
     "windmill-sandbox": {"text": "DISABLE_NSJAIL defaults true; sandboxing is not enabled by default.", "components": ["windmill"], "sources": ["windmill:s6a71d3938c7a"], "status": "REASONED"},
     "windmill-privileged": {"text": "Shipped worker uses privileged=true.", "components": ["windmill"], "sources": ["windmill:s6a7eeac413b7"], "status": "REASONED"},
     "windmill-smtp": {"text": "Port 25 serves email triggers. Guide advice: do not publish unless used.", "components": ["windmill"], "sources": ["windmill:s6a7eeac413b7"], "status": "REASONED"},
