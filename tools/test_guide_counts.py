@@ -11,16 +11,16 @@ The README cases pin how HTML is read, by blank_comment_blocks() in tools/_verif
 rule SKILL.md's count is read by. A whole HTML comment that stands as an HTML block of its own
 outside any list item or block quote is removed before the count sentence is matched, so a stale
 copy inside one neither counts nor fails. Any other raw HTML is refused in one line naming the
-first line of the block, or the table row, that holds it: an inline comment, a comment in a block quote, a comment
-inside another HTML block, an inline HTML tag, and a "<!--" in a quoted attribute of a tag that
-opens an HTML block. A "<!--" the parser does not read as HTML (in a code span, a fenced or
-indented code block, a link destination, a reference definition or after a backslash) is kept as
-text, so a count sentence between it and a later "-->" is still read, and a stale copy there is
-found. So is one in a table cell past the header's columns, which the parser drops unread, since
-nothing is removed there. The README cases need the pinned parser;
-where it is absent or another version they are skipped and counted in a "skip" line naming the
-reason. One case runs on every host: a copy of the tools whose lock pins a markdown-it-py version
-other than the installed one must fail the gate in one line naming the parser.
+first line of the block, or the table row, that holds it: an inline comment, a comment in a block
+quote, a comment inside another HTML block, an inline HTML tag, and a "<!--" in a quoted attribute
+of a tag that opens an HTML block. A "<!--" the parser does not read as HTML (in a code span, a
+fenced or indented code block, a link destination, a reference definition or after a backslash) is
+kept as text, so a count sentence between it and a later "-->" is still read, and a stale copy
+there is found. So is one in a table cell past the header's columns, which the parser drops unread,
+since nothing is removed there. The README cases need the pinned parser; where it is absent or
+another version they are skipped and counted in a "skip" line naming the reason. One case runs on
+every host: a copy of the tools whose lock pins a markdown-it-py version other than the installed
+one must fail the gate in one line naming the parser.
 """
 import shlex
 import shutil

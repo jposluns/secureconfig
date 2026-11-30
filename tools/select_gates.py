@@ -71,8 +71,9 @@ ALL = "ALL"
 # path in the checkout, and the export-lists check holds every tracked path to the allowlist.
 ANY_PATH = ("secrets", "local-links", "llms-full-links", "export-lists")
 # The gates that read Markdown wherever it is tracked (each skips some directories of its own).
-MARKDOWN = ("bare-urls", "verify-tls", "guard-conventions", "unfiltered-ss", "prose-conventions",
-            "shell-blocks", "bracket-ranges", "pinned-citations", "placeholders", "aiqt-baseline")
+MARKDOWN = ("bare-urls", "verify-tls", "guard-conventions", "unfiltered-ss", "listener-scheme",
+            "prose-conventions", "shell-blocks", "bracket-ranges", "pinned-citations",
+            "placeholders", "aiqt-baseline")
 # The generated site and what checks or builds it, site/llms.txt and site/llms-full.txt included.
 SITE = ("copy-buttons", "baseline-pin", "palette", "overflow", "site-build", "install-blocks",
         "site-draft", "pages-build", "site-csp", "security-txt", "sitemap", "guide-wiring", "guide-categories",

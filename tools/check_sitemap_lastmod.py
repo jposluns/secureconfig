@@ -27,9 +27,9 @@ WHAT IT CHECKS, reading only local git objects and the working tree:
     for an edited page. After the commit, CI applies the `%cs` rule: if the recorded committer
     date (in the committer's own offset) differs from the `lastmod`, for example because the
     commit was made on a later day or in an offset whose date differs, CI fails until the
-    `lastmod` is set to it. The
-    check reads git's own status, so a file a contributor marked assume-unchanged or skip-worktree
-    shows no change and is dated as committed; that deliberate mark is outside this check;
+    `lastmod` is set to it. The check reads git's own status, so a file a contributor marked
+    assume-unchanged or skip-worktree shows no change and is dated as committed; that deliberate
+    mark is outside this check;
   - for a page with no such change, the `lastmod` equals `git log -1 --format=%cs -- <page>`: the
     committer date, in the offset the committer recorded, of the last commit that changed the
     file, which CI checks on the committed tree. A mismatch names the page, the commit, both dates
