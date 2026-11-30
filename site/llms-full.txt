@@ -35644,10 +35644,13 @@ Use Bash and paste whole guarded blocks. Substitute inside the single quotes on 
 
 ```bash
 # Accounts and roles; no RabbitMQ/Erlang broker, clients or peer fixtures. Expected outcomes and vendor sources are recorded in this section.
-sudo rabbitmqctl list_users
-sudo rabbitmqctl list_user_permissions 'app'
-sudo rabbitmqctl list_permissions -p 'app-prod'
-sudo rabbitmqctl list_vhosts
+(                                       # a subshell, so the guard's exit 2 ends only the subshell
+  command -v sudo >/dev/null || { echo "sudo is not installed here; not listing anything"; exit 2; }
+  sudo rabbitmqctl list_users
+  sudo rabbitmqctl list_user_permissions 'app'
+  sudo rabbitmqctl list_permissions -p 'app-prod'
+  sudo rabbitmqctl list_vhosts
+)
 ```
 
 Compare the exposed state's unrestricted `/` grant and excessive operator privileges with the fixed state: `app` has only the intended `app-prod` grant, `observer` has `monitoring` without `administrator` and three `^$` patterns, and `guest` is absent. A failed listing proves nothing. The block exits with status 2, before listing anything, when `sudo` is missing, and otherwise with the status of its last listing. Confirm an existing ungranted vhost for the protocol test below; do not substitute a nonexistent vhost. The [CLI permission commands](https://www.rabbitmq.com/docs/man/rabbitmqctl.8) expose these records; checks 4 and 6 test their effect.
@@ -35756,15 +35759,22 @@ From an allowed CLI host with its owner-only matching cookie file, also require 
 )
 ```
 
+The fence exits with status 2, before probing, when a guard refuses, including a missing `sudo`, and otherwise with the status of the ping.
+
 On the broker itself, confirm that the retained HTTP management listener works with authentication:
 
 ```bash
 # Loopback management control; no RabbitMQ/Erlang broker, clients or peer fixtures. Expected outcomes and vendor sources are recorded in this section.
-curl -q -g --noproxy '*' --connect-timeout 5 --max-time 20 \
-  -sS --user observer -o /dev/null \
-  -w 'loopback http=%{http_code} exit=%{exitcode} err=%{errormsg}\n' \
-  'http://127.0.0.1:15672/api/overview'
+(                                       # a subshell, so the guard's exit 2 ends only the subshell
+  command -v curl >/dev/null || { echo "curl is not installed here; not probing"; exit 2; }
+  curl -q -g --noproxy '*' --connect-timeout 5 --max-time 20 \
+    -sS --user observer -o /dev/null \
+    -w 'loopback http=%{http_code} exit=%{exitcode} err=%{errormsg}\n' \
+    'http://127.0.0.1:15672/api/overview'
+)
 ```
+
+The fence exits with status 2, before probing, when `curl` is missing, and otherwise with curl's status.
 
 The exposed state accepts prohibited external connections; the fixed state refuses them while the allowed private ports connect and the loopback API returns HTTP 200. Pair these TCP controls with the authenticated API and AMQP checks below. Public and private targets must identify the same broker; do not reuse one split-DNS hostname for both. DNS/routing errors, a dead service, or an unidentified endpoint make a failure inconclusive.
 
@@ -36052,8 +36062,11 @@ Run section 1's reduced export and compare it with a private untransformed expor
 
 ```bash
 # Distribution TLS; no RabbitMQ/Erlang broker, clients or peer fixtures. Expected outcomes and vendor sources are recorded in this section.
-sudo rabbitmq-diagnostics --longnames -n rabbit@node1.internal ping
-sudo rabbitmqctl --longnames -n rabbit@node1.internal cluster_status
+(                                       # a subshell, so the guard's exit 2 ends only the subshell
+  command -v sudo >/dev/null || { echo "sudo is not installed here; not probing"; exit 2; }
+  sudo rabbitmq-diagnostics --longnames -n rabbit@node1.internal ping
+  sudo rabbitmqctl --longnames -n rabbit@node1.internal cluster_status
+)
 ```
 
 With plaintext distribution a plaintext CLI authenticates; with TLS required, a plaintext CLI connection fails on the transport, while a CLI given the matching `RABBITMQ_CTL_ERL_ARGS` succeeds, and a CLI presenting a missing or untrusted client certificate is rejected. Two configured nodes must form a cluster over the selected TLS transport, and a plaintext node must not join. Correlate a failure with the TLS logs; a wrong cookie, bad DNS, or a stopped node is inconclusive, and `ping` and `cluster_status` alone do not prove every peer link is encrypted. The block exits with status 2, before probing, when `sudo` is missing, and otherwise with the status of `cluster_status`. See the [inter-node TLS guide](https://www.rabbitmq.com/docs/clustering-ssl).
@@ -36062,7 +36075,10 @@ With plaintext distribution a plaintext CLI authenticates; with TLS required, a 
 
 ```bash
 # Topic routing-key authorization; no RabbitMQ/Erlang broker, clients or peer fixtures. Expected outcomes and vendor sources are recorded in this section.
-sudo rabbitmqctl list_topic_permissions -p 'app-prod'
+(                                       # a subshell, so the guard's exit 2 ends only the subshell
+  command -v sudo >/dev/null || { echo "sudo is not installed here; not listing anything"; exit 2; }
+  sudo rabbitmqctl list_topic_permissions -p 'app-prod'
+)
 ```
 
 As the `app` user with publisher confirms, publish to `tenant1.created` and to `tenant2.created`, and bind a queue with each routing key, then repeat with `#` and `tenant1.#`. With no topic permission every publish and binding succeeds; with the section 7 permission `tenant1.created` succeeds while `tenant2.created`, `#`, and `tenant1.#` are refused with a broker-attributed `ACCESS_REFUSED`. Require that broker refusal rather than a client-side timeout; the listing shows the stored policy, not enforcement. The block exits with status 2, before listing anything, when `sudo` is missing. Also test the exchange-to-exchange bypass across both grants. Under the baseline grant, where the `app` user can declare exchanges, it declares its own exchange, binds it to `app.shared.topic` with `tenant2.created`, and publishes through it; the message reaches the shared exchange, confirming that topic authorization alone is insufficient. Under the hardened grant, the exchange declaration is refused because the application has no configure permission, and an `exchange.bind` into `app.shared.topic` is refused with `ACCESS_REFUSED` because the application holds read permission on no exchange, so no relay route can be created. See the [topic authorization reference](https://www.rabbitmq.com/docs/access-control#topic-authorisation).
@@ -36256,7 +36272,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-07",
   "documentation_checked": "2026-09",
-  "body_sha256": "3efa61a2b87e60eef13233051569692902bce0418a75af24e727aca441351e54",
+  "body_sha256": "ada3fcba0e03d4aec295dc0559d2e1d60c7c8975fb290481554c55a1a498e635",
   "components": {
     "source": {
       "name": "RabbitMQ source",
