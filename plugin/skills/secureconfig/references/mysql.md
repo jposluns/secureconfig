@@ -391,7 +391,7 @@ DEMONSTRATED: the scanner-classification evidence recorded in this paragraph, re
 
 ### TLS and account requirements (REASONED: TLS/account comparisons from cited vendor documentation; no writable deployment, clients, credentials or certificates.)
 
-**REASONED: missing a writable deployment, compatible clients, known-good credentials, and deployment certificates.**
+**REASONED: missing a writable deployment, compatible clients, known-good credentials, and deployment certificates.** In November 2026, stub-client runs of the two connection blocks below under LC_ALL unset and C.UTF-8 refused a non-ASCII host with exit 2 and the punycode message before any probe, and gave the same output as before for ASCII and xn-- values and the placeholders.
 
 Through an administrative session, inspect both global and account requirements:
 
@@ -412,6 +412,15 @@ Run the following from the application's permitted source host. Replace the prod
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not connecting"; exit 2; }
   shift
   [ "$#" -eq 3 ] || { echo "supply exactly 3 values; not connecting"; exit 2; }
+  case "$(LC_ALL=C; case "$2" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not connecting"; exit 2 ;;
+    *) echo "could not switch to the C locale; not connecting"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the product name, mysql or mariadb
+  case "$1" in *REPLACE_WITH_*) echo "replace every placeholder; not connecting"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the CA file path
+  case "$3" in *REPLACE_WITH_*) echo "replace every placeholder; not connecting"; exit 2 ;; esac
   case "$1$2$3" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"")
       echo "replace every placeholder; not connecting"; exit 2 ;;
@@ -471,6 +480,17 @@ For the existing `batch` account, compare a connection with its valid client cer
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not connecting"; exit 2; }
   shift
   [ "$#" -eq 4 ] || { echo "supply exactly 4 values; not connecting"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not connecting"; exit 2 ;;
+    *) echo "could not switch to the C locale; not connecting"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the CA file path
+  case "$2" in *REPLACE_WITH_*) echo "replace every placeholder; not connecting"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the client certificate file path
+  case "$3" in *REPLACE_WITH_*) echo "replace every placeholder; not connecting"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the client key file path
+  case "$4" in *REPLACE_WITH_*) echo "replace every placeholder; not connecting"; exit 2 ;; esac
   case "$1$2$3$4" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"")
       echo "replace every placeholder; not connecting"; exit 2 ;;
@@ -511,7 +531,7 @@ For MariaDB, adapt the whole block using `mariadb --no-defaults`, omit MySQL's `
 
 **REASONED: missing access to the database server's network namespace and its writable listener configuration.**
 
-REASONED: the listener block's statuses, from its own commands. The block exits 2 for a refusal, including when `ss` is not installed, 3 if `ss` runs and fails, and otherwise 0, and its last line says that it leaves every listener for you to judge.
+REASONED: the listener block's statuses, from its own commands. The block exits 2 for a refusal, including when `ss` is not installed, 3 if `ss` runs and fails, and otherwise 0, and its last line says that it leaves every listener for you to judge. In November 2026, stub-client runs of the listener block under LC_ALL unset and C.UTF-8 refused a non-ASCII host with exit 2 and the punycode message before any probe, and gave the same output as before for ASCII and xn-- values and the placeholders.
 
 Run on the database server, using its actual `hostname` output:
 
@@ -521,6 +541,11 @@ Run on the database server, using its actual `hostname` output:
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not connecting"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "supply exactly 1 value; not connecting"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not connecting"; exit 2 ;;
+    *) echo "could not switch to the C locale; not connecting"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"")
       echo "replace every placeholder; not connecting"; exit 2 ;;
@@ -889,7 +914,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "4f2a164e181f8667b6990926f7c49296a5632213fc4df3e48eab995ad92cdc43",
+  "body_sha256": "8a92ad80be9b41973b064a4f0a18793afed99f6e846a4ec565fd14345ea82200",
   "components": {
     "mysql": {
       "name": "MySQL reference",

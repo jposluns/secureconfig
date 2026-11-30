@@ -15,6 +15,7 @@ deployment-lifecycle.md	M1	PARTIAL	no		8 deferred-work entries and waivers witho
 docker.md	M1	PARTIAL	no		6 deferred-work entries and waivers without a reason across the five baseline and allow files	finish the deferred work and remove its entry, or give each waiver its reason		2026-11-10		computed
 dotnet.md	F1	PARTIAL	no		the Verify declaration sits on the Verify H2	move the declaration to the Verify H2's first paragraph or its H3 children		2026-11-10		computed
 egress-metadata.md	M1	PARTIAL	no		2 deferred-work entries and waivers without a reason across the five baseline and allow files	finish the deferred work and remove its entry, or give each waiver its reason		2026-11-10		computed
+elasticsearch.md	G1	PARTIAL	no		1 sentence(s) repeated, max 5 times	state the shared limitation once at the top of Verify and reference it		2026-11-10		computed
 exposure-index.md	M1	PARTIAL	no		1 deferred-work entries and waivers without a reason across the five baseline and allow files	finish the deferred work and remove its entry, or give each waiver its reason		2026-11-10		computed
 firebase-supabase.md	M1	PARTIAL	no		2 deferred-work entries and waivers without a reason across the five baseline and allow files	finish the deferred work and remove its entry, or give each waiver its reason		2026-11-10		computed
 firebase-supabase.md	G1	PARTIAL	no		7 sentence(s) repeated, max 10 times	state the shared limitation once at the top of Verify and reference it		2026-11-10		computed
