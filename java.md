@@ -66,6 +66,26 @@ PasswordEncoder passwordEncoder() {
 }
 ```
 
+This snippet needs Spring Boot's `spring-boot-starter-security`. For Boot, the Getting Spring Security page at [tag 7.1.3](https://github.com/spring-projects/spring-security/blob/7.1.3/docs/modules/ROOT/pages/getting-spring-security.adoc), the Spring Security release that Boot 4.1.3 manages, and at [tag 6.5.11](https://github.com/spring-projects/spring-security/blob/6.5.11/docs/modules/ROOT/pages/getting-spring-security.adoc), the release that Boot 3.5.16 manages, shows this Maven block and Gradle line. The page indents them with tabs; here each tab is four spaces:
+
+```xml
+<dependencies>
+    <!-- ... other dependency elements ... -->
+    <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-security</artifactId>
+    </dependency>
+</dependencies>
+```
+
+```groovy
+dependencies {
+    implementation "org.springframework.boot:spring-boot-starter-security"
+}
+```
+
+Neither carries a version because, as that page says, "Since Spring Boot provides a Maven BOM to manage dependency versions, you do not need to specify a version." The [Boot 4.1.3 dependency POM](https://repo1.maven.org/maven2/org/springframework/boot/spring-boot-dependencies/4.1.3/spring-boot-dependencies-4.1.3.pom) sets `spring-security.version` to 7.1.3 and the [Boot 3.5.16 POM](https://repo1.maven.org/maven2/org/springframework/boot/spring-boot-dependencies/3.5.16/spring-boot-dependencies-3.5.16.pom) sets it to 6.5.11, so both forms assume a build whose versions Boot manages. The [Spring Security 7.1.3 `PasswordEncoderFactories` source](https://github.com/spring-projects/spring-security/blob/7.1.3/crypto/src/main/java/org/springframework/security/crypto/factory/PasswordEncoderFactories.java) declares package `org.springframework.security.crypto.factory`, and the [7.1.3 `PasswordEncoder` source](https://github.com/spring-projects/spring-security/blob/7.1.3/crypto/src/main/java/org/springframework/security/crypto/password/PasswordEncoder.java) declares package `org.springframework.security.crypto.password`; import each class from its package. `@Bean` is in package `org.springframework.context.annotation`, as the [Spring Framework v7.0.11 `Bean` source](https://github.com/spring-projects/spring-framework/blob/v7.0.11/spring-context/src/main/java/org/springframework/context/annotation/Bean.java) declares, and Boot 4.1.3 manages that Spring Framework release; the section 5 example imports it as `import org.springframework.context.annotation.Bean;`. This guide has not reviewed these packages at Spring Security 6.5.11 or Spring Framework 6.2.19, the releases that Boot 3.5.16 manages.
+
 `BCryptPasswordEncoder(strength)` defaults to strength 10; the docs say to tune it to about 1 second per verification. `Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8()` is the alternative.
 
 Session cookie flags and lifetime:
@@ -88,6 +108,8 @@ spring.security.oauth2.client.registration.sso.provider=sso
 spring.security.oauth2.client.registration.sso.scope=openid,profile,email
 spring.security.oauth2.client.provider.sso.issuer-uri=https://idp.example.com/
 ```
+
+This snippet needs the OAuth2 client starter named above: `spring-boot-starter-security-oauth2-client`, release 4.1.3 in the [Boot 4.1.3 dependency POM](https://repo1.maven.org/maven2/org/springframework/boot/spring-boot-dependencies/4.1.3/spring-boot-dependencies-4.1.3.pom), or `spring-boot-starter-oauth2-client`, release 3.5.16 in the [Boot 3.5.16 POM](https://repo1.maven.org/maven2/org/springframework/boot/spring-boot-dependencies/3.5.16/spring-boot-dependencies-3.5.16.pom).
 
 The `issuer-uri` drives OpenID Connect discovery, and the `openid` scope is what makes the registration an OpenID Connect login that returns an ID token; without it the login is plain OAuth2. Allowlist and token checks are in [oidc-integration.md](oidc-integration.md), providers in [identity-providers.md](identity-providers.md). MFA: enforce it at the identity provider, or front the app per [mfa.md](mfa.md). Examples of layers that can require MFA, cited at the pins in Sources: a Microsoft Entra Conditional Access policy can grant access only with the built-in Multifactor authentication strength; and Cloudflare Access independent MFA lets Access enforce MFA requirements without relying on the identity provider. Cloudflare Access independent MFA, as cited at the pins in Sources, prompts for an additional authentication method before granting access to the application. Authelia, another example of a layer that can require MFA cited at the pins in Sources, supports configuring TOTP, WebAuthn security keys and Duo mobile push as second factors. None of those pages says a layer enforces MFA by default, and none establishes that this deployment's provider or fronting layer requires MFA; checking the effective policy and testing a login without the second factor are this guide's requirements.
 
@@ -118,6 +140,25 @@ management.server.address=127.0.0.1
 management.endpoint.shutdown.access=none
 management.endpoint.heapdump.access=none
 ```
+
+These properties need Spring Boot's Actuator. Per the [v3.5.16 Enabling Production-ready Features source](https://github.com/spring-projects/spring-boot/blob/v3.5.16/spring-boot-project/spring-boot-docs/src/docs/antora/modules/reference/pages/actuator/enabling.adoc), "The recommended way to enable the features is to add a dependency on the `spring-boot-starter-actuator` starter." This guide reads the Boot 3.5 `EndpointRequest` import in the example below as coming from that starter too. That source and the [Boot 4.1 page](https://docs.spring.io/spring-boot/4.1/reference/actuator/enabling.html), as of 2026-11-30, show this Maven block and Gradle line. The pages indent them with tabs; here each tab is four spaces:
+
+```xml
+<dependencies>
+    <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-actuator</artifactId>
+    </dependency>
+</dependencies>
+```
+
+```gradle
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+}
+```
+
+Neither carries a version: the [Boot 4.1.3 dependency POM](https://repo1.maven.org/maven2/org/springframework/boot/spring-boot-dependencies/4.1.3/spring-boot-dependencies-4.1.3.pom) and the [Boot 3.5.16 POM](https://repo1.maven.org/maven2/org/springframework/boot/spring-boot-dependencies/3.5.16/spring-boot-dependencies-3.5.16.pom) each manage `spring-boot-starter-actuator` at their own release.
 
 Use a management port different from the main application's port: `management.server.address` can bind a different address only with a separate port. Keep the listener private and do not forward the public proxy to it. To disable management HTTP endpoints entirely, use `management.server.port=-1` instead of `8081`; this does not disable JMX exposure. These settings are documented for [Boot 3.5](https://docs.spring.io/spring-boot/3.5/reference/actuator/monitoring.html) and [Boot 4.1](https://docs.spring.io/spring-boot/4.1/reference/actuator/monitoring.html).
 
@@ -169,6 +210,8 @@ public class DeploymentSecurityConfiguration {
 ```
 
 The example imports Boot 3.5's `org.springframework.boot.actuate.autoconfigure.security.servlet.EndpointRequest`. For Boot 4, replace that import with `org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest`. Both versions document `EndpointRequest.toAnyEndpoint()` with `securityMatcher`. See the [3.5 example](https://docs.spring.io/spring-boot/3.5/reference/actuator/endpoints.html#actuator.endpoints.security) and [4.1 example](https://docs.spring.io/spring-boot/4.1/reference/actuator/endpoints.html#actuator.endpoints.security).
+
+The example's Spring Framework import lines match the packages that the v7.0.11 sources declare, the release that Boot 4.1.3 manages: [`Bean`](https://github.com/spring-projects/spring-framework/blob/v7.0.11/spring-context/src/main/java/org/springframework/context/annotation/Bean.java) and [`Configuration`](https://github.com/spring-projects/spring-framework/blob/v7.0.11/spring-context/src/main/java/org/springframework/context/annotation/Configuration.java) in `org.springframework.context.annotation`, and [`Order`](https://github.com/spring-projects/spring-framework/blob/v7.0.11/spring-core/src/main/java/org/springframework/core/annotation/Order.java) in `org.springframework.core.annotation`. This guide has not reviewed those packages at Spring Framework 6.2.19, the release that Boot 3.5.16 manages. The example's `HttpSecurity`, `SecurityFilterChain` and `Customizer` imports are Spring Security classes, which the section 3 starter supplies; the Getting Spring Security page says it "aggregates Spring Security-related dependencies". For Boot 4, the cited pages do not say which artifact holds the moved `EndpointRequest` class, so confirm that the import resolves in the build.
 
 **Any custom `SecurityFilterChain` makes Boot's default web security back off. An Actuator-only chain is therefore insufficient: requests outside its matcher need another chain.** Spring Security does not protect requests that match no chain. Integrate these rules into existing chains rather than adding competing configurations, and retain the application's authentication method and route permissions. For the OIDC setup in section 3, use `http.oauth2Login(withDefaults())` in the application chain instead of its local form login. Provision the administrator authority through the configured authentication system; this example does not create an administrator. See [multiple filter chains](https://docs.spring.io/spring-security/reference/servlet/configuration/java.html#_multiple_httpsecurity_instances).
 
@@ -526,6 +569,17 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Spring Boot javadoc, session Cookie: https://docs.spring.io/spring-boot/3.5/api/java/org/springframework/boot/web/server/Cookie.html ; Spring Boot and Spring Security defaults: https://docs.spring.io/spring-boot/reference/web/spring-security.html
 - Spring Boot OAuth2 client properties: https://docs.spring.io/spring-boot/reference/security/oauth2.html ; Spring Security OAuth2 login: https://docs.spring.io/spring-security/reference/servlet/oauth2/login/core.html
 - Spring Boot 4.0 starters and deprecated OAuth2 client starter name: https://docs.spring.io/spring-boot/4.0/reference/using/build-systems.html
+- Spring Boot 4.1.3 dependency management, managed `spring-security.version` 7.1.3, `spring-framework.version` 7.0.11 and starter releases (4.1.3, checked November 2026): https://repo1.maven.org/maven2/org/springframework/boot/spring-boot-dependencies/4.1.3/spring-boot-dependencies-4.1.3.pom
+- Spring Boot 3.5.16 dependency management, managed `spring-security.version` 6.5.11, `spring-framework.version` 6.2.19 and starter releases (3.5.16, checked November 2026): https://repo1.maven.org/maven2/org/springframework/boot/spring-boot-dependencies/3.5.16/spring-boot-dependencies-3.5.16.pom
+- Spring Security Getting Spring Security, Boot starter Maven block and Gradle line (7.1.3, checked November 2026): https://github.com/spring-projects/spring-security/blob/7.1.3/docs/modules/ROOT/pages/getting-spring-security.adoc
+- Spring Security Getting Spring Security, Boot starter Maven block and Gradle line (6.5.11, checked November 2026): https://github.com/spring-projects/spring-security/blob/6.5.11/docs/modules/ROOT/pages/getting-spring-security.adoc
+- Spring Boot Enabling Production-ready Features source, Actuator starter Maven block and Gradle line (v3.5.16, checked November 2026): https://github.com/spring-projects/spring-boot/blob/v3.5.16/spring-boot-project/spring-boot-docs/src/docs/antora/modules/reference/pages/actuator/enabling.adoc
+- Spring Boot Enabling Production-ready Features, Actuator starter Maven block and Gradle line (rolling documentation, checked November 2026): https://docs.spring.io/spring-boot/4.1/reference/actuator/enabling.html
+- Spring Security `PasswordEncoderFactories` source, package `org.springframework.security.crypto.factory` (7.1.3, checked November 2026): https://github.com/spring-projects/spring-security/blob/7.1.3/crypto/src/main/java/org/springframework/security/crypto/factory/PasswordEncoderFactories.java
+- Spring Security `PasswordEncoder` source, package `org.springframework.security.crypto.password` (7.1.3, checked November 2026): https://github.com/spring-projects/spring-security/blob/7.1.3/crypto/src/main/java/org/springframework/security/crypto/password/PasswordEncoder.java
+- Spring Framework `Bean` source, package `org.springframework.context.annotation` (v7.0.11, checked November 2026): https://github.com/spring-projects/spring-framework/blob/v7.0.11/spring-context/src/main/java/org/springframework/context/annotation/Bean.java
+- Spring Framework `Configuration` source, package `org.springframework.context.annotation` (v7.0.11, checked November 2026): https://github.com/spring-projects/spring-framework/blob/v7.0.11/spring-context/src/main/java/org/springframework/context/annotation/Configuration.java
+- Spring Framework `Order` source, package `org.springframework.core.annotation` (v7.0.11, checked November 2026): https://github.com/spring-projects/spring-framework/blob/v7.0.11/spring-core/src/main/java/org/springframework/core/annotation/Order.java
 - Spring Boot 4.0 migration guide, deprecated starters: https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.0-Migration-Guide/e11f389f3671d1eb7fa346065410b5b1eab99c3c
 - Spring Security getting started (Boot defaults): https://docs.spring.io/spring-security/reference/servlet/getting-started.html ; password storage: https://docs.spring.io/spring-security/reference/features/authentication/password-storage.html ; redirect to HTTPS and HSTS: https://docs.spring.io/spring-security/reference/servlet/exploits/http.html
 - Microsoft Entra documentation `231747abc59ae3d50c74e215c1cdd592eb980723`, Conditional Access MFA authentication-strength requirement (checked October 2026): https://github.com/MicrosoftDocs/entra-docs/blob/231747abc59ae3d50c74e215c1cdd592eb980723/docs/identity/conditional-access/policy-all-users-mfa-strength.md#L56-L57
@@ -659,7 +713,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-19",
   "documentation_checked": "2026-09",
-  "body_sha256": "6e4512ff6cd639bc824379139f75eb4df0648f60b07e1525327051c8a84fdc7e",
+  "body_sha256": "9dceaf8fe70e847d6b3906d0069910583af17ff5039bd49348c0531ff53dd2c1",
   "components": {
     "boot41": {
       "name": "Spring Boot",

@@ -20,7 +20,7 @@ cors.md	X	P	?	?	?	P	?	?	?	?	?	SOLID	f3681e11f1f2f7b3d2531126152d566da773c4c06b89
 deployment-lifecycle.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	4b41abe2a1a394860a47cf18e71b70e84a9c8073bc9f6d2c6ed68aa77445eb9c	2026-11-10	tool	current
 devops-uis.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	acf479e9729af03a92b5bb416f642258405e8a55097980880baef5fdf4648efa	2026-11-10	tool	current
 docker.md	S	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	d6be17b33578a38368791ea0daf8d571d7e7c310a43530b9e62ca7cb92d64e11	2026-11-10	tool	current
-dotnet.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	d93c4663fcd348151476433feff5b65db1646d1133027149b6368e41fda366fb	2026-11-10	tool	current
+dotnet.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	edc0554dcc2a819ad8fff313168a76754ecf3c76afe3eb85cbba7f55cdb9ae85	2026-11-10	tool	current
 egress-metadata.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	6dae4f8089663ec395bc480e2f9db5378fce6e99a9cb7e58bf0a186d4d421caf	2026-11-10	tool	current
 elasticsearch.md	C	P	?	?	?	P	?	?	PARTIAL(G1) ?(G2,G3)	?	?	SOLID	0de3c419a58a7cf706c57a4122c7253bca932fc198ca5d909792284c538075d1	2026-11-10	tool	current
 exposure-index.md	K	PARTIAL(M1)	n/a	?	n/a	n/a	n/a	?	?	n/a	?	SOLID	61b4a1a883a02e9c4c198d30a683da79c009bd7f930c7460104f623852195312	2026-11-10	tool	current
@@ -41,7 +41,7 @@ headless-cms-instant-api.md	C	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	9ce3ff0e800505
 host.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	a7f077c7676a934ec70793b3c4e55447c5ac56d5a0ce9aae9c200ee832808c09	2026-11-10	tool	current
 identity-providers.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	ea82a301fe879fd4b0e46aaebfd95e57557d801853c551189f4ea3d471467f9c	2026-11-10	tool	current
 image-gen-uis.md	C	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	93e238f067fe3aba987e3b680a1d2bc708a4b1ddc06cd83e028032d5df3e52d2	2026-11-10	tool	current
-java.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	6e4512ff6cd639bc824379139f75eb4df0648f60b07e1525327051c8a84fdc7e	2026-11-10	tool	current
+java.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	9dceaf8fe70e847d6b3906d0069910583af17ff5039bd49348c0531ff53dd2c1	2026-11-10	tool	current
 jupyter.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	8dd72f90ca09a18fb555681a31732dddaad6b489dc724d4016c4c516c85fc683	2026-11-10	tool	current
 kafka.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	c2a8c5462b7f5b81bca735920f6ca7a67621502ebfb9a846a48437efdcef0085	2026-11-10	tool	current
 kubernetes.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	f0096e3cfc3ffd2f5e71aaa27cb80b8a5979fef6c83d14a465b1e75aa70b4fb1	2026-11-10	tool	current

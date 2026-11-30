@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-30
 
+- `java.md` and `dotnet.md` now give each snippet's install line and the package or namespace of its imports where a cited page shows them. Spring starter blocks are quoted, and the four NuGet install lines pin 10.0.15, the latest 10.0 servicing release as of 2026-11-30. Where no cited page shows a package or namespace, the note says so (#1513)
 - Seven more guides' Verify blocks now refuse a non-ASCII host or URL with exit 2 before probing, asking for its ASCII (`xn--`) form. File paths, passwords, keys, topics and other values that are not hosts carry C5 waivers instead. rabbitmq.md and vector-databases.md follow in a later family (#1510).
 - In `cloud-firewalls.md`, 7 rendered lines and the claim-JSON twins of the 2 RDP claims among them no longer say how their sources were collected. They now say "cited" where they said `fetched`. Every fact, URL, page reference, date and qualifier is kept. (#1509)
 - `go.md`: each Go snippet now opens with the import block or import line it needs. The bcrypt and rate snippets also give a `go get` line for their module's release, and Sources cite each page used (#1508)
