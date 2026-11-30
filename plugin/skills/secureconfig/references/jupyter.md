@@ -207,7 +207,7 @@ Use the actual external URL of `/api/kernels`, including any deployment prefix. 
 
 Supply the actual CA bundle path: the system CA bundle for a public certificate, the private CA bundle for a private certificate, or the trusted certificate from step 3 for a self-signed deployment. Request the hostname covered by the certificate. Certificate verification must remain enabled. These commands use curl 7.75.0+ for `exitcode` and `errormsg`. [curl certificate verification](https://curl.se/docs/sslcerts.html), [curl options](https://curl.se/docs/manpage.html).
 
-Leave the final value as `browser` for a password-only server. If a token is already configured, change it to `token`; Python prompts for it, and the shell feeds the authorization header to curl on stdin. Do not add a token merely to replace the password/browser positive control. The block disables shell tracing and avoids putting the token in shell history or curl arguments; it does not conceal credentials from the account owner or other session-recording mechanisms.
+Leave the final value as `browser` for a password-only server. If a token is already configured, change it to `token`; Python prompts for it, and the shell feeds the authorization header to curl on stdin. The prompt runs as `python3 -I`, so Python does not import a module from your working directory. Its program is unchanged, and the token runs recorded above predate this change. Do not add a token merely to replace the password/browser positive control. The block disables shell tracing and avoids putting the token in shell history or curl arguments; it does not conceal credentials from the account owner or other session-recording mechanisms.
 
 ```bash
 (
@@ -263,7 +263,7 @@ Leave the final value as `browser` for a password-only server. If a token is alr
       # Password-only deployments: perform the browser positive control described below.
       if [ "$3" = token ]; then
         (
-          set -- "$(if python3 -c 'import getpass; print(getpass.getpass("Jupyter token: "))'; then printf '\n0'; else printf '\n%s' "$?"; fi)" "$1" "$2"
+          set -- "$(if python3 -I -c 'import getpass; print(getpass.getpass("Jupyter token: "))'; then printf '\n0'; else printf '\n%s' "$?"; fi)" "$1" "$2"
           set -- "${1%$'\n'*}" "$2" "$3" "${1##*$'\n'}"
           set -- "${1%$'\n'}" "$2" "$3" "$4"   # the token without print's line ending, the URL, the CA bundle, then python3's exit status
           [ "$4" = 0 ] || { echo "the token prompt failed (python3 exit $4), so the token requests did not run; inconclusive"; exit 3; }
@@ -800,7 +800,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-05",
   "documentation_checked": "2026-09",
-  "body_sha256": "8bd756b08cd17b92e88c5b8e5265fece1b77bd290808d6b9a91e81caa617ace6",
+  "body_sha256": "8dd72f90ca09a18fb555681a31732dddaad6b489dc724d4016c4c516c85fc683",
   "components": {
     "server": {
       "name": "Jupyter Server",

@@ -98,10 +98,26 @@ uncited. An entry fails the gate when it is STALE (no mention of that port remai
 or REDUNDANT (the mention remains but the index now maps it for that guide), so the list cannot
 outlive the text or the gap it excuses.
 
+STALE CITATIONS. The reverse check: a well-formed row fails when a guide it cites no longer
+mentions any of the row's ports (every port of each range counts), or when the cited file is not a
+guide this gate reads. A guide supports a citation when mentions() reads one of the row's ports
+in it, or when the guide has a line, outside link targets and bare URLs, that carries a
+port-context word (port, listen, bind, bound, on, default, publish, expose, RPC, gRPC, HTTP,
+HTTPS, TCP, UDP, metrics, API, range, serve, server, listener) and names the port as a whole
+number that is not part of a word, version, decimal, IP address, `$`/`#`/`%` form or thousands
+group and does not directly follow `/` or `-`. That reader is wider than mentions() ("RPC on
+4647", "defaults to `4369`", a shell list `22 3306 5432`) and feeds only this check, so the
+forward check above is unchanged; it can still read a count, size, duration, time, ratio or date
+on such a line as support ("at most 9999 connections by default"). A `stale-pending <Port cell>
+<guide>  # reason` line in the allowlist (a Port cell without spaces) holds one row's citation of
+one guide out of this check while a maintainer decision on it is pending; it fails as no longer
+needed once no row with exactly that Port cell cites that guide, and is removed when the decision
+is recorded.
+
 Exit status: 0 when every mention is mapped for its guide or allowlisted, every entry is still
-needed, and every index row is well formed; 1 otherwise; 2 when the exact header line cannot be
-found. Everything is offline and reads files as UTF-8. tools/test_exposure_index.py drives this
-script against throwaway trees.
+needed, every index row is well formed and every citation names one of its row's ports; 1
+otherwise; 2 when the exact header line cannot be found. Everything is offline and reads files
+as UTF-8. tools/test_exposure_index.py drives this script against throwaway trees.
 """
 import re
 import sys
@@ -276,14 +292,15 @@ def citation_problem(docs: str):
 
 
 def parse_index(root: Path):
-    """Return (explicit_cites, wide_cites, malformed) from the index table, or None if it is missing.
+    """Return (explicit_cites, wide_cites, malformed, rows) from the index table, or None if it is missing.
 
     explicit_cites[port] is the set of guides cited by the rows that list the port singly or in a
     range of at most WIDE ports; wide_cites[port] is the same for the wider ranges (see WHAT
     COUNTS AS MAPPED); malformed lists (line, label, problem) for a page that does not
     open with a `# ` heading, a missing blank line above the header, `<`, `$` or a fence marker
     above it, a repeated header, a missing or wrong separator row, and every table line that
-    breaks the row grammar (see ROW SHAPE). A malformed row maps nothing.
+    breaks the row grammar (see ROW SHAPE). A malformed row maps nothing. rows lists (line, Port
+    cell, cited guides) for every well-formed row, for the stale-citation check.
     """
     try:
         lines = (root / INDEX).read_text(encoding="utf-8").split("\n")
@@ -293,7 +310,7 @@ def parse_index(root: Path):
         return None
     header = lines.index(TABLE_HEADER)
     start = header + 1
-    explicit, wide_cites, malformed = {}, {}, []
+    explicit, wide_cites, malformed, rows = {}, {}, [], []
     # The table must be the one GitHub renders. Rather than model which containers above it could
     # swallow it (a list item, a blockquote, an HTML block, a fence opened inside a list item), the
     # page above the header is held to a whitelist: it opens with a `# ` heading (so no front
@@ -345,6 +362,7 @@ def parse_index(root: Path):
             malformed.append((ln, port, problem))
             continue
         cited = set(re.findall(r"\]\(([^)#]+\.md)(?:#[^)]*)?\)", _CODE_SPAN.sub("", docs)))
+        rows.append((ln, port, cited))
         for lo_s, hi_s in RANGE.findall(port):
             lo, hi = int(lo_s), int(hi_s)
             if hi - lo + 1 > WIDE:
@@ -355,7 +373,16 @@ def parse_index(root: Path):
                     explicit.setdefault(p, set()).update(cited)
         for n in re.findall(r"\d+", RANGE.sub("", port)):
             explicit.setdefault(int(n), set()).update(cited)
-    return explicit, wide_cites, malformed
+    return explicit, wide_cites, malformed, rows
+
+
+def row_ports(port: str) -> set:
+    """Every port a well-formed Port cell lists, each range expanded to both ends and between."""
+    ports = set()
+    for lo_s, hi_s in RANGE.findall(port):
+        ports.update(range(int(lo_s), int(hi_s) + 1))
+    ports.update(int(n) for n in re.findall(r"\d+", RANGE.sub("", port)))
+    return ports
 
 
 def guides(root: Path):
@@ -450,6 +477,46 @@ def mentions(path: Path):
                     yield ln, int(n)
 
 
+# The stale-citation check's wider support reader (see STALE CITATIONS); mentions() stays the
+# forward check's reader, because these shapes ("on 2112", "defaults to 22") would also collide
+# with dates and counts there.
+_SUPPORT_CONTEXT = re.compile(
+    r"(?i)\b(?:ports?|listen\w*|binds?|bound|on|defaults?|publish\w*|expose|rpc|grpc|https?|tcp|udp"
+    r"|metrics|api|range|serves?|server|listener)\b")
+_SUPPORT_STRIP = re.compile(r"\]\([^)]*\)|https?://\S+")  # a link target or bare URL is no support
+_SUPPORT_NUM = re.compile(r"(?<![\w.$/#%-])(?<!\d,)([1-9]\d{0,4})(?![\w%]|\.\d|,\d{3}(?!\d))")
+
+
+def supported_ports(path: Path) -> set:
+    """Every port that supports a citation of this guide: what mentions() reads, plus each whole
+    number on a line with a port-context word, outside link targets and bare URLs."""
+    named = {port for _, port in mentions(path)}
+    for text in path.read_text(encoding="utf-8").split("\n"):
+        text = _SUPPORT_STRIP.sub(" ", text)
+        if not _SUPPORT_CONTEXT.search(text):
+            continue
+        for m in _SUPPORT_NUM.finditer(text):
+            if int(m.group(1)) <= 65535:
+                named.add(int(m.group(1)))
+    return named
+
+
+def load_stale_pending(root: Path):
+    """Return {(Port cell, guide): line_number} from the allowlist's `stale-pending` lines: one
+    row's citation of one guide held out of the stale-citation check while a maintainer decision on
+    it is pending. load_allowlist reads only two-field lines, so it skips these."""
+    try:
+        text = (root / ALLOWLIST).read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    entries = {}
+    for ln, line in enumerate(text.split("\n"), 1):
+        body = line.split("#", 1)[0].split()
+        if len(body) == 3 and body[0] == "stale-pending":
+            entries[(body[1], body[2])] = ln
+    return entries
+
+
 def load_allowlist(root: Path):
     """Return {(guide, port): line_number} from the allowlist; an absent file is empty."""
     try:
@@ -470,8 +537,24 @@ def main() -> int:
     if parsed is None:
         print(f"error: the `{TABLE_HEADER}` table was not found in {INDEX}; fail-closed")
         return 2
-    explicit, wide_cites, malformed = parsed
+    explicit, wide_cites, malformed, rows = parsed
     allow = load_allowlist(root)
+    pending = load_stale_pending(root)
+    readable = {path.name: path for path in guides(root)}
+    support, stale, held = {}, [], set()
+    for ln, port, cited in rows:
+        for name in sorted(cited):
+            if (port, name) in pending:  # held out while a maintainer decision is pending
+                held.add((port, name))
+                continue
+            if name not in readable:
+                stale.append((ln, port, name, "is not a guide this gate reads"))
+                continue
+            if name not in support:
+                support[name] = supported_ports(readable[name])
+            if not row_ports(port) & support[name]:
+                stale.append((ln, port, name, "no longer mentions any of the row's ports"))
+    unheld = sorted(set(pending) - held)
     used, mapped_mentions, gaps, uncited = set(), set(), [], []
     for path in guides(root):
         for ln, port in mentions(path):
@@ -500,15 +583,24 @@ def main() -> int:
                   f"mention; remove it")
     pairs = len({(n, p) for n, _, p in gaps})
     uncited_pairs = len({(n, p) for n, _, p in uncited})
+    for port, name in unheld:
+        print(f"EXPOSURE-INDEX: unneeded stale-pending entry `{port} {name}` "
+              f"({ALLOWLIST}:{pending[(port, name)]}): no row with Port cell `{port}` cites {name}; "
+              f"remove the entry")
     for ln, first, problem in malformed:
         print(f"EXPOSURE-INDEX: {INDEX}:{ln} row `{first}` {problem}")
-    if gaps or uncited or unneeded or malformed:
+    for ln, port, name, why in stale:
+        print(f"EXPOSURE-INDEX: {INDEX}:{ln} row `{port}` cites {name}, which {why} (cite a guide "
+              f"that names the port, or drop the citation)")
+    if gaps or uncited or unneeded or unheld or malformed or stale:
         print(f"FAIL: {pairs} unmapped guide/port pair(s), {uncited_pairs} uncited guide/port "
-              f"pair(s), {len(unneeded)} allowlist entr(y/ies) no longer needed, {len(malformed)} "
-              f"malformed index row(s)")
+              f"pair(s), {len(unneeded) + len(unheld)} allowlist entr(y/ies) no longer needed, "
+              f"{len(malformed)} malformed index row(s), {len(stale)} stale citation(s)")
         return 1
+    held_note = f", {len(held)} citation(s) held pending a maintainer decision" if held else ""
     print(f"PASS: every port mention in the guides is mapped by a row of {INDEX} that cites its "
-          f"guide, or allowlisted ({len(allow)} allowlisted)")
+          f"guide, or allowlisted, and every citation names one of its row's ports "
+          f"({len(allow)} allowlisted{held_note})")
     return 0
 
 
