@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-30
 
+- In `cloud-firewalls.md`, 7 rendered lines and the claim-JSON twins of the 2 RDP claims among them no longer say how their sources were collected. They now say "cited" where they said `fetched`. Every fact, URL, page reference, date and qualifier is kept. (#1509)
 - `go.md`: each Go snippet now opens with the import block or import line it needs. The bcrypt and rate snippets also give a `go get` line for their module's release, and Sources cite each page used (#1508)
 - 94 lines in 21 guides, and the 20 claim-JSON twins of edited claim lines, no longer say how their sources were collected. They now say "cited", "as of" a date, or "this guide has not reviewed" where they said `fetched`. Every fact, citation, version, date and qualifier is kept. (#1506)
 - `tools/exposure_index_allowlist.txt` drops its `stale-pending` hold on the 3389 row's cloud-firewalls.md citation, because the maintainer's ruling on that row is recorded. Rule 6 of cloud-firewalls.md now names TCP 3389, so the row passes the stale-citation check on real support (#1507).
