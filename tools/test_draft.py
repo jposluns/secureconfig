@@ -2,10 +2,12 @@
 """Cases for check_draft.py at the root: each way the published site could stop being
 self-contained, or its indexability could silently change.
 
-Each failing case copies the real site/ tree, makes 1 change and asserts that the gate exits 1
-with a message naming the defect; each passing case makes a change the gate must accept (the
-pristine copy among them). A mutation that no longer applies RAISES, so a page edit cannot turn a
-case into a pristine run.
+Each failing case copies a minimal fixture of site/ (fixture(): the real tree, built once per run,
+with llms-full.txt cut to its first CORPUS_LINES lines and each staged archive replaced by a short
+stand-in of the same name), makes 1 change and asserts that the gate exits 1 with a message naming
+the defect; each passing case makes a change the gate must accept (the pristine fixture among
+them). The real, whole site/ is read in place once, and the gate must accept it. A mutation that
+no longer applies RAISES, so a page edit cannot turn a case into a pristine run.
 
 The staged-era /draft/* header rule retired with the staging it policed. What carried over is
 retargeted to the generated pages at the root: the robots-meta reading (on the 404, with every
@@ -34,12 +36,21 @@ site/robots.txt and site/.well-known/security.txt are refused for any literal `d
 and CRs are deleted (relative, Disallow, bold, host-only, www, href=, backslash, 1-slash, .html,
 character-reference, tab and CR spellings and a raw CR inside the path among the cases) and accept
 "Raft consensus and Raft logs", and site/llms-full.txt for each form of the draft path, matched
-with tabs and CRs kept and with them deleted (character references, a tab or CR character
+with controls kept and with them deleted (character references, a tab or CR character
 reference or a raw CR inside the path, a tab as the only separator between a word and the
-reference for forms a, b and e, bare Markdown link destinations, reference definitions, HTML
-attribute values, a link broken across a line end, a link broken inside a blockquote, a reference
-definition whose destination is on the next line, whose label spans 2 lines, or that sits in a
-blockquote or a list item, and 1 case each for forms b, d and e that only that form catches),
+reference, bare Markdown link destinations, reference definitions, HTML attribute values, a link
+broken across a line end, a link broken inside a blockquote, a reference definition whose
+destination is on the next line, whose label spans 2 lines, or that sits in a blockquote or a
+list item). SINGLE_FORM and NEW_FORMS name the 1 form (path, destination, attribute, unparsed,
+carrier or word) that catches each of their cases, the 3 tab-separator cases among them, and
+main() checks that in process with check_draft.index_refs; SINGLE_FORM also pins the cases the
+regex rule refused and round 1 of the parser did not (an iframe srcdoc, a data: URL, a
+percent-encoded colon after the word); NEW_FORMS holds the cases the regex rule passed (a leading
+C0 control, a space- or comma-separated meta refresh, data-http-equiv, a line end inside a
+refresh URL or a scheme, a tab, LF or CR inside a percent escape, a srcset candidate, a control
+inside the word and a line end inside a link's URL in llms.txt, an autolink, and script, CSS,
+javascript: URLs, event handlers and SVG animation values), and llms.txt accepts "called" ending
+a line and "Raft" opening the next,
 while its prose ("drafting", "drafted", "a draft.", "the draft's", "draft / final", "and Raft",
 "Choose draft" wrapped before "/ final wording." in the text and in a link title,
 "draft-ietf-oauth-v2-1", a datatracker draft URL and a description meta saying "draft") is
@@ -118,10 +129,35 @@ ASCII_STDOUT = ("import runpy, sys; sys.stdout.reconfigure(encoding='ascii', err
                 "sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')")
 
 
+# The minimal fixture every case copies instead of the whole site/: the real tree with the guide
+# corpus cut to its first CORPUS_LINES lines and each staged archive under site/downloads/ replaced
+# by a short stand-in of the same name (the gate reads only that a named archive is staged there).
+# It is built once per run; the real, whole site/ is read in place by the pristine real-site case.
+CORPUS_LINES = 40
+with (ROOT / "site" / "llms-full.txt").open("rb") as _corpus:
+    CORPUS_EXCERPT = b"".join(_corpus.readline() for _ in range(CORPUS_LINES))
+_FIXTURE = []
+
+
+def fixture():
+    """The fixture's root, built on first use."""
+    if not _FIXTURE:
+        d = Path(tempfile.mkdtemp())
+        site, downloads = ROOT / "site", ROOT / "site" / "downloads"
+        shutil.copytree(site, d / "site", ignore=lambda at, names: (
+            names if Path(at) == downloads else
+            ["llms-full.txt"] if Path(at) == site else []))
+        for zip_file in sorted(downloads.iterdir()) if downloads.is_dir() else ():
+            (d / "site" / "downloads" / zip_file.name).write_bytes(b"zip bytes\n")
+        (d / "site" / "llms-full.txt").write_bytes(CORPUS_EXCERPT)
+        _FIXTURE.append(d)
+    return _FIXTURE[0]
+
+
 def run(mutate=None, ascii_stdout=False):
     d = Path(tempfile.mkdtemp())
     try:
-        shutil.copytree(ROOT / "site", d / "site")
+        shutil.copytree(fixture() / "site", d / "site")
         if mutate is not None:
             mutate(d)
         start = ["-c", ASCII_STDOUT] if ascii_stdout else []
@@ -256,7 +292,8 @@ def refused_at(rel, after=0):
     """The start of the gate's PART 3 finding for a match on the first line appended to rel, or
     `after` lines below it: its file and line, with lines counted by `\\n` only, as the gate counts
     them."""
-    text = (ROOT / rel).read_bytes().decode("utf-8")
+    data = CORPUS_EXCERPT if rel == "site/llms-full.txt" else (ROOT / rel).read_bytes()
+    text = data.decode("utf-8")
     if not text.endswith("\n"):
         raise AssertionError(f"{rel} does not end with a newline, so an appended line joins its last")
     n = text.count("\n") + 1 + after
@@ -316,26 +353,102 @@ REFUSED_LINES = {
         "The next version is staged at /dr&#13;aft/ for review.\n",
         # A raw CR inside the path, which ends no line.
         "The next version is staged at /dr\raft/ for review.\n",
-        # A tab as the only separator between a word and the reference, which forms a, b and e
-        # read on the text with tabs kept (deleting the tab would join them).
-        "The next version is staged at https://secureconfig.ai/draft\tfor review.\n",
-        "The next version: see\tdraft/notes for review.\n",
-        'The next version is staged <a\thref="draft">here</a>.\n',
     ),
 }
-# The llms-full.txt cases that only 1 corpus form catches (DRAFT_REFS a to e in the gate), each
-# with that form's letter and how many lines below the first appended line its match starts;
-# main() asserts that no other form matches. The reference definition follows a blank line, so it
-# is a definition and not a paragraph continuation.
+# The published-index cases that exactly 1 PART 3 form catches (check_draft.index_refs), each with
+# its file, that form's name and how many lines below the first appended line its match starts;
+# main() asserts, in process on the fixture text, that this form alone catches it, on that line.
+# The forms: `path` (a slash beside the word in prose), `destination` (a Markdown link destination
+# or reference definition, read as CommonMark delimits one), `attribute` (a navigating attribute
+# or meta refresh URL, read by html.parser), `unparsed` (a tag html.parser could not finish),
+# `carrier` (script, CSS, an inner document or a non-http URL) and `word` (the hand-written
+# indexes). The reference definition follows a blank line, so it is a
+# definition and not a paragraph continuation.
 SINGLE_FORM = (
-    ("The next version: see draft/notes for review.\n", "b", 0),
-    ("\n[review]: draft\n", "d", 1),
-    ('The next version is staged <a href="draft">here</a>.\n', "e", 0),
+    ("site/llms-full.txt", "The next version: see draft/notes for review.\n", "path", 0),
+    ("site/llms-full.txt", "\n[review]: draft\n", "destination", 1),
+    ("site/llms-full.txt", 'The next version is staged <a href="draft">here</a>.\n', "attribute", 0),
+    # A tab as the only separator between a word and the reference: the path form reads it on the
+    # text with tabs kept (deleting the tab would join them), and html.parser reads a tab between
+    # a tag name and an attribute as any other space.
+    ("site/llms-full.txt",
+     "The next version is staged at https://secureconfig.ai/draft\tfor review.\n", "path", 0),
+    ("site/llms-full.txt", "The next version: see\tdraft/notes for review.\n", "path", 0),
+    ("site/llms-full.txt", 'The next version is staged <a\thref="draft">here</a>.\n', "attribute", 0),
+    # Parser pins: the regex rule already refused these 4; they hold the parser to reading raw-text
+    # elements, comments and an unclosed tag (a <script> is a carrier, refused whatever it holds).
+    ("site/llms-full.txt", '<noscript>x</noscript><a href="draft">here</a>\n', "attribute", 0),
+    ("site/llms-full.txt", '<title>Notes\n<a href="draft">here</a>\n', "attribute", 1),
+    ("site/llms-full.txt", '<!-- <a href="draft">here</a> -->\n', "attribute", 0),
+    ("site/llms-full.txt", '<a href="draft"\n', "unparsed", 0),
+    # Regression pins: the regex rule refused these and round 1 of the parser did not. An iframe
+    # srcdoc and a data: URL hold a document, refused whatever they hold; a percent-encoded colon
+    # after the word, which decoding turns into what urlsplit reads as a scheme.
+    ("site/llms-full.txt", '<iframe srcdoc="<a href=draft>x</a>"></iframe>\n', "carrier", 0),
+    ("site/llms-full.txt", '<a href="data:text/html,&lt;a href=draft&gt;">x</a>\n', "carrier", 0),
+    ("site/llms-full.txt", '<a href="draft%3Ahere">here</a>\n', "attribute", 0),
+    ("site/llms-full.txt", "The next version is staged [x](draft%3Ahere) for review.\n",
+     "destination", 0),
 )
-# Ordinary Markdown that forms c and d read across a line end or a blockquote or list marker, each
-# with how many lines below the first appended line its match starts: a reference definition (after
-# a blank line) whose destination is on the next line, whose label spans 2 lines, or that sits in a
-# blockquote or a list item, and an inline link broken inside a blockquote.
+# The cases the regex rule passed and the parser refuses (bundle 7: TP:602, TP:603, TP:607 and
+# the #1191 residuals), in SINGLE_FORM's shape: a leading C0 control other than tab, LF or CR,
+# which a browser strips from a URL; a meta refresh whose delay and URL are separated by a space or
+# a comma only, on a meta whose http-equiv is spelled data-http-equiv; a line end inside a refresh
+# URL and inside a scheme; a tab, LF or CR inside a percent escape, in an attribute and in prose; a
+# srcset candidate; in a hand-written index, a C0 control inside the word and a line end inside
+# a link's URL; and (bundle 7 round 2) an autolink and the unparsed carriers.
+NEW_FORMS = (
+    ("site/llms-full.txt", 'The next version is staged <a href="\x01draft">here</a>.\n', "attribute", 0),
+    ("site/llms-full.txt", "The next version is staged [x](\x01draft) for review.\n", "destination", 0),
+    ("site/llms-full.txt", '<meta http-equiv="refresh" content="0 draft">\n', "attribute", 0),
+    ("site/llms-full.txt", '<meta data-http-equiv="refresh" content="0, draft">\n', "attribute", 0),
+    ("site/llms-full.txt", '<meta http-equiv="refresh" content="0;url=dr\naft">\n', "attribute", 0),
+    ("site/llms-full.txt", '<a href="htt\nps:draft">here</a>\n', "attribute", 0),
+    ("site/llms-full.txt", '<a href="dr%6\t1ft">here</a>\n', "attribute", 0),
+    ("site/llms-full.txt", '<a href="dr%6\n1ft">here</a>\n', "attribute", 0),
+    ("site/llms-full.txt", '<a href="dr%6\r1ft">here</a>\n', "attribute", 0),
+    ("site/llms-full.txt", "The next version is staged at /dr%6\t1ft/ for review.\n", "path", 0),
+    ("site/llms-full.txt", '<img alt="" srcset="/favicon.svg 1x, draft 2x">\n', "attribute", 0),
+    ("site/llms.txt", "- The next version: \x01dr\x02aft\n", "word", 0),
+    ("site/llms.txt", '- The next version: <a href="dr\naft">here</a>\n', "attribute", 0),
+    # A CommonMark autolink, read as a destination.
+    ("site/llms-full.txt", "The next version is staged at <https:dr%61ft> for review.\n",
+     "destination", 0),
+    # Carriers the gate does not parse (script, CSS, javascript: URLs, event handlers), refused
+    # whatever they hold, since script or CSS can build the word from pieces or escapes.
+    ("site/llms-full.txt", "<script>location='/dr'+'aft/'</script>\n", "carrier", 0),
+    ("site/llms-full.txt", "<style>p{background:url(\\64 raft)}</style>\n", "carrier", 0),
+    ("site/llms-full.txt", '<p style="background:url(x)">x</p>\n', "carrier", 0),
+    ("site/llms-full.txt", '<a href="/" onclick="go()">x</a>\n', "carrier", 0),
+    ("site/llms-full.txt", "<a href=\"java\tscript:go()\">x</a>\n", "carrier", 0),
+    ("site/llms-full.txt", "The next version is staged [x](javascript:go()) for review.\n",
+     "carrier", 0),
+    # A literal URL in an SVG animation value.
+    ("site/llms-full.txt", '<svg><a><set attributeName="href" to="draft"/></a></svg>\n',
+     "carrier", 0),
+    # A dot segment in a URL with its own host, which urljoin keeps and a browser removes, and a
+    # line end inside the word, which only the attribute form reads across.
+    ("site/llms.txt", '- <a href="https://secureconfig.ai/x/../dr\naft">here</a>\n', "attribute", 0),
+    # A <script> element in a hand-written index, refused whatever it holds.
+    ("site/llms.txt", "- <script>go()</script>\n", "carrier", 0),
+    # A `%3F` before a dot segment, which decoding turns into a query a browser never sees, and a
+    # line end inside the word.
+    ("site/llms.txt", '- <a href="https://secureconfig.ai/x%3F/../dr\naft">here</a>\n', "attribute", 0),
+    # An SVG animation value with a line end inside the word, which a browser deletes.
+    ("site/llms-full.txt", '<svg><a><set attributeName="href" to="/dr\naft/"/></a></svg>\n',
+     "carrier", 0),
+    # A javascript: autolink in a hand-written index, which builds the word from pieces.
+    ("site/llms.txt", "- <javascript:location='/dr'+'aft/'>\n", "carrier", 0),
+    # A `%3F` and a bracket in a user name before the host, which the `%3F` reading must not
+    # skip, and a line end inside the word.
+    ("site/llms-full.txt", '<a href="https://a%3F[@secureconfig.ai/dr\naft/">here</a>\n',
+     "attribute", 0),
+)
+# Ordinary Markdown that the destination form reads across a line end or a blockquote or list
+# marker, each with how many lines below the first appended line its match starts: a reference
+# definition (after a blank line) whose destination is on the next line, whose label spans 2
+# lines, or that sits in a blockquote or a list item, and an inline link broken inside a
+# blockquote.
 MARKDOWN_FORMS = (
     ("\n[review]:\n  draft\n", 1),
     ("\n[review\nnotes]: draft\n", 2),
@@ -348,9 +461,11 @@ INDEX_CASES = [(f"{rel[5:]} naming {spelling}", append(rel, line.format(spelling
                for rel, line in INDEX_LINES.items() for spelling in DRAFT_SPELLINGS]
 INDEX_CASES += [(f"{rel[5:]} carrying {line.strip()!r}", append(rel, line), refused_at(rel), 1)
                 for rel, lines in REFUSED_LINES.items() for line in lines]
+INDEX_CASES += [(f"{rel[5:]} carrying {line.strip()!r}", append(rel, line), refused_at(rel, after), 1)
+                for rel, line, _, after in (*SINGLE_FORM, *NEW_FORMS)]
 INDEX_CASES += [(f"llms-full.txt carrying {line.strip()!r}", append("site/llms-full.txt", line),
                  refused_at("site/llms-full.txt", after), 1)
-                for line, *_, after in (*SINGLE_FORM, *MARKDOWN_FORMS)]
+                for line, after in MARKDOWN_FORMS]
 # 9 times percent-encoded: still changing after the 8-round limit, so refused as such.
 NINE = "%" + "25" * 8 + "2F"
 INDEX_CASES += [("llms-full.txt carrying /draft/ percent-encoded 9 times",
@@ -397,6 +512,14 @@ INDEX_CASES += [(f"llms-full.txt prose {line.strip()!r}", append("site/llms-full
 # The hand-written indexes refuse only the literal word.
 INDEX_CASES += [("llms.txt prose 'Raft consensus and Raft logs'",
                  append("site/llms.txt", "- Raft consensus and Raft logs\n"), OK_LINE, 0)]
+# A line end joins no prose, so a word ending a line and Raft opening the next are accepted.
+INDEX_CASES += [("llms.txt prose 'called' and 'Raft' on 2 lines",
+                 append("site/llms.txt", "- Consensus uses the protocol called\nRaft.\n"),
+                 OK_LINE, 0)]
+# A query right after the host that holds a bracket, which the `%3F` reading must not refuse.
+INDEX_CASES += [("llms-full.txt link 'https://example.com?a[0]=1'",
+                 append("site/llms-full.txt", "See [x](https://example.com?a[0]=1).\n"),
+                 OK_LINE, 0)]
 
 
 # (description, mutation, expected text, expected exit)
@@ -1030,19 +1153,29 @@ def main():
         if rc != 1 or expected not in out or "Traceback (most recent call last):" in out:
             failures.append(f"{desc}, on an ASCII stdout: expected exit 1, {expected!r} and no "
                             f"traceback, got exit {rc}: {out!r}")
-    # Each SINGLE_FORM line is caught by its own corpus form and by no other.
+    # The real, whole site/ (the full guide corpus and the staged archives), read in place: the gate
+    # accepts it as it stands.
+    r = subprocess.run([sys.executable, "-I", "-B", str(TOOLS / "check_draft.py"), "--root",
+                        str(ROOT)], capture_output=True, text=True, timeout=60)
+    if r.returncode or OK_LINE not in r.stdout:
+        failures.append(f"the real site/ was refused: exit {r.returncode}: "
+                        f"{(r.stdout + r.stderr).strip()!r}")
+    # Each SINGLE_FORM and NEW_FORMS line is caught by its own PART 3 form alone, on its line.
     sys.path.insert(0, str(TOOLS))
-    from check_draft import DRAFT_REFS, normalized, unpathable
+    from check_draft import index_refs, unpathable
     # unpathable() also names a character the file system encoding cannot encode, which no page
     # or stylesheet read as UTF-8 can carry, so it is checked here in process.
     for text, want in (("guides/index.html", None), ("x\x00", "a NUL character"),
                        ("x\ud800", "a character the file system encoding cannot encode")):
         if unpathable(text) != want:
             failures.append(f"unpathable({text!a}) is {unpathable(text)!r}, not {want!r}")
-    for line, form, _ in SINGLE_FORM:
-        forms = "".join(f for f, p in zip("abcde", DRAFT_REFS) if p.search(normalized(line)))
-        if forms != form:
-            failures.append(f"{line.strip()!r}: expected only form {form} to match, got {forms!r}")
+    for rel, line, form, after in (*SINGLE_FORM, *NEW_FORMS):
+        base = (fixture() / rel).read_bytes().decode("utf-8")
+        want_line = base.count("\n") + 1 + after
+        got = sorted({(n, f) for n, f, _ in index_refs(rel[5:], base + line)})
+        if got != [(want_line, form)]:
+            failures.append(f"{rel[5:]} {line.strip()!r}: expected only form {form} on line "
+                            f"{want_line}, got {got!r}")
     # The gate's published targets are scripts/build-site.py's PUBLISHED without _headers, so the
     # two lists cannot drift apart.
     from check_draft import PUBLISHED_TARGETS
@@ -1093,4 +1226,8 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    finally:
+        for _d in _FIXTURE:
+            shutil.rmtree(_d, ignore_errors=True)

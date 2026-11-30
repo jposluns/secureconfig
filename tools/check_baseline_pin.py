@@ -39,7 +39,8 @@ WHAT IT DOES NOT PROVE: that the pin is the published version. scripts/copy-base
 package's SHA256SUMS against the published digest at copy time; this gate checks that nothing has
 changed since. It also says nothing about a site/assets/site.css, which would be the site's own file.
 
-Exit 0 when every file matches, 1 on a finding, 2 when the pin or the folder cannot be read.
+Exit 0 when every file matches, 1 on a finding, 2 when the pin, a pinned file or a folder cannot
+be read.
 Usage: python3 -I -B tools/check_baseline_pin.py [--root <repository root>]
 """
 import argparse
@@ -164,9 +165,12 @@ def check(root):
         if not isinstance(digest, str) or not HEX64.fullmatch(digest):
             findings.append(f"{PIN} pins {path} to {digest!r}, which is not a SHA-256 hex digest")
             continue
+        # A folder on the path that is not a directory (.baseline/card-fonts replaced by a file)
+        # makes the tool missing, a finding, and the walk below names the folder; only another
+        # error ends the run with exit 2.
         try:
             mode = (root / path).lstat().st_mode
-        except FileNotFoundError:
+        except (FileNotFoundError, NotADirectoryError):
             findings.append(f"{path} is pinned but missing")
             continue
         except OSError as exc:

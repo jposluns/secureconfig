@@ -163,9 +163,9 @@ and the list is not exhaustive:
     `Shown.` after it, the block hides that line and `Shown.`, which CommonMark
     shows, and the code line `    code` before it, where there is one, is
     shown. A code line after it is hidden too, as `    more` after `    code`
-    and `    > <!-- x` is. After a blank line and `    > <!-- x`, a `-->` on the next line as
-    `    -->`, or after a blank line as `-->`, ends the block, and the `Shown.`
-    after it is shown.
+    and `    > <!-- x` is. Whichever of these lines opens the block, a `-->` on
+    the next line as `    -->`, or after a blank line as `-->` or `    -->`,
+    ends the block, and the `Shown.` after it is shown.
 13. In a list item, a later line can be read as a sibling item that ends the
     paragraph where CommonMark reads paragraph text. In each example below,
     the marker's indentation, counted after any block quote markers and with
