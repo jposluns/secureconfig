@@ -439,6 +439,10 @@ NEW_FORMS = (
      "carrier", 0),
     # A javascript: autolink in a hand-written index, which builds the word from pieces.
     ("site/llms.txt", "- <javascript:location='/dr'+'aft/'>\n", "carrier", 0),
+    # A `%3F` and a bracket in a user name before the host, which the `%3F` reading must not
+    # skip, and a line end inside the word.
+    ("site/llms-full.txt", '<a href="https://a%3F[@secureconfig.ai/dr\naft/">here</a>\n',
+     "attribute", 0),
 )
 # Ordinary Markdown that the destination form reads across a line end or a blockquote or list
 # marker, each with how many lines below the first appended line its match starts: a reference

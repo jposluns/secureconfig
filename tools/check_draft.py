@@ -545,14 +545,16 @@ def draft_url(value, schemes=True):
         return "unparsed"
     # Decoding turns `%3F` and `%23` into `?` and `#`, which end the path, though a browser
     # keeps them encoded inside it (`x%3F/../draft` is /draft), so the path is also read with
-    # both kept in it. Kept in, a `?` or `#` right after the host moves its query or fragment
-    # into the host (`https://host?a[0]=1`), where a bracket makes urlsplit raise; a browser
-    # reads no path there, so that reading is then skipped.
+    # both kept in it. Kept in, a `?` or `#` before the host's end moves what follows it into
+    # the authority (`https://host?a[0]=1`, or `https://a%3F[@host/draft`, a user name a browser
+    # reads before the host), where a bracket makes urlsplit raise, so `[` and `]` are kept
+    # encoded in this reading too; neither starts or ends a path segment.
     try:
-        whole = urlsplit(urljoin(INDEX_BASE, value.replace("?", "%3f").replace("#", "%23"))).path
+        whole = value.replace("?", "%3f").replace("#", "%23").replace("[", "%5b")
+        whole = urlsplit(urljoin(INDEX_BASE, whole.replace("]", "%5d"))).path
         whole = urlsplit(urljoin(INDEX_BASE, "/." + whole)).path
     except ValueError:
-        whole = path
+        return "unparsed"
     # A javascript:, vbscript: or data: URL is not parsed, so any is refused; another scheme
     # than http or https is not resolved as a path, so carrying the word refuses it.
     if schemes and (scheme in SCRIPT_SCHEMES
