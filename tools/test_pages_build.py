@@ -165,7 +165,9 @@ def foreign_imports(tree, root=ROOT):
     return out
 
 
-# (source, the names foreign_imports must report)
+# (source, the names foreign_imports must report, compared exactly and in order: each the
+# top-level name of a module neither in the standard library nor under tools/ or scripts/, or
+# None for an import function call whose module it cannot tell)
 IMPORT_CASES = (
     ("import json\nfrom pathlib import Path\nimport importlib.util\n", []),
     ("from check_csp_hashes import name_suffix\n", []),

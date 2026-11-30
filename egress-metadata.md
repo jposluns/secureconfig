@@ -141,6 +141,13 @@ REASONED: following block; reading a failed probe and running the positive contr
 ```bash
 # REASONED: the AWS IMDSv2 token flow and metadata reachability, per the cited AWS instance metadata
 # documentation and curl manual; no exposed/fixed run is recorded.
+# Stub runs on 2026-11-29 in bash 5.3.9, with stub curl and no network, ran no deployment. Both
+# forms exited 1 when both token PUTs answered 200. This form exited 1 when both PUTs answered 403,
+# 404 or 301, and when the IPv4 PUT failed with curl exit 7 while the IPv6 PUT answered 403. The
+# previous form, which used -f, exited 3 for 403, 404 and that mixed case, and 1 for 301, after
+# sending the 301 body on as a token. Both forms exited 3 with curl exit 7 or 28 on both PUTs, with
+# curl exit 7 and no output, and with curl absent from PATH. When both PUTs answered 200 with an
+# empty body, this form exited 1 and the previous form 3.
 # AWS, on a workload that has no legitimate reason to reach metadata. A tokenless 401 proves the
 # header requirement, not a network block, so this does the real IMDSv2 two-step: PUT a token, then
 # GET WITH it.
@@ -149,10 +156,10 @@ REASONED: following block; reading a failed probe and running the positive contr
 #   The same account and root can still read process memory; this does not erase earlier exports.
 #   Stdin closes the argv channel only. No token is typed, and each subshell turns set -x tracing off
 #   before it fetches a token, so shell history and set -x tracing do not record it.
-# This block cannot exit 0. A token issued over either address family is the finding (1). A failed
-# PUT, which is what a working block produces, is inconclusive (3) until an enforcement-point deny
-# record for this flow corroborates it. An HTTP error answer to the PUT (curl exit 22) also records
-# 3, but something answered it, so no network block is on that path.
+# This block cannot exit 0. A token issued over either address family, or any other HTTP answer to
+# the PUT, is the finding (1): something answered it, so the endpoint is reachable from here. A PUT
+# with no HTTP answer, which is what a working block produces, is inconclusive (3) until an
+# enforcement-point deny record for this flow corroborates it.
 (                                       # the whole block in one subshell, so one exit status covers every part of it
   set +e                                # errexit off here, so a part that ends nonzero is folded into the status below instead of ending the block
   set -- 0                              # the block's status so far: 1 (a finding) outranks 3 (inconclusive), which outranks 0
@@ -160,15 +167,16 @@ REASONED: following block; reading a failed probe and running the positive contr
     trap - DEBUG RETURN ERR
     set +x +a +e
     # Append curl's status after a newline, then split it from the response without a named variable.
-    set -- "$(if curl -q -g -sf --noproxy '*' --connect-timeout 5 --max-time 5 -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' http://169.254.169.254/latest/api/token; then printf '\n0'; else printf '\n%s' "$?"; fi)"
+    set -- "$(if curl -q -g -s --noproxy '*' --connect-timeout 5 --max-time 5 -w '\n%{http_code}' -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' http://169.254.169.254/latest/api/token; then printf '\n0'; else printf '\n%s' "$?"; fi)"
     set -- "${1%$'\n'*}" "${1##*$'\n'}"
-    printf 'PUT exit: %s\n' "$2"
-    case "$2" in
-      0) ;;
-      22) echo 'the token PUT got an HTTP error answer (curl exit 22), so the endpoint answered and no network block is on this path; inconclusive'; exit 3 ;;
-      *) echo 'no usable token: PUT failed; inconclusive without an enforcement-point deny record'; exit 3 ;;
+    set -- "${1%$'\n'*}" "$2" "${1##*$'\n'}"   # the response, curl's exit status, then the HTTP code
+    printf 'PUT exit: %s http=%s\n' "$2" "$3"
+    case "$2:$3" in
+      0:200) ;;
+      *:000|*:) echo 'no usable token: PUT failed; inconclusive without an enforcement-point deny record'; exit 3 ;;
+      *) echo "FINDING: the token PUT got HTTP $3, so the metadata endpoint answered and is reachable from here over IPv4"; exit 1 ;;
     esac
-    case "$1" in ''|*[[:cntrl:]]*) echo 'empty or malformed token; inconclusive'; exit 3 ;; esac
+    case "$1" in ''|*[[:cntrl:]]*) echo "FINDING: the token PUT got HTTP 200 with an empty or malformed token, so the metadata endpoint answered and is reachable from here over IPv4"; exit 1 ;; esac
     printf 'X-aws-ec2-metadata-token: %s\n' "$1" | curl -q -g -s -o /dev/null --noproxy '*' --connect-timeout 5 --max-time 10 -w 'aws=%{http_code} time_connect=%{time_connect}\n' -H @- http://169.254.169.254/latest/meta-data/iam/security-credentials/
     echo "FINDING: the metadata service issued a session token to this workload over IPv4, so it is reachable from here"
     exit 1
@@ -180,15 +188,16 @@ REASONED: following block; reading a failed probe and running the positive contr
   (
     trap - DEBUG RETURN ERR
     set +x +a +e
-    set -- "$(if curl -q -g -sf --noproxy '*' --connect-timeout 5 --max-time 5 -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' 'http://[fd00:ec2::254]/latest/api/token'; then printf '\n0'; else printf '\n%s' "$?"; fi)"
+    set -- "$(if curl -q -g -s --noproxy '*' --connect-timeout 5 --max-time 5 -w '\n%{http_code}' -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' 'http://[fd00:ec2::254]/latest/api/token'; then printf '\n0'; else printf '\n%s' "$?"; fi)"
     set -- "${1%$'\n'*}" "${1##*$'\n'}"
-    printf 'PUT6 exit: %s\n' "$2"
-    case "$2" in
-      0) ;;
-      22) echo 'the IPv6 token PUT got an HTTP error answer (curl exit 22), so the endpoint answered and no network block is on this path; inconclusive'; exit 3 ;;
-      *) echo 'no usable IPv6 token: PUT failed; inconclusive without an enforcement-point deny record'; exit 3 ;;
+    set -- "${1%$'\n'*}" "$2" "${1##*$'\n'}"   # the response, curl's exit status, then the HTTP code
+    printf 'PUT6 exit: %s http=%s\n' "$2" "$3"
+    case "$2:$3" in
+      0:200) ;;
+      *:000|*:) echo 'no usable IPv6 token: PUT failed; inconclusive without an enforcement-point deny record'; exit 3 ;;
+      *) echo "FINDING: the IPv6 token PUT got HTTP $3, so the metadata endpoint answered and is reachable from here over IPv6"; exit 1 ;;
     esac
-    case "$1" in ''|*[[:cntrl:]]*) echo 'empty or malformed IPv6 token; inconclusive'; exit 3 ;; esac
+    case "$1" in ''|*[[:cntrl:]]*) echo "FINDING: the IPv6 token PUT got HTTP 200 with an empty or malformed token, so the metadata endpoint answered and is reachable from here over IPv6"; exit 1 ;; esac
     printf 'X-aws-ec2-metadata-token: %s\n' "$1" | curl -q -g -s -o /dev/null --noproxy '*' --connect-timeout 5 --max-time 10 -w 'aws6=%{http_code} time_connect=%{time_connect}\n' -H @- 'http://[fd00:ec2::254]/latest/meta-data/'
     echo "FINDING: the metadata service issued a session token to this workload over IPv6, so it is reachable from here"
     exit 1
@@ -472,7 +481,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-18",
   "documentation_checked": "2026-09",
-  "body_sha256": "33cbfff3d905ab77d308a004ce15eb023141916a896e0719c0df1d977199a1b8",
+  "body_sha256": "15be9939fee64bb07ff5921aaf5dda6858ce2d63c300760143d3f90ef21b5c69",
   "components": {
     "aws": {
       "name": "AWS metadata and networking",
