@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-30
 
+- `tools/check_exposure_index.py` now fails when an index row cites a guide that no longer mentions any of the row's ports, read by a wider support reader. Rows 2376, 6432 and 9999 drop their stale docker.md and postgresql.md citations. A `stale-pending` allowlist line holds the 3389 cloud-firewalls.md citation until a maintainer decides it. (#1499)
 - Added a gate, `tools/check_listener_scheme.py`, that fails a guide's Verify probe whose scheme contradicts the listener the guide configures on that port. An `http://` probe at a TLS-only listener, or an `https://` or `openssl s_client` probe at a plain one, fails; ambiguous pairings print as notes. On today's guides it finds no mismatch, and it carries a 28-case self-test. (#1491)
 - `tools/check_exposure_index.py` now reads an `HTTPPort` identifier and a lowercase Dockerfile `expose` whose tokens are all ports, and drops a no-op flag group. Each link in an index row's Documented in cell must now show its target guide's filename, or the row fails and maps nothing. (#1490)
 - `headers.md`'s Verify block and the two `kafka.md` Connect REST and Schema Registry reachability blocks now refuse a non-ASCII target with status 2. The check runs right after each block's value-count check, before its placeholder refusal, reserved-name checks and probe. It tests the bytes in the C locale and asks for the ASCII punycode (`xn--`) form (#1482).
