@@ -44,7 +44,7 @@ image-gen-uis.md	C	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	93e238f067fe3aba987e3b680
 java.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	6e4512ff6cd639bc824379139f75eb4df0648f60b07e1525327051c8a84fdc7e	2026-11-10	tool	current
 jupyter.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	8dd72f90ca09a18fb555681a31732dddaad6b489dc724d4016c4c516c85fc683	2026-11-10	tool	current
 kafka.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	bba6450884aae7b4a00298697c06657939976cadaa4a0bcd80dd16292f735f71	2026-11-10	tool	current
-kubernetes.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	c976c2a77901c5784af9fa4665eeefd4831c17fa04dc5168fcb7f497c6ce4e23	2026-11-10	tool	current
+kubernetes.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	f0096e3cfc3ffd2f5e71aaa27cb80b8a5979fef6c83d14a465b1e75aa70b4fb1	2026-11-10	tool	current
 lighttpd.md	S	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	37bca792d75cbde44175d4b4874197925967e1a6c3845b3c10afefbbfbc46d70	2026-11-10	tool	current
 litellm.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	5bd7c54e81329c1e7c542dd0eedf5ebf166741bf8425ff6d9f26d4cc5175cff8	2026-11-10	tool	current
 llm-observability.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	a963eae348f96d30654b8f4c826c4dea252de0a7f37dd4c8d4ee301d85f79f56	2026-11-10	tool	current
@@ -56,7 +56,7 @@ memcached.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	04e1d1db846e352bec655ee0cc4c0
 mfa.md	X	PARTIAL(M1)	?	?	?	n/a	?	?	?	?	?	SOLID	9f18cf389b2cb6ea64854d8320047a831ee77eb8bfe15ce007cd69eda76e9352	2026-11-10	tool	current
 minio.md	S	P	?	?	?	P	?	PARTIAL(F1)	PARTIAL(G1)	?	?	SOLID	2f5fc3e63f39ec70555fd333301f2abbbedededf9175b666d8b9f182222b13dc	2026-11-10	tool	current
 mlflow.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	955c235f0af3f28eb2b388886d814e71dc6cd8003a1df1632ced686a179c524f	2026-11-10	tool	current
-model-servers.md	C	P	?	?	?	P	?	?	PARTIAL(G1) ?(G2,G3)	?	?	SOLID	cee82694a31d723668bd238da572e1d0e7fffee2289c39f16e924380e7c0910c	2026-11-10	tool	current
+model-servers.md	C	P	?	?	?	P	?	?	PARTIAL(G1) ?(G2,G3)	?	?	SOLID	1c013ec0b7eb6b6cff0025ff48667a9c095b951bf3f28a5e51c579386d9b04e4	2026-11-10	tool	current
 mongodb.md	S	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	5937d56d6bdb0922c442b50c722c6f6f868c9e4d96d443df18ca059d1ef51810	2026-11-10	tool	current
 mosquitto.md	S	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	2ee9badbff337d69d3a7962a63330af89e8d159424f8be5953910965d898b2ae	2026-11-10	tool	current
 mysql.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	8a92ad80be9b41973b064a4f0a18793afed99f6e846a4ec565fd14345ea82200	2026-11-10	tool	current
@@ -78,7 +78,7 @@ php.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	dc18d8ab3a38e02187597e1298aa38caec2
 pocketbase.md	C	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	107d244c62af66bd63dbcde4e6a790ba50f6e26a296e730ee2a661785bdb68c4	2026-11-10	tool	current
 postgresql.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	96d41b65691dad05ee156a0a3adb8f0ca771ecb3d39fb83eb896656d51c16e62	2026-11-10	tool	current
 python.md	S	PARTIAL(M1)	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	950f121c485c1c87d322410f132a72d91170fbc516e984d4a51def6e32589cbe	2026-11-10	tool	current
-rabbitmq.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	2cbd37c14e1f25d4f18404c33427b64b1541c0d60f88272148767620b9b72e0e	2026-11-10	tool	current
+rabbitmq.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	7ab755f21e36fc9de4109643a024bc039046f979792d74bde286f8c23e68801f	2026-11-10	tool	current
 ray.md	S	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	0d05eb7d0ab1b9b1509920bb42081eed43e3aa7a16df6cdf0b5f17e17778d016	2026-11-10	tool	current
 realtime-voice-infra.md	C	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	f65e69220dca391a9b37e63a3abe56505a0542b86715f068b4328ff9e2174e8c	2026-11-10	tool	current
 realtime-webhooks.md	X	P	?	?	?	P	?	?	?	?	?	SOLID	0f12ab65dcefe12b18bdde052d355bcbc7a836838d1772f6ed17243c779a3297	2026-11-10	tool	current
