@@ -3099,7 +3099,7 @@ TLS without authentication leaves a service open to the whole internet over an e
 5. **Generate secrets randomly and keep them out of the repository.**
    ```bash
    openssl rand -base64 32
-   python3 -c "import secrets; print(secrets.token_urlsafe(32))"
+   python3 -I -c "import secrets; print(secrets.token_urlsafe(32))"
    ```
    Prefer a secret manager (this guide's recommendation; OWASP lists [secret managers](https://github.com/OWASP/CheatSheetSeries/blob/668ba7db3d0da5868b8a0305c259f7f6914a6ecd/cheatsheets/Secrets_Management_Cheat_Sheet.md#L313) as one option). For containers, OWASP advises [environment variables only when mounted files or a secret-store fetch are not possible](https://github.com/OWASP/CheatSheetSeries/blob/668ba7db3d0da5868b8a0305c259f7f6914a6ecd/cheatsheets/Secrets_Management_Cheat_Sheet.md#L462-L464). Add `.env` to `.gitignore` before the first commit, and scan the repository for leaked secrets (for example with gitleaks) before pushing. A secret that has reached a public repository, a chat, or a log is compromised: rotate it, since deleting the file does not unpublish it.
 6. **Prefer SSO/OIDC over local accounts** where the product supports it, and enable MFA wherever available. [Cloudflare Access](https://github.com/jposluns/secureconfig/blob/main/cloudflare.md) can place an authentication layer in front of a self-hosted web application published through Access; the cited pages show that pattern, not that any application works behind it unchanged (this guide's assessment; no application-compatibility list is cited). For the login step, Cloudflare documents [integrating your organization's identity provider](https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/integrations/identity-providers/index.mdx#L14-L18), with multiple identity providers usable simultaneously and a [generic OIDC connector](https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/integrations/identity-providers/generic-oidc.mdx#L15) for identity providers not already set in Access, and sending a [one-time PIN to approved email addresses](https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/integrations/identity-providers/one-time-pin.mdx#L15) as an alternative. OTP login and the identity provider of your choice can be configured simultaneously in Cloudflare Access so users select their own authentication method. Create the Access application before the tunnel route; without it, the published application is available to anyone on the Internet. Validate the Access JWT at the origin. For a Tunnel route, configure origin TLS verification and Access JWT checking; for a directly proxied HTTPS origin, use Full (strict) where applicable. Where no native MFA exists, add it with an identity layer, an app-level TOTP library, or a hosted service, per [mfa.md](https://github.com/jposluns/secureconfig/blob/main/mfa.md).
@@ -3374,7 +3374,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-06",
   "documentation_checked": "2026-09",
-  "body_sha256": "315670499b62740c9557d7d1540bba69ce97a1be38124110a763c26a21b001af",
+  "body_sha256": "8a5e9e1c18b5ee1dbd3dbd49476936d060607e3459637f719be61535a301b692",
   "components": {
     "owasp": {
       "name": "OWASP authentication and password storage",
@@ -7378,7 +7378,7 @@ authentik also reaches past this host. Its Compose file, by default, "mounts the
 
 ## Verify
 
-REASONED: scope of every live check below; the authoring host forbids opening listeners without an isolated network namespace, and has none, and ran neither identity provider. The fenced shell blocks below passed bash -n (Bash 5.3.9) and ShellCheck 0.11.0 at marking time with no diagnostics in an earlier form, which ran steps 1 to 8 as one block; the repository's gate suite runs bash -n and ShellCheck 0.11.0 over their current forms, whose exit statuses were also stub-run under Bash 5.3.9 with curl, ss and docker replaced by local stubs. Those stub runs date from 2026-10-31, and the steps 2 to 5 and step 7 blocks were stub-run again on 2026-11-01 in their current forms, except that step 8's comments, in the step 7 block, were reworded later with no command changed. In those 2026-11-01 runs, under Bash 5.3.9, both blocks refused example.com, example.net, example.org and their subdomains in lower, upper and mixed case with status 2 and no curl call, also after an inherited `shopt -s nocasematch`, `readonly`, `declare -i` or `set -e`, and passed other names, such as notexample.com and example.com.evil.io, to curl. Under dash and busybox sh, both blocks refused every name tried with 2 and "this block needs bash; run it in bash; not probing" before any probe. Live checks here are **REASONED**: the authoring host forbids opening listeners without an isolated network namespace, and has none. This source audit ran neither identity provider. The expected outcomes, including those of the existing checks below, follow the cited vendor documentation and pinned sources; the pinned curl and Keycloak sources support the documented exit codes, timeout options, proxy controls and listener defaults; no deployed outcome was observed. This guide assesses that a password-only refusal for an already-enrolled administrator does not distinguish enrolment from enforcement: Keycloak's default configured-OTP condition and authentik's validation-stage behaviour can both refuse that login. Test a user with no registered factor and inspect the realm flow or authentik stage settings. The runnable Verify commands below retain their existing pass conditions.
+REASONED: scope of every live check below; the authoring host forbids opening listeners without an isolated network namespace, and has none, and ran neither identity provider. The fenced shell blocks below passed bash -n (Bash 5.3.9) and ShellCheck 0.11.0 at marking time with no diagnostics in an earlier form, which ran steps 1 to 8 as one block. The repository's gate suite runs bash -n and ShellCheck 0.11.0 over their current forms, whose exit statuses were also stub-run under Bash 5.3.9 with curl, ss and docker replaced by local stubs, all before step 2's issuer parse gained `python3 -I`. Those stub runs date from 2026-10-31, and the steps 2 to 5 and step 7 blocks were stub-run again on 2026-11-01 in their current forms, except that step 8's comments, in the step 7 block, were reworded later with no command changed, and step 2's issuer parse now runs as `python3 -I`. So Python does not import a module from your working directory; its program is unchanged, and those stub runs predate this change. In those 2026-11-01 runs, under Bash 5.3.9, both blocks refused example.com, example.net, example.org and their subdomains in lower, upper and mixed case with status 2 and no curl call, also after an inherited `shopt -s nocasematch`, `readonly`, `declare -i` or `set -e`, and passed other names, such as notexample.com and example.com.evil.io, to curl. Under dash and busybox sh, both blocks refused every name tried with 2 and "this block needs bash; run it in bash; not probing" before any probe. Live checks here are **REASONED**: the authoring host forbids opening listeners without an isolated network namespace, and has none. This source audit ran neither identity provider. The expected outcomes, including those of the existing checks below, follow the cited vendor documentation and pinned sources; the pinned curl and Keycloak sources support the documented exit codes, timeout options, proxy controls and listener defaults; no deployed outcome was observed. This guide assesses that a password-only refusal for an already-enrolled administrator does not distinguish enrolment from enforcement: Keycloak's default configured-OTP condition and authentik's validation-stage behaviour can both refuse that login. Test a user with no registered factor and inspect the realm flow or authentik stage settings. The runnable Verify commands below retain their existing pass conditions.
 
 REASONED: authentik setup-flow comparison per the cited pinned root redirect, setup view, OOBE policy and source tests at version/2026.8.5; no disposable authentik instance or isolated test network is available in the authoring environment, so the expected redirects and logins were not observed. For authentik's setup check, use a disposable instance in an isolated test network and a fresh browser session. Open `http://127.0.0.1:9000/` locally or through the SSH forward. In the exposed state, with no bootstrap credentials and no usable `akadmin` password, expect the redirects through `/setup` to `/if/flow/initial-setup/`, then the setup form without a login. Complete it with test credentials and confirm those credentials log in as `akadmin`. After setup, a new anonymous session visiting `/setup` must return through the root to authentication rather than offer setup. Repeat on a fresh instance bootstrapped with `AUTHENTIK_BOOTSTRAP_PASSWORD`: expect login with the supplied password and no setup form. A direct visit to the flow is not a sufficient negative check because it is denied even before setup. The pinned root redirect, setup view, OOBE policy and source tests distinguish these outcomes; the tests were read, not executed here.
 
@@ -7480,7 +7480,7 @@ REASONED: following block; steps 2 to 5 per the Keycloak hostname, reverse proxy
   #    would test the wrong thing and tell you nothing about the realm your applications use.
   # python3 reads the discovery document straight from curl through a pipe, never from a shell capture,
   # which would drop a NUL byte, and exits 4 for an issuer that is not a string or holds a NUL byte.
-  set -- "$1" "$2" "$3" "$4" "$(if curl -q -g --noproxy '*' -sS "https://$1/realms/$2/.well-known/openid-configuration" | python3 -c 'import json,sys; d=json.load(sys.stdin.buffer); i=d["issuer"]; isinstance(i, str) or sys.exit(4); chr(0) in i and sys.exit(4); print(i)'; then printf '\n%s %s' "${PIPESTATUS[0]}" "${PIPESTATUS[1]}"; else printf '\n%s %s' "${PIPESTATUS[0]}" "${PIPESTATUS[1]}"; fi)"
+  set -- "$1" "$2" "$3" "$4" "$(if curl -q -g --noproxy '*' -sS "https://$1/realms/$2/.well-known/openid-configuration" | python3 -I -c 'import json,sys; d=json.load(sys.stdin.buffer); i=d["issuer"]; isinstance(i, str) or sys.exit(4); chr(0) in i and sys.exit(4); print(i)'; then printf '\n%s %s' "${PIPESTATUS[0]}" "${PIPESTATUS[1]}"; else printf '\n%s %s' "${PIPESTATUS[0]}" "${PIPESTATUS[1]}"; fi)"
   set -- "$1" "$2" "$3" "$4" "${5##*$'\n'}" "${5%$'\n'*}"   # curl's and python3's exit statuses, then all python3 printed, ending in print's own newline
   set -- "$1" "$2" "$3" "$4" "${5%% *}" "$6" "${5#* }"   # curl's exit status, python3's output, then python3's exit status
   if [ "$5" != 0 ]; then
@@ -7893,7 +7893,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-05",
   "documentation_checked": "2026-09",
-  "body_sha256": "f817b39a0c3eb327b41759fe843d332b473bd1c16671af43b4addfee65e22148",
+  "body_sha256": "fbfd9ebc119ee2550e8523f403dc05df313424fff159a04a2438230aed79f720",
   "components": {
     "keycloak-admin-cli": {
       "name": "Keycloak Admin CLI",
@@ -13827,6 +13827,8 @@ require('node:http').createServer((req, res) => {
 }).listen(80);
 ```
 
+Install the `express` package with `npm install express`, the install line in the [v5.3.0 README](https://github.com/expressjs/express/blob/v5.3.0/Readme.md); release 5.3.0 is in the npm registry's [express 5.3.0 entry](https://registry.npmjs.org/express/5.3.0).
+
 On Linux, binding ports below 1024 requires a process, root or not, that has `CAP_NET_BIND_SERVICE` in the user namespace governing its network namespace ([ip(7)](https://man7.org/linux/man-pages/man7/ip.7.html), [capabilities(7)](https://man7.org/linux/man-pages/man7/capabilities.7.html); stated by ip(7) for IPv4; IPv6 is not covered by the listed Sources); this guide advises against running the app as root and prefers the proxy layout. The `listen(443)`/`listen(80)` above bind every interface, which is intended only for this Node-terminates-TLS layout.
 
 This guide's advice for managed platforms: do not add the `listen(443)`/`listen(80)` listeners above; bind only the listener required by your deployment. The documented HTTP ingress mappings are:
@@ -13859,6 +13861,8 @@ const helmet = require('helmet');
 app.use(helmet());
 ```
 
+This snippet imports the `helmet` package, release 8.3.0 in the npm registry's [helmet 8.3.0 entry](https://registry.npmjs.org/helmet/8.3.0).
+
 ## 3. Authentication
 
 Follow [authentication.md](https://github.com/jposluns/secureconfig/blob/main/authentication.md). The pieces most Node projects need:
@@ -13873,6 +13877,8 @@ const hash = await bcrypt.hash(password, 12);
 const ok   = await bcrypt.compare(password, hash);
 ```
 
+Install the `bcrypt` package with `npm install bcrypt`, the install line in the [v6.0.0 README](https://github.com/kelektiv/node.bcrypt.js/blob/v6.0.0/README.md); the guide's basis is the release in the npm registry's [bcrypt 6.0.0 entry](https://registry.npmjs.org/bcrypt/6.0.0).
+
 Sessions with hardened cookies (express-session):
 
 ```js
@@ -13886,6 +13892,8 @@ app.use(session({
 }));
 ```
 
+Install the `express-session` package with `npm install express-session`, the install line in the [v1.19.0 README](https://github.com/expressjs/session/blob/v1.19.0/README.md); release 1.19.0 is in the npm registry's [express-session 1.19.0 entry](https://registry.npmjs.org/express-session/1.19.0).
+
 Express says the default `MemoryStore` is not designed for production (it leaks memory and does not scale past one process): pass `store:` a production store such as [connect-redis](https://www.npmjs.com/package/connect-redis) or [connect-pg-simple](https://www.npmjs.com/package/connect-pg-simple), and set `cookie.maxAge` so sessions expire, since no maximum age is set by default.
 
 Rate-limit the login route with a current express-rate-limit (v8 or newer masks each IPv6 client to a `/56` subnet by default, closing a v7 bypass where a client rotated addresses within its own IPv6 allocation). An IP limit alone does not stop credential-stuffing from many addresses, so pair it with per-account controls ([authentication.md](https://github.com/jposluns/secureconfig/blob/main/authentication.md)):
@@ -13894,6 +13902,8 @@ Rate-limit the login route with a current express-rate-limit (v8 or newer masks 
 const rateLimit = require('express-rate-limit');
 app.use('/login', rateLimit({ windowMs: 15 * 60 * 1000, limit: 20 }));
 ```
+
+This snippet imports the `express-rate-limit` package, release 8.7.5 in the npm registry's [express-rate-limit 8.7.5 entry](https://registry.npmjs.org/express-rate-limit/8.7.5).
 
 This guide advises: load API keys and tokens from `process.env`, never from literals in the source. Generate them per [authentication.md](https://github.com/jposluns/secureconfig/blob/main/authentication.md). Where you check them yourself, compare equal-byte-length byte inputs with `crypto.timingSafeEqual`; it accepts `ArrayBuffer`, `Buffer`, `TypedArray` or `DataView` inputs, throws on different byte lengths, and does not make surrounding code timing-safe. The use of `process.env` for secrets and the ban on source literals are this guide's advice; Node.js documents `process.env` as the user environment and the comparison API's input requirements.
 
@@ -14060,6 +14070,14 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - node.bcrypt.js hash and compare APIs (v6.0.0, checked October 2026): https://github.com/kelektiv/node.bcrypt.js/blob/v6.0.0/README.md#L248-L262
 - node.bcrypt.js cost meaning (v6.0.0, checked October 2026): https://github.com/kelektiv/node.bcrypt.js/blob/v6.0.0/README.md#L268
 - node-argon2 Argon2id support and default (v0.45.1, checked October 2026): https://github.com/ranisalt/node-argon2/blob/v0.45.1/README.md#L12-L13
+- node.bcrypt.js npm install line (v6.0.0, checked November 2026): https://github.com/kelektiv/node.bcrypt.js/blob/v6.0.0/README.md
+- npm registry entry for bcrypt (6.0.0, checked November 2026): https://registry.npmjs.org/bcrypt/6.0.0
+- Express npm install line (v5.3.0, checked November 2026): https://github.com/expressjs/express/blob/v5.3.0/Readme.md
+- npm registry entry for express (5.3.0, checked November 2026): https://registry.npmjs.org/express/5.3.0
+- npm registry entry for helmet (8.3.0, checked November 2026): https://registry.npmjs.org/helmet/8.3.0
+- express-session npm install line (v1.19.0, checked November 2026): https://github.com/expressjs/session/blob/v1.19.0/README.md
+- npm registry entry for express-session (1.19.0, checked November 2026): https://registry.npmjs.org/express-session/1.19.0
+- npm registry entry for express-rate-limit (8.7.5, checked November 2026): https://registry.npmjs.org/express-rate-limit/8.7.5
 - Cloudflare documentation independent MFA (c896795b8e8bab68d05ae78d64c9cbcda1fdb104, checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/access-settings/independent-mfa.mdx#L15-L24
 - Cloudflare documentation MFA requirements and precedence (c896795b8e8bab68d05ae78d64c9cbcda1fdb104, checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/policies/mfa-requirements.mdx#L35-L81
 - Cloudflare documentation self-hosted authentication layer (c896795b8e8bab68d05ae78d64c9cbcda1fdb104, checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app.mdx#L14-L16
@@ -14128,7 +14146,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-21",
   "documentation_checked": "2026-09",
-  "body_sha256": "9d37abf4eabf577590aaad5d005fcbd4717f5f9e9bf657b862dc327d77dc5a07",
+  "body_sha256": "80f236f12732b465d316ac9032158bfa05d5cd254a7ca019ec3a12d008a71179",
   "components": {
     "node-v26": {
       "name": "Node.js API documentation",
@@ -14354,6 +14372,8 @@ app.run(host="127.0.0.1", port=8443, ssl_context=("cert.pem", "key.pem"))
 # ssl_context="adhoc" generates a throwaway self-signed cert; requires the cryptography package
 ```
 
+The snippet assumes a Flask `app` created as in the example on [PyPI's Flask 3.1.3 entry](https://pypi.org/pypi/Flask/3.1.3/json): `from flask import Flask`, then `app = Flask(__name__)`; the package name is `Flask` and the import name `flask`. Install Flask with `pip install Flask`, per the [Flask 3.1.3 installation page](https://github.com/pallets/flask/blob/3.1.3/docs/installation.rst). The `"adhoc"` option's cryptography package installs with `pip install cryptography`, the line in [PyPI's cryptography 50.0.2 entry](https://pypi.org/pypi/cryptography/50.0.2/json).
+
 Gunicorn (Flask/Django/WSGI in production):
 
 ```bash
@@ -14412,6 +14432,8 @@ ph = PasswordHasher()
 hash_ = ph.hash(password)
 ph.verify(hash_, password)   # raises on mismatch
 ```
+
+Install it with `python -Im pip install argon2-cffi`, the line on the [25.1.0 installation page](https://argon2-cffi.readthedocs.io/en/25.1.0/installation.html); the package installs as `argon2-cffi` but imports as `argon2`, as `from argon2 import PasswordHasher` on [PyPI's argon2-cffi 25.1.0 entry](https://pypi.org/pypi/argon2-cffi/25.1.0/json) shows.
 
 The [argon2-cffi 25.1.0 example](https://github.com/hynek/argon2-cffi/blob/25.1.0/README.md#L11-L28) documents these `PasswordHasher`, `hash` and `verify` calls and a `VerifyMismatchError` on mismatch. The [pinned bcrypt example](https://github.com/pyca/bcrypt/blob/2b4ba9ac84df972e8e81311d09559af8dc82ef33/README.rst#L62-L76) documents `hashpw(password, gensalt())` and `checkpw(password, hashed)`; these API examples do not establish framework user-store capabilities.
 
@@ -14528,8 +14550,13 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Django `django-admin` `check --deploy` and `shell --command` (6.1, checked November 2026): https://docs.djangoproject.com/en/6.1/ref/django-admin/#cmdoption-check-deploy
 - argon2-cffi: https://argon2-cffi.readthedocs.io/en/stable/
 - argon2-cffi PasswordHasher, hash and verify mismatch example (25.1.0, checked October 2026): https://github.com/hynek/argon2-cffi/blob/25.1.0/README.md#L11-L28
+- argon2-cffi installation, install name `argon2-cffi` (25.1.0, checked November 2026): https://argon2-cffi.readthedocs.io/en/25.1.0/installation.html
+- PyPI entry for argon2-cffi, import line `from argon2 import PasswordHasher` (25.1.0, checked November 2026): https://pypi.org/pypi/argon2-cffi/25.1.0/json
 - Python bcrypt hashpw, gensalt and checkpw example (commit 2b4ba9ac84df972e8e81311d09559af8dc82ef33, checked October 2026): https://github.com/pyca/bcrypt/blob/2b4ba9ac84df972e8e81311d09559af8dc82ef33/README.rst#L62-L76
 - Werkzeug serving (`ssl_context="adhoc"` requires cryptography): https://werkzeug.palletsprojects.com/en/stable/serving/
+- PyPI entry for Flask, with the `from flask import Flask` example (3.1.3, checked November 2026): https://pypi.org/pypi/Flask/3.1.3/json
+- Flask installation, `pip install Flask` (3.1.3, checked November 2026): https://github.com/pallets/flask/blob/3.1.3/docs/installation.rst
+- PyPI entry for cryptography, with `pip install cryptography` (50.0.2, checked November 2026): https://pypi.org/pypi/cryptography/50.0.2/json
 - FastAPI security reference: https://fastapi.tiangolo.com/reference/security/ ; `OpenIdConnect` source (stub warning): https://github.com/fastapi/fastapi/blob/31bbb380748ccead62fc0f42dbf4273f11dadccf/fastapi/security/open_id_connect_url.py
 - `http.server` binds with `bind=None` and `AI_PASSIVE`, the wildcard address (pinned tag v3.14.10, checked November 2026): https://github.com/python/cpython/blob/v3.14.10/Lib/http/server.py#L1326-L1338
 - `python -m http.server`'s `-b/--bind` has no default value, and its help says "default: all interfaces" (pinned tag v3.14.10, checked November 2026): https://github.com/python/cpython/blob/v3.14.10/Lib/http/server.py#L1375-L1377
@@ -14696,7 +14723,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-06",
   "documentation_checked": "2026-09",
-  "body_sha256": "dd5ca95f25d7065618f4c05c1c8f54f2a70bfc1394f6d934a1ee924aee51e438",
+  "body_sha256": "950f121c485c1c87d322410f132a72d91170fbc516e984d4a51def6e32589cbe",
   "components": {
     "django": {
       "name": "Django documentation",
@@ -24318,7 +24345,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against AWS security groups and CLI (no recorded version); 2 further sources are pinned to a commit and 3 carry no recorded version. Metadata reviewed 2026-10-18; documentation checked September 2026. The guide records 14 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against AWS security groups and CLI (no recorded version); 2 further sources are pinned to a commit and 3 carry no recorded version. Metadata reviewed 2026-10-18; documentation checked September 2026. The guide records 18 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -24331,6 +24358,13 @@ On AWS (security groups), Google Cloud (VPC firewall rules), and Azure (network 
 3. **SSH is not public.** Restrict port 22 to your addresses, or remove the public rule and use brokered access. AWS SSM Session Manager SSH uses the SSM Agent's outbound TLS connection to Session Manager endpoints and needs no inbound port on the managed node; allow outbound HTTPS 443 to the documented endpoints. GCP IAP TCP forwarding requires a cloud ingress allow from `35.235.240.0/20` (`2600:2d00:1:7::/64` for IPv6 VMs) to SSH's default port 22 or its configured port; where an NSG is applied to the target VM subnet, Azure Bastion requires an inbound SSH rule on default port 22 or a custom port with Standard or Premium SKU. Microsoft's best practice scopes that rule's source to the `AzureBastionSubnet` IP address range. Or use a tailnet ([tailscale.md](https://github.com/jposluns/secureconfig/blob/main/tailscale.md)): Tailscale ordinarily needs no inbound internet firewall port, and Tailscale SSH accepts traffic from the tailnet on port 22. As this guide's reasoning, these broker paths avoid a public SSH rule. As this guide's advice, check the host firewall separately; the fetched IAP, Bastion and Tailscale pages do not specify which UFW or firewalld rules, if any, are needed. Then harden the host per [host.md](https://github.com/jposluns/secureconfig/blob/main/host.md).
 4. **Default deny, explicit allow.** Start from no inbound rules and add the minimum; review rules whenever a service is retired. Reference security-group IDs rather than IP ranges where the provider supports it, so app-to-database access survives IP changes without widening.
 5. **Both layers matter on VMs running Docker**: as this guide's advice, use both the cloud firewall and the host's rules, remembering that Docker documents published container traffic bypassing host UFW settings ([docker.md](https://github.com/jposluns/secureconfig/blob/main/docker.md)).
+6. **RDP (TCP 3389) is never open to the internet.** As this guide's advice, no security group, VPC firewall rule, firewall policy rule, NSG rule or Azure Virtual Network Manager security admin rule admits an internet source to a port range that includes 3389, whether `0.0.0.0/0`, `::/0`, `Internet`, `*`, `Any` or a set of ranges that together cover the internet; reach RDP through a provider broker or from a named address. As this guide's reading, none of the fetched AWS WAF, Google Cloud Armor or Azure Web Application Firewall overview pages mentions RDP, so a WAF does not replace this rule.
+
+   On AWS, the EC2 security group rules reference gives the inbound RDP rule a source of "The public IPv4 address of your computer, or a range of IP addresses in your local network", and Security Hub control EC2.14 fails "if the security group allows ingress from 0.0.0.0/0 or ::/0 to port 3389". Remove a world-open IPv4 rule whose From and To ports are both 3389 with `aws ec2 revoke-security-group-ingress --group-id REPLACE_WITH_GROUP_ID --protocol tcp --port 3389 --cidr 0.0.0.0/0`. The CLI reference says the values you specify must match the existing rule exactly, and that in a default VPC a mismatch returns no error. Revoke a wider port range or an all-protocols (`-1`) rule by its rule ID with `--security-group-rule-ids`, and an IPv6 `::/0` rule with the reference's `--ip-permissions` form, then list the rules again. Fleet Manager Remote Desktop connects to Windows Server instances "using the Remote Desktop Protocol (RDP)" from the Systems Manager console, and AWS says "You are not explicitly required to open any inbound ports to use Remote Desktop." Session Manager port forwarding (`--document-name AWS-StartPortForwardingSession` with `portNumber="3389"`) reaches a Windows node's RDP port. EC2 Instance Connect Endpoint's `aws ec2-instance-connect open-tunnel --instance-id i-1234567890abcdef0 --remote-port 3389 --local-port any-port` (replace `any-port` with a free local port) connects "to a Windows instance without a public IPv4 address or public DNS name". AWS WAF monitors "the HTTP and HTTPS requests that are forwarded to your protected web application resources", such as CloudFront, API Gateway and Application Load Balancer; as this guide's reading, it is not an RDP filter. AWS Network Firewall filters "traffic at the perimeter of your VPC" with Suricata-compatible stateful rules, but its fetched overview names no RDP-specific rule, so this guide makes no RDP inspection claim for it.
+
+   On Google Cloud, the default network's pre-populated `default-allow-rdp` rule allows `tcp:3389` from `0.0.0.0/0`, and Google's IAP page says the default SSH and RDP rules "allow SSH and RDP connections from all IP addresses, not only from IAP". Delete it with `gcloud compute firewall-rules delete default-allow-rdp`, the documented `gcloud compute firewall-rules delete RULE_NAME` form. Compute Engine's Windows RDP page says "By default, Compute Engine creates firewall rules that allow RDP access on TCP port 3389" and asks you to verify that they exist; as this guide's advice, do not keep or recreate an internet-sourced rule to satisfy that step. IAP TCP forwarding reaches "Windows instances that don't have an external IP address" with `gcloud compute start-iap-tunnel INSTANCE_NAME 3389 --local-host-port=localhost:LOCAL_PORT --zone=ZONE`, given an ingress allow from `35.235.240.0/20` (`2600:2d00:1:7::/64` for IPv6 VMs) to `tcp:3389`. Cloud Armor's preconfigured WAF rules "mitigate OWASP top 10 web application vulnerability risks". Its security policies attach to load balancer backend services, including the "Regional external passthrough Network Load Balancer (TCP/UDP)", and "permit or deny access to your deployment at the Google Cloud edge"; the fetched overview does not mention RDP. Cloud NGFW intrusion detection and prevention scans packets "for configured threat signatures", and its fetched overview names no RDP signature. Security Command Center's `OPEN_RDP_PORT` finding reports "A firewall is configured to have an open RDP port that allows generic access."
+
+   On Azure, an NSG rule's source can be "Any, an individual IP address, a CIDR block (for example, 10.0.0.0/24), a service tag, or an application security group"; `Internet` is a service tag, and for `0.0.0.0/0` clients "can use * or Any". Microsoft's network best practices say: "Disable direct RDP and SSH access to your Azure virtual machines from the internet." Azure Bastion provides "RDP/SSH connectivity to your virtual machines directly over TLS", and with it "your virtual machines don't need a public IP address". Where an NSG is applied to the target VM subnet, Bastion needs an inbound rule there on 3389 (or a custom port with Standard or Premium SKU), and Microsoft's best practice is to "scope the source to the AzureBastionSubnet IP address range so that only Bastion can open these ports". Defender for Servers Plan 2 just-in-time access ensures "deny all inbound traffic rules exist for your selected ports in the network security group (NSG) and Azure Firewall rules", and for an approved request allows inbound traffic "from the relevant IP address (or range) for the specified amount of time". Microsoft warns that "If other rules already exist for the selected ports, those existing rules take priority over the new deny all inbound traffic rules", so, as this guide's advice, remove an internet allow on 3389 first; in AWS, the same feature revokes "the relevant rules in the attached EC2 security groups for the selected ports". Azure Web Application Firewall can be deployed with Application Gateway, Application Gateway for Containers, Front Door and, in preview, Azure Content Delivery Network, and protects "your web applications from common exploits and vulnerabilities"; as this guide's reading, it is not an RDP filter. Azure Firewall Premium's IDPS "detects attacks on all ports and protocols for non-encrypted traffic", but the fetched page names no RDP signature and does not say whether it treats RDP traffic as encrypted.
 
 ## Verify
 
@@ -24350,7 +24384,8 @@ REASONED: cloud-rule inventory and external reachability checks; no exposed/fixe
   # read every row whose Egress column reads False. Its source must be a private CIDR, a security
   # group, a prefix list you have resolved and trust, or, where the destination port is 80 or 443,
   # the internet. A public source on any other port is a finding, except the single administrative
-  # address rule 3 allows on 22. Rows reading True
+  # address rule 3 allows on 22 or rule 6 allows on 3389. A row whose source is 0.0.0.0/0 or ::/0 is rule 6's
+  # exposed state when its From/To range includes 3389 or its Proto is -1, which allows all ports. Rows reading True
   # are outbound, a separate question.
   echo "block exit 0; unclassified observation: judge every rule listed above yourself, as the comments in this block describe"
   exit 0
@@ -24377,6 +24412,9 @@ REASONED: cloud-rule inventory and external reachability checks; no exposed/fixe
   # its "sourceRanges" actually reach, by the same reasoning as the AWS command above: 0.0.0.0/0 and
   # ::/0 are the obvious cases, and so is any set of ranges that together cover the internet. An entry
   # with "denied" restricts rather than exposes.
+  # Rule 6: an enabled allow from such a source whose ports include 3389, or that lists no ports, which
+  # covers every port of its protocol, is a finding, such as the default network's default-allow-rdp;
+  # 35.235.240.0/20 or 2600:2d00:1:7::/64 (IAP) is an expected source.
   # firewall-rules list displays Compute Engine firewall rules in this project; also enumerate the policy resources:
   if [ "$1" = none ]; then
     echo "unclassified observation: none was given for the organization ID, so hierarchical firewall policies were not listed"
@@ -24428,6 +24466,8 @@ REASONED: cloud-rule inventory and external reachability checks; no exposed/fixe
   # for each rule with "direction": "Inbound" and "access": "Allow", work out what its
   # "sourceAddressPrefix" and "sourceAddressPrefixes" actually reach: "*", "Internet", "0.0.0.0/0" and
   # "::/0" are the obvious cases, and so is any set of ranges that together cover the internet.
+  # Rule 6: an inbound Allow whose destination ports include 3389 from such a source is a finding;
+  # the AzureBastionSubnet range is the expected source for Bastion.
   # NSG rules are not the whole story: Azure Virtual Network Manager security admin rules run before NSG rules.
   # Allow continues to NSG evaluation; Always Allow bypasses it; Deny stops traffic. For a target VM
   # whose virtual network has a Virtual Network Manager configuration applied, use the Azure portal:
@@ -24444,7 +24484,7 @@ REASONED: cloud-rule inventory and external reachability checks; no exposed/fixe
 )
 ```
 
-- REASONED: disallowed-source port probes and their failure interpretation, per the guide's cited AWS security group rules and Azure network security group rule properties. No authorized cloud endpoints or allowed/disallowed probe hosts are available. bash -n and ShellCheck 0.11.0 exited 0 without diagnostics; original, missing-assignment, short, empty and embedded-placeholder cases printed refusal messages without reaching nc, while a substituted address reached five nc stubs. The bash -n, ShellCheck and stub runs recorded here covered the port-probe block in an earlier form, whose guard refusals left the subshell with status 0. The current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs, in which each guard refusal exited 2 without reaching nc, a substituted address reached five nc stubs, an accepted connection exited 1, and an nc failure with no output or with usage text exited 3. Live exposed connections and fixed refusals/timeouts remain unobserved; local errors are inconclusive. From an address outside the range you administer from:
+- REASONED: disallowed-source port probes and their failure interpretation, per the guide's cited AWS security group rules and Azure network security group rule properties. No authorized cloud endpoints or allowed/disallowed probe hosts are available. bash -n and ShellCheck 0.11.0 exited 0 without diagnostics; original, missing-assignment, short, empty and embedded-placeholder cases printed refusal messages without reaching nc, while a substituted address reached five nc stubs. The bash -n, ShellCheck and stub runs recorded here covered the port-probe block in an earlier form, whose guard refusals left the subshell with status 0. The current form, with 3389 added, passed bash -n and ShellCheck 0.11.0 without diagnostics in the authoring environment. In stub runs there, the unsubstituted block exited 2 without reaching nc, a substituted address reached six nc stubs (22, 3306, 5432, 6379, 27017 and 3389), an accepted 3389 connection printed a FINDING line and exited 1, and an nc failure with no output or with usage text exited 3, and with nc missing it exited 2. Live exposed connections and fixed refusals/timeouts remain unobserved; local errors are inconclusive. From an address outside the range you administer from:
 
   REASONED: cloud-rule inventory and external reachability checks; no exposed/fixed run is recorded in this guide. Expectations follow the cited provider rule documentation and Google firewall policy and evaluation-order references; the authoring environment has no authorized cloud accounts or allowed/disallowed probe hosts.
 
@@ -24457,7 +24497,8 @@ REASONED: cloud-rule inventory and external reachability checks; no exposed/fixe
     case "$1" in
       *REPLACE_WITH_*|*YOUR_PUBLIC_IP*|"") echo "substitute your own address on the set -- line above; not probing"; exit 2 ;;
     esac
-    set -- "$1" 0 22 3306 5432 6379 27017   # your address, the block's status so far (1, a finding, outranks 3, inconclusive, which outranks 0), then the ports
+    command -v nc >/dev/null 2>&1 || { echo "nc is not installed; not probing"; exit 2; }
+    set -- "$1" 0 22 3306 5432 6379 27017 3389   # your address, the block's status so far (1, a finding, outranks 3, inconclusive, which outranks 0), then the ports
     while [ "$#" -gt 2 ]; do                # one pass per port; each pass drops the port it probed
       set -- "$(if nc -vz -w 3 "$1" "$3" 2>&1; then printf '\n0'; else printf '\n%s' "$?"; fi)" "$@"
       printf '%s' "${1%$'\n'*}"             # what nc printed; the values above now follow nc's output and exit status
@@ -24477,7 +24518,8 @@ REASONED: cloud-rule inventory and external reachability checks; no exposed/fixe
   ```
 
   Each port must report a refused or timed-out connection; a usage error from `nc` (some netcat variants take one port or a range per invocation) is not a passing result, and neither is exit 1 with no output at all, which is what a denied local socket looks like: in both cases nothing reached the network, so the check is inconclusive rather than passed.
-- REASONED: complete address/port coverage and allowed/disallowed controls, per the guide's cited AWS security group rules, Google Cloud VPC firewall rules and Azure network security group rule properties. No authorized cloud endpoints or separate source networks are available. The related shell blocks passed bash -n and ShellCheck 0.11.0 without diagnostics; rejected placeholder cases reached no nc stub and a substituted address reached five. For the port-probe block, the bash -n, ShellCheck and stub runs recorded here used an earlier form, whose guard refusals left the subshell with status 0; the current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by the stub runs recorded in the item above. No real scan ran. Exposed services answer disallowed sources; fixed services answer only allowed sources, corroborated by effective rules, with unused or failed services remaining inconclusive. The `nc` list above is a non-exhaustive spot-check (it omits RDP 3389 and application ports such as 8080 or 9200), and a refused or timed-out port only means nothing answered from here, not that the cloud firewall denies it (an allowed port with no listener refuses too). The strongest reachability test is a full-range external scan of every public IPv4 and IPv6 address (for example with nmap, against your own infrastructure only) from a disallowed source: distinguish open, closed, and filtered, since a closed or refused port is not proof the firewall denies it (a port with no listener also reads closed). For each restricted service, confirm it is reachable from its allowed source and unreachable from a disallowed one, and correlate that with the effective firewall rules before crediting the block to the cloud firewall.
+- REASONED: complete address/port coverage and allowed/disallowed controls, per the guide's cited AWS security group rules, Google Cloud VPC firewall rules and Azure network security group rule properties. No authorized cloud endpoints or separate source networks are available. The related shell blocks passed bash -n and ShellCheck 0.11.0 without diagnostics; rejected placeholder cases reached no nc stub and a substituted address reached five. For the port-probe block, the bash -n, ShellCheck and stub runs recorded here used an earlier form, whose guard refusals left the subshell with status 0; the current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by the stub runs recorded in the item above. No real scan ran. Exposed services answer disallowed sources; fixed services answer only allowed sources, corroborated by effective rules, with unused or failed services remaining inconclusive. The `nc` list above is a non-exhaustive spot-check (it includes RDP 3389 but omits application ports such as 8080 or 9200), and a refused or timed-out port only means nothing answered from here, not that the cloud firewall denies it (an allowed port with no listener refuses too). The strongest reachability test is a full-range external scan of every public IPv4 and IPv6 address (for example with nmap, against your own infrastructure only) from a disallowed source: distinguish open, closed, and filtered, since a closed or refused port is not proof the firewall denies it (a port with no listener also reads closed). For each restricted service, confirm it is reachable from its allowed source and unreachable from a disallowed one, and correlate that with the effective firewall rules before crediting the block to the cloud firewall.
+- REASONED: rule 6's RDP 3389 check, per the fetched AWS security group rules reference and Security Hub EC2.14 control, Google's default-network and IAP TCP forwarding pages, and the Azure NSG overview, Bastion NSG and just-in-time pages. No authorized AWS, Google Cloud or Azure account and no outside probe host were available in the authoring environment, so no inventory or probe ran against a cloud. In the three inventory blocks above, the exposed state is an enabled inbound allow whose port range includes 3389 and whose source reaches the internet, such as an enabled `default-allow-rdp` on Google Cloud. In the fixed state no such rule exists: 3389 is allowed only from a named address, from `35.235.240.0/20` or `2600:2d00:1:7::/64` for IAP, or from the `AzureBastionSubnet` range. From a disallowed source, the port-probe block prints a FINDING line for 3389 and exits 1 in the exposed state, and prints a refused or timed-out line for 3389 in the fixed state. As the item above says, a refused 3389 alone does not prove the firewall denies it, so correlate it with the inventory.
 
 ## Sources (checked September 2026)
 
@@ -24493,7 +24535,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Tailscale SSH tailnet port 22 (rolling) (checked October 2026): https://tailscale.com/docs/features/tailscale-ssh#why-it-matters
 - AWS CLI `describe-security-group-rules` (the `IsEgress`, `CidrIpv4`, `CidrIpv6`, `FromPort` and `ToPort` fields): https://docs.aws.amazon.com/cli/latest/reference/ec2/describe-security-group-rules.html
 - AWS security group rules (`0.0.0.0/0` as every IPv4 address): https://docs.aws.amazon.com/vpc/latest/userguide/security-group-rules.html
-- Google Cloud VPC firewall rules, including the `gcloud compute firewall-rules list --format` projection used above: https://docs.cloud.google.com/firewall/docs/using-firewalls
+- Google Cloud VPC firewall rules, including the `gcloud compute firewall-rules list --format` projection used above and the `gcloud compute firewall-rules delete RULE_NAME` form (rolling) (checked November 2026): https://docs.cloud.google.com/firewall/docs/using-firewalls
 - Azure CLI `az network nsg rule list`: https://learn.microsoft.com/en-us/cli/azure/network/nsg/rule?view=azure-cli-latest
 - Azure network security group rule properties (`direction`, `access`, `sourceAddressPrefix`, `sourceAddressPrefixes`): https://learn.microsoft.com/en-us/rest/api/virtualnetwork/network-security-groups/get?view=rest-virtualnetwork-2026-01-01
 - AWS managed prefix lists (a rule source that is neither a CIDR nor a security group): https://docs.aws.amazon.com/vpc/latest/userguide/managed-prefix-lists.html
@@ -24507,6 +24549,27 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - gcloud network policy describe global/region syntax (rolling) (checked October 2026): https://docs.cloud.google.com/sdk/gcloud/reference/compute/network-firewall-policies/describe
 - gcloud Compute Engine firewall-rule list project scope (rolling) (checked October 2026): https://docs.cloud.google.com/sdk/gcloud/reference/compute/firewall-rules/list
 - Google Cloud firewall policy evaluation order and enforcement setting (rolling) (checked October 2026): https://docs.cloud.google.com/firewall/docs/firewall-policies-rule-eval-order
+- AWS EC2 security group rules reference, RDP 3389 inbound rule source (rolling) (checked November 2026): https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/security-group-rules-reference.html
+- AWS Security Hub EC2 controls, EC2.14 on 0.0.0.0/0 or ::/0 to port 3389 (rolling) (checked November 2026): https://docs.aws.amazon.com/securityhub/latest/userguide/ec2-controls.html
+- AWS CLI `revoke-security-group-ingress` options (rolling) (checked November 2026): https://docs.aws.amazon.com/cli/latest/reference/ec2/revoke-security-group-ingress.html
+- AWS Systems Manager Fleet Manager Remote Desktop, no inbound port required (rolling) (checked November 2026): https://docs.aws.amazon.com/systems-manager/latest/userguide/fleet-manager-remote-desktop-connections.html
+- AWS Session Manager port forwarding to 3389 (rolling) (checked November 2026): https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-sessions-start.html
+- AWS EC2 Instance Connect Endpoint RDP tunnel (rolling) (checked November 2026): https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/connect-using-eice.html
+- AWS WAF protected HTTP and HTTPS resource types (rolling) (checked November 2026): https://docs.aws.amazon.com/waf/latest/developerguide/what-is-aws-waf.html
+- AWS Network Firewall overview (rolling) (checked November 2026): https://docs.aws.amazon.com/network-firewall/latest/developerguide/what-is-aws-network-firewall.html
+- Google Cloud default network pre-populated rules, including `default-allow-rdp` (rolling) (checked November 2026): https://docs.cloud.google.com/firewall/docs/firewalls
+- Google Cloud IAP TCP forwarding, default SSH and RDP rules and RDP tunnelling (rolling) (checked November 2026): https://docs.cloud.google.com/iap/docs/using-tcp-forwarding
+- Google Compute Engine RDP to Windows VMs and its default 3389 rules (rolling) (checked November 2026): https://docs.cloud.google.com/compute/docs/instances/connecting-to-windows
+- Google Cloud Armor overview, WAF rules and supported load balancers (rolling) (checked November 2026): https://docs.cloud.google.com/armor/docs/cloud-armor-overview
+- Google Cloud NGFW intrusion detection and prevention overview (rolling) (checked November 2026): https://docs.cloud.google.com/firewall/docs/about-intrusion-prevention
+- Google Security Command Center `OPEN_RDP_PORT` finding (rolling) (checked November 2026): https://docs.cloud.google.com/security-command-center/docs/concepts-vulnerabilities-findings
+- Azure network security group overview, rule sources and the `Internet` service tag (rolling) (checked November 2026): https://learn.microsoft.com/en-us/azure/virtual-network/network-security-groups-overview
+- Azure network security best practices, disabling direct internet RDP and SSH (rolling) (checked November 2026): https://learn.microsoft.com/en-us/azure/security/fundamentals/network-best-practices
+- Azure Bastion overview, RDP over TLS without a VM public IP address (rolling) (checked November 2026): https://learn.microsoft.com/en-us/azure/bastion/bastion-overview
+- Azure Bastion NSG rules, 3389 from `AzureBastionSubnet` to the target VM subnet (rolling) (checked November 2026): https://learn.microsoft.com/en-us/azure/bastion/bastion-nsg
+- Microsoft Defender for Cloud just-in-time machine access (rolling) (checked November 2026): https://learn.microsoft.com/en-us/azure/defender-for-cloud/just-in-time-access-overview
+- Azure Web Application Firewall supported services (rolling) (checked November 2026): https://learn.microsoft.com/en-us/azure/web-application-firewall/overview
+- Azure Firewall Premium IDPS (rolling) (checked November 2026): https://learn.microsoft.com/en-us/azure/firewall/premium-features
 
 
 <!-- version-basis:start -->
@@ -24543,15 +24606,19 @@ Claims (full source mapping in the JSON block below):
 - gcp-policies (REASONED; gcp): Also list/describe hierarchical and global/regional network policies and read their effective order. Hierarchical policy rules can override or delegate to global network and VPC rules. The VPC network's networkFirewallPolicyEnforcementOrder defaults to AFTER_CLASSIC_FIREWALL: hierarchical and regional system policies, VPC rules, then global and regional network policies; BEFORE_CLASSIC_FIREWALL puts global and regional network policies after hierarchical and regional system policies but before VPC rules. A matching allow or deny stops evaluation; goto_next continues it. As this guide's reasoning, a policy allow with an internet source can expose a port even when the VPC list is clean, unless an earlier rule denies it.
 - verify-azure (REASONED; azure): Per NSG include default rules and read JSON direction/access plus singular/plural source prefixes; tables omit arrays and can conceal exposure.
 - azure-admin (REASONED; azure, azure-docs): Azure Virtual Network Manager security admin rules run before NSG rules: Allow continues to NSG evaluation, Always Allow bypasses NSG evaluation, and Deny stops traffic. For a target VM whose virtual network has a Virtual Network Manager configuration applied, review its applied rules in the Azure portal; as this guide's advice, when none is applied, the NSG review alone covers that VM. As this guide's reasoning, this check passes when no applied Always Allow from an unauthorized or internet source reaches a restricted port, including SSH's default port 22 or its configured port; any such rule fails even if the NSG list looks safe. This guide has no sourced CLI command to list applied rules.
-- verify-ports (REASONED; aws, gcp, azure): Outside the admin range, spot-check 22, 3306, 5432, 6379 and 27017; refusal/timeout is expected, while netcat usage errors or silent local failure are inconclusive.
-- verify-complete (REASONED; aws, gcp, azure): The spot-check omits RDP 3389 and apps such as 8080/9200; scan all public IPv4/IPv6 ports, distinguish open/closed/filtered, and correlate allowed/disallowed controls with effective rules.
+- verify-ports (REASONED; aws, gcp, azure): Outside the admin range, spot-check 22, 3306, 5432, 6379, 27017 and 3389; refusal/timeout is expected, while netcat usage errors or silent local failure are inconclusive.
+- verify-complete (REASONED; aws, gcp, azure): The spot-check includes RDP 3389 but omits apps such as 8080/9200; scan all public IPv4/IPv6 ports, distinguish open/closed/filtered, and correlate allowed/disallowed controls with effective rules.
+- rdp-aws (REASONED; aws): RDP 3389 is never open to the internet. On AWS, scope RDP to your own address (EC2.14 fails 0.0.0.0/0 or ::/0 to 3389) or use Fleet Manager, Session Manager port forwarding or EC2 Instance Connect Endpoint. AWS WAF covers HTTP(S) requests; the fetched Network Firewall overview names no RDP rule.
+- rdp-gcp (REASONED; gcp): On Google Cloud, delete the default network's default-allow-rdp (0.0.0.0/0 to tcp:3389) and use IAP TCP forwarding with 35.235.240.0/20 or 2600:2d00:1:7::/64 to 3389; OPEN_RDP_PORT flags open RDP. The fetched Cloud Armor and Cloud NGFW IPS pages do not mention RDP.
+- rdp-azure (REASONED; azure): On Azure, no NSG allow admits Internet, *, Any or 0.0.0.0/0 to 3389; use Bastion with 3389 from AzureBastionSubnet only, or Defender for Servers Plan 2 just-in-time access, whose deny rules yield to existing rules. Azure WAF fronts web applications; the Firewall Premium IDPS page names no RDP signature.
+- verify-rdp (REASONED; aws, gcp, azure): An enabled inbound allow covering 3389 from an internet source fails; a named address, the IAP ranges or AzureBastionSubnet pass. The port probe prints FINDING and exits 1 when 3389 accepts from a disallowed source.
 
 ````json
 {
   "schema": 1,
   "checked": "2026-10-18",
   "documentation_checked": "2026-09",
-  "body_sha256": "b5586019268dc09e3da2e45fc7f5950c3c59e50629baa99f2a3b70c14943a8c8",
+  "body_sha256": "4054f02b23459370fa87ef3cef55be945f8a901d17750423ab38f9f93ee04344",
   "components": {
     "aws": {
       "name": "AWS security groups and CLI",
@@ -24561,7 +24628,15 @@ Claims (full source mapping in the JSON block below):
         "s5594f61a25d6": "https://docs.aws.amazon.com/vpc/latest/userguide/security-group-rules.html",
         "sf8813f7c4057": "https://docs.aws.amazon.com/vpc/latest/userguide/managed-prefix-lists.html",
         "s06a2a8e07062": "https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-getting-started-enable-ssh-connections.html#session-manager-getting-started-enable-ssh-connections",
-        "s0f77b30546ee": "https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-prerequisites.html#session-manager-prerequisites"
+        "s0f77b30546ee": "https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-prerequisites.html#session-manager-prerequisites",
+        "s287bc47939bc": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/security-group-rules-reference.html",
+        "se917eba16c87": "https://docs.aws.amazon.com/securityhub/latest/userguide/ec2-controls.html",
+        "sc5ce02bfeaea": "https://docs.aws.amazon.com/cli/latest/reference/ec2/revoke-security-group-ingress.html",
+        "scc1bccd989e5": "https://docs.aws.amazon.com/systems-manager/latest/userguide/fleet-manager-remote-desktop-connections.html",
+        "s7046ff8fff0f": "https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-sessions-start.html",
+        "sb313b8d6c8e6": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/connect-using-eice.html",
+        "s75b0771bae45": "https://docs.aws.amazon.com/waf/latest/developerguide/what-is-aws-waf.html",
+        "s6d99358b5862": "https://docs.aws.amazon.com/network-firewall/latest/developerguide/what-is-aws-network-firewall.html"
       }
     },
     "gcp": {
@@ -24578,7 +24653,13 @@ Claims (full source mapping in the JSON block below):
         "s652edf39de2a": "https://docs.cloud.google.com/sdk/gcloud/reference/compute/network-firewall-policies/describe",
         "s57189bff8b8f": "https://docs.cloud.google.com/sdk/gcloud/reference/compute/firewall-rules/list",
         "sd9ee642a0bff": "https://docs.cloud.google.com/firewall/docs/firewall-policies-rule-eval-order",
-        "s7e6eda97f950": "https://docs.cloud.google.com/iap/docs/using-tcp-forwarding#create-firewall-rule"
+        "s7e6eda97f950": "https://docs.cloud.google.com/iap/docs/using-tcp-forwarding#create-firewall-rule",
+        "s2c8b7ee2152e": "https://docs.cloud.google.com/firewall/docs/firewalls",
+        "s2c425bc1af2c": "https://docs.cloud.google.com/iap/docs/using-tcp-forwarding",
+        "sa9c8c83a772e": "https://docs.cloud.google.com/compute/docs/instances/connecting-to-windows",
+        "s741cdfecce29": "https://docs.cloud.google.com/armor/docs/cloud-armor-overview",
+        "s51a9053ea335": "https://docs.cloud.google.com/firewall/docs/about-intrusion-prevention",
+        "s56eb181055c1": "https://docs.cloud.google.com/security-command-center/docs/concepts-vulnerabilities-findings"
       }
     },
     "azure": {
@@ -24586,7 +24667,14 @@ Claims (full source mapping in the JSON block below):
       "basis": "unknown",
       "sources": {
         "sfdd568ca0dea": "https://learn.microsoft.com/en-us/cli/azure/network/nsg/rule?view=azure-cli-latest",
-        "s3d55deda04f8": "https://learn.microsoft.com/en-us/rest/api/virtualnetwork/network-security-groups/get?view=rest-virtualnetwork-2026-01-01"
+        "s3d55deda04f8": "https://learn.microsoft.com/en-us/rest/api/virtualnetwork/network-security-groups/get?view=rest-virtualnetwork-2026-01-01",
+        "sdcde1d24a25a": "https://learn.microsoft.com/en-us/azure/virtual-network/network-security-groups-overview",
+        "s8686eacfabe1": "https://learn.microsoft.com/en-us/azure/security/fundamentals/network-best-practices",
+        "sd51bcd6e1a21": "https://learn.microsoft.com/en-us/azure/bastion/bastion-overview",
+        "s4e292b3bbcdb": "https://learn.microsoft.com/en-us/azure/bastion/bastion-nsg",
+        "s5811075d29ef": "https://learn.microsoft.com/en-us/azure/defender-for-cloud/just-in-time-access-overview",
+        "sf4c15f1fa410": "https://learn.microsoft.com/en-us/azure/web-application-firewall/overview",
+        "sfef839169000": "https://learn.microsoft.com/en-us/azure/firewall/premium-features"
       }
     },
     "azure-docs": {
@@ -24627,8 +24715,12 @@ Claims (full source mapping in the JSON block below):
     "gcp-policies": {"text": "Also list/describe hierarchical and global/regional network policies and read their effective order. Hierarchical policy rules can override or delegate to global network and VPC rules. The VPC network's networkFirewallPolicyEnforcementOrder defaults to AFTER_CLASSIC_FIREWALL: hierarchical and regional system policies, VPC rules, then global and regional network policies; BEFORE_CLASSIC_FIREWALL puts global and regional network policies after hierarchical and regional system policies but before VPC rules. A matching allow or deny stops evaluation; goto_next continues it. As this guide's reasoning, a policy allow with an internet source can expose a port even when the VPC list is clean, unless an earlier rule denies it.", "components": ["gcp"], "sources": ["gcp:s1c06c98a99c9", "gcp:s68e82eab648c", "gcp:s633352524069", "gcp:sbfb2e25c9059", "gcp:s12d2856bf552", "gcp:sef4965908f7b", "gcp:s652edf39de2a", "gcp:s57189bff8b8f", "gcp:sd9ee642a0bff"], "status": "REASONED", "verify": [2]},
     "verify-azure": {"text": "Per NSG include default rules and read JSON direction/access plus singular/plural source prefixes; tables omit arrays and can conceal exposure.", "components": ["azure"], "sources": ["azure:sfdd568ca0dea", "azure:s3d55deda04f8"], "status": "REASONED", "verify": [3]},
     "azure-admin": {"text": "Azure Virtual Network Manager security admin rules run before NSG rules: Allow continues to NSG evaluation, Always Allow bypasses NSG evaluation, and Deny stops traffic. For a target VM whose virtual network has a Virtual Network Manager configuration applied, review its applied rules in the Azure portal; as this guide's advice, when none is applied, the NSG review alone covers that VM. As this guide's reasoning, this check passes when no applied Always Allow from an unauthorized or internet source reaches a restricted port, including SSH's default port 22 or its configured port; any such rule fails even if the NSG list looks safe. This guide has no sourced CLI command to list applied rules.", "components": ["azure", "azure-docs"], "sources": ["azure:s3d55deda04f8", "azure-docs:s03ca867c4276", "azure-docs:s382379ec555c"], "status": "REASONED", "verify": [3]},
-    "verify-ports": {"text": "Outside the admin range, spot-check 22, 3306, 5432, 6379 and 27017; refusal/timeout is expected, while netcat usage errors or silent local failure are inconclusive.", "components": ["aws", "gcp", "azure"], "sources": ["aws:s5594f61a25d6", "gcp:s1c06c98a99c9", "azure:s3d55deda04f8"], "status": "REASONED", "verify": [4]},
-    "verify-complete": {"text": "The spot-check omits RDP 3389 and apps such as 8080/9200; scan all public IPv4/IPv6 ports, distinguish open/closed/filtered, and correlate allowed/disallowed controls with effective rules.", "components": ["aws", "gcp", "azure"], "sources": ["aws:s5594f61a25d6", "gcp:s1c06c98a99c9", "azure:s3d55deda04f8"], "status": "REASONED", "verify": [4]}
+    "verify-ports": {"text": "Outside the admin range, spot-check 22, 3306, 5432, 6379, 27017 and 3389; refusal/timeout is expected, while netcat usage errors or silent local failure are inconclusive.", "components": ["aws", "gcp", "azure"], "sources": ["aws:s5594f61a25d6", "gcp:s1c06c98a99c9", "azure:s3d55deda04f8"], "status": "REASONED", "verify": [4]},
+    "verify-complete": {"text": "The spot-check includes RDP 3389 but omits apps such as 8080/9200; scan all public IPv4/IPv6 ports, distinguish open/closed/filtered, and correlate allowed/disallowed controls with effective rules.", "components": ["aws", "gcp", "azure"], "sources": ["aws:s5594f61a25d6", "gcp:s1c06c98a99c9", "azure:s3d55deda04f8"], "status": "REASONED", "verify": [4]},
+    "rdp-aws": {"text": "RDP 3389 is never open to the internet. On AWS, scope RDP to your own address (EC2.14 fails 0.0.0.0/0 or ::/0 to 3389) or use Fleet Manager, Session Manager port forwarding or EC2 Instance Connect Endpoint. AWS WAF covers HTTP(S) requests; the fetched Network Firewall overview names no RDP rule.", "components": ["aws"], "sources": ["aws:s287bc47939bc", "aws:se917eba16c87", "aws:sc5ce02bfeaea", "aws:scc1bccd989e5", "aws:s7046ff8fff0f", "aws:sb313b8d6c8e6", "aws:s75b0771bae45", "aws:s6d99358b5862"], "status": "REASONED"},
+    "rdp-gcp": {"text": "On Google Cloud, delete the default network's default-allow-rdp (0.0.0.0/0 to tcp:3389) and use IAP TCP forwarding with 35.235.240.0/20 or 2600:2d00:1:7::/64 to 3389; OPEN_RDP_PORT flags open RDP. The fetched Cloud Armor and Cloud NGFW IPS pages do not mention RDP.", "components": ["gcp"], "sources": ["gcp:s1c06c98a99c9", "gcp:s2c8b7ee2152e", "gcp:s2c425bc1af2c", "gcp:sa9c8c83a772e", "gcp:s741cdfecce29", "gcp:s51a9053ea335", "gcp:s56eb181055c1"], "status": "REASONED"},
+    "rdp-azure": {"text": "On Azure, no NSG allow admits Internet, *, Any or 0.0.0.0/0 to 3389; use Bastion with 3389 from AzureBastionSubnet only, or Defender for Servers Plan 2 just-in-time access, whose deny rules yield to existing rules. Azure WAF fronts web applications; the Firewall Premium IDPS page names no RDP signature.", "components": ["azure"], "sources": ["azure:sdcde1d24a25a", "azure:s8686eacfabe1", "azure:sd51bcd6e1a21", "azure:s4e292b3bbcdb", "azure:s5811075d29ef", "azure:sf4c15f1fa410", "azure:sfef839169000"], "status": "REASONED"},
+    "verify-rdp": {"text": "An enabled inbound allow covering 3389 from an internet source fails; a named address, the IAP ranges or AzureBastionSubnet pass. The port probe prints FINDING and exits 1 when 3389 accepts from a disallowed source.", "components": ["aws", "gcp", "azure"], "sources": ["aws:s287bc47939bc", "aws:se917eba16c87", "gcp:s2c8b7ee2152e", "gcp:s2c425bc1af2c", "azure:sdcde1d24a25a", "azure:s4e292b3bbcdb", "azure:s5811075d29ef"], "status": "REASONED", "verify": [1, 2, 3, 4]}
   }
 }
 ````
@@ -47934,7 +48026,7 @@ Use the actual external URL of `/api/kernels`, including any deployment prefix. 
 
 Supply the actual CA bundle path: the system CA bundle for a public certificate, the private CA bundle for a private certificate, or the trusted certificate from step 3 for a self-signed deployment. Request the hostname covered by the certificate. Certificate verification must remain enabled. These commands use curl 7.75.0+ for `exitcode` and `errormsg`. [curl certificate verification](https://curl.se/docs/sslcerts.html), [curl options](https://curl.se/docs/manpage.html).
 
-Leave the final value as `browser` for a password-only server. If a token is already configured, change it to `token`; Python prompts for it, and the shell feeds the authorization header to curl on stdin. Do not add a token merely to replace the password/browser positive control. The block disables shell tracing and avoids putting the token in shell history or curl arguments; it does not conceal credentials from the account owner or other session-recording mechanisms.
+Leave the final value as `browser` for a password-only server. If a token is already configured, change it to `token`; Python prompts for it, and the shell feeds the authorization header to curl on stdin. The prompt runs as `python3 -I`, so Python does not import a module from your working directory. Its program is unchanged, and the token runs recorded above predate this change. Do not add a token merely to replace the password/browser positive control. The block disables shell tracing and avoids putting the token in shell history or curl arguments; it does not conceal credentials from the account owner or other session-recording mechanisms.
 
 ```bash
 (
@@ -47990,7 +48082,7 @@ Leave the final value as `browser` for a password-only server. If a token is alr
       # Password-only deployments: perform the browser positive control described below.
       if [ "$3" = token ]; then
         (
-          set -- "$(if python3 -c 'import getpass; print(getpass.getpass("Jupyter token: "))'; then printf '\n0'; else printf '\n%s' "$?"; fi)" "$1" "$2"
+          set -- "$(if python3 -I -c 'import getpass; print(getpass.getpass("Jupyter token: "))'; then printf '\n0'; else printf '\n%s' "$?"; fi)" "$1" "$2"
           set -- "${1%$'\n'*}" "$2" "$3" "${1##*$'\n'}"
           set -- "${1%$'\n'}" "$2" "$3" "$4"   # the token without print's line ending, the URL, the CA bundle, then python3's exit status
           [ "$4" = 0 ] || { echo "the token prompt failed (python3 exit $4), so the token requests did not run; inconclusive"; exit 3; }
@@ -48527,7 +48619,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-05",
   "documentation_checked": "2026-09",
-  "body_sha256": "8bd756b08cd17b92e88c5b8e5265fece1b77bd290808d6b9a91e81caa617ace6",
+  "body_sha256": "8dd72f90ca09a18fb555681a31732dddaad6b489dc724d4016c4c516c85fc683",
   "components": {
     "server": {
       "name": "Jupyter Server",
@@ -74684,7 +74776,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against NocoDB 2026.09.0, Baserow 2.3.4, Appsmith v2.4.1, Budibase v3.50.0 and v3.46.0, Windmill v1.864.1, Docker CLI v27.2.0 and v27.1.2, Node.js v22.22.1, and CouchDB 3.5.2, plus 3 more recorded bases; 1 further source is pinned to a commit and 5 carry no recorded version. Metadata reviewed 2026-11-26; documentation checked September 2026. The guide records 101 claims: 1 demonstrated by a check that ran; 100 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
+Written against NocoDB 2026.09.0, Baserow 2.3.4, Appsmith v2.4.1, Budibase v3.50.0 and v3.46.0, Windmill v1.864.1, Docker CLI v27.2.0 and v27.1.2, Node.js v22.22.1, and CouchDB 3.5.2, plus 3 more recorded bases; 1 further source is pinned to a commit and 6 carry no recorded version. Metadata reviewed 2026-11-26; documentation checked September 2026. The guide records 105 claims: 1 demonstrated by a check that ran; 104 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -74968,6 +75060,8 @@ debugger". Do not publish 25 unless you use email triggers. In that v1.864.1 [Co
 
 To turn the sandbox on, set `DISABLE_NSJAIL=false` on every worker: the worker's [sandbox check](https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/windmill-worker/src/worker.rs#L1084-L1086) then returns true before it reads the instance's isolation setting, and the v1.864.1 [Dockerfile](https://github.com/windmill-labs/windmill/blob/v1.864.1/Dockerfile#L360) copies the `nsjail` binary into the image. Whether nsjail then works in the vendor's Compose worker, and whether it needs that worker's `privileged: true`, was not established from a pinned source, and no run with nsjail enabled was made. After the change, check that the worker no longer logs that nsjail sandboxing will not be available (this guide's advice). If it still logs that line, which it does at error level once `DISABLE_NSJAIL=false` is set, the worker could not run its test jail, did not find nsjail, or could not prepare or start the test jail ([other causes](https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/windmill-worker/src/worker.rs#L586-L607)), and jobs that require nsjail then fail rather than run unsandboxed ([test jail](https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/windmill-worker/src/worker.rs#L568-L584)). The vendor's [threat model](https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/THREAT_MODEL.md#L140) at the tag says network isolation is an nsjail feature, "so outbound network from user code is unrestricted by default". Scripts therefore reach whatever the worker's network reaches, including a cloud metadata address unless the network blocks it (this guide's reading). The one exception at v1.864.1 is a script whose author adds the `no_network` annotation: nsjail then runs it without a network, and a worker that would not jail it refuses to run it rather than run it with the network ([no-network check](https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/windmill-worker/src/worker.rs#L1094-L1122)). That annotation is a per-script opt-in, not an egress control (this guide's reading). Put workers on a network that reaches only what scripts need, and block the metadata address there ([egress-metadata.md](https://github.com/jposluns/secureconfig/blob/main/egress-metadata.md), [container-hardening.md](https://github.com/jposluns/secureconfig/blob/main/container-hardening.md)).
 
+Windmill's worker PID namespace isolation is off unless a worker or the instance turns it on. The vendor's [isolation page](https://www.windmill.dev/docs/advanced/security_isolation) says it "creates a separate process namespace for each job using Linux's `unshare` command", so that the job "cannot see the parent worker process, preventing access to the worker's memory and environment variables". At v1.864.1 the [worker](https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/windmill-worker/src/worker.rs) reads `ENABLE_UNSHARE_PID` and `FAVOR_UNSHARE_PID` from the environment and falls back to `false` for each (`.unwrap_or(false)`), and the isolation page says "Both environment variables default to `false`." That page gives three ways to turn it on. `ENABLE_UNSHARE_PID=true` on a worker "forces it, whatever the instance setting, and the worker refuses to start if `unshare` does not work". The Job isolation instance setting set to Unshare "applies it to every worker of the instance". `FAVOR_UNSHARE_PID=true` "uses it only while the Job isolation instance setting is not set", and with it, "If `unshare` does not work, the worker logs an error at startup and runs jobs without isolation". The page adds that "The default `--mount-proc` flag also needs privileged mode in Docker". The vendor's [self-hosting page](https://www.windmill.dev/docs/advanced/self_host) says the official Compose file's default workers "set `privileged: true` and `FAVOR_UNSHARE_PID=true`: jobs run under `unshare` unless the Job isolation instance setting selects another mode", and "The native worker runs without isolation." Those windmill.dev pages are not versioned, and this guide has not checked the v1.864.1 Compose file for that `FAVOR_UNSHARE_PID` line. The isolation page also says nsjail and PID namespace isolation "are not used simultaneously" and that if nsjail "is available and enabled, it takes precedence", which fits the sandbox check above (this guide's reading). Set `ENABLE_UNSHARE_PID=true` with `privileged: true` on every Linux worker, the minimum the isolation page asks for, so that a worker that cannot isolate jobs fails to start instead of running them unisolated (this guide's advice). The same page warns, for nsjail, that a jail escape in its non-privileged setups "still only reaches a container confined by seccomp, AppArmor and a reduced capability set, where `privileged: true` would give it the host", so keep privileged workers on hosts and networks that hold nothing else (this guide's advice).
+
 Windmill's login, `/api/auth/login`, is always under a global cap (`LOGIN_RATE_LIMIT_GLOBAL`, default
 10000 login attempts a minute per server process), which counts every client together. A per-address
 limit (`LOGIN_RATE_LIMIT_PER_IP`, default 120 a minute) and a per-account limit
@@ -74988,6 +75082,8 @@ A Windmill app has one of four execution modes, `anonymous`, `guest`, `publisher
 An HTTP route serves a script or flow at `/api/r/<route path>` ([API prefix](https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/windmill-api/src/lib.rs#L675-L676), [route mount](https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/windmill-api/src/lib.rs#L1110-L1115)) with one of six authentication methods: `none`, `windmill`, `api_key`, `basic_http`, `custom_script` or `signature` ([authentication methods](https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/windmill-trigger-http/src/lib.rs#L104-L114)). The route handler checks a secret itself only for `api_key`, `basic_http` and `signature`, against a resource the route names ([method check](https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/windmill-api/src/triggers/http/handler.rs#L541-L601)). With `windmill` it asks for a Windmill token that can read the route ([token check](https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/windmill-api/src/triggers/http/handler.rs#L408-L470)); with `custom_script` the handler checks nothing and the route's own script must do it, and with `none` nothing checks the caller (this guide's reading). Whatever the method, the job runs as the route's `permissioned_as` identity, not as the caller: that is the user who saved the route, unless a deployer allowed to do so kept an earlier identity ([run identity](https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/windmill-api/src/triggers/http/handler.rs#L475-L488), [identity rule](https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/windmill-trigger/src/types.rs#L214-L223)). So anyone who can reach a `none` route can run its script with that user's rights, and with `windmill` so can every caller who can read the route (this guide's reading). Never put a script that holds credentials, writes data or needs privileged rights behind a `none` route; use `api_key`, `basic_http` or `signature` for callers outside Windmill, save routes from an account limited to what the script needs, and block `/api/r/` at the proxy when no route has to be public (this guide's advice).
 
 Windmill takes an API token from an `Authorization: Bearer` header, else from the session cookie, else from a `?token=` query parameter ([token sources](https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/windmill-api-auth/src/auth.rs#L941-L971)), so a token can sit in a URL, where proxy logs, access logs and shared links keep it (this guide's reading). A token with no scopes has its user's full rights ([scope rule](https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/windmill-api-auth/src/lib.rs#L453-L457)). A token created through `POST /users/tokens/create` or `POST /users/tokens/impersonate` has no expiry unless its creator sets one or the instance sets `max_token_expiration_days`, which caps tokens those routes create afterwards but not tokens that service accounts own, so any workspace admin can still hold an uncapped token through one ([expiry ceiling](https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/windmill-api-users/src/users.rs#L3218-L3273), [ceiling setting](https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/windmill-common/src/global_settings.rs#L119-L157)). Tokens the server mints itself, such as webhook, app embed and session tokens, are outside that ceiling, because their lifetime is not one a caller picks ([ceiling setting](https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/windmill-common/src/global_settings.rs#L119-L157)). When the server's `SUPERADMIN_SECRET` is set, which it is not by default, a request that presents its value as a token acts as an admin with no scopes and no expiry, which the server's help text calls a virtual superadmin token ([static admin token](https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/windmill-api-auth/src/auth.rs#L788-L812), [server default](https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/src/main.rs#L469)). A token request does not pass the login route, so MFA at a fronting proxy covers it only if the proxy also requires its login on the API paths (this guide's reading). Give every token the narrowest scopes and an expiry, set `max_token_expiration_days`, review service-account tokens, send tokens in the header rather than in `?token=`, and leave `SUPERADMIN_SECRET` unset, or keep it in a secret store and rotate it like a root password (this guide's advice).
+
+Warning: do not set `NO_AUTH` on an exposed instance. At v1.864.1 it defaults to `false`, and the [server help text](https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/src/main.rs) describes it as "Bypass all auth; every request acts as the admin@windmill.dev superadmin (only behind a trusted gateway; ignored when CLOUD_HOSTED)". The [auth code](https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/windmill-api-auth/src/auth.rs) says that in this mode "every request resolves as the admin superadmin so a fronting gateway can handle authentication instead". The same mode is on in a build compiled with the `no_auth` feature, whatever the variable says (`cfg!(feature = "no_auth") || *windmill_common::worker::NO_AUTH`; this guide's reading). The comment above that check describes the mode as "compiled-in `oss` builds, or the `NO_AUTH` runtime flag on any build", and this guide did not establish which builds or published images that phrase covers. When the variable is on, the server prints a startup banner saying "authentication is fully bypassed and every request is treated as the admin@windmill.dev superadmin" and "Only run this behind a trusted authenticating gateway on a private network" (banner lines joined). This guide found no mention of `NO_AUTH` in the v1.864.1 threat model or in the windmill.dev isolation and self-hosting pages. So anyone who reaches an instance in this mode acts as a super admin and can run code on its workers (this guide's reading). Leave `NO_AUTH` unset or `false` on any instance that clients can reach without passing such a gateway, which includes every internet-reachable instance (this guide's advice). A compiled-in mode sets no variable and, at v1.864.1, prints no banner (this guide's reading; the code that defines `NO_AUTH` was not read), so also confirm on each instance that an API request carrying no token and no session cookie is refused (this guide's advice).
 
 ## Verify
 
@@ -75535,6 +75631,49 @@ REASONED: following block; the CORS check for the NocoDB section, reasoned from 
 )
 ```
 
+REASONED: following block; this check reads `NO_AUTH` from a Windmill server container, per the guide's cited Windmill v1.864.1 server defaults (`NO_AUTH` help text and startup banner), Windmill v1.864.1 no-auth mode (`is_no_auth`) and Docker `docker exec` environment. No Windmill deployment was available, because the authoring host has no container runtime, so nobody has observed its exposed or fixed outcome. This guide did not read the code that parses `NO_AUTH`, so the block passes only an unset variable or exactly `false`. Exposed, any other value, which may turn authentication off, prints a finding and the block exits 1; fixed, the variable is unset or exactly `false`, and the block exits 0. It exits 3 when it cannot read the variable, for example from a missing container or one without `sh`, and 2 when docker is missing or the `set --` value is refused. Like the NocoDB blocks, it reads the container's configured environment, which `docker exec` inherits, not the server process's own. It cannot see a build compiled with the `no_auth` feature, which the code's comment ties to "compiled-in `oss` builds", and the startup banner reflects only the variable, so exit 0 does not show that authentication is on (this guide's reading). The block passed bash -n and ShellCheck 0.11.0, and 10 local runs against a stub docker that ran the in-container script without a container ended with status 0, 1, 2 and 3 as stated above, 10 of 10 matching. Run it on every container that serves Windmill's API, including a standalone one, substitute the container name inside the single quotes, and paste the whole block.
+
+```bash
+(
+  set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_WINDMILL_SERVER_CONTAINER_NAME'
+  [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not checking"; exit 2; }
+  shift
+  [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not checking"; exit 2; }
+  case "$1" in *REPLACE_WITH_*|""|-*|*[[:cntrl:]]*) echo "substitute the container name on the set -- line above; not checking"; exit 2 ;; esac
+  command -v docker >/dev/null || { echo "docker is not installed here; not checking"; exit 2; }
+  # shellcheck disable=SC2016  # the single-quoted script is meant to expand inside the container
+  set -- "$1" "$(docker exec "$1" sh -c 'if [ -z "${NO_AUTH+set}" ]; then printf "no-auth:unset"; elif [ "$NO_AUTH" = false ]; then printf "no-auth:false"; else printf "no-auth:other"; fi')"
+  case "$2" in
+    no-auth:unset) echo "NO_AUTH is unset in container $1's configured environment; its default is false"; exit 0 ;;
+    no-auth:false) echo "NO_AUTH is false in container $1's configured environment"; exit 0 ;;
+    no-auth:other) echo "FINDING: NO_AUTH is set to a value other than false in container $1, which may turn authentication off; remove it"; exit 1 ;;
+    *) echo "could not read NO_AUTH in container $1; not checked"; exit 3 ;;
+  esac
+)
+```
+
+REASONED: following block; this check reads the PID-isolation variables from a Windmill worker container, per the guide's cited Windmill v1.864.1 worker (`ENABLE_UNSHARE_PID`, `FAVOR_UNSHARE_PID`), Windmill docs, security and process isolation, and Docker `docker exec` environment. No Windmill deployment was available, because the authoring host has no container runtime, so nobody has observed its exposed or fixed outcome or PID isolation itself. Fixed, `ENABLE_UNSHARE_PID` is exactly `true`, which the isolation page says forces isolation and stops the worker from starting if `unshare` does not work, and the block exits 0. Exposed, each variable is unset or exactly `false`, which leaves isolation to the Job isolation instance setting, and the block exits 1. That setting, which the block cannot see, still turns isolation on when set to Unshare, so confirm a finding there by hand. `FAVOR_UNSHARE_PID=true` without `ENABLE_UNSHARE_PID=true` exits 3, because the isolation page says it applies only while that setting is not set and runs jobs without isolation if `unshare` does not work; read the setting and the worker's startup log by hand. Any other value, unless `ENABLE_UNSHARE_PID` is exactly `true`, and a failed read also exit 3, and a missing docker or a refused `set --` value exits 2. The block does not read `DISABLE_NSJAIL`, and the isolation page says nsjail, when available and enabled, takes precedence over PID isolation. The block passed bash -n and ShellCheck 0.11.0, and 15 local runs against a stub docker that ran the in-container script without a container ended with status 0, 1, 2 and 3 as stated above, 15 of 15 matching. Run it on every worker container, substitute the container name inside the single quotes, and paste the whole block.
+
+```bash
+(
+  set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_WINDMILL_WORKER_CONTAINER_NAME'
+  [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not checking"; exit 2; }
+  shift
+  [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not checking"; exit 2; }
+  case "$1" in *REPLACE_WITH_*|""|-*|*[[:cntrl:]]*) echo "substitute the container name on the set -- line above; not checking"; exit 2 ;; esac
+  command -v docker >/dev/null || { echo "docker is not installed here; not checking"; exit 2; }
+  # shellcheck disable=SC2016  # the single-quoted script is meant to expand inside the container
+  set -- "$1" "$(docker exec "$1" sh -c 'for n in e f; do if [ "$n" = e ]; then s=${ENABLE_UNSHARE_PID+set}; v=${ENABLE_UNSHARE_PID-}; else s=${FAVOR_UNSHARE_PID+set}; v=${FAVOR_UNSHARE_PID-}; fi; if [ -z "$s" ]; then printf "%s:unset " "$n"; else case "$v" in true|false) printf "%s:%s " "$n" "$v" ;; *) printf "%s:other " "$n" ;; esac; fi; done; printf end')"
+  case "$2" in                          # the in-container script prints only fixed words, never a value
+    'e:true f:'*' end') echo "ENABLE_UNSHARE_PID is true in container $1: the worker forces PID namespace isolation and should refuse to start without it"; exit 0 ;;
+    'e:other f:'*' end'|'e:'*' f:other end') echo "a PID-isolation variable in container $1 is neither true nor false; read it yourself; not checked"; exit 3 ;;
+    'e:'*' f:true end') echo "only FAVOR_UNSHARE_PID is true in container $1: isolation applies only while the Job isolation instance setting is unset, and a worker that cannot run unshare runs jobs without it; check the setting and the worker's startup log by hand; not checked"; exit 3 ;;
+    'e:false f:false end'|'e:false f:unset end'|'e:unset f:false end'|'e:unset f:unset end') echo "FINDING: neither ENABLE_UNSHARE_PID nor FAVOR_UNSHARE_PID is true in container $1, so jobs run without PID namespace isolation unless the Job isolation instance setting is Unshare; set ENABLE_UNSHARE_PID=true"; exit 1 ;;
+    *) echo "could not read the PID-isolation variables in container $1; not checked"; exit 3 ;;
+  esac
+)
+```
+
 ## Sources (checked September 2026)
 
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
@@ -75729,8 +75868,8 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Apache CouchDB 3.5.2 `/_session` reference: https://github.com/apache/couchdb/blob/3.5.2/src/docs/src/api/server/authn.rst
 - LiteLLM authentication source: non-`sk-` keys rejected with 401 when a database is connected; 400 without one (checked October 2026): https://raw.githubusercontent.com/BerriAI/litellm/6ef7b86748118ceecd95271727c2fa167ce55fec/litellm/proxy/auth/user_api_key_auth.py
 - Windmill v1.864.1 README (default credentials): https://github.com/windmill-labs/windmill/blob/v1.864.1/README.md
-- Windmill v1.864.1 server defaults: https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/src/main.rs
-- Windmill v1.864.1 worker (`DISABLE_NSJAIL`): https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/windmill-worker/src/worker.rs
+- Windmill v1.864.1 server defaults (and `NO_AUTH`, default `false`, with its help text and startup banner; checked November 2026): https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/src/main.rs
+- Windmill v1.864.1 worker (`DISABLE_NSJAIL`, and `ENABLE_UNSHARE_PID` and `FAVOR_UNSHARE_PID`, which default to `false`; checked November 2026): https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/windmill-worker/src/worker.rs
 - Windmill v1.864.1 Compose file: https://github.com/windmill-labs/windmill/blob/v1.864.1/docker-compose.yml
 - Windmill v1.864.1 Compose file, raw (`windmill_server` `expose`s 8000 and 2525; checked November 2026): https://raw.githubusercontent.com/windmill-labs/windmill/v1.864.1/docker-compose.yml
 - Windmill v1.864.1 Caddyfile (`layer4` route on `:25` to `windmill_server:2525`; checked November 2026): https://raw.githubusercontent.com/windmill-labs/windmill/v1.864.1/Caddyfile
@@ -75775,6 +75914,9 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Windmill v1.864.1 token ceiling setting (`max_token_expiration_days`, token create and impersonate routes only, empty for no limit; checked November 2026): https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/windmill-common/src/global_settings.rs#L119-L157
 - Windmill v1.864.1 static admin token (`SUPERADMIN_SECRET`; checked November 2026): https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/windmill-api-auth/src/auth.rs#L788-L812
 - Windmill v1.864.1 `SUPERADMIN_SECRET` server default (`None`; checked November 2026): https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/src/main.rs#L469
+- Windmill v1.864.1 no-auth mode (`is_no_auth`: the `NO_AUTH` variable or a `no_auth` build feature makes every request the admin superadmin; checked November 2026): https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/windmill-api-auth/src/auth.rs
+- Windmill docs, security and process isolation (PID namespace isolation, `ENABLE_UNSHARE_PID`, `FAVOR_UNSHARE_PID` and the Job isolation instance setting; rolling documentation, checked November 2026): https://www.windmill.dev/docs/advanced/security_isolation
+- Windmill docs, self-hosting security considerations (the official Compose file's default workers set `privileged: true` and `FAVOR_UNSHARE_PID=true`; rolling documentation, checked November 2026): https://www.windmill.dev/docs/advanced/self_host
 - nginx limit_req module documentation (`limit_req_status`, default 503; rolling documentation, checked November 2026): https://nginx.org/en/docs/http/ngx_http_limit_req_module.html
 - fail2ban 1.1.1 client exit status and output streams (answers printed to standard output, errors logged to standard error, 0 on success and 255 otherwise; checked November 2026): https://github.com/fail2ban/fail2ban/blob/1.1.1/fail2ban/client/fail2banclient.py#L85-L133, https://github.com/fail2ban/fail2ban/blob/1.1.1/fail2ban/client/fail2banclient.py#L447-L458, https://github.com/fail2ban/fail2ban/blob/1.1.1/fail2ban/client/fail2banclient.py#L510-L516, https://github.com/fail2ban/fail2ban/blob/1.1.1/fail2ban/client/fail2bancmdline.py#L35-L40 and https://github.com/fail2ban/fail2ban/blob/1.1.1/fail2ban/client/fail2bancmdline.py#L219-L227
 - fail2ban 1.1.1 client socket errors (server not running, permission denied; checked November 2026): https://github.com/fail2ban/fail2ban/blob/1.1.1/fail2ban/client/fail2banclient.py#L135-L157
@@ -75808,6 +75950,7 @@ Components (recorded basis):
 - windmill: Windmill (v1.864.1)
 - nocodb-docs: NocoDB docs (unknown)
 - appsmith-docs: Appsmith docs (unknown)
+- windmill-docs: Windmill docs (unknown)
 - docker: Docker docs (unknown)
 - docker-new: Docker CLI (v27.2.0)
 - docker-old: Docker CLI (v27.1.2)
@@ -75898,6 +76041,8 @@ Claims (full source mapping in the JSON block below):
 - windmill-tokens (REASONED; windmill): Tokens come from a Bearer header, the session cookie or ?token=; an unscoped one has its user's full rights. A token from the create or impersonate route has no expiry unless its creator or max_token_expiration_days sets one; service-account and server-minted tokens are outside that cap. Guide advice: scope and expire tokens, avoid ?token= URLs, and require proxy login on API paths for MFA.
 - windmill-docker-socket (REASONED; windmill): At v1.864.1 the Compose worker does not mount the host Docker socket; its docker.sock line is commented out for the legacy full-compat # docker mode, which the file warns grants user scripts full access to the host Docker daemon. Guide advice: leave it unmounted; if that mode is required, treat every user who can write or deploy a script as having root on the host.
 - windmill-superadmin-secret (REASONED; windmill): SUPERADMIN_SECRET is unset by default; when set, a request presenting its value as a token acts as an admin with no scopes and no expiry, a token the server calls a virtual superadmin token. Guide advice: leave it unset, or keep it in a secret store and rotate it like a root password.
+- windmill-no-auth (REASONED; windmill): NO_AUTH defaults false; set, every request acts as the admin@windmill.dev superadmin, as in a build with the no_auth feature, which a code comment ties to oss builds (scope not established). The banner says to run it only behind a trusted authenticating gateway on a private network. Advice: never set it where reachable without one; check tokenless API requests fail.
+- windmill-pid-isolation (REASONED; windmill, windmill-docs): ENABLE_UNSHARE_PID and FAVOR_UNSHARE_PID default false, so jobs get a PID namespace only when one is set or the Job isolation instance setting is Unshare (rolling docs). ENABLE forces it and the worker refuses to start without unshare; FAVOR falls back to none. Rolling docs say the vendor Compose sets FAVOR; not checked at v1.864.1. Guide advice: set ENABLE_UNSHARE_PID=true.
 - fail2ban-filter-status (REASONED; nocodb, baserow, appsmith, budibase-prev, windmill): Failed logins get a bad-request error from NocoDB, 401 from Baserow, 403 from Budibase and 400 from Windmill, which a fail2ban filter can match with the login path. Appsmith answers failed and successful form logins alike with a redirect, so a status-only filter cannot separate them; this guide gives no Appsmith filter.
 - verify-login-limit (REASONED; nocodb, baserow, appsmith, budibase-prev, windmill, nginx-docs): Via the proxy, send failed logins for no-such-user@example.invalid in each tool's format (JSON; Appsmith form-encoded with X-Requested-By): exposed, every attempt gets the app's answer (exit 1); fixed, the limit status follows an app answer (exit 0; 3 if 502, 503 or 504). Sequential attempts can miss a fast-refilling limit. Never use a real account. Not run against any deployment.
 - verify-fail2ban (REASONED; fail2ban): Guide advice: on the fail2ban host, after failed logins above the jail's maxretry from a test address, fail2ban-client status JAIL: exposed, no such jail or the address absent from its Banned IP list (exit 1); fixed, the address listed (exit 0); unrecognized output is inconclusive (3). A listed ban is fail2ban's record, not proof its action blocked the address. Not run against any deployment.
@@ -75923,13 +76068,15 @@ Claims (full source mapping in the JSON block below):
 - verify-windmill-debugger (REASONED; windmill): File: NUL, UTF-16 BOM, lone CR, NEL, LS or PS exits 3; a line setting REQUIRE_SIGNED_DEBUG_REQUESTS to exactly false exits 1. A backslash, !, or $ line not a comment or plain K=${X} or K: ${X:-d}, or a $ with env_file, extends, include or project_directory anywhere in the file, exits 3, as does a naming line not true or 1; else 0. Loaded files and outside values go unread. Not run on a deployment.
 - verify-nocodb-trust-proxy (REASONED; nocodb, docker): docker exec reads NC_TRUST_PROXY in the container's configured environment: true (any case) or a zero range such as /0 (proxy-addr 2.0.7 rejects it) is the finding (exit 1); unset, empty, false or all zeros exits 0 (no proxy trusted); anything else, such as a hop count or range, exits 3, expected behind a proxy, as the block cannot see if clients reach NocoDB directly. No real container run.
 - verify-nocodb-cors (REASONED; nocodb, cors, curl): Guide advice: GET a NocoDB URL through the proxy with Origin: https://evil.example: Allow-Origin * or that origin in the final response's headers is the finding (exit 1), interim 1xx headers not judged; on a 2xx, no Allow-Origin or exactly the allowed origin once passes (0); anything else is inconclusive (3); a missing curl or awk or a refused value exits 2. Not run against a deployment.
+- verify-windmill-no-auth (REASONED; windmill, docker): docker exec reads NO_AUTH in a server container's configured environment: unset or exactly false exits 0; any other value is the finding (exit 1), as its parser was not read; a failed read exits 3, a missing docker or refused value 2. A no_auth build feature is not visible. Not run on a deployment.
+- verify-windmill-pid (REASONED; windmill, windmill-docs, docker): docker exec reads ENABLE_UNSHARE_PID and FAVOR_UNSHARE_PID in a worker container: ENABLE exactly true exits 0; both unset or false is the finding (exit 1), though a Job isolation setting of Unshare, unseen here, still isolates; with ENABLE not true, FAVOR alone true, other values or a failed read exit 3; a missing docker or refused value 2. Not run on a deployment.
 
 ````json
 {
   "schema": 1,
   "checked": "2026-11-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "72b648e8cc31e6df106e3d4aae374cbbd0cb6b804114e1e66779de1265ed36f5",
+  "body_sha256": "cfecd52f0648cc8fc4a00bc144582fa75c481bbbb4055dc8a0ea61492de617bf",
   "components": {
     "nocodb": {
       "name": "NocoDB",
@@ -76211,7 +76358,8 @@ Claims (full source mapping in the JSON block below):
         "sa5e96c4c912f": "https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/windmill-api-users/src/users.rs#L3218-L3273",
         "sf0444f76ef81": "https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/windmill-common/src/global_settings.rs#L119-L157",
         "s98e94d1afd4e": "https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/windmill-api-auth/src/auth.rs#L788-L812",
-        "s39703617a90a": "https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/src/main.rs#L469"
+        "s39703617a90a": "https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/src/main.rs#L469",
+        "s97d4d912332c": "https://github.com/windmill-labs/windmill/blob/v1.864.1/backend/windmill-api-auth/src/auth.rs"
       }
     },
     "nocodb-docs": {
@@ -76226,6 +76374,14 @@ Claims (full source mapping in the JSON block below):
       "basis": "unknown",
       "sources": {
         "sab210f0928ea": "https://docs.appsmith.com/getting-started/setup/instance-configuration/authentication"
+      }
+    },
+    "windmill-docs": {
+      "name": "Windmill docs",
+      "basis": "unknown",
+      "sources": {
+        "s6164e03218dc": "https://www.windmill.dev/docs/advanced/security_isolation",
+        "sfbfdb5be8919": "https://www.windmill.dev/docs/advanced/self_host"
       }
     },
     "docker": {
@@ -76414,6 +76570,8 @@ Claims (full source mapping in the JSON block below):
     "windmill-tokens": {"text": "Tokens come from a Bearer header, the session cookie or ?token=; an unscoped one has its user's full rights. A token from the create or impersonate route has no expiry unless its creator or max_token_expiration_days sets one; service-account and server-minted tokens are outside that cap. Guide advice: scope and expire tokens, avoid ?token= URLs, and require proxy login on API paths for MFA.", "components": ["windmill"], "sources": ["windmill:safef5587ed44", "windmill:s199e136efca8", "windmill:sa5e96c4c912f", "windmill:sf0444f76ef81"], "status": "REASONED"},
     "windmill-docker-socket": {"text": "At v1.864.1 the Compose worker does not mount the host Docker socket; its docker.sock line is commented out for the legacy full-compat # docker mode, which the file warns grants user scripts full access to the host Docker daemon. Guide advice: leave it unmounted; if that mode is required, treat every user who can write or deploy a script as having root on the host.", "components": ["windmill"], "sources": ["windmill:s959bedaeb3ac"], "status": "REASONED"},
     "windmill-superadmin-secret": {"text": "SUPERADMIN_SECRET is unset by default; when set, a request presenting its value as a token acts as an admin with no scopes and no expiry, a token the server calls a virtual superadmin token. Guide advice: leave it unset, or keep it in a secret store and rotate it like a root password.", "components": ["windmill"], "sources": ["windmill:s98e94d1afd4e", "windmill:s39703617a90a"], "status": "REASONED"},
+    "windmill-no-auth": {"text": "NO_AUTH defaults false; set, every request acts as the admin@windmill.dev superadmin, as in a build with the no_auth feature, which a code comment ties to oss builds (scope not established). The banner says to run it only behind a trusted authenticating gateway on a private network. Advice: never set it where reachable without one; check tokenless API requests fail.", "components": ["windmill"], "sources": ["windmill:s9186f1630378", "windmill:s97d4d912332c"], "status": "REASONED"},
+    "windmill-pid-isolation": {"text": "ENABLE_UNSHARE_PID and FAVOR_UNSHARE_PID default false, so jobs get a PID namespace only when one is set or the Job isolation instance setting is Unshare (rolling docs). ENABLE forces it and the worker refuses to start without unshare; FAVOR falls back to none. Rolling docs say the vendor Compose sets FAVOR; not checked at v1.864.1. Guide advice: set ENABLE_UNSHARE_PID=true.", "components": ["windmill", "windmill-docs"], "sources": ["windmill:s6a71d3938c7a", "windmill-docs:s6164e03218dc", "windmill-docs:sfbfdb5be8919"], "status": "REASONED"},
     "fail2ban-filter-status": {"text": "Failed logins get a bad-request error from NocoDB, 401 from Baserow, 403 from Budibase and 400 from Windmill, which a fail2ban filter can match with the login path. Appsmith answers failed and successful form logins alike with a redirect, so a status-only filter cannot separate them; this guide gives no Appsmith filter.", "components": ["nocodb", "baserow", "appsmith", "budibase-prev", "windmill"], "sources": ["nocodb:s659b1179d0e5", "baserow:s9de0cfbd461a", "budibase-prev:s3979e1c96123", "windmill:s3f9840f794e2", "appsmith:sc070ba0137af", "appsmith:sa558524c8bc9", "appsmith:se19192d1489a", "appsmith:se40e49cd9de3", "baserow:s209db6950135"], "status": "REASONED"},
     "verify-login-limit": {"text": "Via the proxy, send failed logins for no-such-user@example.invalid in each tool's format (JSON; Appsmith form-encoded with X-Requested-By): exposed, every attempt gets the app's answer (exit 1); fixed, the limit status follows an app answer (exit 0; 3 if 502, 503 or 504). Sequential attempts can miss a fast-refilling limit. Never use a real account. Not run against any deployment.", "components": ["nocodb", "baserow", "appsmith", "budibase-prev", "windmill", "nginx-docs"], "sources": ["nocodb:sdd5b3322fe9f", "nocodb:s659b1179d0e5", "baserow:s9de0cfbd461a", "baserow:s4d7f125ca2e6", "baserow:s8f32b1811523", "baserow:s37f43ff193d5", "baserow:s40fedf30e4c8", "appsmith:s3a9e231ca746", "appsmith:sa8634927721d", "appsmith:s6a53334cc4d2", "appsmith:s23e7c7d54ccb", "appsmith:se40e49cd9de3", "appsmith:sc070ba0137af", "budibase-prev:s3e5500686e62", "budibase-prev:s66bd10ffda8a", "budibase-prev:sc510cb26c848", "budibase-prev:s5be4af8a88a0", "budibase-prev:s7a6a28283a3f", "windmill:s90f76651f88f", "windmill:s65690d38292c", "windmill:s71d1aa24bd03", "nginx-docs:sb3bee9429629", "baserow:s522ee3d917aa", "baserow:s2bb53845a946", "appsmith:s6d46c09f7792", "appsmith:s7701866ee1a5", "appsmith:sae91babcb5a4", "appsmith:sb4dc619c599a", "baserow:s209db6950135"], "status": "REASONED", "verify": [7]},
     "verify-fail2ban": {"text": "Guide advice: on the fail2ban host, after failed logins above the jail's maxretry from a test address, fail2ban-client status JAIL: exposed, no such jail or the address absent from its Banned IP list (exit 1); fixed, the address listed (exit 0); unrecognized output is inconclusive (3). A listed ban is fail2ban's record, not proof its action blocked the address. Not run against any deployment.", "components": ["fail2ban"], "sources": ["fail2ban:s305d56ee7f00", "fail2ban:s0718dcd4c275", "fail2ban:s95d03bfa0c4c", "fail2ban:s435857e88b8a", "fail2ban:s5009ca00e04b", "fail2ban:sea0d79ea51a4", "fail2ban:sb98177243103", "fail2ban:sa1bc4a6810c8", "fail2ban:s973481062b5f", "fail2ban:s68908eb140b3", "fail2ban:s5e27812bcd29", "fail2ban:s77d6a8606bc3", "fail2ban:s103cd4af8836", "fail2ban:s47cab52e5be8", "fail2ban:s393413f9e190", "fail2ban:sfa12cc939a5f", "fail2ban:s6820347df7f0", "fail2ban:s3f7ddb23eb75", "fail2ban:sccaa39ad1045", "fail2ban:s0fa658a17fef"], "status": "REASONED", "verify": [8]},
@@ -76438,7 +76596,9 @@ Claims (full source mapping in the JSON block below):
     "verify-tcp-inputs": {"text": "Recorded guard tests of an earlier form, whose guard, control and result arms ended with status 0, rejected named hosts, malformed IPv4, zero/dotted IPv6, invalid ports and absent timeout; loopback/hex-mapped IPv6 passed, and the invalid hex values tested failed at the control. The current form was not re-run.", "components": ["baserow", "budibase", "windmill"], "sources": ["baserow:s1b31314982f4", "budibase:sb79f4a0be2f7", "windmill:s6a7eeac413b7"], "status": "REASONED", "verify": [6]},
     "verify-windmill-debugger": {"text": "File: NUL, UTF-16 BOM, lone CR, NEL, LS or PS exits 3; a line setting REQUIRE_SIGNED_DEBUG_REQUESTS to exactly false exits 1. A backslash, !, or $ line not a comment or plain K=${X} or K: ${X:-d}, or a $ with env_file, extends, include or project_directory anywhere in the file, exits 3, as does a naming line not true or 1; else 0. Loaded files and outside values go unread. Not run on a deployment.", "components": ["windmill"], "sources": ["windmill:s6a7eeac413b7", "windmill:s50609ebb7768", "windmill:s05c898fe1013"], "status": "REASONED", "verify": [9]},
     "verify-nocodb-trust-proxy": {"text": "docker exec reads NC_TRUST_PROXY in the container's configured environment: true (any case) or a zero range such as /0 (proxy-addr 2.0.7 rejects it) is the finding (exit 1); unset, empty, false or all zeros exits 0 (no proxy trusted); anything else, such as a hop count or range, exits 3, expected behind a proxy, as the block cannot see if clients reach NocoDB directly. No real container run.", "components": ["nocodb", "docker"], "sources": ["nocodb:s635b35ce4689", "nocodb:sa19c6557b712", "nocodb:se352e8e45038", "nocodb:s1174c56ebb50", "nocodb:s3af21c2530b7", "docker:sd34e76a09f6c"], "status": "REASONED", "verify": [10]},
-    "verify-nocodb-cors": {"text": "Guide advice: GET a NocoDB URL through the proxy with Origin: https://evil.example: Allow-Origin * or that origin in the final response's headers is the finding (exit 1), interim 1xx headers not judged; on a 2xx, no Allow-Origin or exactly the allowed origin once passes (0); anything else is inconclusive (3); a missing curl or awk or a refused value exits 2. Not run against a deployment.", "components": ["nocodb", "cors", "curl"], "sources": ["nocodb:s03a119ab46e6", "nocodb:s565f51c5c143", "nocodb:s52f6258ded32", "nocodb:s7fc234b5a058", "cors:s45d81d86a562", "curl:s3db522258e44", "curl:s5e1383feef7d", "curl:s343269d1c01c", "curl:s809185b389c5", "curl:s1222d47e1017", "curl:sdd1aa884c51d", "curl:s40cfe8ffa885", "curl:s820e85aa0636", "curl:sc2e8fc82d74a", "curl:sc103df7ca615"], "status": "REASONED", "verify": [11]}
+    "verify-nocodb-cors": {"text": "Guide advice: GET a NocoDB URL through the proxy with Origin: https://evil.example: Allow-Origin * or that origin in the final response's headers is the finding (exit 1), interim 1xx headers not judged; on a 2xx, no Allow-Origin or exactly the allowed origin once passes (0); anything else is inconclusive (3); a missing curl or awk or a refused value exits 2. Not run against a deployment.", "components": ["nocodb", "cors", "curl"], "sources": ["nocodb:s03a119ab46e6", "nocodb:s565f51c5c143", "nocodb:s52f6258ded32", "nocodb:s7fc234b5a058", "cors:s45d81d86a562", "curl:s3db522258e44", "curl:s5e1383feef7d", "curl:s343269d1c01c", "curl:s809185b389c5", "curl:s1222d47e1017", "curl:sdd1aa884c51d", "curl:s40cfe8ffa885", "curl:s820e85aa0636", "curl:sc2e8fc82d74a", "curl:sc103df7ca615"], "status": "REASONED", "verify": [11]},
+    "verify-windmill-no-auth": {"text": "docker exec reads NO_AUTH in a server container's configured environment: unset or exactly false exits 0; any other value is the finding (exit 1), as its parser was not read; a failed read exits 3, a missing docker or refused value 2. A no_auth build feature is not visible. Not run on a deployment.", "components": ["windmill", "docker"], "sources": ["windmill:s9186f1630378", "windmill:s97d4d912332c", "docker:sd34e76a09f6c"], "status": "REASONED", "verify": [12]},
+    "verify-windmill-pid": {"text": "docker exec reads ENABLE_UNSHARE_PID and FAVOR_UNSHARE_PID in a worker container: ENABLE exactly true exits 0; both unset or false is the finding (exit 1), though a Job isolation setting of Unshare, unseen here, still isolates; with ENABLE not true, FAVOR alone true, other values or a failed read exit 3; a missing docker or refused value 2. Not run on a deployment.", "components": ["windmill", "windmill-docs", "docker"], "sources": ["windmill:s6a71d3938c7a", "windmill-docs:s6164e03218dc", "docker:sd34e76a09f6c"], "status": "REASONED", "verify": [13]}
   }
 }
 ````
@@ -80661,7 +80821,7 @@ Open the guide before relying on either, because defaults change between release
 | 3128 | Proxmox VE's `spiceproxy` (SPICE console proxy), on every address by default | not stated | [server-admin-panels.md](https://github.com/jposluns/secureconfig/blob/main/server-admin-panels.md) |
 | 3210 | LobeChat | Registration allowlist `AUTH_ALLOWED_EMAILS` empty by default: any email registers | [chat-uis.md](https://github.com/jposluns/secureconfig/blob/main/chat-uis.md) |
 | 3306 | MySQL and MariaDB (the official images, MySQL 8.4, 9.7 and innovation and MariaDB 10.6 through 13.1 checked, listen on every address unless an argument or option file sets a bind address or `skip_networking`) | Varies by install method; MariaDB 10.4+ local root via Unix socket. The official images, on a new data directory, create a root account for the root host (`root@'%'` when no value is supplied; none beyond local root when it is `localhost` or a `_FILE` names an empty file), with an empty password when the empty-password variable is set to any non-empty value and no root password, hash or random password is requested | [mysql.md](https://github.com/jposluns/secureconfig/blob/main/mysql.md), [cloud-firewalls.md](https://github.com/jposluns/secureconfig/blob/main/cloud-firewalls.md) |
-| 3389 | RDP, mentioned only as an omitted inventory check in the cloud-firewall guide | not stated | [cloud-firewalls.md](https://github.com/jposluns/secureconfig/blob/main/cloud-firewalls.md) |
+| 3389 | RDP (Remote Desktop), which the cloud-firewall guide says must never be open to the internet | not stated | [cloud-firewalls.md](https://github.com/jposluns/secureconfig/blob/main/cloud-firewalls.md) |
 | 3478 | coturn STUN/TURN over UDP and TCP | Stock example config: anonymous TURN allocation (Docker image ships `lt-cred-mech` on) | [realtime-voice-infra.md](https://github.com/jposluns/secureconfig/blob/main/realtime-voice-infra.md) |
 | 4000 | LiteLLM proxy; also Budibase's LiteLLM publication | At the time of writing, refuses to start without a master key or with `sk-1234`; older or overridden deployments can run without authentication; UI user `admin`, and with `UI_PASSWORD` unset the master key logs in; Budibase's sample `.env` sets the master key to `budibase` | [litellm.md](https://github.com/jposluns/secureconfig/blob/main/litellm.md), [low-code-builders.md](https://github.com/jposluns/secureconfig/blob/main/low-code-builders.md) |
 | 4180 | oauth2-proxy | not stated | [fronting-auth.md](https://github.com/jposluns/secureconfig/blob/main/fronting-auth.md) |
