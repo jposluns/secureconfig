@@ -212,9 +212,10 @@ SCOPE
 
   C5-NON-ASCII-TARGET also ignores the general waiver. Its own waiver is one
   exact comment line immediately before the placeholder case line of a value
-  that is not a host or URL, and waives C5 alone for that case. A case whose
-  subject expands more than one variable ("$1$2", "$1:$2") is never waived;
-  split it into one case per value first:
+  that is not a host or URL. It waives C5 for that value throughout the fence,
+  including in a later case whose subject joins it with other values ("$1$2",
+  "$1:$2"). A waiver line before such a joint case is never honored, so give
+  each non-host value its own single-value case first:
       # guard-conventions: allow C5-NON-ASCII-TARGET not a host: <reason>
   Any other waiver whose reason starts with C5- grants nothing.
 

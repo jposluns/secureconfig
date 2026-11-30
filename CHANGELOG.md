@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-30
 
+- Nine database guides' Verify blocks now refuse a non-ASCII host, URL or origin with exit 2 before probing, asking for its ASCII punycode (`xn--`) form. Values that are not hosts, such as ports, paths, tokens and user names, carry C5 not-a-host waivers instead. postgresql.md follows in a later family (#1498).
 - The opt-in C5-NON-ASCII-TARGET rule (`--non-ascii-guards`) in `tools/check_guard_conventions.py` now checks every placeholder-guarded Verify block, whatever client takes the value. Each value's non-ASCII guard must come before its first use or probe, and the default run is unchanged (#1493).
 - `tools/run_all_checks.sh`: the local-links gate's `heading_slugs` now strips HTML comments only outside fenced code, read with the shared `Fences` of `tools/_markdown.py`. A comment opener inside a code block, like a shell case pattern holding `'<!--'`, no longer hides every later heading. `tools/test_version_basis.py` adds a regression case. (#1492)
 - Added a gate, `tools/check_listener_scheme.py`, that fails a guide's Verify probe whose scheme contradicts the listener the guide configures on that port. An `http://` probe at a TLS-only listener, or an `https://` or `openssl s_client` probe at a plain one, fails; ambiguous pairings print as notes. On today's guides it finds no mismatch, and it carries a 28-case self-test. (#1491)
