@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-30
 
+- `nodejs.md` and `python.md` now name the package and release each snippet's third-party import needs, citing the npm or PyPI release entry. Each install line is the one a cited page shows; the helmet and express-rate-limit notes give none. `python.md` says that `argon2-cffi` imports as `argon2` and shows the Flask import its first snippet assumes (#1505)
 - Verify blocks in five guides now end with the right exit status: a bare Gradio 401 and a search-engine proxy error are inconclusive. An n8n keyless 2xx is a finding, and NATS V2, V3 and V8 exit with classified statuses. Vault, free-certificates, GPU-cloud and object-storage messages, guards and claims are corrected (#1489)
 - `rabbitmq.md`: nine Verify fences now exit 2 before running anything when sudo, epmd, curl, sleep or openssl is missing, as rule 6 requires. Tools that sudo runs stay unguarded (#1497)
 - In low-code-builders.md, the Windmill notes now say the Compose server exposes 8000 and 2525, and that the vendor Caddyfile's `:25` route reaches 2525. In fronting-auth.md, notes cite nginx's `absolute_redirect` default and the oauth2-proxy warning against `error_page 401 =403`. In n8n.md, the binary-data item notes that two `getAsBuffer` read paths pass the file id on with no owner check (#1495).

@@ -33,6 +33,8 @@ app.run(host="127.0.0.1", port=8443, ssl_context=("cert.pem", "key.pem"))
 # ssl_context="adhoc" generates a throwaway self-signed cert; requires the cryptography package
 ```
 
+The snippet assumes a Flask `app` created as in the example on [PyPI's Flask 3.1.3 entry](https://pypi.org/pypi/Flask/3.1.3/json): `from flask import Flask`, then `app = Flask(__name__)`; the package name is `Flask` and the import name `flask`. Install Flask with `pip install Flask`, per the [Flask 3.1.3 installation page](https://github.com/pallets/flask/blob/3.1.3/docs/installation.rst). The `"adhoc"` option's cryptography package installs with `pip install cryptography`, the line in [PyPI's cryptography 50.0.2 entry](https://pypi.org/pypi/cryptography/50.0.2/json).
+
 Gunicorn (Flask/Django/WSGI in production):
 
 ```bash
@@ -91,6 +93,8 @@ ph = PasswordHasher()
 hash_ = ph.hash(password)
 ph.verify(hash_, password)   # raises on mismatch
 ```
+
+Install it with `python -Im pip install argon2-cffi`, the line on the [25.1.0 installation page](https://argon2-cffi.readthedocs.io/en/25.1.0/installation.html); the package installs as `argon2-cffi` but imports as `argon2`, as `from argon2 import PasswordHasher` on [PyPI's argon2-cffi 25.1.0 entry](https://pypi.org/pypi/argon2-cffi/25.1.0/json) shows.
 
 The [argon2-cffi 25.1.0 example](https://github.com/hynek/argon2-cffi/blob/25.1.0/README.md#L11-L28) documents these `PasswordHasher`, `hash` and `verify` calls and a `VerifyMismatchError` on mismatch. The [pinned bcrypt example](https://github.com/pyca/bcrypt/blob/2b4ba9ac84df972e8e81311d09559af8dc82ef33/README.rst#L62-L76) documents `hashpw(password, gensalt())` and `checkpw(password, hashed)`; these API examples do not establish framework user-store capabilities.
 
@@ -207,8 +211,13 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Django `django-admin` `check --deploy` and `shell --command` (6.1, checked November 2026): https://docs.djangoproject.com/en/6.1/ref/django-admin/#cmdoption-check-deploy
 - argon2-cffi: https://argon2-cffi.readthedocs.io/en/stable/
 - argon2-cffi PasswordHasher, hash and verify mismatch example (25.1.0, checked October 2026): https://github.com/hynek/argon2-cffi/blob/25.1.0/README.md#L11-L28
+- argon2-cffi installation, install name `argon2-cffi` (25.1.0, checked November 2026): https://argon2-cffi.readthedocs.io/en/25.1.0/installation.html
+- PyPI entry for argon2-cffi, import line `from argon2 import PasswordHasher` (25.1.0, checked November 2026): https://pypi.org/pypi/argon2-cffi/25.1.0/json
 - Python bcrypt hashpw, gensalt and checkpw example (commit 2b4ba9ac84df972e8e81311d09559af8dc82ef33, checked October 2026): https://github.com/pyca/bcrypt/blob/2b4ba9ac84df972e8e81311d09559af8dc82ef33/README.rst#L62-L76
 - Werkzeug serving (`ssl_context="adhoc"` requires cryptography): https://werkzeug.palletsprojects.com/en/stable/serving/
+- PyPI entry for Flask, with the `from flask import Flask` example (3.1.3, checked November 2026): https://pypi.org/pypi/Flask/3.1.3/json
+- Flask installation, `pip install Flask` (3.1.3, checked November 2026): https://github.com/pallets/flask/blob/3.1.3/docs/installation.rst
+- PyPI entry for cryptography, with `pip install cryptography` (50.0.2, checked November 2026): https://pypi.org/pypi/cryptography/50.0.2/json
 - FastAPI security reference: https://fastapi.tiangolo.com/reference/security/ ; `OpenIdConnect` source (stub warning): https://github.com/fastapi/fastapi/blob/31bbb380748ccead62fc0f42dbf4273f11dadccf/fastapi/security/open_id_connect_url.py
 - `http.server` binds with `bind=None` and `AI_PASSIVE`, the wildcard address (pinned tag v3.14.10, checked November 2026): https://github.com/python/cpython/blob/v3.14.10/Lib/http/server.py#L1326-L1338
 - `python -m http.server`'s `-b/--bind` has no default value, and its help says "default: all interfaces" (pinned tag v3.14.10, checked November 2026): https://github.com/python/cpython/blob/v3.14.10/Lib/http/server.py#L1375-L1377
@@ -375,7 +384,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-06",
   "documentation_checked": "2026-09",
-  "body_sha256": "dd5ca95f25d7065618f4c05c1c8f54f2a70bfc1394f6d934a1ee924aee51e438",
+  "body_sha256": "950f121c485c1c87d322410f132a72d91170fbc516e984d4a51def6e32589cbe",
   "components": {
     "django": {
       "name": "Django documentation",
