@@ -23,9 +23,21 @@ Each new or changed bullet has at most 3 sentences of at most 25 words each, as
 `VERSION` holds. Older bullets are rewritten to that rule in batches. The detail a rewrite
 drops is not archived; it stays in git history and pull request bodies.
 
-## 2026-11-29
+## 2026-11-30
 
 - CI retries a failed setup-python once, and `npm ci` and `playwright install` up to 3 times, with unchanged pins and checks. A run started for a draft pull request no longer cancels the run of a ready one (#1488)
+- The opt-in C5-NON-ASCII-TARGET rule (`--non-ascii-guards`) in `tools/check_guard_conventions.py` now checks every placeholder-guarded Verify block, whatever client takes the value. Each value's non-ASCII guard must come before its first use or probe, and the default run is unchanged (#1493).
+- `tools/run_all_checks.sh`: the local-links gate's `heading_slugs` now strips HTML comments only outside fenced code, read with the shared `Fences` of `tools/_markdown.py`. A comment opener inside a code block, like a shell case pattern holding `'<!--'`, no longer hides every later heading. `tools/test_version_basis.py` adds a regression case. (#1492)
+- Added a gate, `tools/check_listener_scheme.py`, that fails a guide's Verify probe whose scheme contradicts the listener the guide configures on that port. An `http://` probe at a TLS-only listener, or an `https://` or `openssl s_client` probe at a plain one, fails; ambiguous pairings print as notes. On today's guides it finds no mismatch, and it carries a 28-case self-test. (#1491)
+- `tools/check_exposure_index.py` now reads an `HTTPPort` identifier and a lowercase Dockerfile `expose` whose tokens are all ports, and drops a no-op flag group. Each link in an index row's Documented in cell must now show its target guide's filename, or the row fails and maps nothing. (#1490)
+- `headers.md`'s Verify block and the two `kafka.md` Connect REST and Schema Registry reachability blocks now refuse a non-ASCII target with status 2. The check runs right after each block's value-count check, before its placeholder refusal, reserved-name checks and probe. It tests the bytes in the C locale and asks for the ASCII punycode (`xn--`) form (#1482).
+- Verify blocks in six guides now check for bash or a required tool before first use and refuse with status 2. Python steps in three guides run as `python3 -I`, so a module in the working directory is not imported (#1485)
+- The llms-full link check now checks more repository-link spellings against git-tracked files, including blame and edit routes, HEAD and heads/main refs, and raw.githubusercontent.com. It refuses backslashes, including encoded ones in hosts and GitHub paths, non-ASCII or punycode hosts, non-ASCII GitHub paths, malformed hosts and dot or empty segments. The rewrite changes only real link destinations, leaving link-shaped prose and multi-line code as written (#1484)
+
+## 2026-11-29
+
+- `rabbitmq.md`: qualified the management TLS statement with the v4.4.0 fallback for extra TLS listeners, citing pinned source lines. Verify checks 2, 3 and 7 now exit once with a classified status. Checks 6 and 7 exit 2 without python3 (#1481)
+- `tools/check_guard_conventions.py` gains an opt-in C5-NON-ASCII-TARGET rule, `--non-ascii-guards`: in a Verify guard block, each placeholder-checked value must pass the non-ASCII refusal before the first probe. The default run is unchanged. The opt-in run lists the blocks still to guard or waive (#1483).
 - Four guide blocks no longer end 0 in these exposed or failed states: paas.md malformed Location, java.md error-body 404, object-storage.md 200/200/200, kafka.md cluster-ID failure. Each now follows CONTRIBUTING.md rule 6, exiting 1 for a finding or 3 for a failed or inconclusive check. Stub runs recorded in each guide show old and new statuses; no live service was probed, and java.md still leaves a traced 500 unclassified. (#1479)
 - `scripts/copy-baseline.py` now requires `--hashes`, `https://posluns.dev/hashes.txt` fetched in the same run. It refuses before copying when the pinned baseline row is missing, carries another digest, or reads as withdrawn on any reading of its comment block. (#1480)
 - CHANGELOG.md: rewrite the 33 legacy bullets of 2026-10-14 to at most 3 sentences of at most 25 words each. The legacy list, tools/changelog_bullets_legacy.txt, loses their 33 lines, and LEGACY_MAX in tools/check_changelog_bullets.py falls from 919 to 886. Dropped detail stays in git history and pull request bodies (#1478)
