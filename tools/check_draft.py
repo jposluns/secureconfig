@@ -178,8 +178,8 @@ them refuses is refused (reported once, naming the first form found on it):
     removed on any host (a `?` or `#` decoded from `%3F` or `%23` is read both as ending the path
     and inside it); it is refused when the first segment of the resolved path is `draft` or
     `draft` followed by a character outside `[a-z0-9_-]` (`draft.html`, `draft#top`); a relative
-    value opening with `draft` and such a character is refused before urlsplit reads it, as
-    decoding can turn `draft%3Ax` into what urlsplit reads as a scheme.
+    value opening with `draft` and such a character is refused before urlsplit reads it, as decoding
+    can turn `draft%3Ax` into what urlsplit reads as a scheme.
     So `/draft/`, `./draft/`, `[x](draft)`, `[x](<draft>)`, `[x](draft#top)`, `[x]: draft`,
     `> [x]: draft`, `- [x]: draft`, `href="draft"`, `href="<U+0001>draft"`,
     `content="0 draft"`, `href="htt<LF>ps:draft"`, `href="dr%6<TAB>1ft"`, `srcset="x 1x, draft 2x"`,
@@ -541,13 +541,18 @@ def draft_url(value, schemes=True):
         # urljoin keeps the dot segments of a value with its own host (`//host/x/../draft`),
         # which a browser removes, so the path is resolved once more as a root-relative one.
         path = urlsplit(urljoin(INDEX_BASE, "/." + path)).path
-        # Decoding turns `%3F` and `%23` into `?` and `#`, which end the path, though a browser
-        # keeps them encoded inside it (`x%3F/../draft` is /draft), so the path is also read
-        # with both kept in it.
+    except ValueError:
+        return "unparsed"
+    # Decoding turns `%3F` and `%23` into `?` and `#`, which end the path, though a browser
+    # keeps them encoded inside it (`x%3F/../draft` is /draft), so the path is also read with
+    # both kept in it. Kept in, a `?` or `#` right after the host moves its query or fragment
+    # into the host (`https://host?a[0]=1`), where a bracket makes urlsplit raise; a browser
+    # reads no path there, so that reading is then skipped.
+    try:
         whole = urlsplit(urljoin(INDEX_BASE, value.replace("?", "%3f").replace("#", "%23"))).path
         whole = urlsplit(urljoin(INDEX_BASE, "/." + whole)).path
     except ValueError:
-        return "unparsed"
+        whole = path
     # A javascript:, vbscript: or data: URL is not parsed, so any is refused; another scheme
     # than http or https is not resolved as a path, so carrying the word refuses it.
     if schemes and (scheme in SCRIPT_SCHEMES

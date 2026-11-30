@@ -512,6 +512,10 @@ INDEX_CASES += [("llms.txt prose 'Raft consensus and Raft logs'",
 INDEX_CASES += [("llms.txt prose 'called' and 'Raft' on 2 lines",
                  append("site/llms.txt", "- Consensus uses the protocol called\nRaft.\n"),
                  OK_LINE, 0)]
+# A query right after the host that holds a bracket, which the `%3F` reading must not refuse.
+INDEX_CASES += [("llms-full.txt link 'https://example.com?a[0]=1'",
+                 append("site/llms-full.txt", "See [x](https://example.com?a[0]=1).\n"),
+                 OK_LINE, 0)]
 
 
 # (description, mutation, expected text, expected exit)
