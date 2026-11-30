@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-30
 
+- `jupyter.md`'s token prompt, `self-hosted-idp.md`'s issuer parse and `authentication.md`'s secret generation step now run `python3 -I -c`. A module in the working directory is no longer imported. `ray.md`'s `python -c` stays, because it is the job's entrypoint on the Ray cluster (#1502)
 - `tools/run_all_checks.sh`: the local-links gate's `heading_slugs` now strips HTML comments only outside fenced code, read with the shared `Fences` of `tools/_markdown.py`. A comment opener inside a code block, like a shell case pattern holding `'<!--'`, no longer hides every later heading. `tools/test_version_basis.py` adds a regression case. (#1492)
 - Added a gate, `tools/check_listener_scheme.py`, that fails a guide's Verify probe whose scheme contradicts the listener the guide configures on that port. An `http://` probe at a TLS-only listener, or an `https://` or `openssl s_client` probe at a plain one, fails; ambiguous pairings print as notes. On today's guides it finds no mismatch, and it carries a 28-case self-test. (#1491)
 - `tools/check_exposure_index.py` now reads an `HTTPPort` identifier and a lowercase Dockerfile `expose` whose tokens are all ports, and drops a no-op flag group. Each link in an index row's Documented in cell must now show its target guide's filename, or the row fails and maps nothing. (#1490)
