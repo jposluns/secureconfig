@@ -553,7 +553,7 @@ For the exposed comparison, use an isolated fixture with unrestricted applicatio
   result=0
   sudo rabbitmqctl list_users || { echo "the user listing failed; inconclusive"; result=3; }
   sudo rabbitmqctl list_permissions -p 'app-prod' || { echo "the permission listing failed; inconclusive"; result=3; }
-  python3 - <<'PY'
+  python3 -I - <<'PY'
 import json
 import os
 import sys
@@ -592,7 +592,7 @@ PY
 
 Compare users and grants with the approved list, including absence of `guest`. For the exposed comparison, use a separately reviewed test fixture containing an unwanted test account or grant and confirm that the inventory detects it. Then repeat on another blank node with the approved file; importing over the first node is not reconciliation.
 
-Run section 1's reduced export and compare it with a private untransformed export from the same test broker containing known test users, vhost grants, topic permissions, and runtime parameters. The selected sections must be removed or empty in the reduced JSON. The local JSON check is deliberately conservative: any retained topic permissions or global parameters also require review. The fence exits with status 1 when a selected section requires review, and with status 3 when the export cannot be read or is not a definitions object, or when a listing fails, including a missing `sudo` or a `rabbitmqctl` that `sudo` cannot find, and no section requires review. It exits with status 2, before listing anything, when `python3` is missing. Review all remaining fields for secrets; empty selected sections do not establish that the whole document is safe to share. See [definitions import and export](https://www.rabbitmq.com/docs/definitions) and [exported definition contents](https://www.rabbitmq.com/docs/http-api-reference#get-apidefinitions).
+Run section 1's reduced export and compare it with a private untransformed export from the same test broker containing known test users, vhost grants, topic permissions, and runtime parameters. The selected sections must be removed or empty in the reduced JSON. The local JSON check is deliberately conservative: any retained topic permissions or global parameters also require review. The fence exits with status 1 when a selected section requires review, and with status 3 when the export cannot be read or is not a definitions object, or when a listing fails, including a missing `sudo` or a `rabbitmqctl` that `sudo` cannot find, and no section requires review. It exits with status 2, before listing anything, when `python3` is missing. The fence runs `python3 -I`, so Python does not import a module from your working directory, and it still reads `definitions.redacted.json` from there. Review all remaining fields for secrets; empty selected sections do not establish that the whole document is safe to share. See [definitions import and export](https://www.rabbitmq.com/docs/definitions) and [exported definition contents](https://www.rabbitmq.com/docs/http-api-reference#get-apidefinitions).
 
 **8. Inter-node and CLI distribution TLS - REASONED: no Erlang runtime, RabbitMQ broker, or multi-node cluster was available at authoring.** On an authorized test cluster with the section 6 configuration, from an authorized CLI host holding the matching cookie and substituting the deployed long node name for `rabbit@node1.internal`:
 
@@ -802,7 +802,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-07",
   "documentation_checked": "2026-09",
-  "body_sha256": "9d8f0a39518d1620d986da1a97f8d98c023eab0ecff2a933a3527853c3d8f849",
+  "body_sha256": "4fc2829f4a70a1e60d39f54f1a5608869dd5c35e0b42097891b6e71893213091",
   "components": {
     "source": {
       "name": "RabbitMQ source",
