@@ -34,4 +34,3 @@ vector-databases.md 63330  # illustrative number in a grep caveat (a grep for 63
 # Stale-citation holds: `stale-pending <Port cell> <guide>` keeps one row's citation of one guide out
 # of the stale-citation check while a maintainer decision on it is pending. Remove the line when the
 # decision is recorded; the gate fails on a line whose row no longer cites that guide.
-stale-pending 3389 cloud-firewalls.md  # PENDING MAINTAINER DECISION (bundle 16 round 3, item #10): cloud-firewalls.md names RDP 3389 only as a port its nc spot-check omits; whether that supports the row's citation is undecided

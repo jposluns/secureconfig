@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-30
 
+- `tools/exposure_index_allowlist.txt` drops its `stale-pending` hold on the 3389 row's cloud-firewalls.md citation, because the maintainer's ruling on that row is recorded. Rule 6 of cloud-firewalls.md now names TCP 3389, so the row passes the stale-citation check on real support (#1507).
 - cloud-firewalls.md gains rule 6: RDP on 3389 is never open to the internet. For AWS, Google Cloud and Azure it quotes the firewall rule and brokered RDP options, and notes no fetched WAF or IDPS page mentions RDP. The port probe now checks 3389, and the exposure index's 3389 row now cites that rule (#1503).
 - `jupyter.md`'s token prompt, `self-hosted-idp.md`'s issuer parse and `authentication.md`'s secret generation step now run `python3 -I -c`. A module in the working directory is no longer imported. `ray.md`'s `python -c` stays, because it is the job's entrypoint on the Ray cluster (#1502)
 - `rabbitmq.md`: Verify checks 1 and 8 now exit once, with 3 when any listing or probe fails, as rule 6 requires. Check 8 no longer exits 0 when only its ping fails (#1500)
