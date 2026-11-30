@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-30
 
+- `rabbitmq.md`: Verify checks 1 and 8 now exit once, with 3 when any listing or probe fails, as rule 6 requires. Check 8 no longer exits 0 when only its ping fails (#1500)
 - Nine database guides' Verify blocks now refuse a non-ASCII host, URL or origin with exit 2 before probing, asking for its ASCII punycode (`xn--`) form. Values that are not hosts, such as ports, paths, tokens and user names, carry C5 not-a-host waivers instead. postgresql.md follows in a later family (#1498).
 - `tools/check_exposure_index.py` now fails when an index row cites a guide that no longer mentions any of the row's ports, read by a wider support reader. Rows 2376, 6432 and 9999 drop their stale docker.md and postgresql.md citations. A `stale-pending` allowlist line holds the 3389 cloud-firewalls.md citation until a maintainer decides it. (#1499)
 - Verify blocks in five guides now end with the right exit status: a bare Gradio 401 and a search-engine proxy error are inconclusive. An n8n keyless 2xx is a finding, and NATS V2, V3 and V8 exit with classified statuses. Vault, free-certificates, GPU-cloud and object-storage messages, guards and claims are corrected (#1489)
