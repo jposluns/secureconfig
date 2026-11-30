@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-30
 
+- In low-code-builders.md, the Windmill section now warns that `NO_AUTH` makes every request the `admin@windmill.dev` superadmin and must stay unset or false on exposed instances. It also says worker PID isolation is off unless `ENABLE_UNSHARE_PID`, `FAVOR_UNSHARE_PID` or the Job isolation setting turns it on, and adds two Verify checks (#1504).
 - cloud-firewalls.md gains rule 6: RDP on 3389 is never open to the internet. For AWS, Google Cloud and Azure it quotes the firewall rule and brokered RDP options, and notes no fetched WAF or IDPS page mentions RDP. The port probe now checks 3389, and the exposure index's 3389 row now cites that rule (#1503).
 - `jupyter.md`'s token prompt, `self-hosted-idp.md`'s issuer parse and `authentication.md`'s secret generation step now run `python3 -I -c`. A module in the working directory is no longer imported. `ray.md`'s `python -c` stays, because it is the job's entrypoint on the Ray cluster (#1502)
 - `rabbitmq.md`: Verify checks 1 and 8 now exit once, with 3 when any listing or probe fails, as rule 6 requires. Check 8 no longer exits 0 when only its ping fails (#1500)
