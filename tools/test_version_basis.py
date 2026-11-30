@@ -633,6 +633,9 @@ class LlmsFullCheckTests(unittest.TestCase):
         env = {key: value for key, value in os.environ.items() if key != 'CI'}
         env['PATH'] = f"{python.parent}{os.pathsep}{env.get('PATH', '')}"
         env['TMPDIR'] = str(root / 'tmp')
+        # The link check certifies a link into this repository only to a file git tracks.
+        for command in (['git', 'init', '-q'], ['git', 'add', '-A']):
+            subprocess.run(command, cwd=root, check=True, capture_output=True, timeout=120)
         return env
 
     @staticmethod
@@ -676,6 +679,36 @@ class LlmsFullCheckTests(unittest.TestCase):
                              (1, '', self.MESSAGE))
             self.assertFalse(bundle.exists())
             self.assertEqual(list((root / 'tmp').iterdir()), [])
+
+    def test_rewrite_changes_only_link_destinations(self):
+        """The rewrite leaves link-shaped prose, a code span that spans lines and indented code
+        as written, and rewrites each real link destination (TODO rows TP:417 and TP:418)."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            env = self.fixture(root)
+            (root / 'guide.md').write_text(
+                '# Guide\n\nText a](mfa.md) b.\n\nSee [m](mfa.md) and a `b\n[x](mfa.md) c` d.\n\n'
+                'Text.\n\n    [y](mfa.md)\n', encoding='utf-8')
+            built = self.build(root, env)
+            self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+            bundle = (root / 'site/llms-full.txt').read_text(encoding='utf-8')
+            for kept in ('\nText a](mfa.md) b.\n', '\n[x](mfa.md) c` d.\n', '\n    [y](mfa.md)\n',
+                         'See [m](https://github.com/jposluns/secureconfig/blob/main/mfa.md) and'):
+                self.assertIn(kept, bundle)
+
+    def test_link_to_an_untracked_file_fails(self):
+        """A link to a file the checkout holds but git does not track fails the build and leaves
+        site/llms-full.txt unwritten (TODO row TP:418)."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            env = self.fixture(root)
+            (root / 'untracked.md').write_text('# Untracked\n', encoding='utf-8')
+            (root / 'guide.md').write_text('# Guide\n\nSee [u](untracked.md).\n', encoding='utf-8')
+            built = self.build(root, env)
+            self.assertEqual(built.returncode, 1, built.stdout + built.stderr)
+            self.assertIn('/blob/main/untracked.md names no file git tracks in this checkout',
+                          built.stderr)
+            self.assertFalse((root / 'site/llms-full.txt').exists())
 
     @staticmethod
     def stopped_check(root, env):
@@ -2569,6 +2602,38 @@ class TopPromptTests(unittest.TestCase):
                                         capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual('ai-assistant-prompt' in result.stdout.splitlines(), accepted)
+
+    def test_local_link_gate_ignores_comment_markers_in_fenced_code(self):
+        # From a pending gradio.md change: a shell case pattern in a fenced block holds a "<!--"
+        # with no "-->" on its line. A whole-file comment strip ran from it to the next "-->"
+        # far below, deleted fence lines, flipped the fence parity and hid every later heading.
+        script = (vb.ROOT / 'tools/run_all_checks.sh').read_text()
+        function = 'heading_slugs() {' + script.split('heading_slugs() {', 1)[1].split('\n}', 1)[0] + '\n}'
+        text = '\n'.join((
+            '# Fixture', '',
+            '```bash', '# not a heading', 'case $x in',
+            "  *'<!--'*) x=${x%%'<!--'*} ;;", 'esac', '```', '',
+            '## After the bash fence', '',
+            '~~~~text', '<!-- a tilde fence of four', '~~~', '# still code', '~~~~', '',
+            '## After the tilde fence', '',
+            '````markdown', '```', '<!--', '# still code', '````', '',
+            '## After the long fence', '',
+            '<!--', '## Commented out', '-->', '',
+            '## Tail <!-- inline note --> end', '',
+            '<!-- a later comment that once closed the code-block opener -->', '',
+            '## Last', '',
+            '<!-- an opener with no closer after it stays text', '',
+            '## Final', ''))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'fixture.md'
+            path.write_text(text)
+            result = subprocess.run(['bash', '-c', function + '\nheading_slugs "$1"',
+                                     'anchor-test', str(path)], cwd=vb.ROOT,
+                                    capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(),
+                         ['fixture', 'after-the-bash-fence', 'after-the-tilde-fence',
+                          'after-the-long-fence', 'tail--end', 'last', 'final'])
 
 
 if __name__ == '__main__':
