@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-30
 
+- `go.md`: each Go snippet now opens with the import block or import line it needs. The bcrypt and rate snippets also give a `go get` line for their module's release, and Sources cite each page used (#1508)
 - `nodejs.md` and `python.md` now name the package and release each snippet's third-party import needs, citing the npm or PyPI release entry. Each install line is the one a cited page shows; the helmet and express-rate-limit notes give none. `python.md` says that `argon2-cffi` imports as `argon2` and shows the Flask import its first snippet assumes (#1505)
 - In low-code-builders.md, the Windmill section now warns that `NO_AUTH` makes every request the `admin@windmill.dev` superadmin and must stay unset or false on exposed instances. It also says worker PID isolation is off unless `ENABLE_UNSHARE_PID`, `FAVOR_UNSHARE_PID` or the Job isolation setting turns it on, and adds two Verify checks (#1504).
 - cloud-firewalls.md gains rule 6: RDP on 3389 is never open to the internet. For AWS, Google Cloud and Azure it quotes the firewall rule and brokered RDP options, and notes no fetched WAF or IDPS page mentions RDP. The port probe now checks 3389, and the exposure index's 3389 row now cites that rule (#1503).

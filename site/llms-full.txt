@@ -20324,9 +20324,18 @@ A newer release of any of this software can make version-specific details here o
 
 Preferred production layout: bind the Go server to `127.0.0.1` and terminate TLS in a reverse proxy ([caddy.md](https://github.com/jposluns/secureconfig/blob/main/caddy.md), [nginx.md](https://github.com/jposluns/secureconfig/blob/main/nginx.md)) or behind [cloudflare.md](https://github.com/jposluns/secureconfig/blob/main/cloudflare.md). `net/http` can also terminate TLS itself, shown below. Certificates: [free-certificates.md](https://github.com/jposluns/secureconfig/blob/main/free-certificates.md) or [self-signed.md](https://github.com/jposluns/secureconfig/blob/main/self-signed.md).
 
+Each Go snippet below opens with the imports it needs. Every import path except `golang.org/x/crypto/bcrypt` and `golang.org/x/time/rate` is a package listed in the [Go standard library index](https://pkg.go.dev/std). The `go get` lines for those two packages' modules follow their snippets in section 3.
+
 ## 1. HTTPS directly in Go
 
 ```go
+import (
+    "crypto/tls"
+    "log"
+    "net/http"
+    "time"
+)
+
 const canonicalHost = "app.example.com"   // r.Host comes from the client; never reflect it in the redirect.
 go http.ListenAndServe(":80", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {   // port 80 only redirects
     target := r.URL.RequestURI()
@@ -20352,6 +20361,12 @@ crypto/tls already defaults to a TLS 1.2 minimum (as of September 2026); setting
 ## 2. Behind a proxy
 
 ```go
+import (
+    "log"
+    "net/http"
+    "time"
+)
+
 srv := &http.Server{Addr: "127.0.0.1:8080", Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 log.Fatal(srv.ListenAndServe())
 ```
@@ -20363,15 +20378,21 @@ log.Fatal(srv.ListenAndServe())
 Follow [authentication.md](https://github.com/jposluns/secureconfig/blob/main/authentication.md). Password hashing with `golang.org/x/crypto/bcrypt`:
 
 ```go
+import "golang.org/x/crypto/bcrypt"
+
 hash, err := bcrypt.GenerateFromPassword([]byte(password), 12)   // DefaultCost is 10; input above 72 bytes is rejected
 err = bcrypt.CompareHashAndPassword(hash, []byte(password))     // nil on match
 ```
+
+This snippet imports `golang.org/x/crypto/bcrypt` from the `golang.org/x/crypto` module ([v0.59.0 package page](https://pkg.go.dev/golang.org/x/crypto@v0.59.0/bcrypt), [module proxy record](https://proxy.golang.org/golang.org/x/crypto/@v/v0.59.0.info)). Add that release with `go get golang.org/x/crypto@v0.59.0`, which is the form `go get example.com/theirmodule@v1.3.4` that [Managing dependencies](https://go.dev/doc/modules/managing-dependencies) gives for a specific numbered version, applied to this module path and release.
 
 `golang.org/x/crypto/argon2` is the alternative: `argon2.IDKey(password, salt, time, memory, threads, keyLen)` returns raw bytes, so you store the random salt and the parameters next to the result. Its documentation carries the RFC 9106 parameter sets (`time=1, memory=2 GiB, threads=4`, or `time=3, memory=64 MiB, threads=4` where memory is short).
 
 Session cookie with the flags set:
 
 ```go
+import "net/http"
+
 http.SetCookie(w, &http.Cookie{
     Name: "session", Value: token, Path: "/",
     Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode,
@@ -20381,9 +20402,18 @@ http.SetCookie(w, &http.Cookie{
 Rate-limit the login handler with `golang.org/x/time/rate` (one limiter here; key a map of limiters by the proxy-supplied client address for per-client limits):
 
 ```go
+import (
+    "net/http"
+    "time"
+
+    "golang.org/x/time/rate"
+)
+
 var loginLimiter = rate.NewLimiter(rate.Every(3*time.Second), 5)   // about 20 per minute, burst 5
 if !loginLimiter.Allow() { http.Error(w, "too many requests", http.StatusTooManyRequests); return }
 ```
+
+This snippet imports `golang.org/x/time/rate` from the `golang.org/x/time` module ([v0.16.0 package page](https://pkg.go.dev/golang.org/x/time@v0.16.0/rate), [module proxy record](https://proxy.golang.org/golang.org/x/time/@v/v0.16.0.info)). Add that release with `go get golang.org/x/time@v0.16.0`, which is the form `go get example.com/theirmodule@v1.3.4` that [Managing dependencies](https://go.dev/doc/modules/managing-dependencies) gives for a specific numbered version, applied to this module path and release.
 
 Guide advice: API keys and tokens come from the environment, never from literals in the source; generate them per [authentication.md](https://github.com/jposluns/secureconfig/blob/main/authentication.md). Go go1.27.0 documents [`os.Getenv(key)` and `os.LookupEnv(key)`](https://github.com/golang/go/blob/go1.27.0/src/os/env.go#L98-L115): `Getenv` returns the value, or an empty string when unset; `LookupEnv` returns the value (possibly empty) and `true` when present, or an empty string and `false` when unset. If configuration needs to distinguish an unset token from an empty one, use the boolean returned by `LookupEnv`. These APIs load values; token generation stays delegated to [authentication.md](https://github.com/jposluns/secureconfig/blob/main/authentication.md).
 
@@ -20396,6 +20426,14 @@ MFA: this guide advises app-level TOTP with [pquerna/otp](https://github.com/pqu
 Never set `InsecureSkipVerify: true`; the crypto/tls docs state it accepts any certificate and any host name, a machine-in-the-middle position unless you supply your own checks through `VerifyConnection` or `VerifyPeerCertificate` (which is not a deployment pattern to reach for casually). For an internal CA, trust the CA instead (see [self-signed.md](https://github.com/jposluns/secureconfig/blob/main/self-signed.md) for producing the file): `SSL_CERT_FILE=/path/ca.crt` (or `SSL_CERT_DIR`) overrides the system locations that `x509.SystemCertPool` reads, or add it in code:
 
 ```go
+import (
+    "crypto/tls"
+    "crypto/x509"
+    "log"
+    "net/http"
+    "os"
+)
+
 pool, err := x509.SystemCertPool()
 if err != nil { log.Fatal(err) }
 pem, err := os.ReadFile("/path/ca.crt")
@@ -20411,6 +20449,8 @@ On Go 1.27, setting `SSL_CERT_FILE` or `SSL_CERT_DIR` bypasses the platform cert
 Importing `net/http/pprof` for its side effect registers `/debug/pprof/` (profiles, traces, `cmdline`, and requests that force a GC) on `http.DefaultServeMux`, and `expvar` registers `/debug/vars` (exposing `cmdline` and `memstats`) the same way. Neither package starts a listener by itself, but `http.ListenAndServe(addr, nil)`, or any server with a nil handler, serves the default mux, so a single stray import turns a public port into an information-disclosure and resource-exhaustion surface. Give the application its own mux and never mount diagnostics on it:
 
 ```go
+import "net/http"
+
 mux := http.NewServeMux()          // the app mux; assign it to Server.Handler, not the default mux
 // ... register application routes on mux ...
 ```
@@ -20418,6 +20458,14 @@ mux := http.NewServeMux()          // the app mux; assign it to Server.Handler, 
 If you need pprof or expvar, register them on a separate mux and serve it on loopback only, never through the public proxy:
 
 ```go
+import (
+    "expvar"
+    "log"
+    "net/http"
+    "net/http/pprof"
+    "time"
+)
+
 diag := http.NewServeMux()
 diag.HandleFunc("/debug/pprof/", pprof.Index)              // import "net/http/pprof"; Index serves the named runtime profiles but not profile/trace/cmdline/symbol
 diag.HandleFunc("/debug/pprof/profile", pprof.Profile)
@@ -20433,6 +20481,12 @@ go func() { log.Fatal((&http.Server{Addr: "127.0.0.1:6060", Handler: diag, ReadH
 Cap request bodies per endpoint so a large or slow upload cannot exhaust memory. `http.MaxBytesReader` wraps the body and makes reads past the limit fail; it does not send the 413 for you, so handle the error:
 
 ```go
+import (
+    "encoding/json"
+    "errors"
+    "net/http"
+)
+
 r.Body = http.MaxBytesReader(w, r.Body, 1<<20)   // 1 MiB example policy, choose per endpoint
 dec := json.NewDecoder(r.Body)                   // build the decoder AFTER wrapping, or the cap is not applied
 if err := dec.Decode(&v); err != nil {           // v is the endpoint's destination value
@@ -20449,6 +20503,11 @@ Header size is a separate control: `Server.MaxHeaderBytes` defaults to `1 << 20`
 The `ReadHeaderTimeout` in the examples above bounds only header reading; add the rest of the `http.Server` deadlines so a slow body, a slow reader, or an idle keep-alive connection cannot hold a goroutine open:
 
 ```go
+import (
+    "net/http"
+    "time"
+)
+
 srv := &http.Server{
     Addr:              "127.0.0.1:8080",
     Handler:           mux,
@@ -20466,6 +20525,8 @@ These are a starting policy for short, bounded requests, not Go defaults. For `R
 Section 2 sets `Strict-Transport-Security` and the rest at the proxy. When Go terminates its own TLS instead, set them in a middleware wrapper that runs before the handler commits the response, and send HSTS only over TLS:
 
 ```go
+import "net/http"
+
 func secure(next http.Handler) http.Handler {
     return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
         w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -20589,8 +20650,14 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - crypto/tls (Config.MinVersion, InsecureSkipVerify, RootCAs): https://pkg.go.dev/crypto/tls
 - crypto/x509 (SystemCertPool, SSL_CERT_FILE, AppendCertsFromPEM) (Go 1.27): https://pkg.go.dev/crypto/x509@go1.27.0
 - golang.org/x/crypto/bcrypt: https://pkg.go.dev/golang.org/x/crypto/bcrypt
+- golang.org/x/crypto/bcrypt package page, module golang.org/x/crypto (v0.59.0, checked November 2026): https://pkg.go.dev/golang.org/x/crypto@v0.59.0/bcrypt
+- golang.org/x/crypto module proxy version record (v0.59.0, checked November 2026): https://proxy.golang.org/golang.org/x/crypto/@v/v0.59.0.info
 - golang.org/x/crypto/argon2: https://pkg.go.dev/golang.org/x/crypto/argon2
 - golang.org/x/time/rate: https://pkg.go.dev/golang.org/x/time/rate
+- golang.org/x/time/rate package page, module golang.org/x/time (v0.16.0, checked November 2026): https://pkg.go.dev/golang.org/x/time@v0.16.0/rate
+- golang.org/x/time module proxy version record (v0.16.0, checked November 2026): https://proxy.golang.org/golang.org/x/time/@v/v0.16.0.info
+- Go managing dependencies, `go get` with a module path and with an `@` version (checked November 2026): https://go.dev/doc/modules/managing-dependencies
+- Go standard library index, the standard-library import paths in the snippets (checked November 2026): https://pkg.go.dev/std
 - go-oidc: https://pkg.go.dev/github.com/coreos/go-oidc/v3/oidc
 - net/http/pprof and expvar register on DefaultServeMux: https://pkg.go.dev/net/http/pprof
 - net/http MaxBytesReader, MaxBytesError, Server.MaxHeaderBytes / MaxHeaderValueCount (Go 1.27): https://pkg.go.dev/net/http@go1.27.0#MaxBytesReader
@@ -20682,7 +20749,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-19",
   "documentation_checked": "2026-09",
-  "body_sha256": "5ffb1ddec5c312938a016f49a9da2ece8253c207dbe4af151e25fd525ff07d5c",
+  "body_sha256": "befc3cc20c72d63b66b731a7fdbb14e779a94942abcde832743728e57afcc707",
   "components": {
     "x509": {
       "name": "Go certificate-store qualification",

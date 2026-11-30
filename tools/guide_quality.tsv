@@ -31,7 +31,7 @@ frontend-frameworks.md	C	P	PARTIAL(A1,A3,A4)	PARTIAL(B3,B4) ?(B1)	PARTIAL(C1,C4)
 fronting-auth.md	X	P	?	?	?	P	?	?	?	?	?	SOLID	ae29c4be279be37e7d929339cf20932d7138e4ef0757459518c1dea0d937f58e	2026-11-10	tool	current
 gitlab.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	6c2b6238596d344de534a079d1ccd6f3715c31be708e7a0fa83e234dbaec32fa	2026-11-10	tool	current
 gitops-controllers.md	C	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	4e11f62c928991b4d52a0ffb63cefa825e860a34ce4c3b1dadd139ab4cb8825a	2026-11-10	tool	current
-go.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	5ffb1ddec5c312938a016f49a9da2ece8253c207dbe4af151e25fd525ff07d5c	2026-11-10	tool	current
+go.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	befc3cc20c72d63b66b731a7fdbb14e779a94942abcde832743728e57afcc707	2026-11-10	tool	current
 gpu-clouds.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	44ad88e9034cde4d97cb65502a888a21da8e6a66bf366fbf78e868488e7f93c9	2026-11-10	tool	current
 gradio.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	031ccf8ebbdb1c6c12ddd1595c0f331cbd043c30c12e8f5173bd51fe41a3c3be	2026-11-10	tool	current
 haproxy.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	fa9290ab29d9417d3c3fe6cfee878c979023b6173d7fa64bc0f30903e5bd44af	2026-11-10	tool	current
