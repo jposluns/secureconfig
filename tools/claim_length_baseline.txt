@@ -1,17 +1,17 @@
 # Over-length claims at their exact current lengths; entries are shrunk or
 # removed as claims shorten, by reviewed edit in the same change.
 # guide<TAB>claim<TAB>length; no automatic refresh (maintainer ruling 2026-10-23).
-admin-uis.md	private	404
+admin-uis.md	private	402
 admin-uis.md	verify-listeners	445
 apache.md	mfa	441
 authentication.md	cloudflare-access	406
 authentication.md	federated-allowlist	699
 authentication.md	individual-credentials	471
-authentication.md	offboarding	1601
+authentication.md	offboarding	1599
 authentication.md	verify-origin-isolation	984
 authentication.md	verify-secret-scan	435
 cloud-firewalls.md	azure-admin	700
-cloud-firewalls.md	bastion	537
+cloud-firewalls.md	bastion	535
 cloud-firewalls.md	gcp-policies	727
 container-hardening.md	docker-socket	653
 container-hardening.md	verify-rootfs	413
@@ -23,20 +23,20 @@ deployment-lifecycle.md	offboarding	1681
 deployment-lifecycle.md	registration	563
 deployment-lifecycle.md	reverify	786
 deployment-lifecycle.md	tcp-scan	598
-docker.md	alternate-entry	679
-docker.md	auth	617
+docker.md	alternate-entry	677
+docker.md	auth	615
 docker.md	secrets	411
-docker.md	verify-auth	918
+docker.md	verify-auth	912
 docker.md	verify-firewalld-reload	448
 docker.md	workload	421
-egress-metadata.md	cloud-egress	503
-egress-metadata.md	verify-allow	438
-host.md	brokered-ssh	837
-host.md	include-order	624
+egress-metadata.md	cloud-egress	501
+egress-metadata.md	verify-allow	436
+host.md	brokered-ssh	835
+host.md	include-order	622
 host.md	updates	810
 host.md	verify-listeners	936
 identity-providers.md	admin-passkeys	455
-identity-providers.md	application-allowlist	495
+identity-providers.md	application-allowlist	493
 identity-providers.md	auth0-passkey-policy	406
 identity-providers.md	entra-every-signin	487
 identity-providers.md	verify-allowlist	481
