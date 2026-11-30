@@ -405,7 +405,7 @@ The sweep deliberately omits heap-dump generation and shutdown. Verify their exp
 
 ### Error-body leakage (REASONED: error disclosure checks follow the cited error-inclusion references; the recorded authoring environment has no runnable Spring Boot fixture.)
 
-Reasoned check: use an isolated test deployment with a known route that triggers a controlled exception containing a recognizable, non-secret marker. Supply that route below, then repeat for a known binding-error case. Use credentials that allow the request to reach the handler. A missing URL alone does not exercise exception or binding-error disclosure.
+Reasoned check: use an isolated test deployment with a known route that triggers a controlled exception containing a recognizable, non-secret marker. Supply that route below, then repeat for a known binding-error case. Use credentials that allow the request to reach the handler. A missing URL alone does not exercise exception or binding-error disclosure, so the block exits 3 for a 404, and for a 2xx or 3xx response, which raised no error. Curl-stub runs on 2026-11-29 (Bash 5.3.9, no network) gave the form before that change 0 for a 404, 200 and 302, and the current form 3 for each. In those runs both forms gave 0 and the unclassified-body message for a 500 with or without a trace, 3 for a 401 and for curl exit 7, and 2 without the headers file; the token reached curl on stdin only. These runs establish shell control flow only, not Spring Boot behaviour.
 
 ```bash
 (
@@ -424,6 +424,8 @@ Reasoned check: use an isolated test deployment with a known route that triggers
   printf '%s' "${3%$'\n'*}"
   case "${3##*$'\n'}:${3%$'\n'*}" in
     0:*$'\n''http=401 exit='*|0:*$'\n''http=403 exit='*) echo "an authentication response does not test error handling; inconclusive"; set -- "$1" 3 ;;
+    0:*$'\n''http=404 exit='*) echo "a 404 usually means the test route was not found, so the controlled exception was probably not exercised; inconclusive"; set -- "$1" 3 ;;
+    0:*$'\n''http=2'??' exit='*|0:*$'\n''http=3'??' exit='*) echo "a success or redirect response does not test error handling; inconclusive"; set -- "$1" 3 ;;
     0:*) ;;
     *) echo "curl exit ${3##*$'\n'}: the request failed; inconclusive"; set -- "$1" 3 ;;
   esac
@@ -657,7 +659,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-19",
   "documentation_checked": "2026-09",
-  "body_sha256": "bd4a63ab6d27db2e7216df9def391858506e70919fb16e9cc18e095f54e696c5",
+  "body_sha256": "6e4512ff6cd639bc824379139f75eb4df0648f60b07e1525327051c8a84fdc7e",
   "components": {
     "boot41": {
       "name": "Spring Boot",

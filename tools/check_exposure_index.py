@@ -12,8 +12,8 @@ names the number, one to five digits count; elsewhere two to five do:
     "ports 80, 443 and 8080", "ports 80,443", "ports 5000 to 5010" (both ends); after the
     singular "port" a comma is a thousands separator ("port 80,000"), after "ports" it separates
     list items; and a backticked range after "port" in the same clause, where "port" may also be a
-    `_port`/`-port`/camel-case `Port` identifier and the separator is to, through, a hyphen or an
-    en dash in any case ("distribution-port
+    `_port`/`-port`/camel-case `Port` identifier (`listenPort`, `HTTPPort`: `Port` after any
+    letter) and the separator is to, through, a hyphen or an en dash in any case ("distribution-port
     range, by default `35672` through `35682`", both ends);
   - a host:port on an IPv4 loopback (127.0.0.0/8), the any-address or localhost host, a bracketed IPv6 literal, or after
     a scheme, including userinfo and shell-variable hosts (`0.0.0.0:9090`, `localhost:9090`,
@@ -35,9 +35,12 @@ names the number, one to five digits count; elsewhere two to five do:
     `app.py:120:45`) is not one either;
   - a line-initial `listen` or `bind` directive (`listen 443 ssl;`, `bind *:443`);
   - a Dockerfile `EXPOSE`, every whole port token on the line (`EXPOSE 80 443/tcp`); a malformed
-    token (`999999`, `7777.2`) yields nothing;
+    token (`999999`, `7777.2`) yields nothing; Docker reads instructions in any case, so a
+    lowercase or mixed-case `expose` counts too, but only when every token after it is a port
+    token (`expose 80 443/tcp`), so a prose line such as "Expose 3 replicas" is not one;
   - a port key whose name is "port", ends in `_port`/`-port`, or ends in a camel-case `Port`
-    (`port: 9090`, `KEY_PORT=9090`, `containerPort: 9090`, but not `transport: 2026`).
+    after any letter (`port: 9090`, `KEY_PORT=9090`, `containerPort: 9090`, `HTTPPort: 9090`,
+    but not `transport: 2026`).
 A port flag needs no shape of its own: `--port 9090` is the prose shape and `--port=9090` or
 `--http-port=8080` is the key shape, while `--support=2026` and `--export 2024` match neither.
 These shapes are the gate's whole definition of a mention: a port written in any other way is
@@ -82,8 +85,11 @@ every link's own text must contain a letter or digit, and so must the text the c
 (cell_problem has the detail). The Port cell must be a comma-separated list of ports or ranges
 (`N`, `N to N`, `N-N`, or an en dash, each optionally `/TCP` or `/UDP`), every number from 1 to
 65535 in ASCII digits with no leading zero and every range ascending. Citations are read from
-the Documented in cell outside code spans. "not stated" is the credential value when the cited
-guides are silent. A row that breaks this fails the gate and maps nothing.
+the Documented in cell outside code spans, and every link there must be a citation whose text is
+exactly its target's filename, the target up to any `#` anchor (`[ray.md](ray.md#ports)`); any
+other link there (other text, an external URL, a `sub/a.md` path) fails closed, so a citation
+cannot show one guide while sending the reader to another. "not stated" is the credential value
+when the cited guides are silent. A row that breaks this fails the gate and maps nothing.
 
 ALLOWLIST. tools/exposure_index_allowlist.txt lists `<guide> <port>  # reason` pairs that match a
 pattern but are not listeners that guide documents (an outbound destination, an illustrative
@@ -126,6 +132,7 @@ _NUM = r"[1-9][0-9]{0,4}"  # ASCII digits, no leading zero
 _PORT_ITEM = _NUM + r"(?:(?: to |-|\N{EN DASH})" + _NUM + r")?(?:/(?:TCP|UDP))?"
 PORT_CELL = re.compile(_PORT_ITEM + r"(?:, " + _PORT_ITEM + r")*", re.ASCII)
 _CODE_SPAN = re.compile(r"`[^`\\]+`")
+_LINK = re.compile(r"\[([^\]]*)\]\(([^)]*)\)")  # cell_problem has already held links to the grammar
 WIDE = 101  # a range covering more ports than this maps them only for the guides its row cites
 
 RANGE = re.compile(r"(\d+)\s*(?:to|-|\N{EN DASH})\s*(\d+)")
@@ -148,7 +155,8 @@ PATTERNS = {
     # a backticked numeric range in prose, after "port" earlier in the same clause (the word, or a
     # `_port`/`-port`/camel-case `Port` identifier, as in the key shape; not "report" or "support")
     # ("distribution-port range, by default `35672` through `35682`"), so "pages `10` to `20`" is not one
-    "tick_range": re.compile(r"(?:(?<![A-Za-z])(?i:port)|(?<=[a-z])Port)(?i:[^.;]*?)`(\d{2,5})`\s*(?:(?i:to|through)|-|\N{EN DASH})\s*`(\d{2,5})`"),
+    # `Port` after any letter, so `HTTPPort` counts as well as `listenPort`
+    "tick_range": re.compile(r"(?:(?<![A-Za-z])(?i:port)|(?<=[A-Za-z])Port)[^.;]*?`(\d{2,5})`\s*(?:(?i:to|through)|-|\N{EN DASH})\s*`(\d{2,5})`"),
     "hostport": re.compile(
         r"(?:\b(?:0\.0\.0\.0|127(?:\.\d{1,3}){3}|localhost)|\[[0-9A-Fa-f:.]*\]|://(?:[^@/\s]+@)?[A-Za-z0-9.\-_${}]+):"
         + N + END),
@@ -161,9 +169,12 @@ PATTERNS = {
         r"""^\s*-\s*["']?""" + HOSTPFX + r"(\d{2,5}):(\d{2,5})" + END
         + r"""(?=(?:/(?:tcp|udp))?["']?\s*(?:$|#))"""),
     "listen": re.compile(r"(?i)^\s*(?:listen|bind)\s+(?:\[?[\w.:*]*\]?:)?" + N + END),
-    "expose": re.compile(r"^\s*EXPOSE\s+(.+)$"),
+    # Docker reads instruction keywords in any case (`expose 80`); a keyword that is not all
+    # uppercase counts only when every token after it is a port token, so prose such as
+    # "Expose 3 replicas" is not read as port 3
+    "expose": re.compile(r"^\s*(?:EXPOSE|(?i:expose)(?=(?:\s+\d{1,5}(?:/(?:tcp|udp))?)+\s*$))\s+(.+)$"),
     "port_key": re.compile(
-        r"""(?:(?<![A-Za-z])(?i:port)|(?<=[a-z])Port)["']?\s*[:=]\s*["']?""" + N1 + END),
+        r"""(?:(?<![A-Za-z])(?i:port)|(?<=[A-Za-z])Port)["']?\s*[:=]\s*["']?""" + N1 + END),
 }
 
 
@@ -246,6 +257,24 @@ def port_cell_ok(cell: str) -> bool:
     return True
 
 
+def citation_problem(docs: str):
+    """Name the first link in a Documented in cell, outside code spans, whose text is not its
+    target's filename (the target up to any `#` anchor), or return None. Every link there is held
+    to this, so an external URL or a path such as `sub/a.md` fails closed rather than being skipped."""
+    for m in _LINK.finditer(_CODE_SPAN.sub("", docs)):
+        text, dest = m.group(1), m.group(2)
+        name = dest.split("#", 1)[0]
+        bare = re.fullmatch(r"[A-Za-z0-9._-]+\.md", name) is not None
+        if bare and text == name:
+            continue
+        if bare:
+            return (f"has a citation `[{text}]({dest})` whose link text is not its target's filename "
+                    f"`{name}`; write it as `[{name}]({dest})`")
+        return (f"has a link `[{text}]({dest})` in its Documented in cell whose target is not a "
+                "guide's bare filename; cite guides as `[name.md](name.md)`")
+    return None
+
+
 def parse_index(root: Path):
     """Return (explicit_cites, wide_cites, malformed) from the index table, or None if it is missing.
 
@@ -310,6 +339,10 @@ def parse_index(root: Path):
         if not port_cell_ok(port):
             malformed.append(
                 (ln, port, "has a Port cell that is not a list of ports or ranges from 1 to 65535"))
+            continue
+        problem = citation_problem(docs)
+        if problem:
+            malformed.append((ln, port, problem))
             continue
         cited = set(re.findall(r"\]\(([^)#]+\.md)(?:#[^)]*)?\)", _CODE_SPAN.sub("", docs)))
         for lo_s, hi_s in RANGE.findall(port):
