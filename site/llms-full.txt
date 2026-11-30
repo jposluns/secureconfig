@@ -13827,6 +13827,8 @@ require('node:http').createServer((req, res) => {
 }).listen(80);
 ```
 
+Install the `express` package with `npm install express`, the install line in the [v5.3.0 README](https://github.com/expressjs/express/blob/v5.3.0/Readme.md); release 5.3.0 is in the npm registry's [express 5.3.0 entry](https://registry.npmjs.org/express/5.3.0).
+
 On Linux, binding ports below 1024 requires a process, root or not, that has `CAP_NET_BIND_SERVICE` in the user namespace governing its network namespace ([ip(7)](https://man7.org/linux/man-pages/man7/ip.7.html), [capabilities(7)](https://man7.org/linux/man-pages/man7/capabilities.7.html); stated by ip(7) for IPv4; IPv6 is not covered by the listed Sources); this guide advises against running the app as root and prefers the proxy layout. The `listen(443)`/`listen(80)` above bind every interface, which is intended only for this Node-terminates-TLS layout.
 
 This guide's advice for managed platforms: do not add the `listen(443)`/`listen(80)` listeners above; bind only the listener required by your deployment. The documented HTTP ingress mappings are:
@@ -13859,6 +13861,8 @@ const helmet = require('helmet');
 app.use(helmet());
 ```
 
+This snippet imports the `helmet` package, release 8.3.0 in the npm registry's [helmet 8.3.0 entry](https://registry.npmjs.org/helmet/8.3.0).
+
 ## 3. Authentication
 
 Follow [authentication.md](https://github.com/jposluns/secureconfig/blob/main/authentication.md). The pieces most Node projects need:
@@ -13873,6 +13877,8 @@ const hash = await bcrypt.hash(password, 12);
 const ok   = await bcrypt.compare(password, hash);
 ```
 
+Install the `bcrypt` package with `npm install bcrypt`, the install line in the [v6.0.0 README](https://github.com/kelektiv/node.bcrypt.js/blob/v6.0.0/README.md); the guide's basis is the release in the npm registry's [bcrypt 6.0.0 entry](https://registry.npmjs.org/bcrypt/6.0.0).
+
 Sessions with hardened cookies (express-session):
 
 ```js
@@ -13886,6 +13892,8 @@ app.use(session({
 }));
 ```
 
+Install the `express-session` package with `npm install express-session`, the install line in the [v1.19.0 README](https://github.com/expressjs/session/blob/v1.19.0/README.md); release 1.19.0 is in the npm registry's [express-session 1.19.0 entry](https://registry.npmjs.org/express-session/1.19.0).
+
 Express says the default `MemoryStore` is not designed for production (it leaks memory and does not scale past one process): pass `store:` a production store such as [connect-redis](https://www.npmjs.com/package/connect-redis) or [connect-pg-simple](https://www.npmjs.com/package/connect-pg-simple), and set `cookie.maxAge` so sessions expire, since no maximum age is set by default.
 
 Rate-limit the login route with a current express-rate-limit (v8 or newer masks each IPv6 client to a `/56` subnet by default, closing a v7 bypass where a client rotated addresses within its own IPv6 allocation). An IP limit alone does not stop credential-stuffing from many addresses, so pair it with per-account controls ([authentication.md](https://github.com/jposluns/secureconfig/blob/main/authentication.md)):
@@ -13894,6 +13902,8 @@ Rate-limit the login route with a current express-rate-limit (v8 or newer masks 
 const rateLimit = require('express-rate-limit');
 app.use('/login', rateLimit({ windowMs: 15 * 60 * 1000, limit: 20 }));
 ```
+
+This snippet imports the `express-rate-limit` package, release 8.7.5 in the npm registry's [express-rate-limit 8.7.5 entry](https://registry.npmjs.org/express-rate-limit/8.7.5).
 
 This guide advises: load API keys and tokens from `process.env`, never from literals in the source. Generate them per [authentication.md](https://github.com/jposluns/secureconfig/blob/main/authentication.md). Where you check them yourself, compare equal-byte-length byte inputs with `crypto.timingSafeEqual`; it accepts `ArrayBuffer`, `Buffer`, `TypedArray` or `DataView` inputs, throws on different byte lengths, and does not make surrounding code timing-safe. The use of `process.env` for secrets and the ban on source literals are this guide's advice; Node.js documents `process.env` as the user environment and the comparison API's input requirements.
 
@@ -14060,6 +14070,14 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - node.bcrypt.js hash and compare APIs (v6.0.0, checked October 2026): https://github.com/kelektiv/node.bcrypt.js/blob/v6.0.0/README.md#L248-L262
 - node.bcrypt.js cost meaning (v6.0.0, checked October 2026): https://github.com/kelektiv/node.bcrypt.js/blob/v6.0.0/README.md#L268
 - node-argon2 Argon2id support and default (v0.45.1, checked October 2026): https://github.com/ranisalt/node-argon2/blob/v0.45.1/README.md#L12-L13
+- node.bcrypt.js npm install line (v6.0.0, checked November 2026): https://github.com/kelektiv/node.bcrypt.js/blob/v6.0.0/README.md
+- npm registry entry for bcrypt (6.0.0, checked November 2026): https://registry.npmjs.org/bcrypt/6.0.0
+- Express npm install line (v5.3.0, checked November 2026): https://github.com/expressjs/express/blob/v5.3.0/Readme.md
+- npm registry entry for express (5.3.0, checked November 2026): https://registry.npmjs.org/express/5.3.0
+- npm registry entry for helmet (8.3.0, checked November 2026): https://registry.npmjs.org/helmet/8.3.0
+- express-session npm install line (v1.19.0, checked November 2026): https://github.com/expressjs/session/blob/v1.19.0/README.md
+- npm registry entry for express-session (1.19.0, checked November 2026): https://registry.npmjs.org/express-session/1.19.0
+- npm registry entry for express-rate-limit (8.7.5, checked November 2026): https://registry.npmjs.org/express-rate-limit/8.7.5
 - Cloudflare documentation independent MFA (c896795b8e8bab68d05ae78d64c9cbcda1fdb104, checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/access-settings/independent-mfa.mdx#L15-L24
 - Cloudflare documentation MFA requirements and precedence (c896795b8e8bab68d05ae78d64c9cbcda1fdb104, checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/policies/mfa-requirements.mdx#L35-L81
 - Cloudflare documentation self-hosted authentication layer (c896795b8e8bab68d05ae78d64c9cbcda1fdb104, checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app.mdx#L14-L16
@@ -14128,7 +14146,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-21",
   "documentation_checked": "2026-09",
-  "body_sha256": "9d37abf4eabf577590aaad5d005fcbd4717f5f9e9bf657b862dc327d77dc5a07",
+  "body_sha256": "80f236f12732b465d316ac9032158bfa05d5cd254a7ca019ec3a12d008a71179",
   "components": {
     "node-v26": {
       "name": "Node.js API documentation",
@@ -14354,6 +14372,8 @@ app.run(host="127.0.0.1", port=8443, ssl_context=("cert.pem", "key.pem"))
 # ssl_context="adhoc" generates a throwaway self-signed cert; requires the cryptography package
 ```
 
+The snippet assumes a Flask `app` created as in the example on [PyPI's Flask 3.1.3 entry](https://pypi.org/pypi/Flask/3.1.3/json): `from flask import Flask`, then `app = Flask(__name__)`; the package name is `Flask` and the import name `flask`. Install Flask with `pip install Flask`, per the [Flask 3.1.3 installation page](https://github.com/pallets/flask/blob/3.1.3/docs/installation.rst). The `"adhoc"` option's cryptography package installs with `pip install cryptography`, the line in [PyPI's cryptography 50.0.2 entry](https://pypi.org/pypi/cryptography/50.0.2/json).
+
 Gunicorn (Flask/Django/WSGI in production):
 
 ```bash
@@ -14412,6 +14432,8 @@ ph = PasswordHasher()
 hash_ = ph.hash(password)
 ph.verify(hash_, password)   # raises on mismatch
 ```
+
+Install it with `python -Im pip install argon2-cffi`, the line on the [25.1.0 installation page](https://argon2-cffi.readthedocs.io/en/25.1.0/installation.html); the package installs as `argon2-cffi` but imports as `argon2`, as `from argon2 import PasswordHasher` on [PyPI's argon2-cffi 25.1.0 entry](https://pypi.org/pypi/argon2-cffi/25.1.0/json) shows.
 
 The [argon2-cffi 25.1.0 example](https://github.com/hynek/argon2-cffi/blob/25.1.0/README.md#L11-L28) documents these `PasswordHasher`, `hash` and `verify` calls and a `VerifyMismatchError` on mismatch. The [pinned bcrypt example](https://github.com/pyca/bcrypt/blob/2b4ba9ac84df972e8e81311d09559af8dc82ef33/README.rst#L62-L76) documents `hashpw(password, gensalt())` and `checkpw(password, hashed)`; these API examples do not establish framework user-store capabilities.
 
@@ -14528,8 +14550,13 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Django `django-admin` `check --deploy` and `shell --command` (6.1, checked November 2026): https://docs.djangoproject.com/en/6.1/ref/django-admin/#cmdoption-check-deploy
 - argon2-cffi: https://argon2-cffi.readthedocs.io/en/stable/
 - argon2-cffi PasswordHasher, hash and verify mismatch example (25.1.0, checked October 2026): https://github.com/hynek/argon2-cffi/blob/25.1.0/README.md#L11-L28
+- argon2-cffi installation, install name `argon2-cffi` (25.1.0, checked November 2026): https://argon2-cffi.readthedocs.io/en/25.1.0/installation.html
+- PyPI entry for argon2-cffi, import line `from argon2 import PasswordHasher` (25.1.0, checked November 2026): https://pypi.org/pypi/argon2-cffi/25.1.0/json
 - Python bcrypt hashpw, gensalt and checkpw example (commit 2b4ba9ac84df972e8e81311d09559af8dc82ef33, checked October 2026): https://github.com/pyca/bcrypt/blob/2b4ba9ac84df972e8e81311d09559af8dc82ef33/README.rst#L62-L76
 - Werkzeug serving (`ssl_context="adhoc"` requires cryptography): https://werkzeug.palletsprojects.com/en/stable/serving/
+- PyPI entry for Flask, with the `from flask import Flask` example (3.1.3, checked November 2026): https://pypi.org/pypi/Flask/3.1.3/json
+- Flask installation, `pip install Flask` (3.1.3, checked November 2026): https://github.com/pallets/flask/blob/3.1.3/docs/installation.rst
+- PyPI entry for cryptography, with `pip install cryptography` (50.0.2, checked November 2026): https://pypi.org/pypi/cryptography/50.0.2/json
 - FastAPI security reference: https://fastapi.tiangolo.com/reference/security/ ; `OpenIdConnect` source (stub warning): https://github.com/fastapi/fastapi/blob/31bbb380748ccead62fc0f42dbf4273f11dadccf/fastapi/security/open_id_connect_url.py
 - `http.server` binds with `bind=None` and `AI_PASSIVE`, the wildcard address (pinned tag v3.14.10, checked November 2026): https://github.com/python/cpython/blob/v3.14.10/Lib/http/server.py#L1326-L1338
 - `python -m http.server`'s `-b/--bind` has no default value, and its help says "default: all interfaces" (pinned tag v3.14.10, checked November 2026): https://github.com/python/cpython/blob/v3.14.10/Lib/http/server.py#L1375-L1377
@@ -14696,7 +14723,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-06",
   "documentation_checked": "2026-09",
-  "body_sha256": "dd5ca95f25d7065618f4c05c1c8f54f2a70bfc1394f6d934a1ee924aee51e438",
+  "body_sha256": "950f121c485c1c87d322410f132a72d91170fbc516e984d4a51def6e32589cbe",
   "components": {
     "django": {
       "name": "Django documentation",
