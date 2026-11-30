@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Fail on British -ise spellings in prose, and on placeholders outside the house set.
+"""Fail on British -ise spellings in prose, on placeholders outside the house set, and on
+source-collection wording in guides.
 
 File enumeration uses the shared tracked-file walker. Untracked and ignored-only inputs
 are excluded; Git and a checkout are required, with no traversal fallback. Existing
@@ -50,6 +51,18 @@ The placeholder check skips CHANGELOG.md, because an entry recording a placehold
 replacement has to name the old value, and a changelog line is not something a reader pastes
 into a server.
 
+Source-collection wording (backlog TP:196, maintainer ruling 2026-11-29). Drafts kept putting
+the authoring pipeline into reader-facing guide text: `the fetched files`, `was not fetched`,
+`The orchestrator reports`. This applies to ENROLLED GUIDES only (tools/version_basis_guides.txt
+plus the two type-K index guides), because the changelog and the planning files record that
+pipeline by name and must be able to. It reads what spelling reads, so a fence comment is read,
+and fenced code, block quotations, `backticks`, "double quotes" and URLs are exempt: a quoted
+error message or vendor sentence is someone else's words. Every unquoted `fetched` is flagged
+except a closed allowlist of uses describing software or the reader; `orchestrator` is
+flagged only as the lower-case subject of a reporting verb, so a product category or a vendor
+product named Orchestrator passes. `README-orchestrator` is a pipeline file name and takes no
+exemption at all, for the reason the placeholder check takes none.
+
 NOT ON THE LIST, deliberately: `analyse` and `paralyse`. Oxford English keeps those. They
 are not -ize verbs, and an earlier version of this file wrongly flagged `analyse`.
 
@@ -68,7 +81,10 @@ state is per line, so a quotation opened on one line and closed on another does 
 blank the lines between. And inside a fenced block only a shell-style trailing comment is
 read as prose, which means a `#` inside a Python triple-quoted string is read as one;
 treating it correctly would mean tracking multiline string state per language, which is a
-parser, and this is not one.
+parser, and this is not one. The collection-wording check has its own limits: it does not
+read claim JSON inside fences, only the rendered claim prose; a guide missing from the
+enrolment list is not checked; and the `fetched` allowlist is tuned to the corpus as of the
+change that added it, so a new legitimate phrasing is reported until it is listed.
 """
 import re
 import sys
@@ -77,6 +93,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _walk import walk_files  # noqa: E402  fail-closed tree walk
 from _markdown import Fences  # noqa: E402  one shared definition of a fenced block
+from check_guide_quality import K_GUIDES  # noqa: E402  one definition of the K index guides
 
 SKIP_DIRS = {".git", "node_modules", "__pycache__", "tools", "scripts", ".github", ".aiqt"}
 
@@ -150,6 +167,48 @@ QUOTED_RE = re.compile("(`+)(?:(?!\\1)[\\s\\S])*?\\1|\"[^\"]*\"|“[^”]*”")
 # QUOTED_RE without adding them here reopened the interaction the straight quote had already
 # closed, and hid a real finding behind a blanked span.
 URL_RE = re.compile("""https?://[^\\s"`<>“”]+""", re.I)
+
+# Source-collection wording (backlog TP:196). A guide states what a source says and cites
+# it; `the fetched files`, `was not fetched` and `The orchestrator reports` describe how the
+# authoring pipeline collected that source, which a reader cannot use or check. Guides only:
+# the changelog, TODO, DONE and DECISIONS record that pipeline and must be able to name it.
+# The two words are handled differently because the corpus uses them oppositely. In guides,
+# `fetched` is overwhelmingly collection wording and its phrasings are open-ended (dates,
+# "the fetched ... pages", "As fetched"), so every unquoted use is flagged and the
+# legitimate ones are a closed allowlist below. Singular `orchestrator` is overwhelmingly a
+# product category there (Kubernetes, Airflow, Appwrite's executor/orchestrator), so only
+# the collection phrasings are flagged.
+FETCHED_RE = re.compile(r"\bfetched\b", re.I)
+# Legitimate `fetched`, each describing software or the reader rather than the author. A
+# present or modal passive is behaviour or an instruction ("the value is fetched at
+# runtime", "must be fetched and checked"). The reader's own client counts ("the prefix you
+# fetched it from", "was actually fetched" in a test the reader runs), and so does data a
+# program holds ("the fetched permissions", "serves fetched artifacts", "every fetched URL",
+# "a server-fetched schema", curl's "last fetched URL"). So do four product behaviours: a
+# schema fetched from the server, refs fetched into a clone, a key fetched only through
+# builder routes, and metrics fetched from an upstream service. This is tuned to the corpus
+# as of this change; a new legitimate use needs an entry here, or quoting if it is someone
+# else's words.
+# A negated passive ("could not be fetched", "is not fetched") is not admitted: it is the note's "was not fetched" in another tense.
+FETCHED_ALLOWED_RE = re.compile(
+    r"\b(?<!not )(?:is|are|be|being)(?: (?:then|only|also|still))? fetched\b"
+    r"|\byou fetched\b|\bwas actually fetched\b"
+    r"|\bfetched (?:permissions?|artifacts?|URLs?|schemas?)\b"
+    r"|\bfetched (?:only )?(?:from the server|into your clone|through builder routes)\b"
+    r"|\bmetrics fetched from\b",
+    re.I)
+# The pipeline's orchestrator as the subject of a reporting verb. Lower-case on purpose: a
+# vendor product named Orchestrator is a proper noun, and `The Orchestrator reports job
+# status` is that product, not this repository's pipeline.
+ORCHESTRATOR_RE = re.compile(
+    r"\b[Tt]he orchestrator(?:'s)? (?:(?:has|had|then|also) )?(?:reports?|reported|records?|"
+    r"recorded|fetched|found|read|ran|checked|confirmed|observed|notes?|noted|says|said|shows?|"
+    r"showed|lists?|listed)\b"
+    r"|\b[Aa]ccording to the orchestrator\b(?!'s)|\b[Tt]he orchestrator run\b")
+# A pipeline file name. Read on the RAW line, quotations and fences included, for the reason
+# the placeholder check is: its natural home is `README-orchestrator.md` in backticks, and
+# exempting backticks would retire the check in the one place it matters.
+README_ORCHESTRATOR_RE = re.compile(r"README-orchestrator", re.I)
 
 
 def unquoted(line):
@@ -231,20 +290,53 @@ def bad_placeholder(line):
     return None
 
 
+def enrolled_guides(root):
+    """The enrolled guide set, as check_guide_quality.py defines it: every name in
+    tools/version_basis_guides.txt plus the two type-K index guides. Unreadable raises, and
+    main() fails closed on that rather than silently scanning no guide at all."""
+    listed = (root / "tools" / "version_basis_guides.txt").read_text(encoding="utf-8").split()
+    if not listed:
+        raise ValueError("tools/version_basis_guides.txt lists no guide")
+    return set(listed) | set(K_GUIDES)
+
+
+def collection_wording(blanked, raw):
+    """The first source-collection phrase on a guide line, or None.
+
+    `blanked` is the spelling check's target (prose, or a fence comment, with quotations
+    and URLs blanked); `raw` is the whole line, read only for README-orchestrator.
+    """
+    m = README_ORCHESTRATOR_RE.search(raw)
+    if m:
+        return m
+    for m in FETCHED_RE.finditer(blanked):
+        if not any(a.start() <= m.start() < a.end() for a in FETCHED_ALLOWED_RE.finditer(blanked)):
+            return m
+    return ORCHESTRATOR_RE.search(blanked)
+
+
 def main() -> int:
     root = Path(__file__).resolve().parents[1]
     findings = []
     scanned = 0
+    guides_scanned = 0
     try:
         paths = sorted(walk_files(root, SKIP_DIRS, suffixes={".md", ".txt", ".html"}))
     except Exception as exc:
         print(f"  FAIL  could not walk the repository: {exc}")
+        return 2
+    try:
+        guides = enrolled_guides(root)
+    except Exception as exc:
+        print(f"  FAIL  could not read the enrolled guide list: {exc}")
         return 2
 
     for path in paths:
         if path.name in GENERATED:
             continue
         scanned += 1
+        is_guide = path.relative_to(root).as_posix() in guides
+        guides_scanned += is_guide
         try:
             text = path.read_text(encoding="utf-8")
         except Exception as exc:
@@ -284,12 +376,22 @@ def main() -> int:
                     f"{path.relative_to(root)}:{lineno}: placeholder '{p.group(0)}' is outside the "
                     f"house set; use example.com, a .internal host, loopback, or RFC 1918"
                 )
+            # Same target as spelling: prose, or a fence comment, with quotations and URLs
+            # blanked. The raw line goes along for the one form that takes no exemption.
+            c = collection_wording(blanked, line) if is_guide else None
+            if c:
+                findings.append(
+                    f"{path.relative_to(root)}:{lineno}: source-collection wording '{c.group(0)}' "
+                    f"in a guide; say what the source states and cite it, not how it was collected "
+                    f"(if it describes software or the reader, reword it or list the phrase in FETCHED_ALLOWED_RE)"
+                )
 
     if findings:
         for f in findings:
             print(f"  FAIL  {f}")
         return 1
-    print(f"  ok    {scanned} files use Oxford -ize spellings and house placeholders")
+    print(f"  ok    {scanned} files use Oxford -ize spellings and house placeholders, and "
+          f"{guides_scanned} guides carry no source-collection wording")
     return 0
 
 
