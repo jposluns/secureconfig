@@ -5,7 +5,7 @@ WHY: secureconfig.ai serves `/.well-known/security.txt` (RFC 9116) from this rep
 owner has switched off Cloudflare's own security.txt feature (his decision of 2026-11-03, the same
 for all six project sites). He fixed the fields and their values. A wrong mailbox, a mistyped
 policy URL or a dropped Expires field would send a reporter nowhere, and nothing else in the suite
-reads the file, so this gate compares it with the values recorded in EXPECTED.
+checks its fields, so this gate compares it with the values recorded in EXPECTED.
 
 WHAT IT CHECKS, reading the file as strict UTF-8:
 
