@@ -17,8 +17,9 @@ PAGES-BUILD.SH: the script is copied into a scratch tree and run with bash, with
 first on PATH that records each call and runs no gate. It runs the script's own `-c` version check
 with this interpreter and sys.version_info set to the version it reports (3.10.12 or 3.11.5), so
 an inverted or wrong comparison fails the cases below. The gates are read from the script (every
-`python3 -I -B <file>.py` call outside a comment, wherever it sits on its line, so a gate behind a
-condition is still expected to run), so the cases hold when the script's gate list changes:
+`python3 -I -B <file>.py` call on a line whose first non-blank character is not `#`, wherever it
+sits on that line, a trailing comment included, so a gate behind a condition is still expected to
+run), so the cases hold when the script's gate list changes:
   - a python3 that reports 3.10: exit 1, the message naming Python 3.11 on standard error, and no
     gate run (only the version check and `python3 --version` are called);
   - a python3 that reports 3.11: the version check, then every gate in the script's order, each
@@ -613,7 +614,8 @@ def build(script_text, version, fail=""):
 
 
 def gates_of(text):
-    """The stand-in's record of each gate call in a pages-build.sh text, outside comments."""
+    """The stand-in's record of each gate call in a pages-build.sh text, on every line whose first
+    non-blank character is not `#` (a call in a trailing comment included)."""
     return ["-I -B " + g for line in text.splitlines() if not line.lstrip().startswith("#")
             for g in GATE.findall(line)]
 
