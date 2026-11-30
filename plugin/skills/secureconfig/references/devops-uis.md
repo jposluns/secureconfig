@@ -176,6 +176,15 @@ REASONED: following block; listener check, per the panel and Docker daemon sourc
 
 ```bash
 # REASONED: Docker 2375 refusal and 2376 client-certificate comparisons from the cited Docker daemon sources; no daemon, certificate fixture or external test network is available, and no live result is recorded.
+# Stub runs on 2026-11-29 in bash 5.3.9, with stub docker and curl, the three certificate files
+# present and no network, ran no deployment. The docker stub models only which variables reach the
+# client, not Docker's behaviour: it fails when a variable whose name starts with DOCKER_TLS, or
+# DOCKER_CERT_PATH, reaches it. With 2375 answering, this form exited 1 in a clean environment and
+# with the setup's three exports inherited, as the previous form did. It exited 2 with DOCKER_TLS=1,
+# DOCKER_CONTEXT=x or a multi-line value holding a DOCKER_ line inherited, where the previous form
+# exited 0, 1 and 1. With 2375 refused, both forms exited 0 in a clean environment, and with
+# DOCKER_TLS=1 inherited this form exited 2 and the previous form 0. With env absent from PATH both
+# forms exited 3.
 # clears a pre-set declare -i or -l attribute, and any stale
 # value; copy this whole block, not just the command below
 (                                                   # a subshell, so your own script arguments are untouched
@@ -185,6 +194,9 @@ REASONED: following block; listener check, per the panel and Docker daemon sourc
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
   case "$1" in
     *REPLACE_WITH_*|*YOUR_PUBLIC_IP*|"") echo "substitute your own address on the set -- line above; not probing"; exit 2 ;;
+  esac
+  case "$(env -u DOCKER_HOST -u DOCKER_TLS_VERIFY -u DOCKER_CERT_PATH env)" in   # the environment the 2375 probe below hands to docker
+    DOCKER_*|*$'\n'DOCKER_*) echo "your shell exports a DOCKER_ variable that the env -u list below does not clear, and this check cannot tell whether the docker client reads it: unset it, or use a fresh shell; not probing"; exit 2 ;;
   esac
   set -- "$1" 0                                     # the 2nd value is the block's status so far: 1 (a finding) outranks 3 (inconclusive), which outranks 2 (the 2376 part refused), which outranks 0
   if env -u DOCKER_HOST -u DOCKER_TLS_VERIFY -u DOCKER_CERT_PATH docker -H "tcp://$1:2375" info; then   # must fail: connection refused or filtered; env -u drops the TLS settings exported in the setup above
@@ -365,7 +377,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-04",
   "documentation_checked": "2026-09",
-  "body_sha256": "a1db82ab5efeec56ed0003606344ed3c9967b535dd2ffae96fb7895a554a6850",
+  "body_sha256": "acf479e9729af03a92b5bb416f642258405e8a55097980880baef5fdf4648efa",
   "components": {
     "portainer": {
       "name": "Portainer",

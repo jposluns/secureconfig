@@ -107,11 +107,17 @@ WHAT THIS CATCHES
                  was after its sweep)
                  in a fenced shell block inside a Verify section that C2
                  recognizes as a guard fence (a case pattern holding
-                 REPLACE_WITH_) and that runs a probe-class command, every
-                 variable expanded in a case subject with a REPLACE_WITH_ arm
-                 ("$1", "${1-}", each of "$1" and "$2" in "$1$2" or "$1:$2",
-                 and "$*" or "$@" as the one value $*) must also pass the
-                 non-ASCII refusal before the block's first probe line:
+                 REPLACE_WITH_), whatever client it runs (curl, psql, mysql,
+                 redis-cli, mongosh, kafka tools, nc, openssl or any other),
+                 every variable expanded in a case subject with a
+                 REPLACE_WITH_ arm ("$1", "${1-}", each of "$1" and "$2" in
+                 "$1$2" or "$1:$2", and "$*" or "$@" as the one value $*)
+                 must also pass the non-ASCII refusal before its anchor: the
+                 earliest of the first probe-class line at or after that
+                 case, the first later non-comment line other than a case
+                 header that expands the variable outside single quotes
+                 ("$@" or "$*" expands every positional), and the end of the
+                 fence (so a value no later line uses is still checked):
                      case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in
                        a) ;;
                        n) echo "...non-ASCII...(punycode, xn--)..."; exit 2 ;;
@@ -206,7 +212,9 @@ SCOPE
 
   C5-NON-ASCII-TARGET also ignores the general waiver. Its own waiver is one
   exact comment line immediately before the placeholder case line of a value
-  that is not a host or URL, and waives C5 alone for that case:
+  that is not a host or URL, and waives C5 alone for that case. A case whose
+  subject expands more than one variable ("$1$2", "$1:$2") is never waived;
+  split it into one case per value first:
       # guard-conventions: allow C5-NON-ASCII-TARGET not a host: <reason>
   Any other waiver whose reason starts with C5- grants nothing.
 
@@ -644,11 +652,11 @@ MESSAGES = {
                        "not run; take the reader's host on a guarded set -- "
                        "line (a general waiver does not exempt this; see "
                        "the C4 waiver in the docstring)",
-    "C5-NON-ASCII-TARGET": "a placeholder-guarded Verify value reaches a "
-                           "probe without the non-ASCII refusal; add the "
+    "C5-NON-ASCII-TARGET": "a placeholder-guarded Verify value is used "
+                           "without the non-ASCII refusal; add the "
                            "LC_ALL=C [![:print:][:cntrl:]] guard on it before "
-                           "the first probe, or waive a value that is not a "
-                           "host (see the C5 waiver in the docstring)",
+                           "its first use or probe, or waive a value that is "
+                           "not a host (see the C5 waiver in the docstring)",
 }
 
 
@@ -1742,7 +1750,14 @@ def _c5_subject(word):
     return "$*" if word == "$@" else word
 
 
-def _c5_non_ascii_guards(path, lls, first_probe, c5_waivers, findings):
+def _c5_expanded(raw):
+    """The normalized variables a logical line expands outside single
+    quotes ("${1-}" gives $1, "$@" gives $*); textual, like the rest of C5."""
+    text = re.sub(r"'[^']*'", "", raw)
+    return {_c5_subject("$" + (a or b)) for a, b in C5_VAR_RE.findall(text)}
+
+
+def _c5_non_ascii_guards(path, lls, probe_lines, c5_waivers, findings):
     """C5-NON-ASCII-TARGET over one fence's logical lines (see docstring).
 
     Textual on the joined logical lines the shared scanner already built:
@@ -1750,23 +1765,33 @@ def _c5_non_ascii_guards(path, lls, first_probe, c5_waivers, findings):
     variables (each is checked) whose span to
     its esac (the same line for a one-line case) holds REPLACE_WITH_ after
     the header; a guard is the exact C5_GUARD_RE header followed by the
-    a), n) and *) arms and esac on the next four non-blank lines."""
+    a), n) and *) arms and esac on the next four non-blank lines.
+
+    Each subject's anchor is the earliest of: the first probe-class line at
+    or after its placeholder case, the first later non-comment line that
+    expands it other than a case header (whatever command that line runs:
+    psql, mysql, redis-cli, openssl, a set -- that hands it on, ...), and
+    the end of the fence. A guard on the subject counts only before the
+    anchor, so a value no later line uses still needs its guard."""
     rows = [(n, raw) for n, raw in lls if raw.strip()]
+    end = (lls[-1][0] + 1) if lls else 1
     placeholder = {}  # subject -> first placeholder case line
-    guarded = set()
+    guards = {}  # subject -> lines of complete guards on it
+    waived = set()  # subjects a C5 not-a-host waiver covers
     for i, (lineno, raw) in enumerate(rows):
         gm = C5_GUARD_RE.match(raw)
         if gm:
             arms = [r for _n, r in rows[i + 1:i + 5]]
-            if (lineno < first_probe and len(arms) == 4
+            if (len(arms) == 4
                     and C5_ARM_A_RE.match(arms[0])
                     and C5_ARM_N_RE.match(arms[1])
                     and C5_ARM_ELSE_RE.match(arms[2])
                     and arms[3].strip() == "esac"):
-                guarded.add(_c5_subject(gm.group(1)))
+                guards.setdefault(_c5_subject(gm.group(1)), []).append(
+                    lineno)
             continue
         cm = C5_CASE_RE.match(raw)
-        if not cm or lineno > first_probe:
+        if not cm:
             continue
         span = [raw[cm.end():]]
         if not re.search(r"(^|[\s;])esac\b", span[0]):
@@ -1780,16 +1805,37 @@ def _c5_non_ascii_guards(path, lls, first_probe, c5_waivers, findings):
             continue
         subjects = [_c5_subject("$" + (a or b))
                     for a, b in C5_VAR_RE.findall(cm.group(1))]
-        if lineno in c5_waivers:
-            guarded.update(subjects)
+        if lineno in c5_waivers and len(set(subjects)) == 1:
+            waived.update(subjects)
             continue
         for subject in subjects:
             placeholder.setdefault(subject, lineno)
     for subject, lineno in sorted(placeholder.items(), key=lambda p: p[1]):
-        if subject not in guarded:
-            findings.append((path, lineno, "C5-NON-ASCII-TARGET",
-                             " (value: %s, first probe at line %d)"
-                             % (subject, first_probe)))
+        if subject in waived:
+            continue
+        anchor, what = end, "no later use"
+        probe = min((p for p in probe_lines if p >= lineno), default=None)
+        if probe is not None:
+            anchor, what = probe, "first probe"
+        for n, raw in rows:
+            if n <= lineno or n >= anchor:
+                continue
+            if (raw.lstrip().startswith("#") or C5_CASE_RE.match(raw)
+                    or C5_GUARD_RE.match(raw)):
+                continue
+            used = _c5_expanded(raw)
+            # "$@" or "$*" hands on every positional value.
+            if subject in used or (subject[1:].isdigit() and "$*" in used):
+                anchor, what = n, "first use"
+                break
+        if any(g < anchor for g in guards.get(subject, ())):
+            continue
+        findings.append((path, lineno, "C5-NON-ASCII-TARGET",
+                         " (value: %s, %s at line %d)"
+                         % (subject, what, anchor)
+                         if what != "no later use" else
+                         " (value: %s, no later use; guard it anyway or "
+                         "waive it)" % subject))
 
 
 def _analyze_fence(path, lang, start, body, findings, stats, opts,
@@ -2510,8 +2556,11 @@ def _analyze_fence(path, lang, start, body, findings, stats, opts,
                     findings.append((path, lineno, "C2-PROBE-OUTSIDE-GUARD",
                                      " (probe: %s%s)"
                                      % (name, uncertain_note)))
-    if verify and opts.non_ascii_guards and saw_sentinel and probes:
-        _c5_non_ascii_guards(path, lls, min(p[1] for p in probes),
+    if verify and opts.non_ascii_guards and saw_sentinel:
+        # Any placeholder-guarded Verify fence, whatever client it runs
+        # (maintainer ruling 2026-11-29); probe-class lines only bound the
+        # anchor.
+        _c5_non_ascii_guards(path, lls, [p[1] for p in probes],
                              c5_waivers, findings)
     if opts.strict_guards:
         guarded_probes = set()
@@ -4816,7 +4865,46 @@ _C5_CASES = [
      + "  shift 0\n" + _C5_PH1 + _C5_PROBE, ["C5-NON-ASCII-TARGET"]),
     ("url-in-braces", _C5_HEAD + '  case "${1}" in *REPLACE_WITH_*) exit 2 '
      ';; esac\n' + _C5_GUARD + _C5_PROBE, []),
-    ("no-probe", _C5_HEAD + _C5_PH1 + '  echo "$1"\n)\n', []),
+    # Widened trigger (maintainer ruling 2026-11-29): any client, not only
+    # the probe roster; each case below fails on the probe-roster trigger.
+    ("no-probe", _C5_HEAD + _C5_PH1 + '  echo "$1"\n)\n',
+     ["C5-NON-ASCII-TARGET"]),
+    ("no-later-use", _C5_HEAD + _C5_PH1 + "  true\n)\n",
+     ["C5-NON-ASCII-TARGET"]),
+    ("psql-client", _C5_HEAD + _C5_PH1
+     + '  psql "host=$1 sslmode=verify-full" -c "SELECT 1"\n)\n',
+     ["C5-NON-ASCII-TARGET"]),
+    ("mysql-client", _C5_HEAD + _C5_PH1
+     + '  mysql --host="$1" --ssl-mode=VERIFY_IDENTITY -e "SELECT 1"\n)\n',
+     ["C5-NON-ASCII-TARGET"]),
+    ("redis-cli-client", _C5_HEAD + _C5_PH1
+     + '  redis-cli -h "$1" --tls PING\n)\n', ["C5-NON-ASCII-TARGET"]),
+    ("mongosh-client", _C5_HEAD + _C5_PH1
+     + '  mongosh "mongodb://$1/?tls=true" --eval "1"\n)\n',
+     ["C5-NON-ASCII-TARGET"]),
+    ("kafka-client", _C5_HEAD + _C5_PH1
+     + '  kafka-topics.sh --bootstrap-server "$1:9093" --list\n)\n',
+     ["C5-NON-ASCII-TARGET"]),
+    ("all-positionals-handoff-guard-after", _C5_HEAD + _C5_PH1
+     + '  python3 - "$@" <<\'EOF\'\nprint(1)\nEOF\n' + _C5_GUARD + ")\n",
+     ["C5-NON-ASCII-TARGET"]),
+    ("set-handoff-client", _C5_HEAD + _C5_PH1
+     + '  set -- "$1" "$(somectl --server "$1" status)"\n)\n',
+     ["C5-NON-ASCII-TARGET"]),
+    ("psql-guard-after-use", _C5_HEAD + _C5_PH1
+     + '  psql "host=$1" -c "SELECT 1"\n' + _C5_GUARD + ")\n",
+     ["C5-NON-ASCII-TARGET"]),
+    ("use-before-probe-guard-between", _C5_HEAD + _C5_PH1
+     + '  psql "host=$1" -c "SELECT 1"\n' + _C5_GUARD + _C5_PROBE,
+     ["C5-NON-ASCII-TARGET"]),
+    ("placeholder-after-first-probe", _C5_HEAD + _C5_PH1 + _C5_GUARD
+     + '  curl -q -g -sS "https://$1/"\n'
+     + '  case "$2" in *REPLACE_WITH_*) exit 2 ;; esac\n'
+     + '  mysql --host="$2" -e "SELECT 1"\n)\n', ["C5-NON-ASCII-TARGET"]),
+    ("waiver-compound-subject", _C5_HEAD
+     + "  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: bearer token\n"
+     + '  case "$1$2" in *REPLACE_WITH_*) exit 2 ;; esac\n' + _C5_PROBE,
+     ["C5-NON-ASCII-TARGET", "C5-NON-ASCII-TARGET"]),
     ("compound-subject", _C5_HEAD + '  case "$1$2" in *REPLACE_WITH_*) exit 2 '
      ';; esac\n' + _C5_PROBE, ["C5-NON-ASCII-TARGET", "C5-NON-ASCII-TARGET"]),
     ("operator-subject", _C5_HEAD + '  case "${1-}" in *REPLACE_WITH_*) exit 2 '
@@ -5030,7 +5118,7 @@ def parse_args(argv):
                     dest="non_ascii_guards",
                     help="also apply C5-NON-ASCII-TARGET: a placeholder-"
                          "guarded Verify value must pass the non-ASCII "
-                         "refusal before the first probe (opt-in until the "
+                         "refusal before its first use (opt-in until the "
                          "bundle 3 part 2 sweep is done)")
     ap.add_argument("--q-anywhere", action="store_true", dest="q_anywhere",
                     help="accept -q in any position (triage aid; curl only "

@@ -1778,6 +1778,52 @@ case "$ss_out" in
     ;;
 esac
 
+# section: listener-scheme
+echo "== each Verify probe speaks the scheme of the listener its guide configures =="
+# OF:802. An http:// probe at a TLS-only listener, or an https:// or s_client probe at a plain
+# one, fails for the wrong reason or tests something the guide never configured. Ambiguous
+# pairings print as notes; --min-probes keeps a scope regression from passing vacuously.
+ls_st_out="$(python3 -I -B tools/check_listener_scheme.py --self-test 2>&1)"
+ls_st_status=$?
+printf '%s\n' "$ls_st_out"
+case "$ls_st_out" in
+  *"GATE listener-scheme-selftest: PASS"*)
+    if [ "$ls_st_status" -ne 0 ]; then
+      bad "listener-scheme self-test printed PASS but exited $ls_st_status"
+    fi
+    ;;
+  *"GATE listener-scheme-selftest: FAIL"*)
+    fail=1
+    ;;
+  *)
+    bad "listener-scheme self-test crashed or exited without a gate result (exit $ls_st_status)"
+    ;;
+esac
+
+ls_out="$(python3 -I -B tools/check_listener_scheme.py --min-probes 218 . 2>&1)"
+ls_status=$?
+printf '%s\n' "$ls_out"
+case "$ls_out" in
+  *"GATE listener-scheme: PASS"*)
+    if [ "$ls_status" -ne 0 ]; then
+      bad "listener-scheme printed PASS but exited $ls_status"
+    fi
+    case "$ls_out" in
+      *": [SCHEME-MISMATCH]"*|*": [STALE-BASELINE]"*)
+        bad "listener-scheme printed findings alongside a PASS result" ;;
+    esac
+    ;;
+  *"GATE listener-scheme: FAIL"*)
+    fail=1
+    if [ "$ls_status" -eq 0 ]; then
+      bad "listener-scheme reported FAIL but exited 0"
+    fi
+    ;;
+  *)
+    bad "listener-scheme crashed or exited without a gate result (exit $ls_status)"
+    ;;
+esac
+
 # section: changelog-prs
 echo "== every merged pull request is recorded in the changelog =="
 if changelog_prs=$(python3 tools/check_changelog_prs.py 2>&1); then
@@ -2108,27 +2154,63 @@ echo "== local links resolve =="
 # Heading slugs of a Markdown file, using the GitHub transformation: lowercase, drop everything but
 # letters, digits, spaces and hyphens, then spaces to hyphens.
 heading_slugs() {
-  # Strip HTML comments and fenced code blocks first so a "# heading-looking" line inside a
-  # ```code``` fence (or a commented-out heading) is never mistaken for a real Markdown heading.
+  # Skip HTML comments and fenced code blocks so a "# heading-looking" line inside a ```code```
+  # fence (or a commented-out heading) is never mistaken for a real Markdown heading. Comments are
+  # stripped only OUTSIDE fences: a "<!--" inside a code block (a shell case pattern, say) is code,
+  # and stripping it would run to the next "-->" far below, eat fence lines and flip every later
+  # heading into "code". Fence state comes from the shared tools/_markdown.py Fences (backtick and
+  # tilde runs of any length, CommonMark close rule). A comment opened in prose still runs to its
+  # "-->" across lines, fence-looking lines included, and the text around it joins into one line.
   python3 - "$1" <<'PY'
 import re, sys
 
 text = open(sys.argv[1], encoding="utf-8").read()
 sys.path.insert(0, "tools")
 from version_basis import PROMPT_ANCHOR, mask_top
+from _markdown import Fences
 try:
     if mask_top(text, sys.argv[1]) != text:
         print(PROMPT_ANCHOR)
 except (ValueError, TypeError, KeyError):
     pass  # Invalid generated content cannot supply the prompt anchor.
-text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
 
-in_fence = False
-for line in text.splitlines():
-    if line.strip().startswith("```"):
-        in_fence = not in_fence
+
+lines = text.splitlines()
+# An opener with no "-->" anywhere after it is left as text, as the earlier whole-file regex did.
+last_close = max((n for n, raw in enumerate(lines) if "-->" in raw), default=-1)
+
+
+def strip_comments(line, n):
+    """Remove complete <!-- ... --> runs; return (kept text, text before an unclosed opener)."""
+    while True:
+        start = line.find("<!--")
+        if start < 0:
+            return line, None
+        end = line.find("-->", start + 4)
+        if end < 0:
+            if n >= last_close:
+                return line, None
+            return line[:start], line[:start]
+        line = line[:start] + line[end + 3:]
+
+
+fences = Fences()
+pending = None  # prose before a still-open comment, joined to the text after its "-->"
+for n, raw in enumerate(lines):
+    if pending is not None:
+        end = raw.find("-->")
+        if end < 0:
+            continue
+        line, pending = pending + raw[end + 3:], None
+    elif fences.inside:
+        fences.feed(raw)  # a closing marker, or code: either way not a heading
         continue
-    if in_fence:
+    elif fences.feed(raw):
+        continue  # an opening marker; its info string is not scanned for comments
+    else:
+        line = raw
+    line, pending = strip_comments(line, n)
+    if pending is not None or fences.feed(line):
         continue
     m = re.match(r"#{1,}[ \t]+(.*)$", line)
     if not m:
