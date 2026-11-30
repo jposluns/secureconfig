@@ -764,7 +764,7 @@ REASONED: verification scope from the recorded authoring limitations and cited s
 
 REASONED: comparison procedure from the paired controls below; no live broker or external test fixture is available. Run exposed-state comparisons only in an authorized isolated fixture. Keep the target, identity, payload, and observation window matched while changing the control under test. Record diagnostics and positive controls without secrets. DNS failures, generic timeouts, and local fixture errors are inconclusive.
 
-REASONED: exit status meanings, per CONTRIBUTING.md rule 6. A block that sets its exit status uses 0 for a pass, or for an observation the block cannot classify and says so; 1 for a finding; 2 for a guard refusal; and 3 for a failed or inconclusive check. Blocks V2, V3 and V8 end with the status of their last command, which is not a verdict; read their printed result (V4, V5 and V6 reuse the V3 blocks).
+REASONED: exit status meanings, per CONTRIBUTING.md rule 6. A block that sets its exit status uses 0 for a pass, or for an observation the block cannot classify and says so; 1 for a finding; 2 for a guard refusal; and 3 for a failed or inconclusive check. Blocks V2, V3 and V8 each end with one explicit status from those meanings, and say in their printed result when a status is an unclassified observation (V4, V5 and V6 reuse the V3 blocks).
 
 ### V0. Offline checks and their limits
 
@@ -798,7 +798,7 @@ The CLI reads saved contexts and environment settings before defaults. Each bloc
 
 Paste the whole subshell after substituting all four values. These probes accept a DNS hostname or IPv4 address, without a scheme, port, or embedded credentials. TLS paths and the username are exported inside the guarded subshell. The password is read from the terminal and never exported or passed as a command argument: natscli v0.4.0 offers no stdin input for it and binds `--password` to `NATS_PASSWORD`, so each `nats` command that needs it receives it as a one-command `NATS_PASSWORD="$pw"` prefix assignment. That moves the password out of argv, not out of reach: it can remain readable through `/proc/<pid>/environ` by the same user and by root while that `nats` command, or the `timeout` that runs it, is running. Environment secrets still require a trusted local execution account. Paste the password alone at the hidden prompt: a multi-line paste leaves every line after the first for your shell to run.
 
-The first publish is the allowed control. The subsequent operations deliberately test missing credentials, a wrong password, a missing client certificate, and forbidden publish/subscribe subjects. Inspect each command's diagnostics; the block's final exit status is not a combined verdict.
+The first publish is the allowed control. The subsequent operations deliberately test missing credentials, a wrong password, a missing client certificate, and forbidden publish/subscribe subjects. The block exits 3 if the allowed control fails; otherwise 1 if any of the three connection negatives exits 0, since the broker then admitted it; otherwise 3 if one timed out or did not run (status 124 to 127); otherwise 0. The two subject checks are printed but not classified, so a 0 means only that no connection negative was admitted: read each diagnostic. ShellCheck 0.11.0 passed this block without output. A stub run, with a file in place of `/dev/tty` and a stub `nats` returning set statuses, exited 3 for a failed control, 1 when a negative exited 0, 3 when a negative exited 124 or 127, 0 when all three negatives exited 1, and 1 when one exited 0 and another 124. The earlier form exited 3 for the failed control and otherwise with the final `billing.>` subscription's status, whatever the negatives returned. No broker or real CLI ran. A missing `nats` or `timeout` is refused with 2.
 
 ```bash
 # Authentication, TLS and subject permissions; no pinned server/CLI, broker or certificate fixtures. Expected outcomes and vendor sources are recorded in this section.
@@ -809,6 +809,7 @@ The first publish is the allowed control. The subsequent operations deliberately
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo 'paste the whole block; not probing'; exit 2; }
   shift
   [ "$#" -eq 4 ] || { echo 'provide exactly 4 values; not probing'; exit 2; }
+  { command -v nats && command -v timeout; } >/dev/null || { echo 'nats or timeout is not installed here; not probing'; exit 2; }
   case "$1" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'substitute the host'; exit 2 ;; esac
   case "$2" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'substitute the certificate path'; exit 2 ;; esac
   case "$3" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'substitute the key path'; exit 2 ;; esac
@@ -833,15 +834,36 @@ The first publish is the allowed control. The subsequent operations deliberately
   [ "$NATS_USER" = order-svc ] || { echo 'username mismatch'; exit 2; }
   opts=(--no-context --server "$srv" --timeout 3s --inbox-prefix _INBOX.order-svc)
   NATS_PASSWORD="$pw" timeout 10s nats "${opts[@]}" pub orders.created hi || { echo 'positive control failed; stop'; exit 3; }
+  set -- "$1" "$2" "$3" "$4" 0   # the four values, then the block's status so far: 1 for a finding outranks 3 for an inconclusive result
   unset NATS_USER
   timeout 10s nats "${opts[@]}" pub orders.created hi
+  case "$?" in
+    0) echo 'FINDING: the broker admitted a client without credentials'; set -- "$1" "$2" "$3" "$4" 1 ;;
+    124|125|126|127) echo 'INCONCLUSIVE: the attempt without credentials timed out or did not run'; [ "$5" = 1 ] || set -- "$1" "$2" "$3" "$4" 3 ;;
+    *) echo 'refused without credentials; confirm the diagnostic above is an authentication rejection' ;;
+  esac
   export NATS_USER=order-svc
   NATS_PASSWORD="wrong-$pw" timeout 10s nats "${opts[@]}" pub orders.created hi
+  case "$?" in
+    0) echo 'FINDING: the broker admitted a wrong password'; set -- "$1" "$2" "$3" "$4" 1 ;;
+    124|125|126|127) echo 'INCONCLUSIVE: the wrong-password attempt timed out or did not run'; [ "$5" = 1 ] || set -- "$1" "$2" "$3" "$4" 3 ;;
+    *) echo 'refused the wrong password; confirm the diagnostic above is an authentication rejection' ;;
+  esac
   unset NATS_CERT NATS_KEY
   NATS_PASSWORD="$pw" timeout 10s nats "${opts[@]}" pub orders.created hi
+  case "$?" in
+    0) echo 'FINDING: the broker admitted a client without a client certificate'; set -- "$1" "$2" "$3" "$4" 1 ;;
+    124|125|126|127) echo 'INCONCLUSIVE: the attempt without a client certificate timed out or did not run'; [ "$5" = 1 ] || set -- "$1" "$2" "$3" "$4" 3 ;;
+    *) echo 'refused without a client certificate; confirm the diagnostic above is a TLS rejection' ;;
+  esac
   export NATS_CERT="$2" NATS_KEY="$3"
   NATS_PASSWORD="$pw" timeout 10s nats "${opts[@]}" pub billing.charge hi
+  echo "billing.charge publish exited $?; not classified here, so read the permission diagnostic above"
   NATS_PASSWORD="$pw" timeout 6s nats "${opts[@]}" sub 'billing.>' --count 1
+  echo "billing.> subscription exited $?; not classified here, so read the permission diagnostic above"
+  case "$5" in 1|3) exit "$5" ;; esac
+  echo 'no connection negative was admitted; the two subject checks above are unclassified observations'
+  exit 0
 )
 ```
 
@@ -862,7 +884,7 @@ See [authentication](https://docs.nats.io/learn/security/authentication-basics),
 
 A successful publish message or a quiet subscriber is insufficient proof of delivery. In a quiet fixture, start terminal 1, wait for subscription establishment, then run terminal 2 while terminal 1 is still active. The consumer must print the exact marker from terminal 2.
 
-Terminal 1 is self-contained and reads its password inside the guarded subshell. Paste the password alone at the hidden prompt: a multi-line paste leaves every line after the first for your shell to run. Piping a password to `nats sub` does not configure authentication; in CLI v0.4.0, a username without a password is treated as a token.
+Terminal 1 is self-contained and reads its password inside the guarded subshell. Each V3 block ends with one explicit status: the consumer exits 0 when a message arrived, which it does not classify, and 3 otherwise; the publisher exits 0 when its publish returned 0, which is not delivery, and 3 otherwise; the request block exits 0 when a reply arrived, which it does not classify, and 3 otherwise. Each refuses with 2, before it prompts, when `nats` or `timeout` is not installed. ShellCheck 0.11.0 passed the three blocks without output. A stub run with a file in place of `/dev/tty` and a stub `nats` exiting 0, 124 or 1 gave 0, 3 and 3 for each of the three blocks, where the earlier form gave 0, 124 and 1, and with `nats` missing from PATH each block gave 2, where the earlier form gave 127. No broker or real CLI ran. Paste the password alone at the hidden prompt: a multi-line paste leaves every line after the first for your shell to run. Piping a password to `nats sub` does not configure authentication; in CLI v0.4.0, a username without a password is treated as a token.
 
 ```bash
 # Subscriber delivery control; no pinned server/CLI, broker or certificate fixtures. Expected outcomes and vendor sources are recorded in this section.
@@ -873,6 +895,7 @@ Terminal 1 is self-contained and reads its password inside the guarded subshell.
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo 'paste the whole block; not probing'; exit 2; }
   shift
   [ "$#" -eq 4 ] || { echo 'provide exactly 4 values; not probing'; exit 2; }
+  { command -v nats && command -v timeout; } >/dev/null || { echo 'nats or timeout is not installed here; not probing'; exit 2; }
   case "$1" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'substitute the host'; exit 2 ;; esac
   case "$2" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'substitute the certificate path'; exit 2 ;; esac
   case "$3" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'substitute the key path'; exit 2 ;; esac
@@ -894,7 +917,11 @@ Terminal 1 is self-contained and reads its password inside the guarded subshell.
   printf '\n'
   case "$pw" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'supply a real password'; exit 2 ;; esac
   export NATS_USER=order-consumer || { echo 'credential export failed'; exit 2; }
-  NATS_PASSWORD="$pw" timeout 45s nats --no-context --server "$srv" --timeout 3s sub 'orders.>' --count 1
+  if NATS_PASSWORD="$pw" timeout 45s nats --no-context --server "$srv" --timeout 3s sub 'orders.>' --count 1; then
+    echo 'a message arrived; compare it with the marker terminal 2 printed, since this block does not classify it'; exit 0
+  else
+    echo "no delivery observed (status $?): silence, a timeout or a rejection is inconclusive here; read the diagnostic above"; exit 3
+  fi
 )
 ```
 
@@ -909,6 +936,7 @@ Terminal 2 independently establishes its target, TLS configuration, and credenti
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo 'paste the whole block; not probing'; exit 2; }
   shift
   [ "$#" -eq 4 ] || { echo 'provide exactly 4 values; not probing'; exit 2; }
+  { command -v nats && command -v timeout; } >/dev/null || { echo 'nats or timeout is not installed here; not probing'; exit 2; }
   case "$1" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'substitute the host'; exit 2 ;; esac
   case "$2" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'substitute the certificate path'; exit 2 ;; esac
   case "$3" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'substitute the key path'; exit 2 ;; esac
@@ -934,8 +962,12 @@ Terminal 2 independently establishes its target, TLS configuration, and credenti
   [ -n "$marker" ] || { echo 'marker generation failed; not publishing'; exit 3; }
   marker="marker-$marker"
   printf 'Expected delivery: %s\n' "$marker"
-  NATS_PASSWORD="$pw" timeout 10s nats --no-context --server "$srv" --timeout 3s \
-    --inbox-prefix _INBOX.order-svc pub orders.created "$marker"
+  if NATS_PASSWORD="$pw" timeout 10s nats --no-context --server "$srv" --timeout 3s \
+    --inbox-prefix _INBOX.order-svc pub orders.created "$marker"; then
+    echo 'the publish returned 0, which is not delivery: confirm terminal 1 printed the marker above'; exit 0
+  else
+    echo "the publish failed (status $?); inconclusive"; exit 3
+  fi
 )
 ```
 
@@ -952,6 +984,7 @@ The following self-contained request block is also used by V4 and V5. Its last t
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo 'paste the whole block; not probing'; exit 2; }
   shift
   [ "$#" -eq 7 ] || { echo 'provide exactly 7 values; not probing'; exit 2; }
+  { command -v nats && command -v timeout; } >/dev/null || { echo 'nats or timeout is not installed here; not probing'; exit 2; }
   case "$1" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'substitute the host'; exit 2 ;; esac
   case "$2" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'substitute the certificate path'; exit 2 ;; esac
   case "$3" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'substitute the key path'; exit 2 ;; esac
@@ -976,8 +1009,12 @@ The following self-contained request block is also used by V4 and V5. Its last t
   printf '\n'
   case "$pw" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'supply a real password'; exit 2 ;; esac
   export NATS_USER="$5" || { echo 'credential export failed'; exit 2; }
-  NATS_PASSWORD="$pw" timeout 10s nats --no-context --server "$srv" --timeout 3s \
-    --inbox-prefix "_INBOX.$5" request "$6" "$7"
+  if NATS_PASSWORD="$pw" timeout 10s nats --no-context --server "$srv" --timeout 3s \
+    --inbox-prefix "_INBOX.$5" request "$6" "$7"; then
+    echo 'a reply arrived; read it above, since an error reply is not success and this block does not classify it'; exit 0
+  else
+    echo "no reply (status $?): a permission rejection, a timeout and a missing responder all end here; read the diagnostic above; inconclusive"; exit 3
+  fi
 )
 ```
 
@@ -1071,22 +1108,35 @@ A client-port test, TCP connection alone, or successful TLS handshake without me
 
 **REASONED: no monitoring service, intended collector, external observer, or authenticating proxy fixture is available.**
 
-First complete the listener inventory in V1. Run this whole block from the intended collector with its permitted target, then from the unauthorized observer with the inventoried externally reachable address. For the selected loopback binding, the collector runs on the broker host and targets `127.0.0.1`.
+First complete the listener inventory in V1. Run this whole block from the intended collector with its permitted target and the role `collector`, then from the unauthorized observer with the inventoried externally reachable address and the role `observer`. For the selected loopback binding, the collector runs on the broker host and targets `127.0.0.1`. The block exits once after all four endpoints: 1 if the observer got any HTTP response; otherwise 3 if any request failed in transport or, from the collector, answered other than 200; otherwise 0, which for the observer means every connection was refused and counts only alongside the matched collector success. ShellCheck 0.11.0 passed the block without output. A stub `curl` run gave, as observer, 1 for four 200 answers (earlier form 0), 0 for four refusals (7), 3 for a timeout then refusals (7), and 1 for a single 200 first or last (7 and 0); as collector, 0 for four 200 answers (0), 3 for a 404 then 200 answers (0) and 3 for four refusals (7); and 2 for an unsubstituted line (2). No monitoring endpoint was reached.
 
 ```bash
 # Monitoring reachability; no pinned server/CLI, broker or certificate fixtures. Expected outcomes and vendor sources are recorded in this section.
 (
-  set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_MONITOR_HOST'
+  set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_MONITOR_HOST' 'REPLACE_WITH_collector_OR_observer'
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo 'paste the whole block; not probing'; exit 2; }
   shift
-  [ "$#" -eq 1 ] || { echo 'provide exactly 1 value; not probing'; exit 2; }
+  [ "$#" -eq 2 ] || { echo 'provide exactly 2 values; not probing'; exit 2; }
   case "$1" in ''|*REPLACE_WITH_*|*'<'*|*'>'*|*example.com*) echo 'substitute the monitor host'; exit 2 ;; esac
   case "$1" in *[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-]*|-*) echo 'use a DNS hostname or IPv4 address only'; exit 2 ;; esac
+  case "$2" in collector|observer) ;; *) echo 'set the second value to collector or observer; not probing'; exit 2 ;; esac
+  command -v curl >/dev/null || { echo 'curl is not installed here; not probing'; exit 2; }
+  set -- "$1" "$2" 0   # the host, the role, then the block's status so far: 1 for a finding outranks 3
   for endpoint in varz 'connz?subs=true&auth=true' routez jsz; do
-    curl -q -g -sS --noproxy '*' --connect-timeout 5 --max-time 20 \
-      -w '\nhttp=%{http_code} exit=%{exitcode} err=%{errormsg}\n' \
-      "http://$1:8222/$endpoint"
+    set -- "$1" "$2" "$3" "$(curl -q -g -sS --noproxy '*' --connect-timeout 5 --max-time 20 \
+      -w '\nhttp=%{http_code} exit=%{exitcode} err=%{errormsg}\n%{http_code}' \
+      "http://$1:8222/$endpoint"; printf '\n%s' "$?")"
+    set -- "$1" "$2" "$3" "${4%$'\n'*}" "${4##*$'\n'}"   # curl's output ending in the HTTP code, then curl's exit status
+    printf '%s\n' "${4%$'\n'*}"                           # the body and the http= line
+    case "$2:$5:${4##*$'\n'}" in
+      observer:0:*) echo "FINDING: /$endpoint answered the observer with HTTP ${4##*$'\n'}; any direct backend response proves reachability"; set -- "$1" "$2" 1 ;;
+      observer:7:*) echo "REFUSED: /$endpoint refused the observer; this counts only alongside the collector's success, the correct target and the V1 inventory" ;;
+      collector:0:200) echo "COLLECTOR OK: /$endpoint answered 200; inspect the JSON above" ;;
+      collector:0:*) echo "INCONCLUSIVE: /$endpoint answered the collector with HTTP ${4##*$'\n'}, so the positive control failed"; [ "$3" = 1 ] || set -- "$1" "$2" 3 ;;
+      *) echo "INCONCLUSIVE: curl exit $5 for /$endpoint; a DNS error, timeout or other transport failure proves neither state"; [ "$3" = 1 ] || set -- "$1" "$2" 3 ;;
+    esac
   done
+  exit "$3"
 )
 ```
 
@@ -1323,7 +1373,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-06",
   "documentation_checked": "2026-09",
-  "body_sha256": "eccdef680df5191ee96e525fb30f6a140d11de7e251e0a21bc546656339e7bf2",
+  "body_sha256": "64b78389d8a30043acbfe00856219f859be668232fb016270056033c7451250f",
   "components": {
     "server": {
       "name": "NATS Server",

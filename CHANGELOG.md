@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-30
 
+- Verify blocks in five guides now end with the right exit status: a bare Gradio 401 and a search-engine proxy error are inconclusive. An n8n keyless 2xx is a finding, and NATS V2, V3 and V8 exit with classified statuses. Vault, free-certificates, GPU-cloud and object-storage messages, guards and claims are corrected (#1489)
 - `rabbitmq.md`: nine Verify fences now exit 2 before running anything when sudo, epmd, curl, sleep or openssl is missing, as rule 6 requires. Tools that sudo runs stay unguarded (#1497)
 - In low-code-builders.md, the Windmill notes now say the Compose server exposes 8000 and 2525, and that the vendor Caddyfile's `:25` route reaches 2525. In fronting-auth.md, notes cite nginx's `absolute_redirect` default and the oauth2-proxy warning against `error_page 401 =403`. In n8n.md, the binary-data item notes that two `getAsBuffer` read paths pass the file id on with no owner check (#1495).
 - `tools/test_scan_credential.py` gives its Git steps and scans a 300-second timeout, and `tools/check_baseline_pin.py` reports a build-tool folder replaced by a file as a finding. Five docstrings or comments now say what their code does, 2 more are rewrapped, and 3 CSP gate messages are corrected. `tools/test_csp_hashes.py` gains 2 detach cases and `tools/test_baseline_pin.py` gains 1 (#1496).
