@@ -704,7 +704,7 @@ request followed by the same request with the selected credential; response bodi
 to avoid printing secrets or profiles.
 
 ```bash
-# DEMONSTRATED: loopback ACL and active-node monitoring pairs recorded below. The loopback runs used an earlier form of the block, whose guard refusals exited with status 1, which took three values and which ended with the authenticated request's curl status; the current form, which takes EXPECT_200 or EXPECT_403 as a fourth value and classifies both requests, has not been demonstrated.
+# DEMONSTRATED: loopback ACL and active-node monitoring pairs recorded below. The loopback runs used an earlier form of the block, whose guard refusals exited with status 1, which took three values and which ended with the authenticated request's curl status; the current form, which takes EXPECT_200 or EXPECT_403 as a fourth value and classifies both requests, has not been demonstrated. Stub runs on 2026-11-29 in GNU bash, the block pasted whole with `curl` stubbed, covered the current form: with EXPECT_200 and an anonymous 403, an authenticated 200 exited 0, an authenticated 403 printed the failed positive control and exited 3, a 404 or 307 printed that it is not an ACL result and exited 3, and curl exit 7 exited 3; an anonymous 200 with an authenticated 403 or 404 exited 1. With EXPECT_403, an authenticated 403 exited 0, 200 exited 1 and 404 exited 3; a bad value 4 and an unsubstituted block exited 2. They do not establish live Vault behavior.
 (
   set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_FULL_HTTPS_API_URL' \
     'REPLACE_WITH_CA_FILE' \
@@ -713,7 +713,8 @@ to avoid printing secrets or profiles.
   # Value 4 is EXPECT_200 or EXPECT_403, the authenticated outcome the table row below expects for this identity.
   # Take it from the row's fixed outcome for the selected identity. These expectations follow that table and
   # the guide's cited Vault policies and tokens, not the loopback runs, which used an earlier form of this block.
-  # With EXPECT_200, a 2xx is the pass and any other answer gives status 3, a failed control. With EXPECT_403,
+  # With EXPECT_200, a 2xx is the pass, a 403 gives status 3, a failed control, and any other answer gives 3,
+  # since it is not an ACL result. With EXPECT_403,
   # 403 is the pass, a 2xx is a finding with status 1 and any other answer gives 3. Where a row pairs a 403
   # with another identity's 200, run the block for each.
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
@@ -750,12 +751,13 @@ to avoid printing secrets or profiles.
     --cacert "$2" --header "@$3" \
     -w 'authenticated http=%{http_code} exit=%{exitcode} err=%{errormsg}\n' "$1"; then printf ' 0'; else printf ' %s' "$?"; fi)"
   printf '%s' "${6% *}"
-  # Status: with EXPECT_200, 3 unless the authenticated request got a 2xx (a failed control); with EXPECT_403,
+  # Status: with EXPECT_200, 3 unless the authenticated request got a 2xx (a failed control for a 403, otherwise not an ACL result); with EXPECT_403,
   # 1 for a 2xx and 3 for any other answer but 403, or a failed request. A finding outranks 3.
   case "$4:${6##* }:${6% *}" in
     EXPECT_200:0:"authenticated http=2"??" "*|EXPECT_403:0:"authenticated http=403 "*) ;;
     EXPECT_403:0:"authenticated http=2"??" "*) echo "FINDING: the authenticated request got an HTTP 2xx where the table row expects 403, so this identity reaches the path"; set -- "$1" "$2" "$3" "$4" 1 ;;
-    EXPECT_200:0:*) echo "the authenticated request did not get the 2xx the table row expects, so this positive control failed; inconclusive"; [ "$5" = 1 ] || set -- "$1" "$2" "$3" "$4" 3 ;;
+    EXPECT_200:0:"authenticated http=403 "*) echo "the authenticated request got 403 where the table row expects a 2xx, so this identity's token or policy does not reach the path and this positive control failed; inconclusive"; [ "$5" = 1 ] || set -- "$1" "$2" "$3" "$4" 3 ;;
+    EXPECT_200:0:*) echo "the authenticated request got neither the 2xx the table row expects nor 403, and any other answer, such as a 404, redirect or standby answer, is not an ACL result; inconclusive"; [ "$5" = 1 ] || set -- "$1" "$2" "$3" "$4" 3 ;;
     EXPECT_403:0:*) echo "the authenticated request got neither 403 nor a 2xx, and a 404, redirect or standby answer is not an ACL result; inconclusive"; [ "$5" = 1 ] || set -- "$1" "$2" "$3" "$4" 3 ;;
     *) echo "curl exit ${6##* }: the authenticated request failed; inconclusive"; [ "$5" = 1 ] || set -- "$1" "$2" "$3" "$4" 3 ;;
   esac
@@ -1484,7 +1486,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "7f83cac927c8195eb871f571af24533b70fcf72ce65f5fb0351d24a48c5d84b6",
+  "body_sha256": "048e99d9196dc4ddcbc1f948f74fdbacc062b104ab4df8b65077cfbf006914a9",
   "components": {
     "run": {
       "name": "Vault loopback run",

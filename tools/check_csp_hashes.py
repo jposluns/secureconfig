@@ -558,8 +558,9 @@ def simple_enough(path, page, html, shape, elements=PAGE_ELEMENTS):
                        f"so the block text it reads would not match a browser's")
         # A NUL in no parsed body is in the blanked text; `not in_block` keeps a finding either way.
         if "\x00" in outside or not in_block:
-            out.append(f"{path} contains a NUL byte outside any inline block, where this gate does "
-                       f"not model what a browser's tokenizer does with one, so it refuses every one")
+            out.append(f"{path} contains a NUL byte outside every inline block this gate could "
+                       f"locate, where this gate does not model what a browser's tokenizer does "
+                       f"with one, so it refuses every one")
     for tag in ("style", "script"):
         bodies = page.bodies(tag)
         if len(bodies) != shape[tag]:
@@ -600,8 +601,9 @@ def simple_enough(path, page, html, shape, elements=PAGE_ELEMENTS):
             why = ("the literal scan found more, so one may be an attribute html.parser did not "
                    "report (inside <svg> or <title>, for example)")
         else:
-            why = ("html.parser reported more, so the literal scan missed one (a real tag it read "
-                   "as the quoted value of fake markup in a comment, for example)")
+            why = ("html.parser's handlers plus the literal names inside block bodies come to "
+                   "more, so the literal scan missed one (a real tag it read as the quoted value "
+                   "of fake markup in a comment, for example)")
         out.append(f"the page {path} contains {total} literal on* attribute names in tags and this "
                    f"gate accounts for {accounted} on* handler attributes; {why}, and this gate "
                    f"refuses every on* handler on a page (P5) and every page whose two counts "
@@ -836,7 +838,8 @@ def header_findings(headers_text):
     advisories_noindex = []  # the allowed `X-Robots-Tag: noindex` lines under /advisories/*
     for rule, lines in blocks:
         for line in lines:
-            name = line.lstrip("!").split(":", 1)[0].strip().lower()
+            written = line.lstrip("!").split(":", 1)[0].strip()
+            name = written.lower()
             if line.startswith("!") and name == CSP:
                 out.append(f"{HEADERS} detaches the Content-Security-Policy under {rule}, so a "
                            f"page served under that rule has no policy at all")
@@ -856,7 +859,7 @@ def header_findings(headers_text):
                                f"and a header-level noindex on any other rule or value would "
                                f"silently deindex whatever it matches")
             elif name in CLOUDFLARE_HEADERS:
-                out.append(f"{HEADERS} rule {rule} sets or detaches {name}, which Cloudflare "
+                out.append(f"{HEADERS} rule {rule} sets or detaches {written}, which Cloudflare "
                            f"sends itself (baseline SPECIFICATION section 9: never set "
                            f"X-Content-Type-Options, Referrer-Policy or Strict-Transport-Security "
                            f"in _headers); remove the line")

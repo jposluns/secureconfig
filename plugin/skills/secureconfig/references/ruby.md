@@ -113,26 +113,41 @@ Never set `verify_mode = OpenSSL::SSL::VERIFY_NONE`. Ruby's default SSL context 
 
 ## Verify
 
-REASONED: following block; Puma binds, Rails HTTPS/cookies/login, Sidekiq denial and master-key tracking. No application deployment or run outcome is recorded here; these checks are reasoned from the cited Puma, Rails and Sidekiq sources. The four curls take the application's host name on a guarded `set --` line that refuses example.com, example.net, example.org and their subdomains. The gate suite's bash -n and ShellCheck 0.11.0 passes cover the current form of this block. Stub runs with the network and host commands replaced ran its guard but no deployment on an earlier form, which lowercased the host with `tr` and checked `tr`'s exit status before refusing reserved names; earlier QA reports record stub runs of forms before that one, and no exposed/fixed deployment run of any form is recorded. The current form refuses a reserved name under bash's `nocasematch` option instead of through `tr`, and its host part refuses with 2, saying the block needs bash, when `shopt` fails, as it does in dash. Stub runs of the current form on 2026-11-01, with stub curl and ss and no network, also ran no deployment. In bash, the host part refused example.com, example.net, example.org and their subdomains in lower, upper and mixed case with 2 and no curl call, also with `tr` absent from PATH or failing and under an inherited `nocasematch`, `readonly`, `declare -i` or `set -e`, and a host name outside the reserved names reached its probes. Under dash, stub runs of the current form refused every host name in the host part with 2 and the bash message before its probes, and the block exited 3, as the earlier form did there for every host, which it reported inconclusive at its `tr` step. When `ss` is missing, the block prints `ss is not installed here; not listing sockets` and exits 2 only if no other part found something or was inconclusive.
+REASONED: following block; Puma binds, Rails HTTPS/cookies/login, Sidekiq denial and master-key tracking. No application deployment or run outcome is recorded here; these checks are reasoned from the cited Puma, Rails and Sidekiq sources. The four curls take the application's host name on a guarded `set --` line that refuses example.com, example.net, example.org and their subdomains; the anonymous-login curl also takes, as the line's second value, a path in your app that must ask for a login, replacing an earlier fixed `/dashboard` that an app need not have. The gate suite's bash -n and ShellCheck 0.11.0 passes cover the current form of this block. Stub runs with the network and host commands replaced ran its guard but no deployment on an earlier form, which lowercased the host with `tr` and checked `tr`'s exit status before refusing reserved names; earlier QA reports record stub runs of forms before that one, and no exposed/fixed deployment run of any form is recorded. The current form refuses a reserved name under bash's `nocasematch` option instead of through `tr`, and its host part refuses with 2, saying the block needs bash, when `shopt` fails, as it does in dash. Stub runs on 2026-11-01 of the form before the path change, with stub curl and ss and no network, also ran no deployment. In bash, the host part refused example.com, example.net, example.org and their subdomains in lower, upper and mixed case with 2 and no curl call, also with `tr` absent from PATH or failing and under an inherited `nocasematch`, `readonly`, `declare -i` or `set -e`, and a host name outside the reserved names reached its probes. Under dash, stub runs of that form refused every host name in the host part with 2 and the bash message before its probes, and the block exited 3, as the earlier form did there for every host, which it reported inconclusive at its `tr` step. Stub runs of the current form on 2026-11-29 in bash, with stub curl, ss and git and no network, also ran no deployment. With the login path answering 200 the block exited 1, and with 302 it exited 0; the previous form, whose fixed `/dashboard` answered 404 in those runs, exited 3 in both. The current form exited 2 with curl, grep, awk or git absent from PATH, where the previous form exited 3, and 2 for a path left as the placeholder, a path without a leading `/` or a one-value `set --` line. A login-path request failing with curl exit 7 gave 3 in both forms. With the login path answering 404 the current form exited 3, where the previous form, its `/dashboard` answering 302, exited 0, and with `ss` absent from PATH both forms exited 2. When `ss` or `awk` is missing, the block prints `ss or awk is not installed here; not listing sockets`, and when `git` is missing it prints `git is not installed here; not checking config/master.key`; in either case the block exits 2 only if no other part found something or was inconclusive.
 
 ```bash
 (                                       # the whole block in one subshell, so one exit status covers every part of it
   set +e                                # errexit off here, so a part that ends nonzero is folded into the status below instead of ending the block
-  set -- 0                              # the block's status so far: 1 (a finding) outranks 3 (inconclusive), which outranks 2 (a part refused its input or found ss missing), which outranks 0
+  set -- 0                              # the block's status so far: 1 (a finding) outranks 3 (inconclusive), which outranks 2 (a part refused its input or found a tool it needs missing), which outranks 0
   (                                     # a nested subshell, so this part's set -- and exit leave the block's status above untouched
-    set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_YOUR_APP_HOST'   # the public host name your Rails app is served on (a name in config.hosts), no scheme, user name, port, path, query, fragment, percent sign or trailing dot: replace inside the quotes, keeping them
+    set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_YOUR_APP_HOST' 'REPLACE_WITH_A_LOGIN_PROTECTED_PATH'   # 1: the public host name your Rails app is served on (a name in config.hosts), no scheme, user name, port, path, query, fragment, percent sign or trailing dot; 2: a path in your app, starting with /, that must ask for a login; replace each inside its quotes, keeping them
     [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
     shift
-    [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+    [ "$#" -eq 2 ] || { echo "the set -- line needs exactly 2 values; not probing"; exit 2; }
     case "$1" in
       ""|*REPLACE_WITH_*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute your public host name (no scheme, user name, port, path, query, fragment, percent sign or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
+    esac
+    case "$2" in
+      *REPLACE_WITH_*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute a path in your app that must ask for a login (starting with /, no fragment, space or control character) as the second value on the set -- line above; not probing"; exit 2 ;;
+      /*) ;;
+      *) echo "the second value on the set -- line above must be a path starting with /; not probing"; exit 2 ;;
     esac
     shopt -s nocasematch || { echo "this block needs bash; run it in bash; not probing"; exit 2; }   # host names ignore letter case, so this case matches them in any case through a bash option, not an outside command that could fail
     case "$1" in
       example.com|example.net|example.org|*.example.com|*.example.net|*.example.org) echo "example.com, example.net, example.org and their subdomains are not your deployment: substitute your own host name on the set -- line above; not probing"; exit 2 ;;
     esac
     shopt -u nocasematch   # every match below compares letter case exactly again
-    set -- "$1" 0                                               # the 2nd value is this part's status so far, ranked as above
+    command -v curl >/dev/null || { echo "curl is not installed here; not probing"; exit 2; }
+    command -v grep >/dev/null || { echo "grep is not installed here; not probing"; exit 2; }
+    set -- "$1" "$2" "$(if curl -q -g -s -o /dev/null -w '%{http_code}\n' "https://$1$2"; then printf '\n0'; else printf '\n%s' "$?"; fi)"
+    set -- "$1" "$2" "${3##*$'\n'}" "${3%%$'\n'*}"              # the host, the path, curl's exit status, then the HTTP code
+    printf '%s\n' "$4"                                          # 302 to login, or 401
+    case "$3:$4" in                                             # from here the 2nd value is this part's status so far, ranked as above
+      0:302|0:401) set -- "$1" 0 ;;
+      0:2??) echo "FINDING: $2 answered $4 with no credentials"; set -- "$1" 1 ;;
+      0:*) echo "HTTP $4 from $2 is neither a 302 to login, a 401 nor a 2xx finding; inconclusive"; set -- "$1" 3 ;;
+      *) echo "curl exit $3: the $2 request failed; inconclusive"; set -- "$1" 3 ;;
+    esac
     curl -q -g -sI "http://$1/" ||                              # 301 to https:// (force_ssl)
       { echo "curl exit $?: the redirect request failed; inconclusive"; [ "$2" = 1 ] || set -- "$1" 3; }
     set -- "$1" "$2" "$(if curl -q -g -sI "https://$1/"; then printf '\n0'; else printf '\n%s' "$?"; fi)"
@@ -141,15 +156,6 @@ REASONED: following block; Puma binds, Rails HTTPS/cookies/login, Sidekiq denial
       case "$?" in 1) ;; *) echo "grep could not filter the HTTPS headers; inconclusive"; [ "$2" = 1 ] || set -- "$1" 3 "$3" "$4" ;; esac
     fi
     [ "$3" = 0 ] || { echo "curl exit $3: the HTTPS request failed; inconclusive"; [ "$2" = 1 ] || set -- "$1" 3; }
-    set -- "$1" "$2" "$(if curl -q -g -s -o /dev/null -w '%{http_code}\n' "https://$1/dashboard"; then printf '\n0'; else printf '\n%s' "$?"; fi)"
-    set -- "$1" "$2" "${3##*$'\n'}" "${3%%$'\n'*}"              # curl's exit status, then the HTTP code
-    printf '%s\n' "$4"                                          # 302 to login, or 401
-    case "$3:$4" in
-      0:302|0:401) ;;
-      0:2??) echo "FINDING: /dashboard answered $4 with no credentials"; set -- "$1" 1 ;;
-      0:*) echo "HTTP $4 from /dashboard is neither a 302 to login, a 401 nor a 2xx finding; inconclusive"; [ "$2" = 1 ] || set -- "$1" 3 ;;
-      *) echo "curl exit $3: the /dashboard request failed; inconclusive"; [ "$2" = 1 ] || set -- "$1" 3 ;;
-    esac
     set -- "$1" "$2" "$(if curl -q -g -sS -i -w '\n%{http_code}' "https://$1/sidekiq"; then printf '\n0'; else printf '\n%s' "$?"; fi)"
     set -- "$1" "$2" "${3##*$'\n'}" "${3%$'\n'*}"               # curl's exit status, then the response and its HTTP code
     set -- "$1" "$2" "$3" "${4%$'\n'*}" "${4##*$'\n'}"          # this part's status, curl's exit status, the response, then the HTTP code
@@ -171,7 +177,7 @@ REASONED: following block; Puma binds, Rails HTTPS/cookies/login, Sidekiq denial
     exit "$2"
   )
   case "$?:$1" in 0:*) ;; 1:*) set -- 1 ;; 2:0) set -- 2 ;; 2:*|*:1) ;; *) set -- 3 ;; esac   # fold that part's status into the block's, ranked as above
-  if command -v ss >/dev/null; then
+  if command -v ss >/dev/null && command -v awk >/dev/null; then
     set -- "$1" "$(if ss -tlnp; then printf '\n0'; else printf '\n%s' "$?"; fi)"   # the block's status so far, then the listeners
     set -- "$1" "${2%$'\n'*}" "${2##*$'\n'}"                                    # status, the listener table, then ss's exit status
     printf '%s' "$2"   # read every listener; puma/ruby: 127.0.0.1:3000 only (the check also counts any 127.x.x.x, [::1] or [::ffff:127.x.x.x] address on 3000 as loopback)
@@ -182,10 +188,13 @@ REASONED: following block; Puma binds, Rails HTTPS/cookies/login, Sidekiq denial
       case "$?" in 1) ;; *) echo "awk could not read the listener list; inconclusive"; [ "$1" = 1 ] || set -- 3 "$2" "$3" ;; esac
     fi
   else
-    echo "ss is not installed here; not listing sockets"
+    echo "ss or awk is not installed here; not listing sockets"
     case "$1" in 0) set -- 2 ;; esac
   fi
-  if [ -f config/application.rb ]; then
+  if ! command -v git >/dev/null; then                        # a guard: the master.key check needs git
+    echo "git is not installed here; not checking config/master.key"
+    case "$1" in 0) set -- 2 ;; esac
+  elif [ -f config/application.rb ]; then
     set -- "$1" "$(if git ls-files config/master.key; then printf '\n0'; else printf '\n%s' "$?"; fi)"   # git prints nothing
     set -- "$1" "${2%$'\n'*}" "${2##*$'\n'}"                                  # status, git's output, then git's exit status
     if [ "$3" != 0 ]; then
@@ -199,7 +208,7 @@ REASONED: following block; Puma binds, Rails HTTPS/cookies/login, Sidekiq denial
     echo "no config/application.rb here: run this block from the Rails app's root directory, where git ls-files looks for config/master.key; not checking"
     case "$1" in 0) set -- 2 ;; esac
   fi
-  echo "block exit $1; the redirect and HTTPS headers, a /sidekiq answer other than 200, and listeners on ports other than 3000 (every listener, if ss is missing) are not classified, so judge them yourself"
+  echo "block exit $1; the redirect and HTTPS headers, a /sidekiq answer other than 200, and listeners on ports other than 3000 (every listener, if ss or awk is missing) are not classified, so judge them yourself"
   exit "$1"
 )
 ```
@@ -277,7 +286,7 @@ Claims (full source mapping in the JSON block below):
 - client-store (REASONED; openssl-ruby, openssl): Ruby SSLContext loads system trust through set_default_paths; SSL_CERT_FILE and SSL_CERT_DIR select an internal CA store.
 - verify-bind (REASONED; puma-readme, puma-dsl): Guide advice: inventory every listener; Puma should bind only 127.0.0.1:3000.
 - verify-https (REASONED; rails): HTTP should redirect 301 to HTTPS; inspect HSTS and Secure/HttpOnly/SameSite=Lax cookies.
-- verify-dashboard (REASONED; rails): Anonymous dashboard request should return login 302 or 401.
+- verify-dashboard (REASONED; rails): Anonymous request to a login-protected path you name should return login 302 or 401.
 - verify-sidekiq (REASONED; sidekiq): Basic needs 401 plus WWW-Authenticate, Devise login 302; bare 404 is inconclusive, dashboard 200 is exposure. Require authorized success.
 - verify-key (REASONED; credentials): git ls-files config/master.key should print nothing.
 
@@ -286,7 +295,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "97df39b6ed65e0cc7651aab9765ca36ba29f2f2587b803eafb9ce56ce583b457",
+  "body_sha256": "37dfa6fa4866443a082544a0d9eb9286f968363ee1cc6a11c2add3df4e0e390a",
   "components": {
     "rails": {
       "name": "Rails documentation",
@@ -397,7 +406,7 @@ Claims (full source mapping in the JSON block below):
     "client-store": {"text": "Ruby SSLContext loads system trust through set_default_paths; SSL_CERT_FILE and SSL_CERT_DIR select an internal CA store.", "components": ["openssl-ruby", "openssl"], "sources": ["openssl-ruby:sf0192683941c", "openssl:se3858048f9d6"], "status": "REASONED"},
     "verify-bind": {"text": "Guide advice: inventory every listener; Puma should bind only 127.0.0.1:3000.", "components": ["puma-readme", "puma-dsl"], "sources": ["puma-readme:se5323687b58f", "puma-dsl:s8d510226544c"], "status": "REASONED", "verify": [1]},
     "verify-https": {"text": "HTTP should redirect 301 to HTTPS; inspect HSTS and Secure/HttpOnly/SameSite=Lax cookies.", "components": ["rails"], "sources": ["rails:s2b47533468de", "rails:s846f1c2f2071"], "status": "REASONED", "verify": [1]},
-    "verify-dashboard": {"text": "Anonymous dashboard request should return login 302 or 401.", "components": ["rails"], "sources": ["rails:se49408b6142e"], "status": "REASONED", "verify": [1]},
+    "verify-dashboard": {"text": "Anonymous request to a login-protected path you name should return login 302 or 401.", "components": ["rails"], "sources": ["rails:se49408b6142e"], "status": "REASONED", "verify": [1]},
     "verify-sidekiq": {"text": "Basic needs 401 plus WWW-Authenticate, Devise login 302; bare 404 is inconclusive, dashboard 200 is exposure. Require authorized success.", "components": ["sidekiq"], "sources": ["sidekiq:s106d0b1ced6e"], "status": "REASONED", "verify": [1]},
     "verify-key": {"text": "git ls-files config/master.key should print nothing.", "components": ["credentials"], "sources": ["credentials:saab0a90edc0c"], "status": "REASONED", "verify": [1]}
   }
