@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-11-30
 
+- `tools/check_exposure_index.py` now fails when an index row cites a guide that no longer mentions any of the row's ports, read by a wider support reader. Rows 2376, 6432 and 9999 drop their stale docker.md and postgresql.md citations. A `stale-pending` allowlist line holds the 3389 cloud-firewalls.md citation until a maintainer decides it. (#1499)
 - Verify blocks in five guides now end with the right exit status: a bare Gradio 401 and a search-engine proxy error are inconclusive. An n8n keyless 2xx is a finding, and NATS V2, V3 and V8 exit with classified statuses. Vault, free-certificates, GPU-cloud and object-storage messages, guards and claims are corrected (#1489)
 - `rabbitmq.md`: nine Verify fences now exit 2 before running anything when sudo, epmd, curl, sleep or openssl is missing, as rule 6 requires. Tools that sudo runs stay unguarded (#1497)
 - In low-code-builders.md, the Windmill notes now say the Compose server exposes 8000 and 2525, and that the vendor Caddyfile's `:25` route reaches 2525. In fronting-auth.md, notes cite nginx's `absolute_redirect` default and the oauth2-proxy warning against `error_page 401 =403`. In n8n.md, the binary-data item notes that two `getAsBuffer` read paths pass the file id on with no owner check (#1495).
