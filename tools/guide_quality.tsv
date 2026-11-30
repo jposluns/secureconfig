@@ -48,7 +48,7 @@ kubernetes.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	c976c2a77901c5784af9fa4665eeefd4831c17
 lighttpd.md	S	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	37bca792d75cbde44175d4b4874197925967e1a6c3845b3c10afefbbfbc46d70	2026-11-10	tool	current
 litellm.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	5bd7c54e81329c1e7c542dd0eedf5ebf166741bf8425ff6d9f26d4cc5175cff8	2026-11-10	tool	current
 llm-observability.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	a963eae348f96d30654b8f4c826c4dea252de0a7f37dd4c8d4ee301d85f79f56	2026-11-10	tool	current
-low-code-builders.md	C	P	PARTIAL(A1,A3)	?(B1,B3)	PARTIAL(C1,C3,C4)	?(D2)	PARTIAL(E1,E2)	PARTIAL(F2) ?(F1)	PARTIAL(G1,G2,G3)	P	?	SOLID	435549d18a882e9971daf91821dce356d54fa96d0cb8b7b9620e89a9d53418bf	2026-11-27	claude+agy-reconciled	current
+low-code-builders.md	C	P	PARTIAL(A1,A3)	?(B1,B3)	PARTIAL(C1,C3,C4)	?(D2)	PARTIAL(E1,E2)	PARTIAL(F2) ?(F1)	PARTIAL(G1,G2,G3)	P	?	SOLID	cfecd52f0648cc8fc4a00bc144582fa75c481bbbb4055dc8a0ea61492de617bf	2026-11-27	claude+agy-reconciled	current
 machine-auth.md	X	P	?	?	?	P	?	?	?	?	?	SOLID	72f4488bdf4f1c9b0deec0c98b3f1f75a9c27b551fa2958ce7eaa0b8a2736b1c	2026-11-10	tool	current
 mcp-clients.md	C	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	76aa9e145ccd0264af74434f2441a6ddcb902c8a5b6a6b76fcd7d84f6b12dd2b	2026-11-10	tool	current
 mcp-servers.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	bcc4530157fde6e1c2ac632011a7aee0edc398450755278c52399171a8e9fcd9	2026-11-10	tool	current
