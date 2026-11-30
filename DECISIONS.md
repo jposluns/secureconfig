@@ -17,6 +17,16 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
 
 ## Rulings
 
+- **Maintainer ruling of 2026-11-29 accepting the reversal of the #906 `converted_to_draft` cancellation (#1488).**
+  The maintainer gave this ruling on 2026-11-29, choosing "Accept the reversal (Recommended)". No reasoning was
+  recorded beyond those words. Draft and ready pull request runs of `.github/workflows/checks.yml` may use separate
+  concurrency groups, although this reverses an effect recorded for the 2026-10-25 ruling (#906) below: converting
+  a ready pull request back to a draft no longer cancels its ready run. The `converted_to_draft` trigger stays; its
+  run is a draft run whose `gates` job is skipped, and it cannot cancel a ready run.
+  - Effect. Pull request #1488 ends the workflow's concurrency group in `-draft-` and the event's
+    `pull_request.draft` value, with `'false'` for scheduled and manual runs.
+  - Revert. The revert path is a later maintainer ruling that replaces this one.
+
 - **Maintainer ruling of 2026-11-27 that every `CHANGELOG.md` bullet has at most 3 sentences of at most 25 words (#1429).**
   The maintainer gave this ruling on 2026-11-27 at about 23:15Z, through the decision dialog. Every bullet has at
   most 3 sentences, each of at most 25 words. All earlier bullets are rewritten to the rule in batches, and a gate
@@ -1307,7 +1317,7 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
   converting a ready pull request back to a draft cancels its ready run if that run is still queued or in
   progress, and it never cancels a push run on `main`. A skipped `gates` job is not a pass for merging: a draft
   cannot be merged, and the orchestrator's merge gate still requires a `gates` job that ran and succeeded on the
-  exact head that merges.
+  exact head that merges. The 2026-11-29 ruling above (#1488) reverses the `converted_to_draft` cancellation.
 - **Maintainer ruling of 2026-10-25 on claim-summary sentence length, TODO 1.383 (#898).** The maintainer ruled
   live through AskUserQuestion at 2026-10-25T14:42:18Z. The ruling as recorded, verbatim:
   "the 400-character rule for generated claim-summary sentences (counted with their prefix) applies to claims a PR adds or edits; a TODO row tracks a sweep of the 60 legacy over-limit summary sentences (25 guides, scan of main 059d1a80) in later PRs."
