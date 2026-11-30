@@ -23,6 +23,10 @@ Each new or changed bullet has at most 3 sentences of at most 25 words each, as
 `VERSION` holds. Older bullets are rewritten to that rule in batches. The detail a rewrite
 drops is not archived; it stays in git history and pull request bodies.
 
+## 2026-11-30
+
+- The llms-full link check now checks more repository-link spellings against git-tracked files, including blame and edit routes, HEAD and heads/main refs, and raw.githubusercontent.com. It refuses backslashes, including encoded ones in hosts and GitHub paths, non-ASCII or punycode hosts, non-ASCII GitHub paths, malformed hosts and dot or empty segments. The rewrite changes only real link destinations, leaving link-shaped prose and multi-line code as written (#1484)
+
 ## 2026-11-29
 
 - `rabbitmq.md`: qualified the management TLS statement with the v4.4.0 fallback for extra TLS listeners, citing pinned source lines. Verify checks 2, 3 and 7 now exit once with a classified status. Checks 6 and 7 exit 2 without python3 (#1481)
