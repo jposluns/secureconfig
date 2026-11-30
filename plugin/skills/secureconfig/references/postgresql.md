@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against PostgreSQL initdb source REL_17_11, PostgreSQL TLS minimum 12, PostgreSQL SCRAM default 14, PostgreSQL schema defaults 15, PostgreSQL membership and require_auth 16, and PostgreSQL MD5 and logging changes 18; 2 further sources are pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-09-26; documentation checked September 2026. The guide records 46 claims: 2 demonstrated by a check that ran; 44 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
+Written against PostgreSQL initdb source REL_17_11, PostgreSQL libpq source REL_17_11, PostgreSQL TLS minimum 12, PostgreSQL SCRAM default 14, PostgreSQL schema defaults 15, PostgreSQL membership and require_auth 16, and PostgreSQL MD5 and logging changes 18; 2 further sources are pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-09-26; documentation checked September 2026. The guide records 46 claims: 2 demonstrated by a check that ran; 44 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -237,7 +237,7 @@ At the time of writing, pgAudit 18.x targets PostgreSQL 18. Package and managed-
 
 REASONED: service-check scope from the authoring limitations recorded in this paragraph and the PostgreSQL and pgAudit documentation cited at each check below. This revision's service checks are **REASONED, not demonstrated**. The authoring environment has psql 18.6 and PostgreSQL server binaries, but is read-only and has no authorized writable test deployment. Neither Docker nor Podman was found on `PATH`. Missing binaries are not the reason for the service-test limitation. Earlier execution evidence is not recorded in this file; this does not establish whether a previous author ran the earlier probes.
 
-REASONED: the local checks recorded in this paragraph, partially re-run at marking time: both blocks passed bash -n (Bash 5.3.9) and ShellCheck 0.11.0, and 19 guard and argument cases ran with local command spies (13 rejected with their not-probing messages, and the valid values and every documented mode dispatched to the spy). The PostgreSQL configuration parse was re-run at marking time with the PostgreSQL 18.6 server binary installed outside PATH at /usr/lib/postgresql/18/bin: postgres -C returned all 14 values from the combined TLS, logging and preload fragments with exit 0, and an ssl=not_a_boolean control was rejected with exit 1 (parameter "ssl" requires a Boolean value); no server was started. Local checks performed: both shell blocks passed `bash -n` and ShellCheck. Unsubstituted blocks exited locally, and 22 guard/argument cases passed using explicit local command spies without contacting a service. The bash -n, ShellCheck, guard and argument runs recorded in this paragraph covered an earlier form of both blocks, whose refusals exited with status 1. In the current form of both blocks, refusals exit with status 2 and classified results exit 0, 1 or 3. The repository gate suite's bash -n and ShellCheck 0.11.0 checks passed on the listener block's current form and on the connection block's previous form, which had no `psql` guard, and the guard and argument cases recorded above were not repeated. The connection block's current form adds a `command -v psql` guard, which refuses with status 2 and no psql call when psql is not installed; neither gate check was re-run on it, and that guard was not run. The current form's refusals include the connection block's refusal when `psql` is missing and the listener block's refusal when `ss` is missing, and stub runs of the listener block, with a stand-in `ss` present and passing, present and failing, and absent, exited 0, 3 and 2 under an inherited `readonly`, `declare -i` and `set -e`; no PostgreSQL server or real `ss` was involved. PostgreSQL 18.6 parsed and returned the 14 configuration values shown in the TLS, logging, and preload blocks using anonymous memory; an invalid Boolean control was rejected. This did not load certificates or pgAudit, parse HBA through a running server, or execute SQL.
+REASONED: the local checks recorded in this paragraph, partially re-run at marking time: both blocks passed bash -n (Bash 5.3.9) and ShellCheck 0.11.0, and 19 guard and argument cases ran with local command spies (13 rejected with their not-probing messages, and the valid values and every documented mode dispatched to the spy). The PostgreSQL configuration parse was re-run at marking time with the PostgreSQL 18.6 server binary installed outside PATH at /usr/lib/postgresql/18/bin: postgres -C returned all 14 values from the combined TLS, logging and preload fragments with exit 0, and an ssl=not_a_boolean control was rejected with exit 1 (parameter "ssl" requires a Boolean value); no server was started. Local checks performed: both shell blocks passed `bash -n` and ShellCheck. Unsubstituted blocks exited locally, and 22 guard/argument cases passed using explicit local command spies without contacting a service. The bash -n, ShellCheck, guard and argument runs recorded in this paragraph covered an earlier form of both blocks, whose refusals exited with status 1. In the current form of both blocks, refusals exit with status 2 and classified results exit 0, 1 or 3. The repository gate suite's bash -n and ShellCheck 0.11.0 checks passed on the listener block's current form and on the connection block's previous form, which had no `psql` guard, and the guard and argument cases recorded above were not repeated. The connection block's current form adds a `command -v psql` guard, which refuses with status 2 and no psql call when psql is not installed; neither gate check was re-run on it, and that guard was not run, until the `scram` classification described after the block was added. The current form's refusals include the connection block's refusal when `psql` is missing and the listener block's refusal when `ss` is missing, and stub runs of the listener block, with a stand-in `ss` present and passing, present and failing, and absent, exited 0, 3 and 2 under an inherited `readonly`, `declare -i` and `set -e`; no PostgreSQL server or real `ss` was involved. PostgreSQL 18.6 parsed and returned the 14 configuration values shown in the TLS, logging, and preload blocks using anonymous memory; an invalid Boolean control was rejected. This did not load certificates or pgAudit, parse HBA through a running server, or execute SQL. At drafting time, the connection block's current form, whose `scram` mode reports libpq's refusal of a non-SCRAM exchange as a finding, passed bash -n (Bash 5.3.9) and ShellCheck 0.11.0 with no output. The same 8 `scram`-mode stub cases ran on the current and the previous form, with a stand-in `psql`, a stand-in CA file and no server. Stand-in refusals naming a cleartext password, a hashed password and an incomplete authentication exited 1, where the previous form exited 3. In both forms, a stand-in refusal naming SASL authentication and an unrelated failure exited 3, a stand-in success exited 0, and a missing `psql` and an unsubstituted block exited 2.
 
 REASONED: deployment-demonstration procedure per the cited PostgreSQL documentation; no isolated disposable deployment is available in the authoring environment, so this remains the required procedure rather than a recorded run. Demonstrate exposed configurations only in an isolated disposable deployment. Record the server/client versions, fixture, commands, output, and relevant server logs for both states. A DNS error, timeout, missing CA file, or unrelated authentication failure does not prove enforcement.
 
@@ -316,7 +316,12 @@ The fourth value selects `tls`, `wrong`, `scram`, `plaintext`, or an interactive
             *) echo "psql exit $2 without an HBA refusal naming no matching entry and no encryption; inconclusive"; set -- 3 "$1" ;;
           esac ;;
         tls:*) echo "psql exit $2: the tls login did not connect; inconclusive (the hostname-verification and client-certificate comparisons expect a rejection here, which this block cannot tell from any other failure)"; set -- 3 "$1" ;;
-        *) echo "psql exit $2: the scram login did not connect; inconclusive (a rejected non-SCRAM exchange is the exposed state, which this block cannot tell from any other failure)"; set -- 3 "$1" ;;
+        *)
+          case "$3" in
+            *'requirement "scram-sha-256" failed: server requested SASL authentication'*) echo "psql exit $2: libpq refused a SASL request that this block does not classify; inconclusive"; set -- 3 "$1" ;;
+            *'requirement "scram-sha-256" failed: server '*) echo "FINDING: libpq refused a non-SCRAM exchange under require_auth=scram-sha-256, the exposed state"; set -- 1 "$1" ;;
+            *) echo "psql exit $2: the scram login did not connect, without a libpq refusal of a non-SCRAM exchange; inconclusive"; set -- 3 "$1" ;;
+          esac ;;
       esac
       echo "block exit $1; only this $2 run is classified, so pairing it with its matched run in the table below the block, and reading any error above, is left to you"
       exit "$1"
@@ -326,6 +331,8 @@ The fourth value selects `tls`, `wrong`, `scram`, `plaintext`, or an interactive
 ```
 
 Run each mode separately so an expected failure cannot skip the next positive control.
+
+In `scram` mode the block reports a finding, exit 1, when psql's output carries libpq's refusal `authentication method requirement "scram-sha-256" failed: ` followed by a reason that begins `server `. At pinned tag REL_17_11, libpq's `check_expected_areq` builds that refusal with the format `authentication method requirement \"%s\" failed: %s` from the `require_auth` value and a reason. The reasons are `server did not complete authentication` or one of the `auth_method_description` texts, such as `server requested a cleartext password` and `server requested a hashed password`. A refusal naming `server requested SASL authentication`, and any other failure, stays inconclusive, exit 3. In this guide's assessment, the match needs libpq's untranslated messages, because libpq passes each reason through `libpq_gettext`, so run the `scram` mode under an English locale. Other releases' message text was not read.
 
 | Check | Exposed fixture and expected result | Fixed result and matched positive control |
 | --- | --- | --- |
@@ -675,6 +682,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - RADIUS authentication: https://www.postgresql.org/docs/current/auth-radius.html
 - Libpq TLS verification and client certificates: https://www.postgresql.org/docs/current/libpq-ssl.html
 - Libpq connection parameters: https://www.postgresql.org/docs/current/libpq-connect.html
+- Libpq `require_auth` refusal message (`authentication method requirement \"%s\" failed: %s`) and its reasons in `check_expected_areq` and `auth_method_description` (pinned tag REL_17_11, checked November 2026): https://raw.githubusercontent.com/postgres/postgres/REL_17_11/src/interfaces/libpq/fe-auth.c
 - CREATE ROLE: https://www.postgresql.org/docs/current/sql-createrole.html
 - ALTER ROLE and login defaults: https://www.postgresql.org/docs/current/sql-alterrole.html
 - Role membership: https://www.postgresql.org/docs/current/role-membership.html
@@ -733,6 +741,7 @@ DEMONSTRATED refers to historical evidence in this guide; REASONED records sourc
 Components (recorded basis):
 
 - init: PostgreSQL initdb source (REL_17_11)
+- libpq: PostgreSQL libpq source (REL_17_11)
 - pg12: PostgreSQL TLS minimum (12)
 - pg14: PostgreSQL SCRAM default (14)
 - pg15: PostgreSQL schema defaults (15)
@@ -774,7 +783,7 @@ Claims (full source mapping in the JSON block below):
 - logging-version (REASONED; pg18, docs): PostgreSQL 18 log_connections accepts a list; on retains receipt, authentication and authorization logging, not every new option.
 - pgaudit (REASONED; audit, docs): pgAudit 18.x targets PostgreSQL 18; match server major, preserve preloads, restart, create extension before pgaudit.log and reconnect; installation is not audit delivery.
 - verify-password (REASONED; docs): Wrong prompted password succeeds under trust but must fail under password authentication while the correct-password TLS control succeeds.
-- verify-scram (REASONED; pg16, docs): libpq 16+ require_auth=scram-sha-256 rejects a non-SCRAM exchange; success proves negotiation, not removal of all md5 rules.
+- verify-scram (REASONED; pg16, docs, libpq): libpq 16+ require_auth=scram-sha-256 rejects a non-SCRAM exchange; success proves negotiation, not removal of all md5 rules. At REL_17_11 the refusal reads authentication method requirement "scram-sha-256" failed, then a reason; the block reports it as a finding.
 - verify-plaintext (REASONED; docs): Plaintext succeeds under a permitting host rule; fixed HBA refuses no-encryption access while the same TLS login succeeds.
 - verify-identity (REASONED; docs): A trusted wrong-host certificate can pass require but must fail verify-full; restore the matching certificate as the positive control.
 - verify-clientcert (REASONED; docs): Compare matching and mismatched trusted client identities: verify-ca accepts both, verify-full rejects the mismatch while correct identity/password succeeds.
@@ -796,7 +805,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "0f2e8bc4994aaf6cba548b3aa7d6ca988d0b977a0b5cef33c0bd2cf188413901",
+  "body_sha256": "8fe5659681a5a2d79f9c566b7c76979e181bf4860d762685dba7deb13f2ee43e",
   "components": {
     "init": {
       "name": "PostgreSQL initdb source",
@@ -805,6 +814,13 @@ Claims (full source mapping in the JSON block below):
         "sd22c3409ddcd": "https://github.com/postgres/postgres/blob/REL_17_11/src/backend/libpq/pg_hba.conf.sample#L113-L117",
         "s311f8c9d4751": "https://github.com/postgres/postgres/blob/REL_17_11/src/bin/initdb/initdb.c#L2550-L2557",
         "s7d7180e2b81f": "https://github.com/postgres/postgres/blob/REL_17_11/src/bin/initdb/initdb.c#L3434-L3435"
+      }
+    },
+    "libpq": {
+      "name": "PostgreSQL libpq source",
+      "basis": "REL_17_11",
+      "sources": {
+        "s381bb4f3f77f": "https://raw.githubusercontent.com/postgres/postgres/REL_17_11/src/interfaces/libpq/fe-auth.c"
       }
     },
     "pg12": {
@@ -933,7 +949,7 @@ Claims (full source mapping in the JSON block below):
     "logging-version": {"text": "PostgreSQL 18 log_connections accepts a list; on retains receipt, authentication and authorization logging, not every new option.", "components": ["pg18", "docs"], "sources": ["pg18:se36ec635e2a4", "docs:sf1b3da55ebd5"], "status": "REASONED"},
     "pgaudit": {"text": "pgAudit 18.x targets PostgreSQL 18; match server major, preserve preloads, restart, create extension before pgaudit.log and reconnect; installation is not audit delivery.", "components": ["audit", "docs"], "sources": ["audit:s1825bbe4f88c", "docs:s8df2d48dbc2d", "docs:s1844713022bf"], "status": "REASONED"},
     "verify-password": {"text": "Wrong prompted password succeeds under trust but must fail under password authentication while the correct-password TLS control succeeds.", "components": ["docs"], "sources": ["docs:sbb484e8233fe", "docs:s7a7f6fb3b9ef", "docs:sf8b93623c032"], "status": "REASONED", "verify": [1]},
-    "verify-scram": {"text": "libpq 16+ require_auth=scram-sha-256 rejects a non-SCRAM exchange; success proves negotiation, not removal of all md5 rules.", "components": ["pg16", "docs"], "sources": ["pg16:s2bdad423cced", "docs:sd389a3478bc7"], "status": "REASONED", "verify": [1]},
+    "verify-scram": {"text": "libpq 16+ require_auth=scram-sha-256 rejects a non-SCRAM exchange; success proves negotiation, not removal of all md5 rules. At REL_17_11 the refusal reads authentication method requirement \"scram-sha-256\" failed, then a reason; the block reports it as a finding.", "components": ["pg16", "docs", "libpq"], "sources": ["pg16:s2bdad423cced", "docs:sd389a3478bc7", "libpq:s381bb4f3f77f"], "status": "REASONED", "verify": [1]},
     "verify-plaintext": {"text": "Plaintext succeeds under a permitting host rule; fixed HBA refuses no-encryption access while the same TLS login succeeds.", "components": ["docs"], "sources": ["docs:sbb484e8233fe", "docs:sd389a3478bc7"], "status": "REASONED", "verify": [1]},
     "verify-identity": {"text": "A trusted wrong-host certificate can pass require but must fail verify-full; restore the matching certificate as the positive control.", "components": ["docs"], "sources": ["docs:sb30fe96b6195"], "status": "REASONED", "verify": [1]},
     "verify-clientcert": {"text": "Compare matching and mismatched trusted client identities: verify-ca accepts both, verify-full rejects the mismatch while correct identity/password succeeds.", "components": ["docs"], "sources": ["docs:sbb484e8233fe", "docs:sb30fe96b6195"], "status": "REASONED", "verify": [1]},
