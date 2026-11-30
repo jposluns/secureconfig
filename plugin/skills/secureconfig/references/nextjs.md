@@ -68,7 +68,7 @@ export async function deleteRecord(formData: FormData) {
 }
 ```
 
-This snippet imports `next/headers` and `next/navigation` from the `next` package, `cache` from the `react` package, and the `server-only` package. Install `next` and `react` with `npm i next@latest react@latest react-dom@latest`, the manual install line in the [Next.js v16.3.6 installation page](https://github.com/vercel/next.js/blob/v16.3.6/docs/01-app/01-getting-started/01-installation.mdx); its `@latest` suffixes install whichever releases the registry tags `latest` at install time, while this guide's basis is release 16.3.6 in the npm registry's [next 16.3.6 entry](https://registry.npmjs.org/next/16.3.6). Release 19.3.1 is in the npm registry's [react 19.3.1 entry](https://registry.npmjs.org/react/19.3.1) and falls inside the `^19.0.0` part of the `react` peer range in [Next.js v16.3.6's package.json](https://github.com/vercel/next.js/blob/v16.3.6/packages/next/package.json). Install the `server-only` package with `npm install server-only`, the install line in the [Next.js v16.3.6 server and client components page](https://github.com/vercel/next.js/blob/v16.3.6/docs/01-app/01-getting-started/05-server-and-client-components.mdx), which calls installing it optional in Next.js; release 0.0.1 is in the npm registry's [server-only 0.0.1 entry](https://registry.npmjs.org/server-only/0.0.1).
+This snippet imports `next/headers` and `next/navigation` from the `next` package, `cache` from the `react` package, and the `server-only` package. Install `next` and `react` with `npm i next@latest react@latest react-dom@latest`, the manual install line in the [Next.js v16.3.8 installation page](https://github.com/vercel/next.js/blob/v16.3.8/docs/01-app/01-getting-started/01-installation.mdx); its `@latest` suffixes install whichever releases the registry tags `latest` at install time, while the release cited here, from the 16.3 line this guide records, is 16.3.8 in the npm registry's [next 16.3.8 entry](https://registry.npmjs.org/next/16.3.8). Release 19.3.1 is in the npm registry's [react 19.3.1 entry](https://registry.npmjs.org/react/19.3.1) and falls inside the `^19.0.0` part of the `react` peer range in [Next.js v16.3.8's package.json](https://github.com/vercel/next.js/blob/v16.3.8/packages/next/package.json). Install the `server-only` package with `npm install server-only`, the install line in the [Next.js v16.3.8 server and client components page](https://github.com/vercel/next.js/blob/v16.3.8/docs/01-app/01-getting-started/05-server-and-client-components.mdx), which calls installing it optional in Next.js; release 0.0.1 is in the npm registry's [server-only 0.0.1 entry](https://registry.npmjs.org/server-only/0.0.1).
 
 Also check ownership of the specific resource inside the DAL (authorization, not only authentication), and return only the fields the client needs. The snippets above are fragments: `session.role` must come from your trusted user store (not from the cookie alone for sensitive checks), and each handler still returns its real success response, so wire in your own imports and data calls.
 
@@ -336,11 +336,11 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Node.js `server.listen()` without a host binds the unspecified IPv6 address `::` when available, otherwise `0.0.0.0`: https://github.com/nodejs/node/blob/v22.22.1/doc/api/net.md
 - Commander 12.1.0 (the version Next.js v16.3.6 pins): an option that takes a value is `undefined` unless specified on the command line: https://github.com/tj/commander.js/blob/v12.1.0/Readme.md#L203-L205
 - Next.js v16.3.6 pins `commander` at `12.1.0` (pinned tag v16.3.6): https://github.com/vercel/next.js/blob/v16.3.6/packages/next/package.json#L246
-- Next.js manual install line `npm i next@latest react@latest react-dom@latest` (v16.3.6, checked November 2026): https://github.com/vercel/next.js/blob/v16.3.6/docs/01-app/01-getting-started/01-installation.mdx
-- npm registry entry for next (16.3.6, checked November 2026): https://registry.npmjs.org/next/16.3.6
-- Next.js `react` peer range `^18.2.0 || 19.0.0-rc-de68d2f4-20241204 || ^19.0.0` (pinned tag v16.3.6; checked November 2026): https://github.com/vercel/next.js/blob/v16.3.6/packages/next/package.json
+- Next.js manual install line `npm i next@latest react@latest react-dom@latest` (v16.3.8, checked November 2026): https://github.com/vercel/next.js/blob/v16.3.8/docs/01-app/01-getting-started/01-installation.mdx
+- npm registry entry for next (16.3.8, checked November 2026): https://registry.npmjs.org/next/16.3.8
+- Next.js `react` peer range `^18.2.0 || 19.0.0-rc-de68d2f4-20241204 || ^19.0.0` (pinned tag v16.3.8; checked November 2026): https://github.com/vercel/next.js/blob/v16.3.8/packages/next/package.json
 - npm registry entry for react (19.3.1, checked November 2026): https://registry.npmjs.org/react/19.3.1
-- Next.js `server-only` install line, optional in Next.js (v16.3.6, checked November 2026): https://github.com/vercel/next.js/blob/v16.3.6/docs/01-app/01-getting-started/05-server-and-client-components.mdx
+- Next.js `server-only` install line, optional in Next.js (v16.3.8, checked November 2026): https://github.com/vercel/next.js/blob/v16.3.8/docs/01-app/01-getting-started/05-server-and-client-components.mdx
 - npm registry entry for server-only (0.0.1, checked November 2026): https://registry.npmjs.org/server-only/0.0.1
 - npm registry entry for jose (6.2.19, checked November 2026): https://registry.npmjs.org/jose/6.2.19
 - Auth.js Next.js install line `npm install next-auth@beta` (next-auth@5.0.0-beta.32, checked November 2026): https://github.com/nextauthjs/next-auth/blob/next-auth%405.0.0-beta.32/docs/pages/getting-started/installation.mdx
@@ -412,7 +412,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "83c572797d732c1d3e42f986176cb685041483edd16b67eabcc094e236d81dd8",
+  "body_sha256": "7edc198e75df19ee2fd38cda448c6fe540e20622772c50fe354105ccc0a764c9",
   "components": {
     "next-pin": {
       "name": "Next.js listener source",
