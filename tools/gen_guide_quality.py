@@ -67,7 +67,7 @@ MONTHS = {m: i for i, m in enumerate(
     ["January", "February", "March", "April", "May", "June", "July", "August",
      "September", "October", "November", "December"], start=1)}
 
-# The four TAB files carry the guide in field 1; the exposure allowlist is `<guide> <port>  # reason`.
+# The four TAB files carry the guide in field 1; the exposure allowlist is `<guide> <port>  # reason` (its `stale-pending` lines hold no pair and are skipped).
 EXPOSURE_ALLOWLIST = "tools/exposure_index_allowlist.txt"
 BRACKET_ALLOW = "tools/bracket_ranges_allow.txt"
 VERIFY_BASELINE = "tools/verify_marking_baseline.txt"
