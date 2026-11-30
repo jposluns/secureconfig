@@ -237,6 +237,11 @@ For the local-only configuration, Redis TCP listeners should be on loopback. An 
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 host; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute your Redis host; not probing"; exit 2 ;;
   esac
@@ -367,6 +372,11 @@ The section 12 network comparison in the following block is REASONED from the ci
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 3 ] || { echo "the set -- line needs exactly 1 host, 1 port, and 1 location; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute the host; not probing"; exit 2 ;;
   esac
@@ -442,6 +452,11 @@ From an allowed client location, probe that same primary endpoint. Substitute a 
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo "the set -- line needs exactly 1 host and 1 port; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute the host; not probing"; exit 2 ;;
   esac
@@ -519,6 +534,16 @@ These OpenSSL probes require TLS 1.2 to be enabled on the test endpoint and GNU 
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 3 ] || { echo "the set -- line needs exactly 1 host, 1 port, and 1 expected peer name; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  case "$(LC_ALL=C; case "$3" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the expected peer name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute the host; not probing"; exit 2 ;;
   esac
@@ -597,6 +622,11 @@ An exposed plaintext bus has no TLS certificate gate and will fail the TLS posit
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 host; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute your Sentinel host; not probing"; exit 2 ;;
   esac
@@ -663,6 +693,16 @@ The peer-name comparison in the following block is REASONED from the cited pinne
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 4 ] || { echo "the set -- line needs exactly 1 host, 1 port, 1 expected peer name, and 1 phase; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  case "$(LC_ALL=C; case "$3" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the expected peer name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute the host; not probing"; exit 2 ;;
   esac
@@ -1091,7 +1131,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "d4e35ac5ce680db4fecafd1a47a98aed09e91943ac69fc7c0ff3a5ee4916356b",
+  "body_sha256": "8e3651197597396572e2b60c21ab317c90a2be9d62a0dc613cfaedfc892d98ad",
   "components": {
     "r60": {
       "name": "Redis configuration",
