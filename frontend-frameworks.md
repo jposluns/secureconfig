@@ -54,6 +54,8 @@ export default defineEventHandler((event) => {
 })
 ```
 
+This snippet has no import line: it calls `defineEventHandler` without one. This guide reads that as Nuxt's auto imports, which the [Nuxt v4.0.0 README](https://github.com/nuxt/nuxt/blob/v4.0.0/README.md) lists for components, composables and utils without naming `defineEventHandler`, so the snippet needs only the Nuxt project and no install line of its own. That README creates a project with `npm create nuxt <my-project>`, a create command rather than a package install line, and this guide's Nuxt basis is v4.0.0.
+
 Nuxt's production server is Nitro's `node-server` preset (the fallback when no preset is named). It reads the listen host from `NITRO_HOST` or `HOST` with no default (nitropack 2.12.0), so with neither set Node listens on all interfaces. Bind it to loopback behind your reverse proxy, which terminates TLS per [nginx.md](nginx.md) or [caddy.md](caddy.md), with `NITRO_HOST=127.0.0.1`, and set `NITRO_PORT`:
 
 ```bash
@@ -233,6 +235,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - SvelteKit adapter-node request origin passed to getRequest (pinned tag @sveltejs/adapter-node@5.5.7; checked October 2026): https://github.com/sveltejs/kit/blob/%40sveltejs/adapter-node%405.5.7/packages/adapter-node/src/handler.js#L95-L105
 - SvelteKit adapter-node protocol, Host and port header fallback (pinned tag @sveltejs/adapter-node@5.5.7; checked October 2026): https://github.com/sveltejs/kit/blob/%40sveltejs/adapter-node%405.5.7/packages/adapter-node/src/handler.js#L209-L239
 - Nuxt 4.0.0 pins nitropack 2.12.0 (pinned tag v4.0.0; checked October 2026): https://github.com/nuxt/nuxt/blob/v4.0.0/packages/nuxt/package.json#L104
+- Nuxt README: auto imports of components, composables and utils, and the `npm create nuxt <my-project>` create command (pinned tag v4.0.0; checked November 2026): https://github.com/nuxt/nuxt/blob/v4.0.0/README.md
 - nitropack 2.12.0 non-static production node-server fallback when no preset is named or matched (pinned release commit 65e514d873da1d1d9edd4d9576d48d90b13e0fac; checked October 2026): https://github.com/nitrojs/nitro/blob/65e514d873da1d1d9edd4d9576d48d90b13e0fac/src/presets/_resolve.ts#L85-L90
 - nitropack 2.12.0 production preset auto-detection for a build with no preset named (pinned release commit 65e514d873da1d1d9edd4d9576d48d90b13e0fac; checked October 2026): https://github.com/nitrojs/nitro/blob/65e514d873da1d1d9edd4d9576d48d90b13e0fac/src/core/config/loader.ts#L134-L141
 - nitropack 2.12.0 h3 dependency range (pinned release commit 65e514d873da1d1d9edd4d9576d48d90b13e0fac; checked October 2026): https://github.com/nitrojs/nitro/blob/65e514d873da1d1d9edd4d9576d48d90b13e0fac/package.json#L131
@@ -372,7 +375,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-25",
   "documentation_checked": "2026-09",
-  "body_sha256": "2345eca53f04ae34f5cb5879fc90b3075e91c8e424a1c678812d14aeaac7c08b",
+  "body_sha256": "dd5d009cb91c2c3993dca2fb172e29b3909f63d698137710ad29918c1bfdb7e7",
   "components": {
     "adapter": {
       "name": "SvelteKit adapter-node",
