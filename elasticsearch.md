@@ -560,7 +560,7 @@ REASONED: configuration and header checks from the cited audit settings; no effe
 
 REASONED: audit-evidence limits from the cited event and collection references; no target collector or events are available. Missing events leave the audit check unresolved until collection delay, filtering, licensing, and configuration have been checked. A `401` alone proves neither audit delivery nor body exclusion.
 
-REASONED: following block; HTTP TLS expectations and comparisons follow the cited Elasticsearch and OpenSearch HTTP TLS references; no target cluster, runtime, node or effective node configuration was available. Local shell checks are recorded above. Set the host, CA file, HTTP port and your administrator's header file on its `set --` line. The administrative HTTPS control must return `200` and cluster JSON before interpreting the plaintext probe. With HTTP TLS enforced, plaintext must receive no HTTP response. Elasticsearch closes a plaintext connection to its HTTPS listener; OpenSearch's enabled REST TLS allows only HTTPS. Expect `http=000` with a reset or empty reply after connection. DNS failures, timeouts, or an unreachable service are inconclusive. Any actual HTTP status, including `401`, means that endpoint answered over plaintext and is a finding. The block exits 3 when the administrative control does not return `200`. Otherwise it exits 1 when the plaintext probe receives any HTTP status, 0 when it ends in an empty reply or a reset after connection, and 3 for any other curl error. The cluster JSON stays for you to judge. If the administrative control fails because HTTP TLS is not enabled, an HTTP status from the plaintext probe is the exposed state, although the block still exits 3 and leaves that status for you to judge. See [Elasticsearch HTTP TLS settings](https://www.elastic.co/docs/reference/elasticsearch/configuration-reference/security-settings) and [OpenSearch REST TLS](https://docs.opensearch.org/latest/security/configuration/tls/).
+REASONED: following block; HTTP TLS expectations and comparisons follow the cited Elasticsearch and OpenSearch HTTP TLS references; no target cluster, runtime, node or effective node configuration was available. Local shell checks are recorded above. Set the host, CA file, HTTP port and your administrator's header file on its `set --` line. The administrative HTTPS control must return `200` and cluster JSON before interpreting the plaintext probe. With HTTP TLS enforced, plaintext must receive no HTTP response. Elasticsearch closes a plaintext connection to its HTTPS listener; OpenSearch's enabled REST TLS allows only HTTPS. Expect `http=000` with a reset or empty reply after connection. DNS failures, timeouts, or an unreachable service are inconclusive. Any actual HTTP status, including `401`, means that endpoint answered over plaintext and is a finding. The block exits 3 when the administrative control does not return `200`. Otherwise it exits 1 when the plaintext probe receives any HTTP status, 0 when it ends in an empty reply or a reset after connection, and 3 for any other curl error. The cluster JSON stays for you to judge. If the administrative control fails because HTTP TLS is not enabled, an HTTP status from the plaintext probe is the exposed state, although the block still exits 3 and leaves that status for you to judge. See [Elasticsearch HTTP TLS settings](https://www.elastic.co/docs/reference/elasticsearch/configuration-reference/security-settings) and [OpenSearch REST TLS](https://docs.opensearch.org/latest/security/configuration/tls/). In November 2026, stub-client runs under LC_ALL unset and C.UTF-8 showed the added refusal exiting 2 with the punycode message before any probe for a non-ASCII host, and ASCII hosts, xn-- hosts and placeholder values behaving as before.
 
 ```bash
 (
@@ -569,6 +569,17 @@ REASONED: following block; HTTP TLS expectations and comparisons follow the cite
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 4 ] || { echo "set exactly host, CA file, HTTP port, and admin header file; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: a CA certificate file path
+  case "$2" in *REPLACE_WITH_*) echo "substitute your deployment; not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: a port number
+  case "$3" in *REPLACE_WITH_*) echo "substitute your deployment; not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: a header file path
+  case "$4" in *REPLACE_WITH_*) echo "substitute your deployment; not probing"; exit 2 ;; esac
   case "$1|$2|$3|$4" in
     *REPLACE_WITH_*|*[Ee][Xx][Aa][Mm][Pp][Ll][Ee].[Cc][Oo][Mm]*|*[Ee][Xx][Aa][Mm][Pp][Ll][Ee].[Nn][Ee][Tt]*|*[Ee][Xx][Aa][Mm][Pp][Ll][Ee].[Oo][Rr][Gg]*) echo "substitute your deployment; not probing"; exit 2 ;;
   esac
@@ -613,7 +624,7 @@ REASONED: following block; HTTP TLS expectations and comparisons follow the cite
 )
 ```
 
-REASONED: following block; the RBAC comparison follows the cited Elasticsearch privileges and OpenSearch permissions references; no target cluster or scoped identities were available. Run it once with the application user's header file on its `set --` line and again with the API key's. It exits 1 when the identity reads `other-data` with `200`. Otherwise it exits 3 when the identity does not read `app-data` with `200` or `other-data` answers anything but `403`, and 0 for `200` then `403`. The response bodies stay for you to judge.
+REASONED: following block; the RBAC comparison follows the cited Elasticsearch privileges and OpenSearch permissions references; no target cluster or scoped identities were available. Run it once with the application user's header file on its `set --` line and again with the API key's. It exits 1 when the identity reads `other-data` with `200`. Otherwise it exits 3 when the identity does not read `app-data` with `200` or `other-data` answers anything but `403`, and 0 for `200` then `403`. The response bodies stay for you to judge. In November 2026, stub-client runs under LC_ALL unset and C.UTF-8 showed the added refusal exiting 2 with the punycode message before any probe for a non-ASCII host, and ASCII hosts, xn-- hosts and placeholder values behaving as before.
 
 ```bash
 (
@@ -622,6 +633,17 @@ REASONED: following block; the RBAC comparison follows the cited Elasticsearch p
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 4 ] || { echo "set exactly host, CA file, HTTP port, and application header file; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: a CA certificate file path
+  case "$2" in *REPLACE_WITH_*) echo "substitute your deployment; not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: a port number
+  case "$3" in *REPLACE_WITH_*) echo "substitute your deployment; not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: a header file path
+  case "$4" in *REPLACE_WITH_*) echo "substitute your deployment; not probing"; exit 2 ;; esac
   case "$1|$2|$3|$4" in
     *REPLACE_WITH_*|*[Ee][Xx][Aa][Mm][Pp][Ll][Ee].[Cc][Oo][Mm]*|*[Ee][Xx][Aa][Mm][Pp][Ll][Ee].[Nn][Ee][Tt]*|*[Ee][Xx][Aa][Mm][Pp][Ll][Ee].[Oo][Rr][Gg]*) echo "substitute your deployment; not probing"; exit 2 ;;
   esac
@@ -660,7 +682,7 @@ REASONED: following block; the RBAC comparison follows the cited Elasticsearch p
 )
 ```
 
-REASONED: following block; the anonymous-access comparison follows the cited Elasticsearch anonymous access and security settings references and OpenSearch anonymous authentication; no target cluster or effective node configuration was available. It exits 1 when `GET /`, the `app-data` request or the known document answers `200` without credentials. Otherwise it exits 3 when the administrator does not retrieve the known document with `200`, the anonymous known-document request answers anything but `401`, or a request fails, and 0 otherwise. A 0 covers only the tested endpoints: every node's effective anonymous settings and the recorded exposed-state success stay for you to judge.
+REASONED: following block; the anonymous-access comparison follows the cited Elasticsearch anonymous access and security settings references and OpenSearch anonymous authentication; no target cluster or effective node configuration was available. It exits 1 when `GET /`, the `app-data` request or the known document answers `200` without credentials. Otherwise it exits 3 when the administrator does not retrieve the known document with `200`, the anonymous known-document request answers anything but `401`, or a request fails, and 0 otherwise. A 0 covers only the tested endpoints: every node's effective anonymous settings and the recorded exposed-state success stay for you to judge. In November 2026, stub-client runs under LC_ALL unset and C.UTF-8 showed the added refusal exiting 2 with the punycode message before any probe for a non-ASCII host, and ASCII hosts, xn-- hosts and placeholder values behaving as before.
 
 ```bash
 (
@@ -673,6 +695,19 @@ REASONED: following block; the anonymous-access comparison follows the cited Ela
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 5 ] || { echo "set exactly host, CA file, HTTP port, admin header file, and known document path; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: a CA certificate file path
+  case "$2" in *REPLACE_WITH_*) echo "substitute your deployment; not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: a port number
+  case "$3" in *REPLACE_WITH_*) echo "substitute your deployment; not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: a header file path
+  case "$4" in *REPLACE_WITH_*) echo "substitute your deployment; not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: a document path appended to the guarded host
+  case "$5" in *REPLACE_WITH_*) echo "substitute your deployment; not probing"; exit 2 ;; esac
   case "$1|$2|$3|$4|$5" in
     *REPLACE_WITH_*|*[Ee][Xx][Aa][Mm][Pp][Ll][Ee].[Cc][Oo][Mm]*|*[Ee][Xx][Aa][Mm][Pp][Ll][Ee].[Nn][Ee][Tt]*|*[Ee][Xx][Aa][Mm][Pp][Ll][Ee].[Oo][Rr][Gg]*) echo "substitute your deployment; not probing"; exit 2 ;;
   esac
@@ -751,7 +786,7 @@ REASONED: following block; the anonymous-access comparison follows the cited Ela
 )
 ```
 
-REASONED: following block; the CORS comparison follows the cited Elasticsearch and OpenSearch CORS settings; no target cluster or browser-origin fixture was available. Set your trusted origin, with its scheme, on its `set --` line. It exits 3 when either preflight request fails and otherwise 0, because the `Access-Control-Allow-Origin` headers stay for you to judge against the table above.
+REASONED: following block; the CORS comparison follows the cited Elasticsearch and OpenSearch CORS settings; no target cluster or browser-origin fixture was available. Set your trusted origin, with its scheme, on its `set --` line. It exits 3 when either preflight request fails and otherwise 0, because the `Access-Control-Allow-Origin` headers stay for you to judge against the table above. In November 2026, stub-client runs under LC_ALL unset and C.UTF-8 showed the added refusals exiting 2 with the punycode message before any probe for a non-ASCII host or trusted origin, and ASCII and xn-- values and placeholders behaving as before.
 
 ```bash
 (
@@ -760,6 +795,20 @@ REASONED: following block; the CORS comparison follows the cited Elasticsearch a
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 4 ] || { echo "set exactly host, CA file, HTTP port, and trusted origin; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  case "$(LC_ALL=C; case "$4" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the origin holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: a CA certificate file path
+  case "$2" in *REPLACE_WITH_*) echo "substitute your deployment; not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: a port number
+  case "$3" in *REPLACE_WITH_*) echo "substitute your deployment; not probing"; exit 2 ;; esac
   case "$1|$2|$3|$4" in
     *REPLACE_WITH_*|*[Ee][Xx][Aa][Mm][Pp][Ll][Ee].[Cc][Oo][Mm]*|*[Ee][Xx][Aa][Mm][Pp][Ll][Ee].[Nn][Ee][Tt]*|*[Ee][Xx][Aa][Mm][Pp][Ll][Ee].[Oo][Rr][Gg]*) echo "substitute your deployment; not probing"; exit 2 ;;
   esac
@@ -799,7 +848,7 @@ REASONED: following block; the CORS comparison follows the cited Elasticsearch a
 )
 ```
 
-REASONED: following block; the audit probe follows the cited Elasticsearch audit events and OpenSearch audit fields references; no cluster, collector or eligible Elasticsearch audit licence was available. Set the audit-probe header file on its `set --` line. It also refuses with status 2 when `python3` is missing. It exits 3 when the marker cannot be generated, including when `python3` exits nonzero, a command fails or the probe does not receive `401`, and otherwise 0; the matching audit event stays for you to judge, as described above.
+REASONED: following block; the audit probe follows the cited Elasticsearch audit events and OpenSearch audit fields references; no cluster, collector or eligible Elasticsearch audit licence was available. Set the audit-probe header file on its `set --` line. It also refuses with status 2 when `python3` is missing. It exits 3 when the marker cannot be generated, including when `python3` exits nonzero, a command fails or the probe does not receive `401`, and otherwise 0; the matching audit event stays for you to judge, as described above. In November 2026, stub-client runs under LC_ALL unset and C.UTF-8, with python3 and date stubbed to fixed output, showed the added refusal exiting 2 with the punycode message before any probe for a non-ASCII host, and ASCII and xn-- hosts and placeholders behaving as before.
 
 ```bash
 (
@@ -808,6 +857,17 @@ REASONED: following block; the audit probe follows the cited Elasticsearch audit
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 4 ] || { echo "set exactly host, CA file, HTTP port, and audit-probe header file; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: a CA certificate file path
+  case "$2" in *REPLACE_WITH_*) echo "substitute your deployment; not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: a port number
+  case "$3" in *REPLACE_WITH_*) echo "substitute your deployment; not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: a header file path
+  case "$4" in *REPLACE_WITH_*) echo "substitute your deployment; not probing"; exit 2 ;; esac
   case "$1|$2|$3|$4" in
     *REPLACE_WITH_*|*[Ee][Xx][Aa][Mm][Pp][Ll][Ee].[Cc][Oo][Mm]*|*[Ee][Xx][Aa][Mm][Pp][Ll][Ee].[Nn][Ee][Tt]*|*[Ee][Xx][Aa][Mm][Pp][Ll][Ee].[Oo][Rr][Gg]*) echo "substitute your deployment; not probing"; exit 2 ;;
   esac
@@ -908,7 +968,7 @@ REASONED: fixture and substitution instructions per the cited product APIs and t
 
 REASONED: body-file and per-request procedure for the REST block below, per the cited product APIs. In a re-run at marking time, before the guard's `example.com` test was made case-insensitive, the guard in that block refused a placeholder, a missing body file, an unsupported method and a relative path with exit 1 and dispatched valid values to a local argument recorder, and a parsed JSON body was saved as a mode-0600 file. On 2026-10-13 (UTC), with Bash 5.3.9 and a stub curl executable, the edited guard refused `example.com`, `EXAMPLE.COM`, `Example.Com` and `es.EXAMPLE.com` with exit 1 before any curl call and passed `Dummy.Valid.test` to curl unchanged, where before the edit the three forms that are not all lowercase reached curl. After the later extension of the guard to `example.net` and `example.org` in any letter case, a further run on 2026-10-13 (UTC) used Bash 5.3.9, with the block saved to a file and run with its commands unchanged except fixture values, and with curl, python3 and date stubbed. That further run refused `example.net`, `EXAMPLE.NET`, `es.Example.Net`, `example.org`, `EXAMPLE.ORG`, `es.Example.Org`, `example.com`, `EXAMPLE.COM`, `Example.Com`, `es.EXAMPLE.com` and `example.network.test` with exit 1 before any curl call and passed `Dummy.Valid.test` to its one curl call unchanged. Before the extension, the `.net` and `.org` hosts and `example.network.test` reached curl while the `.com` forms were refused. The test is a substring match, so it also refuses longer names that contain `example.net` or `example.org`, such as `example.network.test`; no target cluster is available. Every run recorded in this paragraph covered an earlier form of the REST block, whose refusals exited with status 1; the current form, whose refusals exit with status 2 and which exits 3 when curl fails, is covered by the repository gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs on 2026-10-31, not by those runs. For the REST request tables below, save each JSON body in a protected file. Run this block once per request, setting the method, path, and body-file arguments. Use `/dev/null` for a request with no body. Select the administrator or application header file as directed:
 
-REASONED: following block; REST fixture, request and response comparisons follow the cited product APIs and restriction rules; no target cluster, eligible Elasticsearch licence or repository access was available. Local file and argument checks are recorded above. Judge the HTTP status and response contents, not the shell's final status alone: the block exits 3 when curl fails and otherwise 0. A transport failure or `401` is not evidence of correct field/document restrictions.
+REASONED: following block; REST fixture, request and response comparisons follow the cited product APIs and restriction rules; no target cluster, eligible Elasticsearch licence or repository access was available. Local file and argument checks are recorded above. Judge the HTTP status and response contents, not the shell's final status alone: the block exits 3 when curl fails and otherwise 0. A transport failure or `401` is not evidence of correct field/document restrictions. In November 2026, stub-client runs under LC_ALL unset and C.UTF-8 showed the added refusal exiting 2 with the punycode message before any probe for a non-ASCII host, and ASCII hosts, xn-- hosts and placeholder values behaving as before.
 
 ```bash
 (
@@ -916,6 +976,23 @@ REASONED: following block; REST fixture, request and response comparisons follow
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 7 ] || { echo "set host, CA, port, header file, method, path, and body file; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: a CA certificate file path
+  case "$2" in *REPLACE_WITH_*) echo "substitute your deployment; not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: a port number
+  case "$3" in *REPLACE_WITH_*) echo "substitute your deployment; not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: a header file path
+  case "$4" in *REPLACE_WITH_*) echo "substitute your deployment; not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: an HTTP method name
+  case "$5" in *REPLACE_WITH_*) echo "substitute your deployment; not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: a request path appended to the guarded host
+  case "$6" in *REPLACE_WITH_*) echo "substitute your deployment; not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: a request body file path
+  case "$7" in *REPLACE_WITH_*) echo "substitute your deployment; not probing"; exit 2 ;; esac
   case "$1|$2|$3|$4|$5|$6|$7" in
     *REPLACE_WITH_*|*[Ee][Xx][Aa][Mm][Pp][Ll][Ee].[Cc][Oo][Mm]*|*[Ee][Xx][Aa][Mm][Pp][Ll][Ee].[Nn][Ee][Tt]*|*[Ee][Xx][Aa][Mm][Pp][Ll][Ee].[Oo][Rr][Gg]*) echo "substitute your deployment; not probing"; exit 2 ;;
   esac
@@ -977,7 +1054,7 @@ These checks exercise ordinary retrieval and aggregations; they do not prove abs
 
 ### Verify storage encryption (REASONED: device-chain and startup comparisons from the cited storage and systemd manuals; no target node, storage or isolated unavailable-mount fixture is available)
 
-**REASONED, not demonstrated:** these inspections do not require a running cluster, but target-node and target-storage access are unavailable here.
+**REASONED, not demonstrated:** these inspections do not require a running cluster, but target-node and target-storage access are unavailable here. In November 2026, stub-client runs under LC_ALL unset and C.UTF-8 gave the same output before and after the added C5 waiver comments and placeholder pre-checks in the block below.
 
 Run on the node, with sufficient permission to inspect the intended dm-crypt mapping:
 
@@ -987,6 +1064,10 @@ Run on the node, with sufficient permission to inspect the intended dm-crypt map
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo "set data path and mapping name; not probing"; exit 2; }
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: a local data directory path
+  case "$1" in *REPLACE_WITH_*) echo "substitute your storage; not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: a dm-crypt mapping name
+  case "$2" in *REPLACE_WITH_*) echo "substitute your storage; not probing"; exit 2 ;; esac
   case "$1|$2" in *REPLACE_WITH_*) echo "substitute your storage; not probing"; exit 2 ;; esac
   case "$1" in /*) ;; *) echo "absolute data path required"; exit 2 ;; esac
   case "$2" in ""|-*|*/*) echo "mapping name required"; exit 2 ;; esac
@@ -1004,7 +1085,7 @@ Run on the node, with sufficient permission to inspect the intended dm-crypt map
 
 Compare the exposed unencrypted volume with the fixed volume. Require the actual data path's mount/device chain to traverse the intended encrypted mapping. An unrelated active mapping is insufficient. For provider-managed volume encryption, inspect the actual attached volume's encryption and key metadata instead; the guest may not expose a dm-crypt device. Successful reads through an unlocked filesystem neither prove nor disprove encryption at rest. See [findmnt](https://man7.org/linux/man-pages/man8/findmnt.8.html), [lsblk](https://man7.org/linux/man-pages/man8/lsblk.8.html), and [cryptsetup status](https://man7.org/linux/man-pages/man8/cryptsetup-status.8.html).
 
-**REASONED, not demonstrated:** in an isolated systemd fixture, stop the service and make the required test mount unavailable, including preventing automatic remount. Run the following with the test service unit. Do not perform this fault injection on production storage.
+**REASONED, not demonstrated:** in an isolated systemd fixture, stop the service and make the required test mount unavailable, including preventing automatic remount. Run the following with the test service unit. Do not perform this fault injection on production storage. In November 2026, stub-client runs under LC_ALL unset and C.UTF-8 gave the same output before and after the added C5 waiver comment.
 
 ```bash
 (
@@ -1013,6 +1094,7 @@ Compare the exposed unencrypted volume with the fixed volume. Require the actual
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo "set exactly the service unit and the phase; not probing"; exit 2; }
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: a systemd service unit name
   case "$1" in ""|-*|*REPLACE_WITH_*|*/*) echo "substitute the test service unit"; exit 2 ;; esac
   case "$2" in unavailable|restored) ;; *) echo "substitute unavailable or restored as the phase; not probing"; exit 2 ;; esac
   set -- "$1" "$2" 0                    # the 3rd value is the block's status so far: 1 (a finding) outranks 3 (inconclusive), which outranks 0
@@ -1044,7 +1126,7 @@ Without startup enforcement, an otherwise valid fixture may start on the ordinar
 
 ### Verify snapshot encryption and key isolation (REASONED: snapshot, restore and object/key comparisons from the cited product and provider references; no live cluster, repository, provider access or KMS test identities are available)
 
-**REASONED, not demonstrated:** requires a live cluster, configured repository, provider access, and controlled test identities.
+**REASONED, not demonstrated:** requires a live cluster, configured repository, provider access, and controlled test identities. In November 2026, stub-client runs of the AWS block below under LC_ALL unset and C.UTF-8 showed the added bucket-name refusal exiting 2 before any AWS CLI call for a non-ASCII bucket name, and ASCII values and placeholders behaving as before.
 
 Using the administrator header and REST block, snapshot only the harmless fixture. Select an unused snapshot name and an unused restore index; the names below are for the isolated fixture.
 
@@ -1067,6 +1149,17 @@ For AWS S3, identify actual newly written repository objects through the provide
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 4 ] || { echo "set profile, bucket, object key, and phase; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$2" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the bucket name holds a non-ASCII character: give the bucket's name exactly as S3 lists it, with no xn-- conversion; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: an AWS CLI profile name
+  case "$1" in *REPLACE_WITH_*) echo "substitute the test object and identity"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: an S3 object key
+  case "$3" in *REPLACE_WITH_*) echo "substitute the test object and identity"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: a permitted or restricted phase word
+  case "$4" in *REPLACE_WITH_*) echo "substitute the test object and identity"; exit 2 ;; esac
   case "$1|$2|$3|$4" in *REPLACE_WITH_*) echo "substitute the test object and identity"; exit 2 ;; esac
   if [ -n "$1" ] && [ -n "$2" ] && [ -n "$3" ]; then :; else echo "profile, bucket, and object key required; not probing"; exit 2; fi
   case "$4" in permitted|restricted) ;; *) echo "substitute permitted or restricted as the phase; not probing"; exit 2 ;; esac
@@ -1114,7 +1207,7 @@ Inspect retained objects as well as newly written ones; changing a default does 
 
 REASONED: UI verification scope from the cited Kibana and Dashboards settings; no running UI, certificates or network test paths are available. **REASONED, not demonstrated:** requires Kibana or OpenSearch Dashboards, deployed certificates, and authorized/prohibited network test paths.
 
-REASONED: following block; UI TLS comparison from the cited Kibana and Dashboards settings; no isolated UI deployment, running UI, certificates or network test paths are available. In an isolated exposed fixture, record an HTTP login page or redirect on the actual UI port. After applying the fixed configuration, run the block below.
+REASONED: following block; UI TLS comparison from the cited Kibana and Dashboards settings; no isolated UI deployment, running UI, certificates or network test paths are available. In an isolated exposed fixture, record an HTTP login page or redirect on the actual UI port. After applying the fixed configuration, run the block below. In November 2026, stub-client runs under LC_ALL unset and C.UTF-8 showed the added refusal exiting 2 with the punycode message before any probe for a non-ASCII host, and ASCII hosts, xn-- hosts and placeholder values behaving as before.
 
 ```bash
 (
@@ -1122,6 +1215,15 @@ REASONED: following block; UI TLS comparison from the cited Kibana and Dashboard
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 3 ] || { echo "set UI host, CA file, and port; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: a CA certificate file path
+  case "$2" in *REPLACE_WITH_*) echo "substitute your UI deployment"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: a port number
+  case "$3" in *REPLACE_WITH_*) echo "substitute your UI deployment"; exit 2 ;; esac
   case "$1|$2|$3" in *REPLACE_WITH_*|*[Ee][Xx][Aa][Mm][Pp][Ll][Ee].[Cc][Oo][Mm]*|*[Ee][Xx][Aa][Mm][Pp][Ll][Ee].[Nn][Ee][Tt]*|*[Ee][Xx][Aa][Mm][Pp][Ll][Ee].[Oo][Rr][Gg]*) echo "substitute your UI deployment"; exit 2 ;; esac
   case "$1" in ""|*[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-]*) echo "use a DNS hostname or IPv4 address"; exit 2 ;; esac
   case "$3" in ""|*[!0123456789]*) echo "numeric UI port required"; exit 2 ;; esac
@@ -1484,7 +1586,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-22",
   "documentation_checked": "2026-09",
-  "body_sha256": "2c60af4adbf8b9d1bce7063240887664aa51938cfb7b8c6d09b74ac0eaaa4826",
+  "body_sha256": "0de3c419a58a7cf706c57a4122c7253bca932fc198ca5d909792284c538075d1",
   "components": {
     "es-api": {
       "name": "Elasticsearch API",
