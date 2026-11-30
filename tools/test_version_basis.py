@@ -2603,6 +2603,38 @@ class TopPromptTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual('ai-assistant-prompt' in result.stdout.splitlines(), accepted)
 
+    def test_local_link_gate_ignores_comment_markers_in_fenced_code(self):
+        # From a pending gradio.md change: a shell case pattern in a fenced block holds a "<!--"
+        # with no "-->" on its line. A whole-file comment strip ran from it to the next "-->"
+        # far below, deleted fence lines, flipped the fence parity and hid every later heading.
+        script = (vb.ROOT / 'tools/run_all_checks.sh').read_text()
+        function = 'heading_slugs() {' + script.split('heading_slugs() {', 1)[1].split('\n}', 1)[0] + '\n}'
+        text = '\n'.join((
+            '# Fixture', '',
+            '```bash', '# not a heading', 'case $x in',
+            "  *'<!--'*) x=${x%%'<!--'*} ;;", 'esac', '```', '',
+            '## After the bash fence', '',
+            '~~~~text', '<!-- a tilde fence of four', '~~~', '# still code', '~~~~', '',
+            '## After the tilde fence', '',
+            '````markdown', '```', '<!--', '# still code', '````', '',
+            '## After the long fence', '',
+            '<!--', '## Commented out', '-->', '',
+            '## Tail <!-- inline note --> end', '',
+            '<!-- a later comment that once closed the code-block opener -->', '',
+            '## Last', '',
+            '<!-- an opener with no closer after it stays text', '',
+            '## Final', ''))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'fixture.md'
+            path.write_text(text)
+            result = subprocess.run(['bash', '-c', function + '\nheading_slugs "$1"',
+                                     'anchor-test', str(path)], cwd=vb.ROOT,
+                                    capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(),
+                         ['fixture', 'after-the-bash-fence', 'after-the-tilde-fence',
+                          'after-the-long-fence', 'tail--end', 'last', 'final'])
+
 
 if __name__ == '__main__':
     unittest.main()
