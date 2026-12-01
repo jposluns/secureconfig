@@ -137,9 +137,9 @@ REASONED: source limits and guide advice for the API probes below; no live n8n d
 # A later review that day ran the form with that check, whose three host parts lowercased the host with tr before refusing those names, through bash -n and ShellCheck 0.11.0 and whole against stubs with no network, with ss present and passing, present and failing, and missing.
 # The gate suite's bash -n and ShellCheck 0.11.0 passes covered the next form, which preceded the curl guards and on 2026-11-01 also passed bash -n and ShellCheck 0.11.0 and ran whole against stubs with no network: each host part refused those names in lower, upper and mixed case, also with tr absent, and under dash refused every host with status 2.
 # A later form added a command -v curl guard to each host part, which refuses that part with status 2 and no curl call when curl is not installed; none of those checks was re-run on that form.
-# The current form also records a keyless 2xx as a finding whatever curl's exit status; on 2026-11-29 it passed bash -n and ShellCheck 0.11.0 and ran whole against stub curl and ss with no network.
+# The form after that also records a keyless 2xx as a finding whatever curl's exit status; on 2026-11-29 it passed bash -n and ShellCheck 0.11.0 and ran whole against stub curl and ss with no network.
 # In those runs keyless 401 with keyed 200 exited 0; keyless 200 exited 1 with curl exit 0 or 28, also with a keyed exit 7, and keyless 204 with curl exit 18 exited 1.
-# Keyless 000 with keyed 000, keyless 403 with keyed 401, and keyless 500 exited 3; unsubstituted set -- values or a missing curl exited 2. The previous form exited 3 for each keyless 2xx with a nonzero curl exit.
+# Keyless 000 with keyed 000, keyless 403 with keyed 401, and keyless 500 exited 3; unsubstituted set -- values or a missing curl exited 2. The previous form exited 3 for each keyless 2xx with a nonzero curl exit. The current form also has each host part refuse a host name that holds a non-ASCII character with status 2 before any curl call; no run of it is recorded here.
 # Owner setup must be COMPLETE before the instance is public: the pinned owner setup handler
 # skips authentication and issues an owner session cookie. Confirm the owner exists; do NOT POST
 # owner-creation data to a live instance as a "test".
@@ -161,6 +161,11 @@ REASONED: source limits and guide advice for the API probes below; no live n8n d
     [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
     shift
     [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+    case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+      a) ;;
+      n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+      *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+    esac
     case "$1" in
       ""|*REPLACE_WITH_*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute your public host name (no scheme, user name, port, path, query, fragment, percent sign or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
     esac
@@ -186,6 +191,11 @@ REASONED: source limits and guide advice for the API probes below; no live n8n d
     [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
     shift
     [ "$#" -eq 2 ] || { echo "the set -- line needs exactly 2 values; not probing"; exit 2; }
+    case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+      a) ;;
+      n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+      *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+    esac
     case "$1" in
       ""|*REPLACE_WITH_*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute your public host name (no scheme, user name, port, path, query, fragment, percent sign or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
     esac
@@ -194,6 +204,7 @@ REASONED: source limits and guide advice for the API probes below; no live n8n d
       example.com|example.net|example.org|*.example.com|*.example.net|*.example.org) echo "example.com, example.net, example.org and their subdomains are not your deployment: substitute your own host name on the set -- line above; not probing"; exit 2 ;;
     esac
     shopt -u nocasematch   # every match below compares letter case exactly again
+    # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the n8n API key, value 2, a token that its own two cases check for the placeholder, emptiness and control characters and that reaches curl only on stdin as an X-N8N-API-KEY header through -H @-, never in a host name or URL
     case "$2" in *REPLACE_WITH_*|"") echo "substitute the API key on the set -- line above; not probing"; exit 2 ;; esac
     case "$2" in *[[:cntrl:]]*) echo "the API key must be one line with no control characters; not probing"; exit 2 ;; esac
     command -v curl >/dev/null || { echo "curl is not installed here; not probing"; exit 2; }   # a missing curl refuses this part with status 2, ranked as above
@@ -235,6 +246,11 @@ REASONED: source limits and guide advice for the API probes below; no live n8n d
     [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
     shift
     [ "$#" -eq 2 ] || { echo "the set -- line needs exactly 2 values; not probing"; exit 2; }
+    case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+      a) ;;
+      n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+      *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+    esac
     case "$1" in
       ""|*REPLACE_WITH_*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute your public host name (no scheme, user name, port, path, query, fragment, percent sign or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
     esac
@@ -243,6 +259,7 @@ REASONED: source limits and guide advice for the API probes below; no live n8n d
       example.com|example.net|example.org|*.example.com|*.example.net|*.example.org) echo "example.com, example.net, example.org and their subdomains are not your deployment: substitute your own host name on the set -- line above; not probing"; exit 2 ;;
     esac
     shopt -u nocasematch   # every match below compares letter case exactly again
+    # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the webhook path, value 2, a path that its own case checks for the placeholder and emptiness and that goes only into the probe URL's path, after the literal /webhook/ that follows the host name, never in a host name
     case "$2" in *REPLACE_WITH_*|"") echo "substitute the webhook path on the set -- line above; not probing"; exit 2 ;; esac
     command -v curl >/dev/null || { echo "curl is not installed here; not probing"; exit 2; }   # a missing curl refuses this part with status 2, ranked as above
     set -- "$1" "$2" "$(if curl -q -g -sS --noproxy '*' --connect-timeout 5 --max-time 10 -o /dev/null -w 'no-cred=%{http_code} exit=%{exitcode}\n' -X POST "https://$1/webhook/$2"; then printf '\n0'; else printf '\n%s' "$?"; fi)"
@@ -562,7 +579,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-07",
   "documentation_checked": "2026-10",
-  "body_sha256": "b5afbab30847f7eab809e86104e8057e06f62f5f58f4b881f1a8e435df05baf5",
+  "body_sha256": "be4d23db50ef379552471b88d82ba8378090cc003209bb852c6dd38d30a6de90",
   "components": {
     "server": {
       "name": "n8n listener source",
