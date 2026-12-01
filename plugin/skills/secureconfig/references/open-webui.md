@@ -208,6 +208,11 @@ The native password-signin limiter is **15 attempts per 180 seconds per email ad
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "provide exactly one HTTPS origin; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the origin holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|""|*[[:cntrl:]]*)
       echo "substitute your HTTPS origin inside the quotes; not probing"; exit 2 ;;
@@ -270,6 +275,11 @@ The native password-signin limiter is **15 attempts per 180 seconds per email ad
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "provide exactly one host address; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the address holds a non-ASCII character: give an ASCII IP address or the host's punycode (xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|""|*[[:cntrl:]]*)
       echo "substitute the actual host address inside the quotes; not probing"; exit 2 ;;
@@ -305,6 +315,27 @@ The native password-signin limiter is **15 attempts per 180 seconds per email ad
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 4 ] || { echo "provide endpoint, method, header file and body file; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the request method, value 2, which must be GET, POST, DELETE or UPLOAD and only selects the curl branch below
+  case "$2" in
+    *REPLACE_WITH_*)
+      echo "substitute every placeholder inside the quotes; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the header file, value 3, a local path that curl reads only as the -H @file header source
+  case "$3" in
+    *REPLACE_WITH_*)
+      echo "substitute every placeholder inside the quotes; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the body file, value 4, a local path that curl reads only as the --data-binary @file body or the -F file=@ upload
+  case "$4" in
+    *REPLACE_WITH_*)
+      echo "substitute every placeholder inside the quotes; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this case checks all four values joined; the endpoint URL, value 1, passes the non-ASCII guard above, and the method, header file and body file, values 2 to 4, are waived above
   case "|$1|$2|$3|$4|" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|*'||'*|*[[:cntrl:]]*)
       echo "substitute every placeholder inside the quotes; not probing"; exit 2 ;;
@@ -534,7 +565,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-27",
   "documentation_checked": "2026-09",
-  "body_sha256": "bd837562596dd63c60e260027b6c4cf2978f3b00a3745afaee78c8de47668f09",
+  "body_sha256": "c5e158a5c4a4bbff64c1b43ca4c6bda56db3bebad0c08fefc17e031a2d0eec45",
   "components": {
     "webui": {
       "name": "Open WebUI",

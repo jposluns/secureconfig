@@ -268,6 +268,7 @@ REASONED: No OpenClaw Gateway runs here. The first probe checks TLS and the alwa
     echo "the set -- line needs exactly 2 values; not probing"; exit 2
   fi
   for arg in "$@"; do
+    # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this loop checks both values in turn; the URL, value 1, becomes base, which passes the non-ASCII guard below before any probe
     case "$arg" in
       *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"")
         echo "substitute every placeholder inside the quotes; not probing"; exit 2 ;;
@@ -277,6 +278,11 @@ REASONED: No OpenClaw Gateway runs here. The first probe checks TLS and the alwa
   done
   base=$1
   ca=$2
+  case "$(LC_ALL=C; case "$base" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$base" in
     https://*) ;;
     *) echo "an https:// base URL is required so no secret is sent in plaintext; not probing"; exit 2 ;;
@@ -327,6 +333,7 @@ REASONED: No OpenClaw Gateway runs here. Export `OPENCLAW_GATEWAY_TOKEN` in this
     echo "the set -- line needs exactly 2 values; not probing"; exit 2
   fi
   for arg in "$@"; do
+    # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this loop checks both values in turn; the URL, value 1, becomes base, which passes the non-ASCII guard below before any probe
     case "$arg" in
       *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"")
         echo "substitute every placeholder inside the quotes; not probing"; exit 2 ;;
@@ -336,6 +343,11 @@ REASONED: No OpenClaw Gateway runs here. Export `OPENCLAW_GATEWAY_TOKEN` in this
   done
   base=$1
   ca=$2
+  case "$(LC_ALL=C; case "$base" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$base" in
     https://*) ;;
     *) echo "an https:// base URL is required; not probing"; exit 2 ;;
@@ -388,6 +400,7 @@ REASONED: No OpenClaw Gateway runs here. For the origin check, a fixed non-loopb
     echo "the set -- line needs exactly 2 values; not probing"; exit 2
   fi
   for arg in "$@"; do
+    # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this loop checks both values in turn; the URL, value 1, becomes base, which passes the non-ASCII guard below before any probe
     case "$arg" in
       *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"")
         echo "substitute every placeholder inside the quotes; not probing"; exit 2 ;;
@@ -397,6 +410,11 @@ REASONED: No OpenClaw Gateway runs here. For the origin check, a fixed non-loopb
   done
   base=$1
   ca=$2
+  case "$(LC_ALL=C; case "$base" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$base" in
     https://*) ;;
     *) echo "an https:// base URL is required; not probing"; exit 2 ;;
@@ -528,7 +546,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-09",
   "documentation_checked": "2026-11",
-  "body_sha256": "104b488df3f27e73893a88da1f17271cd84118a05db48bec3a8c574de4c50dbc",
+  "body_sha256": "648fb7510f1d55ba12c2cd3596e467b9f36cb9ff175ab526faff8fbbc1bb5df0",
   "components": {
     "openclaw": {
       "name": "OpenClaw",
