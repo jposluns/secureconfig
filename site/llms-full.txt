@@ -523,7 +523,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Let's Encrypt documentation (no recorded version), Certbot reconfigure minimum 2.3.0, acme.sh 3.1.7, Certbot user guide and source v2.3.0, Certbot Cloudflare DNS plugin v2.3.0, Caddy automatic HTTPS v2.11.4, certmagic ACME implementation v0.25.3, and Traefik ACME documentation v3.5, plus 7 more recorded bases; 2 further sources carry no recorded version. Metadata reviewed 2026-11-25; documentation checked September 2026. The guide records 38 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against Let's Encrypt documentation (no recorded version), Certbot reconfigure minimum 2.3.0, acme.sh 3.1.7, Certbot user guide and source v2.3.0, Certbot Cloudflare DNS plugin v2.3.0, Caddy automatic HTTPS v2.11.9, certmagic ACME implementation v0.25.6, and Traefik ACME documentation v3.5, plus 7 more recorded bases; 2 further sources carry no recorded version. Metadata reviewed 2026-12-01; documentation checked September 2026. The guide records 38 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -860,17 +860,17 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - BIND v9.20.24 `dig` `+short` prints every answer record, aliases included (checked November 2026): https://gitlab.isc.org/isc-projects/bind9/-/blob/v9.20.24/bin/dig/dig.c#L586-L630
 - BIND v9.20.24 CAA text form prints the value as a quoted string (checked November 2026): https://gitlab.isc.org/isc-projects/bind9/-/blob/v9.20.24/lib/dns/rdata/generic/caa_257.c#L331-L362
 - BIND v9.20.24 quoted-string text form escapes a byte below 0x20 or from 0x7f as a backslash and three decimal digits, and a double quote or backslash with a backslash (checked November 2026): https://gitlab.isc.org/isc-projects/bind9/-/blob/v9.20.24/lib/dns/rdata.c#L1886-L1944
-- Caddy v2.11.4 automatic certificate acquisition and renewal (checked October 2026): https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddyhttp/autohttps.go#L62-L63
-- Caddy v2.11.4 ACME TLS-ALPN challenge settings (checked October 2026): https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddytls/acmeissuer.go#L280-L296
-- Caddy v2.11.4 builds its ACME issuer template at provisioning (checked October 2026): https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddytls/acmeissuer.go#L245-L249
-- Caddy v2.11.4 passes its ACME issuer template to certmagic (checked October 2026): https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddytls/acmeissuer.go#L321-L328
-- Caddy v2.11.4 pins certmagic v0.25.3 (checked October 2026): https://github.com/caddyserver/caddy/blob/v2.11.4/go.mod#L12-L12
-- certmagic v0.25.3 TLS-ALPN-01 solver selection (checked October 2026): https://github.com/caddyserver/certmagic/blob/v0.25.3/acmeclient.go#L188-L226
-- certmagic v0.25.3 TLS-ALPN challenge listener port (checked October 2026): https://github.com/caddyserver/certmagic/blob/v0.25.3/acmeclient.go#L304-L313
-- certmagic v0.25.3 alternate TLS-ALPN port forwarding (checked October 2026): https://github.com/caddyserver/certmagic/blob/v0.25.3/acmeissuer.go#L116-L120
-- certmagic v0.25.3 issuer defaults for the DNS-01 solver and TLS-ALPN setting (checked October 2026): https://github.com/caddyserver/certmagic/blob/v0.25.3/acmeissuer.go#L222-L236
-- certmagic v0.25.3 TLS-ALPN challenge port 443 (checked October 2026): https://github.com/caddyserver/certmagic/blob/v0.25.3/certmagic.go#L473-L475
-- certmagic v0.25.3 `DefaultACME` values (checked October 2026): https://github.com/caddyserver/certmagic/blob/v0.25.3/acmeissuer.go#L647-L654
+- Caddy v2.11.9 automatic certificate acquisition and renewal (checked December 2026): https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddyhttp/autohttps.go#L62-L63
+- Caddy v2.11.9 ACME TLS-ALPN challenge settings (checked December 2026): https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddytls/acmeissuer.go#L284-L300
+- Caddy v2.11.9 builds its ACME issuer template at provisioning (checked December 2026): https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddytls/acmeissuer.go#L246-L250
+- Caddy v2.11.9 passes its ACME issuer template to certmagic (checked December 2026): https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddytls/acmeissuer.go#L325-L332
+- Caddy v2.11.9 pins certmagic v0.25.6 (checked December 2026): https://github.com/caddyserver/caddy/blob/v2.11.9/go.mod#L13-L13
+- certmagic v0.25.6 TLS-ALPN-01 solver selection (checked December 2026): https://github.com/caddyserver/certmagic/blob/v0.25.6/acmeclient.go#L188-L226
+- certmagic v0.25.6 TLS-ALPN challenge listener port (checked December 2026): https://github.com/caddyserver/certmagic/blob/v0.25.6/acmeclient.go#L304-L313
+- certmagic v0.25.6 alternate TLS-ALPN port forwarding (checked December 2026): https://github.com/caddyserver/certmagic/blob/v0.25.6/acmeissuer.go#L116-L120
+- certmagic v0.25.6 issuer defaults for the DNS-01 solver and TLS-ALPN setting (checked December 2026): https://github.com/caddyserver/certmagic/blob/v0.25.6/acmeissuer.go#L222-L236
+- certmagic v0.25.6 TLS-ALPN challenge port 443 (checked December 2026): https://github.com/caddyserver/certmagic/blob/v0.25.6/certmagic.go#L473-L475
+- certmagic v0.25.6 `DefaultACME` values (checked December 2026): https://github.com/caddyserver/certmagic/blob/v0.25.6/acmeissuer.go#L647-L654
 - Traefik v3.5 ACME renewal and challenges (checked October 2026): https://doc.traefik.io/traefik/v3.5/reference/install-configuration/tls/certificate-resolvers/acme/
 - OpenSSL 3.0 `s_client` connection and certificate verification (checked October 2026): https://docs.openssl.org/3.0/man1/openssl-s_client/
 - OpenSSL 3.0 `x509` issuer and validity dates (checked October 2026): https://docs.openssl.org/3.0/man1/openssl-x509/
@@ -932,8 +932,8 @@ Components (recorded basis):
 - acme: acme.sh (3.1.7)
 - certbot-v230: Certbot user guide and source (v2.3.0)
 - certbot-dns-cloudflare-v230: Certbot Cloudflare DNS plugin (v2.3.0)
-- caddy: Caddy automatic HTTPS (v2.11.4)
-- certmagic: certmagic ACME implementation (v0.25.3)
+- caddy: Caddy automatic HTTPS (v2.11.9)
+- certmagic: certmagic ACME implementation (v0.25.6)
 - traefik: Traefik ACME documentation (v3.5)
 - cloudflare-origin-ca: Cloudflare Origin CA documentation (checked October 2026)
 - openssl-cli: OpenSSL certificate commands (3.0)
@@ -987,9 +987,9 @@ Claims (full source mapping in the JSON block below):
 ````json
 {
   "schema": 1,
-  "checked": "2026-11-25",
+  "checked": "2026-12-01",
   "documentation_checked": "2026-09",
-  "body_sha256": "f5a966eb22e0aef5bd5e4908c17250771efde52e3d350f179489cbba535db8c9",
+  "body_sha256": "8c12f98f1ec5b4d48446576421e70414477ae742f4748395acd7389138c4ef63",
   "components": {
     "le": {
       "name": "Let's Encrypt documentation",
@@ -1074,25 +1074,25 @@ Claims (full source mapping in the JSON block below):
     },
     "caddy": {
       "name": "Caddy automatic HTTPS",
-      "basis": "v2.11.4",
+      "basis": "v2.11.9",
       "sources": {
-        "s9683cb8d689f": "https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddyhttp/autohttps.go#L62-L63",
-        "s409f9221aec2": "https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddytls/acmeissuer.go#L280-L296",
-        "s80dbf0751153": "https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddytls/acmeissuer.go#L245-L249",
-        "s5216789c9341": "https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddytls/acmeissuer.go#L321-L328"
+        "s91380a4cf03d": "https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddyhttp/autohttps.go#L62-L63",
+        "s6030d05de09b": "https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddytls/acmeissuer.go#L284-L300",
+        "sa9382e853a50": "https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddytls/acmeissuer.go#L246-L250",
+        "sce1305863b31": "https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddytls/acmeissuer.go#L325-L332"
       }
     },
     "certmagic": {
       "name": "certmagic ACME implementation",
-      "basis": "v0.25.3",
+      "basis": "v0.25.6",
       "sources": {
-        "s61e3cba719df": "https://github.com/caddyserver/caddy/blob/v2.11.4/go.mod#L12-L12",
-        "s8782e006523b": "https://github.com/caddyserver/certmagic/blob/v0.25.3/acmeclient.go#L188-L226",
-        "s465c4ddcc92f": "https://github.com/caddyserver/certmagic/blob/v0.25.3/acmeclient.go#L304-L313",
-        "sc1e2ddefe5ed": "https://github.com/caddyserver/certmagic/blob/v0.25.3/acmeissuer.go#L116-L120",
-        "sd423f53faa1a": "https://github.com/caddyserver/certmagic/blob/v0.25.3/acmeissuer.go#L222-L236",
-        "sf2fbc79f6542": "https://github.com/caddyserver/certmagic/blob/v0.25.3/certmagic.go#L473-L475",
-        "s1c3236df58b9": "https://github.com/caddyserver/certmagic/blob/v0.25.3/acmeissuer.go#L647-L654"
+        "sf3e999ef7371": "https://github.com/caddyserver/caddy/blob/v2.11.9/go.mod#L13-L13",
+        "s7505f2b8da0b": "https://github.com/caddyserver/certmagic/blob/v0.25.6/acmeclient.go#L188-L226",
+        "s1db66abdcaad": "https://github.com/caddyserver/certmagic/blob/v0.25.6/acmeclient.go#L304-L313",
+        "s5e54c41f3272": "https://github.com/caddyserver/certmagic/blob/v0.25.6/acmeissuer.go#L116-L120",
+        "s4e14d06ca06d": "https://github.com/caddyserver/certmagic/blob/v0.25.6/acmeissuer.go#L222-L236",
+        "s5c569606e871": "https://github.com/caddyserver/certmagic/blob/v0.25.6/certmagic.go#L473-L475",
+        "sbd6600a3bab9": "https://github.com/caddyserver/certmagic/blob/v0.25.6/acmeissuer.go#L647-L654"
       }
     },
     "traefik": {
@@ -1180,7 +1180,7 @@ Claims (full source mapping in the JSON block below):
   "claims": {
     "public-trust": {"text": "ACME CAs such as Let's Encrypt and ZeroSSL issue free publicly trusted certificates; this guide advises preferring them for public DNS names, including private hosts using DNS-01.", "components": ["le", "zerossl"], "sources": ["le:s9ff2d787c618", "zerossl:s0504194a1b2c"], "status": "REASONED"},
     "http-challenge": {"text": "HTTP-01 needs a public A/AAAA or CNAME pointing to the server and inbound internet access to port 80.", "components": ["le"], "sources": ["le:s9ff2d787c618"], "status": "REASONED"},
-    "alpn-challenge": {"text": "TLS-ALPN-01 needs a public DNS record and inbound port 443; Caddy's ACME issuer enables the TLS-ALPN-01 solver when DNS-01 is not configured and TLS-ALPN-01 is not disabled, and can use an alternate local port if port 443 forwards to it; Traefik also uses TLS-ALPN-01.", "components": ["le", "caddy", "certmagic", "traefik"], "sources": ["le:s9ff2d787c618", "caddy:s409f9221aec2", "caddy:s80dbf0751153", "caddy:s5216789c9341", "certmagic:s61e3cba719df", "certmagic:s8782e006523b", "certmagic:s465c4ddcc92f", "certmagic:sc1e2ddefe5ed", "certmagic:sd423f53faa1a", "certmagic:sf2fbc79f6542", "certmagic:s1c3236df58b9", "traefik:s418a6b1ad09b"], "status": "REASONED"},
+    "alpn-challenge": {"text": "TLS-ALPN-01 needs a public DNS record and inbound port 443; Caddy's ACME issuer enables the TLS-ALPN-01 solver when DNS-01 is not configured and TLS-ALPN-01 is not disabled, and can use an alternate local port if port 443 forwards to it; Traefik also uses TLS-ALPN-01.", "components": ["le", "caddy", "certmagic", "traefik"], "sources": ["le:s9ff2d787c618", "caddy:s6030d05de09b", "caddy:sa9382e853a50", "caddy:sce1305863b31", "certmagic:sf3e999ef7371", "certmagic:s7505f2b8da0b", "certmagic:s1db66abdcaad", "certmagic:s5e54c41f3272", "certmagic:s4e14d06ca06d", "certmagic:s5c569606e871", "certmagic:sbd6600a3bab9", "traefik:s418a6b1ad09b"], "status": "REASONED"},
     "dns-challenge": {"text": "DNS-01 needs control of the challenge TXT record, no public address record or inbound port, and supports wildcards. Automated issuance and renewal need an automated way to update TXT records, and this guide advises a provider DNS plugin and scoped API credentials, while Certbot also supports manual DNS-01 and an authentication hook for automatic renewal.", "components": ["le", "certbot", "certbot-v230"], "sources": ["le:s9ff2d787c618", "certbot:s7b60a00cadf3", "certbot:s875be163b4c1", "certbot-v230:s55ec19f37395", "certbot-v230:s5bf4ff9fbe76"], "status": "REASONED"},
     "certbot-install": {"text": "Guide advice: install Certbot and nginx/Apache plugins from the distribution, or the classic snap with /usr/bin/certbot pointing to /snap/bin/certbot.", "components": ["certbot"], "sources": ["certbot:s44faaf4eb7d7"], "status": "REASONED"},
     "server-plugins": {"text": "certbot --nginx or --apache issues and installs certificates for the supplied domain names when the server is supported.", "components": ["certbot"], "sources": ["certbot:s44faaf4eb7d7"], "status": "REASONED"},
@@ -1202,7 +1202,7 @@ Claims (full source mapping in the JSON block below):
     "acme-default": {"text": "acme.sh 3.1.7 lists ZeroSSL as its default CA.", "components": ["acme"], "sources": ["acme:s30c55ec3e30b"], "status": "REASONED"},
     "acme-install": {"text": "acme.sh is a shell ACME client supporting many DNS providers; the guide recommends installation from a repository release instead of piping a download into a shell, and gives no acme.sh walk-through because it has no verified acme.sh command.", "components": ["acme"], "sources": ["acme:s1a766f6ce9c9"], "status": "REASONED"},
     "acme-eab-storage": {"text": "acme.sh 3.1.7 saves EAB credentials given at registration as CA_EAB_KEY_ID and CA_EAB_HMAC_KEY in its CA configuration file, which it creates with mode 600 when the file does not exist.", "components": ["acme"], "sources": ["acme:sef7cd897299d", "acme:s9e548be3349d", "acme:s792201671284", "acme:s40949c7c89ce"], "status": "REASONED"},
-    "server-automation": {"text": "This guide advises Caddy or Traefik for built-in issuance and renewal without an external client; it assesses them as the lowest-effort correct option for new deployments.", "components": ["le", "caddy", "traefik"], "sources": ["le:s9ff2d787c618", "caddy:s9683cb8d689f", "traefik:s418a6b1ad09b"], "status": "REASONED"},
+    "server-automation": {"text": "This guide advises Caddy or Traefik for built-in issuance and renewal without an external client; it assesses them as the lowest-effort correct option for new deployments.", "components": ["le", "caddy", "traefik"], "sources": ["le:s9ff2d787c618", "caddy:s91380a4cf03d", "traefik:s418a6b1ad09b"], "status": "REASONED"},
     "origin-certificates": {"text": "At the guide's October 2026 check, Cloudflare listed Origin CA certificates on its Free plan, which can change; it says they only encrypt traffic between Cloudflare and the origin, and that visitors may see untrusted certificate errors when Cloudflare is paused or proxying is disabled. This guide restricts their use to origins that receive traffic only through Cloudflare-proxied records.", "components": ["le", "cloudflare-origin-ca"], "sources": ["le:s9ff2d787c618", "cloudflare-origin-ca:s1e15de5c9f36"], "status": "REASONED"},
     "verify-inventory": {"text": "certbot certificates lists issued certificates and their expiry dates.", "components": ["certbot"], "sources": ["certbot:s44faaf4eb7d7"], "status": "REASONED", "verify": [1]},
     "verify-https": {"text": "Use the deployment's public hostname rather than example.com; curl HTTPS should succeed without -k.", "components": ["le", "curl-source"], "sources": ["le:s9ff2d787c618", "curl-source:s76f69702c9d5", "curl-source:s60820cd231e1"], "status": "REASONED", "verify": [1]},
@@ -15352,7 +15352,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Docker Engine minimum boundary 28.0, Moby Docker service unit v28.3.3, Docker firewalld reload fix 28.3.3, systemd unit ordering v262, Git ignore rules v2.49.0, PostgreSQL 17, Caddy v2.11.4, and nginx authentication source release-1.26.3, plus 3 more recorded bases; 8 further sources are pinned to a commit and 8 carry no recorded version. Metadata reviewed 2026-12-01; documentation checked September 2026. The guide records 27 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against Docker Engine minimum boundary 28.0, Moby Docker service unit v28.3.3, Docker firewalld reload fix 28.3.3, systemd unit ordering v262, Git ignore rules v2.49.0, PostgreSQL 17, Caddy v2.11.9, and nginx authentication source release-1.26.3, plus 3 more recorded bases; 8 further sources are pinned to a commit and 8 carry no recorded version. Metadata reviewed 2026-12-01; documentation checked September 2026. The guide records 27 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -15549,12 +15549,12 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Docker port publishing (with no host address, "the Docker daemon publishes ports to all host addresses (0.0.0.0 and [::])"): https://docs.docker.com/engine/network/port-publishing/
 - PostgreSQL 17 connection settings and default TCP port (checked October 2026): https://www.postgresql.org/docs/17/runtime-config-connection.html
 - Caddy image fba2853501d36e8a72f946ac8cb7ff64d07e48f2 data/config paths, exposed ports and Caddyfile command (checked October 2026). Item sources (checked October 2026): https://github.com/caddyserver/caddy-docker/blob/fba2853501d36e8a72f946ac8cb7ff64d07e48f2/2.11/alpine/Dockerfile#L44-L45, https://github.com/caddyserver/caddy-docker/blob/fba2853501d36e8a72f946ac8cb7ff64d07e48f2/2.11/alpine/Dockerfile#L56-L59, https://github.com/caddyserver/caddy-docker/blob/fba2853501d36e8a72f946ac8cb7ff64d07e48f2/2.11/alpine/Dockerfile#L63
-- Caddy v2.11.4 automatic certificate management and reverse_proxy syntax (checked October 2026): https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddyhttp/autohttps.go#L62-L67, https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddyhttp/reverseproxy/caddyfile.go#L60
-- Caddy v2.11.4 authentication handler and 401 rejection (checked October 2026): https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddyhttp/caddyauth/caddyauth.go#L84-L120
-- Caddy v2.11.4 basic-auth missing-credential path (checked October 2026): https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddyhttp/caddyauth/basicauth.go#L142-L163
-- Caddy v2.11.4 forward_auth accepted-response handler (checked October 2026): https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddyhttp/reverseproxy/forwardauth/caddyfile.go#L174-L194
-- Caddy v2.11.4 automatic redirect setup (checked October 2026): https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddyhttp/autohttps.go#L234-L240
-- Caddy v2.11.4 HTTPS redirect route (checked October 2026): https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddyhttp/autohttps.go#L544-L575
+- Caddy v2.11.9 automatic certificate management and reverse_proxy syntax (checked December 2026): https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddyhttp/autohttps.go#L62-L67, https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddyhttp/reverseproxy/caddyfile.go#L60
+- Caddy v2.11.9 authentication handler and 401 rejection (checked December 2026): https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddyhttp/caddyauth/caddyauth.go#L89-L173
+- Caddy v2.11.9 basic-auth missing-credential path (checked December 2026): https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddyhttp/caddyauth/basicauth.go#L143-L164
+- Caddy v2.11.9 forward_auth accepted-response handler (checked December 2026): https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddyhttp/reverseproxy/forwardauth/caddyfile.go#L178-L198
+- Caddy v2.11.9 automatic redirect setup (checked December 2026): https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddyhttp/autohttps.go#L234-L240
+- Caddy v2.11.9 HTTPS redirect route (checked December 2026): https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddyhttp/autohttps.go#L544-L575
 - nginx release-1.26.3 missing basic-auth credentials (checked October 2026): https://github.com/nginx/nginx/blob/release-1.26.3/src/http/modules/ngx_http_auth_basic_module.c#L122-L129
 - nginx release-1.26.3 basic-auth 401 challenge (checked October 2026): https://github.com/nginx/nginx/blob/release-1.26.3/src/http/modules/ngx_http_auth_basic_module.c#L317-L348
 - nginx release-1.26.3 auth_request status handling (checked October 2026): https://github.com/nginx/nginx/blob/release-1.26.3/src/http/modules/ngx_http_auth_request_module.c#L135-L182
@@ -15609,7 +15609,7 @@ Components (recorded basis):
 - git-ignore: Git ignore rules (v2.49.0)
 - postgresql: PostgreSQL (17)
 - caddy-image: Caddy image (fba2853501d36e8a72f946ac8cb7ff64d07e48f2)
-- caddy: Caddy (v2.11.4)
+- caddy: Caddy (v2.11.9)
 - nginx-auth: nginx authentication source (release-1.26.3)
 - traefik-auth: Traefik authentication source (v3.7.17)
 - cloudflare-access: Cloudflare Access documentation (c896795b8e8bab68d05ae78d64c9cbcda1fdb104)
@@ -15645,7 +15645,7 @@ Claims (full source mapping in the JSON block below):
 - workload (REASONED; compose, docker-workload): Guide advice: use non-root Dockerfile USER, drop capabilities, use no-new-privileges and a read-only root filesystem, never mount Docker's socket. Docker documents option names, that only trusted users should control the daemon and that Unix permissions can limit socket access; guide assessments: with non-root USER a compromised app is not container root; linked guide's hardening effects, mounted-socket path included.
 - database (REASONED; compose): Database TLS and authentication remain necessary for connections from outside the Compose network; database vendor sources are in linked guides.
 - verify-publish (REASONED; compose, engine): Compose ps is project-scoped; inventory every host container and TCP/UDP socket, including IPv6. Socket visibility alone does not prove reachability.
-- verify-redirect (REASONED; compose, caddy): Verify that HTTP redirects to HTTPS: Caddy v2.11.4 configures an automatic HTTPS redirect; as this guide's configuration-dependent expectation, nginx and Traefik require a configured redirect. This is an expectation, not an observed deployment result.
+- verify-redirect (REASONED; compose, caddy): Verify that HTTP redirects to HTTPS: Caddy v2.11.9 configures an automatic HTTPS redirect; as this guide's configuration-dependent expectation, nginx and Traefik require a configured redirect. This is an expectation, not an observed deployment result.
 - verify-auth (REASONED; compose, caddy, nginx-auth, traefik-auth, authelia-proxy, cloudflare-access): Verify unauthenticated HTTPS /api rejection with printed status and redirect location; the probe fails on any 2xx. A 3xx passes only for the gate's own login portal, never the app's login; verify authorized success separately. Caddy basic auth and nginx auth_basic expect 401; Caddy forward_auth admits auth-service 2xx; the cited lines do not establish its rejection status. nginx auth_request returns 401/403; the cited Authelia nginx config turns 401 into a portal 302. Traefik forwardAuth passes through a rejecting auth service's status, including a login redirect, except a sign-in URL's 302 for 401 or a response limit's 401; Traefik basicAuth's 401 is this guide's expectation because the cited code calls RequireAuth, whose response these lines do not show. Cloudflare Access's anonymous 302 login redirect is this guide's assessment per cloudflare.md, not established by the cited Cloudflare lines.
 - verify-isolation (REASONED; engine): Guide advice: probe each restricted host address and publication from allowed/disallowed sources in both families; backend isolation must coexist with proxy reachability.
 - firewalld-reload (REASONED; reload, reload-advisory): Engine 28.2.x and 28.3.0 through 28.3.2 fail to restore container-address filtering after firewalld reload; 28.3.3 fixes CVE-2025-54388 (GHSA-x4rx-4gw3-53p4).
@@ -15657,7 +15657,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-12-01",
   "documentation_checked": "2026-09",
-  "body_sha256": "af133f0ddcd7cb55bfd7a132d15675924f540c7642b9ba7415a028c0de3efa72",
+  "body_sha256": "4bef5c73f7f3dae6cf110ec9493b2450581e02e1d5a4dd2b6700e0a802fee8bc",
   "components": {
     "boundary": {
       "name": "Docker Engine minimum boundary",
@@ -15790,15 +15790,15 @@ Claims (full source mapping in the JSON block below):
     },
     "caddy": {
       "name": "Caddy",
-      "basis": "v2.11.4",
+      "basis": "v2.11.9",
       "sources": {
-        "s5520ee906a7f": "https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddyhttp/autohttps.go#L62-L67",
-        "sfa5c7dc047dc": "https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddyhttp/reverseproxy/caddyfile.go#L60",
-        "s32fb97ff942b": "https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddyhttp/caddyauth/caddyauth.go#L84-L120",
-        "sd698097c71f4": "https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddyhttp/caddyauth/basicauth.go#L142-L163",
-        "s87dc43d9819d": "https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddyhttp/reverseproxy/forwardauth/caddyfile.go#L174-L194",
-        "sd267d297d661": "https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddyhttp/autohttps.go#L234-L240",
-        "s32a5119bce5b": "https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddyhttp/autohttps.go#L544-L575"
+        "s6a658f442c21": "https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddyhttp/autohttps.go#L62-L67",
+        "s0759ec63fe38": "https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddyhttp/reverseproxy/caddyfile.go#L60",
+        "s304f78c9dab1": "https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddyhttp/caddyauth/caddyauth.go#L89-L173",
+        "s2b45e0b3bdd6": "https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddyhttp/caddyauth/basicauth.go#L143-L164",
+        "se17ed4755fe4": "https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddyhttp/reverseproxy/forwardauth/caddyfile.go#L178-L198",
+        "sc85f9bf48f33": "https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddyhttp/autohttps.go#L234-L240",
+        "s1fdd4c0b5054": "https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddyhttp/autohttps.go#L544-L575"
       }
     },
     "nginx-auth": {
@@ -15906,16 +15906,16 @@ Claims (full source mapping in the JSON block below):
     "ipv6": {"text": "As this guide's reasoning, native IPv6 forwarding needs ip6tables; Docker documents IPv6-to-IPv4 userland-proxy mapping when no host IP is given, the bridge is IPv4-only and `--userland-proxy=true` (the default), and places DOCKER-USER in FORWARD. As this guide's reasoning, the proxy path terminates on host INPUT and bypasses DOCKER-USER.", "components": ["engine", "engine-pinned"], "sources": ["engine:s2fecb6db5480", "engine:s1e53417c513d", "engine-pinned:sd22373a822c3", "engine-pinned:s024cfadb4bb8", "engine-pinned:s1c82ff316a7e"], "status": "REASONED"},
     "proxy-path": {"text": "Close the userland-proxy path with an explicit publish address, disabled userland proxy or IPv6 INPUT restrictions; test both address families and sources. Docker documents the explicit-address option and conditional userland-proxy mapping; the INPUT restriction and probes are this guide's reasoning and advice.", "components": ["engine", "engine-pinned"], "sources": ["engine:s1e53417c513d", "engine:s2fecb6db5480", "engine-pinned:sb3dacfbaf7e1", "engine-pinned:s1c82ff316a7e", "engine-pinned:s024cfadb4bb8"], "status": "REASONED"},
     "persistence": {"text": "As this guide's advice, persist only DOCKER-USER rules after Docker startup, avoiding blanket dynamic-chain saves. Moby identifies docker.service and systemd documents After= ordering; as this guide's assessment, rule non-persistence, the boot-time gap, what iptables-persistent captures and its potential to break container networking have no direct source here.", "components": ["engine", "engine-pinned", "moby-unit", "systemd-unit"], "sources": ["engine:s351180c6678f", "engine:s2fecb6db5480", "engine-pinned:sc244607b20e4", "engine-pinned:s024cfadb4bb8", "moby-unit:s6aa0d2fb34cf", "systemd-unit:s71dce3a476cd"], "status": "REASONED"},
-    "tls": {"text": "Example caddy:2 publishes 80:80 and 443:443, mounts Caddyfile read-only and persists data/config, proxying app:3000 with automatic certificates.", "components": ["compose", "caddy-image", "caddy"], "sources": ["compose:sae565a19136c", "caddy-image:sbbb7746f7545", "caddy-image:sb126b380b9cf", "caddy-image:seea3a2adc92a", "caddy:s5520ee906a7f", "caddy:sfa5c7dc047dc"], "status": "REASONED"},
+    "tls": {"text": "Example caddy:2 publishes 80:80 and 443:443, mounts Caddyfile read-only and persists data/config, proxying app:3000 with automatic certificates.", "components": ["compose", "caddy-image", "caddy"], "sources": ["compose:sae565a19136c", "caddy-image:sbbb7746f7545", "caddy-image:sb126b380b9cf", "caddy-image:seea3a2adc92a", "caddy:s6a658f442c21", "caddy:s0759ec63fe38"], "status": "REASONED"},
     "alternate-entry": {"text": "As this guide's advice, hosts with no inbound ports and a domain they can put on Cloudflare use a cloudflared container, while hosts with no domain at all use Tailscale or internal self-signed TLS. Cloudflare documents a tunnel daemon that needs no firewall openings, a container image, an HTTPS origin service URL and a domain prerequisite; Docker documents Compose service-name lookup. The http://app:3000 origin target on a shared Compose network is this guide's inference, not shown literally by the cited Cloudflare lines. The tunnel-token setup is not shown here; the Tailscale and OpenSSL references are rolling, and the self-signed fallback remains this guide's advice.", "components": ["compose", "cloudflared-image", "cloudflare-tunnel", "compose-pinned", "tailscale-entry", "self-signed-entry"], "sources": ["compose:sae565a19136c", "cloudflared-image:se79f4a693e7a", "cloudflared-image:s8b0cac0c9e3c", "cloudflared-image:s5c722efb03b3", "cloudflare-tunnel:s253af0f0386c", "cloudflare-tunnel:sbd8e87e6c172", "compose-pinned:seb7ab83ee20e", "tailscale-entry:s5b9a9b15ae80", "tailscale-entry:s43c0c1d7112d", "self-signed-entry:s211b1e6e4aa4"], "status": "REASONED"},
-    "auth": {"text": "As this guide's assessment, proxy auth and human MFA supplement application login. Caddy and nginx basic auth reject missing credentials; nginx auth_request returns 401/403; Traefik basicAuth calls RequireAuth; forwardAuth passes through non-2xx except a sign-in URL's 302 for 401 or a response limit's 401. Cloudflare Access can require MFA; Authelia can sit behind the proxy. Require MFA in the governing policy or portal; as this guide's assessment, basic auth alone is single-factor. These lines do not establish Caddy forward_auth rejection, exact Traefik basicAuth or anonymous Cloudflare Access statuses.", "components": ["compose", "caddy", "nginx-auth", "traefik-auth", "cloudflare-access", "authelia-proxy"], "sources": ["compose:sae565a19136c", "caddy:s32fb97ff942b", "caddy:sd698097c71f4", "caddy:s87dc43d9819d", "nginx-auth:s44cecab17a23", "nginx-auth:s91b029555086", "nginx-auth:s3df6e64cd6a3", "traefik-auth:s47f86b3ccaea", "traefik-auth:sa53c96ea93cd", "traefik-auth:s83036707d384", "traefik-auth:s7890faa72136", "traefik-auth:s7220cc64c07b", "traefik-auth:s8ce0d4bbe3aa", "cloudflare-access:s6f6104362214", "cloudflare-access:s7cafe1b17afd", "authelia-proxy:s5ca02c783843"], "status": "REASONED"},
+    "auth": {"text": "As this guide's assessment, proxy auth and human MFA supplement application login. Caddy and nginx basic auth reject missing credentials; nginx auth_request returns 401/403; Traefik basicAuth calls RequireAuth; forwardAuth passes through non-2xx except a sign-in URL's 302 for 401 or a response limit's 401. Cloudflare Access can require MFA; Authelia can sit behind the proxy. Require MFA in the governing policy or portal; as this guide's assessment, basic auth alone is single-factor. These lines do not establish Caddy forward_auth rejection, exact Traefik basicAuth or anonymous Cloudflare Access statuses.", "components": ["compose", "caddy", "nginx-auth", "traefik-auth", "cloudflare-access", "authelia-proxy"], "sources": ["compose:sae565a19136c", "caddy:s304f78c9dab1", "caddy:s2b45e0b3bdd6", "caddy:se17ed4755fe4", "nginx-auth:s44cecab17a23", "nginx-auth:s91b029555086", "nginx-auth:s3df6e64cd6a3", "traefik-auth:s47f86b3ccaea", "traefik-auth:sa53c96ea93cd", "traefik-auth:s83036707d384", "traefik-auth:s7890faa72136", "traefik-auth:s7220cc64c07b", "traefik-auth:s8ce0d4bbe3aa", "cloudflare-access:s6f6104362214", "cloudflare-access:s7cafe1b17afd", "authelia-proxy:s5ca02c783843"], "status": "REASONED"},
     "secrets": {"text": "Use runtime env files (guide advice; weaker: guide assessment), Compose secrets (Linux only) or Swarm secrets (swarm services only). Guide advice: keep .env in .gitignore (untracked files only); untrack if tracked. No Dockerfile ENV/ARG secrets; use temporary build secret mounts. Guide assessment: never bake/copy/print secrets into images; history source does not establish that every argument value is shown.", "components": ["compose", "docker-build", "docker-secrets", "git-ignore"], "sources": ["compose:sae565a19136c", "docker-build:sd8afa286c173", "docker-build:s07e00829f121", "docker-build:s6283b172a5c6", "docker-secrets:s81d857265c7c", "docker-secrets:sd9dc0a9c4c0d", "docker-secrets:sb9dd4c26439c", "docker-secrets:sb412f7379ceb", "docker-secrets:s65e97e494341", "docker-secrets:s04a382307f48", "docker-secrets:s05ba8904bab4", "docker-secrets:s9c3b613c7e5a", "git-ignore:s5f377f0fdbd8"], "status": "REASONED"},
     "env-git": {"text": "As this guide's advice, keep `.env` in `.gitignore` and untrack it if already tracked; Git ignores matching untracked files but not tracked files, and `git rm --cached` removes paths only from the index, leaving working tree files alone. As this guide's advice, rotate any secret ever committed; as this guide's reasoning, untracking does not remove it from earlier commits.", "components": ["git-ignore"], "sources": ["git-ignore:s5f377f0fdbd8", "git-ignore:sa05912acacd1"], "status": "REASONED"},
     "workload": {"text": "Guide advice: use non-root Dockerfile USER, drop capabilities, use no-new-privileges and a read-only root filesystem, never mount Docker's socket. Docker documents option names, that only trusted users should control the daemon and that Unix permissions can limit socket access; guide assessments: with non-root USER a compromised app is not container root; linked guide's hardening effects, mounted-socket path included.", "components": ["compose", "docker-workload"], "sources": ["compose:sae565a19136c", "docker-workload:s2fa3b3cd70e6", "docker-workload:s8000f273883e", "docker-workload:sb94d21792cd4", "docker-workload:s28ce092b2589", "docker-workload:s738280652c95", "docker-workload:secebea1a69ab"], "status": "REASONED"},
     "database": {"text": "Database TLS and authentication remain necessary for connections from outside the Compose network; database vendor sources are in linked guides.", "components": ["compose"], "sources": ["compose:sae565a19136c"], "status": "REASONED"},
     "verify-publish": {"text": "Compose ps is project-scoped; inventory every host container and TCP/UDP socket, including IPv6. Socket visibility alone does not prove reachability.", "components": ["compose", "engine"], "sources": ["compose:sae565a19136c", "engine:s1e53417c513d"], "status": "REASONED", "verify": [1]},
-    "verify-redirect": {"text": "Verify that HTTP redirects to HTTPS: Caddy v2.11.4 configures an automatic HTTPS redirect; as this guide's configuration-dependent expectation, nginx and Traefik require a configured redirect. This is an expectation, not an observed deployment result.", "components": ["compose", "caddy"], "sources": ["compose:sae565a19136c", "caddy:sd267d297d661", "caddy:s32a5119bce5b"], "status": "REASONED", "verify": [1]},
-    "verify-auth": {"text": "Verify unauthenticated HTTPS /api rejection with printed status and redirect location; the probe fails on any 2xx. A 3xx passes only for the gate's own login portal, never the app's login; verify authorized success separately. Caddy basic auth and nginx auth_basic expect 401; Caddy forward_auth admits auth-service 2xx; the cited lines do not establish its rejection status. nginx auth_request returns 401/403; the cited Authelia nginx config turns 401 into a portal 302. Traefik forwardAuth passes through a rejecting auth service's status, including a login redirect, except a sign-in URL's 302 for 401 or a response limit's 401; Traefik basicAuth's 401 is this guide's expectation because the cited code calls RequireAuth, whose response these lines do not show. Cloudflare Access's anonymous 302 login redirect is this guide's assessment per cloudflare.md, not established by the cited Cloudflare lines.", "components": ["compose", "caddy", "nginx-auth", "traefik-auth", "authelia-proxy", "cloudflare-access"], "sources": ["compose:sae565a19136c", "caddy:s32fb97ff942b", "caddy:sd698097c71f4", "caddy:s87dc43d9819d", "nginx-auth:s44cecab17a23", "nginx-auth:s91b029555086", "nginx-auth:s3df6e64cd6a3", "traefik-auth:s47f86b3ccaea", "traefik-auth:sa53c96ea93cd", "traefik-auth:s83036707d384", "traefik-auth:s7890faa72136", "traefik-auth:s7220cc64c07b", "traefik-auth:s8ce0d4bbe3aa", "authelia-proxy:s31a83fce2b6e", "cloudflare-access:s7cafe1b17afd"], "status": "REASONED", "verify": [1]},
+    "verify-redirect": {"text": "Verify that HTTP redirects to HTTPS: Caddy v2.11.9 configures an automatic HTTPS redirect; as this guide's configuration-dependent expectation, nginx and Traefik require a configured redirect. This is an expectation, not an observed deployment result.", "components": ["compose", "caddy"], "sources": ["compose:sae565a19136c", "caddy:sc85f9bf48f33", "caddy:s1fdd4c0b5054"], "status": "REASONED", "verify": [1]},
+    "verify-auth": {"text": "Verify unauthenticated HTTPS /api rejection with printed status and redirect location; the probe fails on any 2xx. A 3xx passes only for the gate's own login portal, never the app's login; verify authorized success separately. Caddy basic auth and nginx auth_basic expect 401; Caddy forward_auth admits auth-service 2xx; the cited lines do not establish its rejection status. nginx auth_request returns 401/403; the cited Authelia nginx config turns 401 into a portal 302. Traefik forwardAuth passes through a rejecting auth service's status, including a login redirect, except a sign-in URL's 302 for 401 or a response limit's 401; Traefik basicAuth's 401 is this guide's expectation because the cited code calls RequireAuth, whose response these lines do not show. Cloudflare Access's anonymous 302 login redirect is this guide's assessment per cloudflare.md, not established by the cited Cloudflare lines.", "components": ["compose", "caddy", "nginx-auth", "traefik-auth", "authelia-proxy", "cloudflare-access"], "sources": ["compose:sae565a19136c", "caddy:s304f78c9dab1", "caddy:s2b45e0b3bdd6", "caddy:se17ed4755fe4", "nginx-auth:s44cecab17a23", "nginx-auth:s91b029555086", "nginx-auth:s3df6e64cd6a3", "traefik-auth:s47f86b3ccaea", "traefik-auth:sa53c96ea93cd", "traefik-auth:s83036707d384", "traefik-auth:s7890faa72136", "traefik-auth:s7220cc64c07b", "traefik-auth:s8ce0d4bbe3aa", "authelia-proxy:s31a83fce2b6e", "cloudflare-access:s7cafe1b17afd"], "status": "REASONED", "verify": [1]},
     "verify-isolation": {"text": "Guide advice: probe each restricted host address and publication from allowed/disallowed sources in both families; backend isolation must coexist with proxy reachability.", "components": ["engine"], "sources": ["engine:s351180c6678f", "engine:s2fecb6db5480", "engine:s1e53417c513d"], "status": "REASONED", "verify": [1]},
     "firewalld-reload": {"text": "Engine 28.2.x and 28.3.0 through 28.3.2 fail to restore container-address filtering after firewalld reload; 28.3.3 fixes CVE-2025-54388 (GHSA-x4rx-4gw3-53p4).", "components": ["reload", "reload-advisory"], "sources": ["reload:s567a65842b29", "reload-advisory:s424f3c4f8285", "reload:seaf4197aafaa"], "status": "REASONED"},
     "firewalld-scope": {"text": "The regression affects Linux Engine in the host network namespace with firewalld: routed remote hosts can reach published container ports, including loopback publications; unpublished ports stay filtered. Rootless Mode and Docker Desktop are unaffected.", "components": ["reload", "reload-advisory"], "sources": ["reload:s567a65842b29", "reload-advisory:s424f3c4f8285"], "status": "REASONED"},
@@ -60139,7 +60139,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against MLflow pinned source v3.16.1, MLflow security middleware minimum 3.5.0, Docker Engine loopback publication minimum 28.0.0, nginx proxy implementation release-1.28.0, Caddy reverse proxy parser v2.11.4, oauth2-proxy documentation v7.15.6, and Authelia source v4.39.28, plus 3 more recorded bases; 1 further source is pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-11-06; documentation checked September 2026. The guide records 32 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against MLflow pinned source v3.16.1, MLflow security middleware minimum 3.5.0, Docker Engine loopback publication minimum 28.0.0, nginx proxy implementation release-1.28.0, Caddy reverse proxy parser v2.11.9, oauth2-proxy documentation v7.15.6, and Authelia source v4.39.28, plus 3 more recorded bases; 1 further source is pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-12-01; documentation checked September 2026. The guide records 32 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -60455,7 +60455,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - MLflow v3.16.1 `--uvicorn-opts` forwarding to the default Uvicorn server (checked October 2026): [`--uvicorn-opts` option and `MLFLOW_UVICORN_OPTS`](https://github.com/mlflow/mlflow/blob/v3.16.1/mlflow/cli/__init__.py#L454-L459), [only one of `--gunicorn-opts`, `--waitress-opts` or `--uvicorn-opts`](https://github.com/mlflow/mlflow/blob/v3.16.1/mlflow/cli/__init__.py#L317-L325), [`--dev` refuses `--uvicorn-opts`](https://github.com/mlflow/mlflow/blob/v3.16.1/mlflow/cli/__init__.py#L602-L608), [Uvicorn unless gunicorn or waitress options are given](https://github.com/mlflow/mlflow/blob/v3.16.1/mlflow/server/__init__.py#L409-L411), [Uvicorn command selection](https://github.com/mlflow/mlflow/blob/v3.16.1/mlflow/server/__init__.py#L437-L441) and [`shlex.split` options placed after `-m uvicorn`](https://github.com/mlflow/mlflow/blob/v3.16.1/mlflow/server/__init__.py#L303-L327).
 - Uvicorn 0.54.0 `--ssl-keyfile` and `--ssl-certfile` HTTPS options (checked October 2026): [settings documentation](https://github.com/encode/uvicorn/blob/0.54.0/docs/settings.md#L128-L134) and [command-line option definitions](https://github.com/encode/uvicorn/blob/0.54.0/uvicorn/main.py#L310-L317).
 - nginx release-1.28.0 proxy directive registration (checked October 2026; `proxy_pass` takes one upstream argument): https://github.com/nginx/nginx/blob/release-1.28.0/src/http/modules/ngx_http_proxy_module.c#L305-L310
-- Caddy v2.11.4 `reverse_proxy` parser (checked October 2026): [directive registration](https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddyhttp/reverseproxy/caddyfile.go#L40) and [upstream syntax](https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddyhttp/reverseproxy/caddyfile.go#L58-L62).
+- Caddy v2.11.9 `reverse_proxy` parser (checked December 2026): [directive registration](https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddyhttp/reverseproxy/caddyfile.go#L40) and [upstream syntax](https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddyhttp/reverseproxy/caddyfile.go#L58-L62).
 - iproute2 v6.12.0 `ss` manual (checked October 2026): [numeric output](https://github.com/iproute2/iproute2/blob/v6.12.0/man/man8/ss.8#L33-L34), [listening sockets](https://github.com/iproute2/iproute2/blob/v6.12.0/man/man8/ss.8#L43-L44), [process display](https://github.com/iproute2/iproute2/blob/v6.12.0/man/man8/ss.8#L162-L163), and [TCP sockets](https://github.com/iproute2/iproute2/blob/v6.12.0/man/man8/ss.8#L374-L375).
 - MLflow v3.16.1 dotenv loader (checked October 2026): [existing-environment precedence](https://github.com/mlflow/mlflow/blob/v3.16.1/mlflow/cli/__init__.py#L85-L86) and [global eager `--env-file` option](https://github.com/mlflow/mlflow/blob/v3.16.1/mlflow/cli/__init__.py#L94-L105).
 - MLflow v3.16.1 tracking credential variables and the token comment; request-code precedence below qualifies that comment (checked October 2026): https://github.com/mlflow/mlflow/blob/v3.16.1/mlflow/environment_variables.py#L493-L503
@@ -60485,7 +60485,7 @@ Components (recorded basis):
 - docs: MLflow documentation (unknown)
 - docker: Docker Engine loopback publication minimum (28.0.0)
 - nginx: nginx proxy implementation (release-1.28.0)
-- caddy: Caddy reverse proxy parser (v2.11.4)
+- caddy: Caddy reverse proxy parser (v2.11.9)
 - cf-docs: Cloudflare documentation (c896795b8e8bab68d05ae78d64c9cbcda1fdb104)
 - oauth2-proxy-source: oauth2-proxy documentation (v7.15.6)
 - authelia-source: Authelia source (v4.39.28)
@@ -60531,9 +60531,9 @@ Claims (full source mapping in the JSON block below):
 ````json
 {
   "schema": 1,
-  "checked": "2026-11-06",
+  "checked": "2026-12-01",
   "documentation_checked": "2026-09",
-  "body_sha256": "103833c5a5d886f281cd2101c307d1465e06447ba1dc7ea8f27550481a7f5852",
+  "body_sha256": "3a925c912588e1eec5da51f744c2cbf490126cefc2dfde7d277c0fa26feeb6e6",
   "components": {
     "source": {
       "name": "MLflow pinned source",
@@ -60590,10 +60590,10 @@ Claims (full source mapping in the JSON block below):
     },
     "caddy": {
       "name": "Caddy reverse proxy parser",
-      "basis": "v2.11.4",
+      "basis": "v2.11.9",
       "sources": {
-        "s52039756d4f4": "https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddyhttp/reverseproxy/caddyfile.go#L40",
-        "s9dde4a2bda4c": "https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddyhttp/reverseproxy/caddyfile.go#L58-L62"
+        "seaf6114f3c02": "https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddyhttp/reverseproxy/caddyfile.go#L40",
+        "s389419ae1926": "https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddyhttp/reverseproxy/caddyfile.go#L58-L62"
       }
     },
     "cf-docs": {
@@ -60658,7 +60658,7 @@ Claims (full source mapping in the JSON block below):
     "host-allowlist": {"text": "Set --allowed-hosts mlflow.example.com for access beyond loopback, as the MLflow CLI reference advises; defaults admit localhost, 127.0.0.1, [::1], 0.0.0.0 and private ranges as Host headers, not client-source firewall rules.", "components": ["docs"], "sources": ["docs:s5b79d1871e0b", "docs:s2517159af609"], "status": "REASONED"},
     "cors": {"text": "Set --cors-allowed-origins https://mlflow.example.com for the intended browser origin.", "components": ["docs"], "sources": ["docs:s5b79d1871e0b", "docs:s2517159af609"], "status": "REASONED"},
     "middleware-disable": {"text": "Do not use --disable-security-middleware outside a test; the MLflow CLI reference says it should only be used for testing.", "components": ["docs"], "sources": ["docs:s5b79d1871e0b", "docs:s2517159af609"], "status": "REASONED"},
-    "tls": {"text": "There are no dedicated server TLS flags; MLflow v3.16.1 --uvicorn-opts can forward Uvicorn 0.54.0 --ssl-keyfile/--ssl-certfile to the default Uvicorn server, not with --dev, --gunicorn-opts or --waitress-opts. Use a TLS proxy to 127.0.0.1:5000 or a tunnel/tailnet and set the allowed public hostname.", "components": ["docs", "source", "uvicorn", "nginx", "caddy"], "sources": ["docs:s5b79d1871e0b", "docs:s2517159af609", "source:s4a930b35f97e", "source:s3df936d1e2ff", "source:sea0054295867", "source:sf711a9bb7d38", "source:s25614af41a95", "source:sa1678567912a", "uvicorn:s1a2858bce328", "uvicorn:s6ad833b4b583", "nginx:s6dfa81e36717", "caddy:s52039756d4f4", "caddy:s9dde4a2bda4c"], "status": "REASONED"},
+    "tls": {"text": "There are no dedicated server TLS flags; MLflow v3.16.1 --uvicorn-opts can forward Uvicorn 0.54.0 --ssl-keyfile/--ssl-certfile to the default Uvicorn server, not with --dev, --gunicorn-opts or --waitress-opts. Use a TLS proxy to 127.0.0.1:5000 or a tunnel/tailnet and set the allowed public hostname.", "components": ["docs", "source", "uvicorn", "nginx", "caddy"], "sources": ["docs:s5b79d1871e0b", "docs:s2517159af609", "source:s4a930b35f97e", "source:s3df936d1e2ff", "source:sea0054295867", "source:sf711a9bb7d38", "source:s25614af41a95", "source:sa1678567912a", "uvicorn:s1a2858bce328", "uvicorn:s6ad833b4b583", "nginx:s6dfa81e36717", "caddy:seaf6114f3c02", "caddy:s389419ae1926"], "status": "REASONED"},
     "client-tls": {"text": "Use MLFLOW_TRACKING_URI=https://mlflow.example.com and never enable MLFLOW_TRACKING_INSECURE_TLS in production.", "components": ["docs"], "sources": ["docs:s2517159af609"], "status": "REASONED"},
     "auth-app": {"text": "Install mlflow[auth] and run --app-name basic-auth; client username/password variables alone enable no server authentication. The September 2026 documentation has no experimental label.", "components": ["docs"], "sources": ["docs:scbbc07258943"], "status": "REASONED"},
     "csrf-key": {"text": "Provision a long random MLFLOW_FLASK_SERVER_SECRET_KEY identical on every replica through a protected server.env file, mode 0600, with protected directories and no other-account ACL access; keep file and backups out of source control.", "components": ["docs"], "sources": ["docs:scbbc07258943"], "status": "REASONED"},
@@ -72397,11 +72397,11 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against MDN HTTP documentation (no recorded version), nginx source release-1.26.3, Apache HTTP Server 2.4.69, Caddy source v2.11.4, Helmet v8.1.0, Django 5.2, and curl 8.23.0; 1 further source is pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-10-17; documentation checked September 2026. The guide records 24 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against MDN HTTP documentation (no recorded version), nginx source release-1.26.3, Apache HTTP Server 2.4.69, Caddy source v2.11.9, Helmet v8.1.0, Django 5.2, and curl 8.23.0; 1 further source is pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-12-01; documentation checked September 2026. The guide records 24 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
-TLS protects the transport; these response headers protect the page. Set them at the proxy ([`add_header`](https://github.com/nginx/nginx/blob/release-1.26.3/src/http/modules/ngx_http_headers_filter_module.c#L110-L116) in [nginx.md](https://github.com/jposluns/secureconfig/blob/main/nginx.md), [`Header`](https://github.com/apache/httpd/blob/2.4.69/docs/manual/mod/mod_headers.xml#L311-L328) in [apache.md](https://github.com/jposluns/secureconfig/blob/main/apache.md), [`header`](https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddyhttp/headers/caddyfile.go#L27-L48) in Caddy), in app middleware (helmet for Express per [nodejs.md](https://github.com/jposluns/secureconfig/blob/main/nodejs.md), Django's security settings per [python.md](https://github.com/jposluns/secureconfig/blob/main/python.md)), or in a [`_headers` file](https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/pages/configuration/headers.mdx#L14) for Cloudflare Pages static asset responses. Cloudflare Pages does not apply `_headers` to Pages Functions responses; set those headers in [Functions code](https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/pages/configuration/headers.mdx#L26). Applying the three proxy directives to all six headers below is this guide's inference.
+TLS protects the transport; these response headers protect the page. Set them at the proxy ([`add_header`](https://github.com/nginx/nginx/blob/release-1.26.3/src/http/modules/ngx_http_headers_filter_module.c#L110-L116) in [nginx.md](https://github.com/jposluns/secureconfig/blob/main/nginx.md), [`Header`](https://github.com/apache/httpd/blob/2.4.69/docs/manual/mod/mod_headers.xml#L311-L328) in [apache.md](https://github.com/jposluns/secureconfig/blob/main/apache.md), [`header`](https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddyhttp/headers/caddyfile.go#L27-L48) in Caddy), in app middleware (helmet for Express per [nodejs.md](https://github.com/jposluns/secureconfig/blob/main/nodejs.md), Django's security settings per [python.md](https://github.com/jposluns/secureconfig/blob/main/python.md)), or in a [`_headers` file](https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/pages/configuration/headers.mdx#L14) for Cloudflare Pages static asset responses. Cloudflare Pages does not apply `_headers` to Pages Functions responses; set those headers in [Functions code](https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/pages/configuration/headers.mdx#L26). Applying the three proxy directives to all six headers below is this guide's inference.
 
 ## The set worth shipping
 
@@ -72511,7 +72511,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - nginx release-1.26.3 always status handling (checked October 2026): https://github.com/nginx/nginx/blob/release-1.26.3/src/http/modules/ngx_http_headers_filter_module.c#L216-L218
 - nginx release-1.26.3 always option (checked October 2026): https://github.com/nginx/nginx/blob/release-1.26.3/src/http/modules/ngx_http_headers_filter_module.c#L843-L849
 - Apache 2.4.69 Header response-header directive (checked October 2026): https://github.com/apache/httpd/blob/2.4.69/docs/manual/mod/mod_headers.xml#L311-L328
-- Caddy v2.11.4 header response-header directive (checked October 2026): https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddyhttp/headers/caddyfile.go#L27-L48
+- Caddy v2.11.9 header response-header directive (checked December 2026): https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddyhttp/headers/caddyfile.go#L27-L48
 - Cloudflare Pages _headers on static assets (pinned commit c896795b8e8bab68d05ae78d64c9cbcda1fdb104) (checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/pages/configuration/headers.mdx#L14
 - Cloudflare Pages _headers Pages Functions limit (pinned commit c896795b8e8bab68d05ae78d64c9cbcda1fdb104) (checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/pages/configuration/headers.mdx#L26
 - curl 8.23.0 --disable (first argument skips curlrc) (checked October 2026): https://github.com/curl/curl/blob/curl-8_23_0/docs/cmdline-opts/disable.md#L18-L20
@@ -72553,7 +72553,7 @@ Components (recorded basis):
 - mdn: MDN HTTP documentation (unknown)
 - nginx-source: nginx source (release-1.26.3)
 - apache-source: Apache HTTP Server (2.4.69)
-- caddy-source: Caddy source (v2.11.4)
+- caddy-source: Caddy source (v2.11.9)
 - cloudflare-pages: Cloudflare Pages documentation (c896795b8e8bab68d05ae78d64c9cbcda1fdb104)
 - helmet: Helmet (v8.1.0)
 - django: Django (5.2)
@@ -72590,9 +72590,9 @@ Claims (full source mapping in the JSON block below):
 ````json
 {
   "schema": 1,
-  "checked": "2026-10-17",
+  "checked": "2026-12-01",
   "documentation_checked": "2026-09",
-  "body_sha256": "e3d7944090942e70d4c7740c1fa4d5ea57b7a4abb9d9cb863a1d552faa77bec4",
+  "body_sha256": "2c379502ae9648b7672c989a3f0ba8fac03d13ada958d151d40f2d572ee54280",
   "components": {
     "mdn": {
       "name": "MDN HTTP documentation",
@@ -72624,9 +72624,9 @@ Claims (full source mapping in the JSON block below):
     },
     "caddy-source": {
       "name": "Caddy source",
-      "basis": "v2.11.4",
+      "basis": "v2.11.9",
       "sources": {
-        "s0fa8b969b205": "https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddyhttp/headers/caddyfile.go#L27-L48"
+        "s085aa88205eb": "https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddyhttp/headers/caddyfile.go#L27-L48"
       }
     },
     "cloudflare-pages": {
@@ -72687,7 +72687,7 @@ Claims (full source mapping in the JSON block below):
     }
   },
   "claims": {
-    "placement": {"text": "Set response headers at a proxy with nginx add_header, Apache Header or Caddy header, in application middleware, or in a Cloudflare Pages _headers file for static asset responses; Pages Functions responses will likely need headers set in Functions code. Applying the three proxy directives to all six listed headers is this guide's inference.", "components": ["mdn", "helmet", "django", "nginx-source", "apache-source", "caddy-source", "cloudflare-pages"], "sources": ["mdn:s40155272e6bf", "helmet:sf42121cfc014", "django:se79954c08919", "nginx-source:s24b0a72bc894", "nginx-source:sf6eac8f6749d", "apache-source:s2f07cea83845", "caddy-source:s0fa8b969b205", "cloudflare-pages:s38b6aa1f9566", "cloudflare-pages:sba79d4023eca"], "status": "REASONED"},
+    "placement": {"text": "Set response headers at a proxy with nginx add_header, Apache Header or Caddy header, in application middleware, or in a Cloudflare Pages _headers file for static asset responses; Pages Functions responses will likely need headers set in Functions code. Applying the three proxy directives to all six listed headers is this guide's inference.", "components": ["mdn", "helmet", "django", "nginx-source", "apache-source", "caddy-source", "cloudflare-pages"], "sources": ["mdn:s40155272e6bf", "helmet:sf42121cfc014", "django:se79954c08919", "nginx-source:s24b0a72bc894", "nginx-source:sf6eac8f6749d", "apache-source:s2f07cea83845", "caddy-source:s085aa88205eb", "cloudflare-pages:s38b6aa1f9566", "cloudflare-pages:sba79d4023eca"], "status": "REASONED"},
     "hsts": {"text": "Guide advice: use HSTS max-age=31536000 with includeSubDomains only after HTTPS works across the domain. Every subdomain is committed to HTTPS and max-age=0 disables HSTS.", "components": ["mdn"], "sources": ["mdn:s40155272e6bf"], "status": "REASONED", "verify": [1]},
     "hsts-preload": {"text": "Guide advice: omit preload unless its commitment is understood. Removal is slow, takes weeks and depends on browser list updates.", "components": ["mdn"], "sources": ["mdn:s40155272e6bf"], "status": "REASONED"},
     "csp": {"text": "Guide advice: start CSP at default-src 'self', tailor sources to the app and prefer script nonces or hashes over unsafe-inline; Verify requires an enforcing policy.", "components": ["mdn"], "sources": ["mdn:s40155272e6bf"], "status": "REASONED", "verify": [1]},
