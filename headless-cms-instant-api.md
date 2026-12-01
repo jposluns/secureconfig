@@ -232,6 +232,11 @@ REASONED: following block; paired canary, token and credential-retirement probes
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo 'paste the whole block, including its set -- line; not probing'; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo 'the set -- line needs a URL and a JSON body (empty for GET); not probing'; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     ''|*REPLACE_WITH_*|*example.com*|*example.net*|*example.org*)
       echo 'substitute your own canary URL inside the quotes; not probing'; exit 2 ;;
@@ -242,12 +247,14 @@ REASONED: following block; paired canary, token and credential-retirement probes
   IFS= read -r -s -p 'Authorized header (input hidden): ' CMS_PROBE_HEADER ||
     { echo 'header input failed; not probing'; exit 3; }
   printf '\n'
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the authorized header, a whole request header line read at a hidden prompt that its own case checks for control characters and that reaches curl only on stdin through --header @-, so it cannot change the URL curl requests
   case "$CMS_PROBE_HEADER" in
     ''|*REPLACE_WITH_*|*[[:cntrl:]]*) echo 'supply a valid control header without control characters; not probing'; exit 2 ;;
   esac
   IFS= read -r -s -p 'Negative header (empty for anonymous, input hidden): ' CMS_NEGATIVE_HEADER ||
     { echo 'header input failed; not probing'; exit 3; }
   printf '\n'
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the negative header, empty or a whole request header line read at a hidden prompt that its own case checks for control characters and that reaches curl only on stdin through --header @-, so it cannot change the URL curl requests
   case "$CMS_NEGATIVE_HEADER" in
     *REPLACE_WITH_*|*[[:cntrl:]]*) echo 'supply a negative header without control characters, or leave it empty; not probing'; exit 2 ;;
   esac
@@ -337,6 +344,11 @@ REASONED: following block; direct-origin isolation probe needs exposed and fixed
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo 'paste the whole block, including its set -- line; not probing'; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo 'the set -- line needs exactly 1 origin URL; not probing'; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     ''|*REPLACE_WITH_*|*example.com*|*example.net*|*example.org*|*203.0.113.*|*198.51.100.*|*192.0.2.*|*2001:db8*)
       echo 'substitute the real origin URL inside the quotes; not probing'; exit 2 ;;
@@ -486,7 +498,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-27",
   "documentation_checked": "2026-09",
-  "body_sha256": "9ce3ff0e8005057c062c0377dcddec222eb3b33d39b7da5cfbc4352b29df1ae3",
+  "body_sha256": "07aa858c7682b198c268eae66c318ab244e33aa2543f5612c35988c5a31bd598",
   "components": {
     "strapi-signup-source": {
       "name": "Strapi Users and Permissions source",

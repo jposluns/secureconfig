@@ -76,6 +76,16 @@ Keep the origin list in configuration per environment rather than hardcoding loc
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo "the set -- line needs exactly 2 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  case "$(LC_ALL=C; case "$2" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     ""|*REPLACE_WITH_*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute your API's public host name (no scheme, user name, port, path, query, fragment, percent sign or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -139,7 +149,7 @@ Keep the origin list in configuration per environment rather than hardcoding loc
 )
 ```
 
-**REASONED:** following block; not demonstrated against a deployed API: no deployed API or browser session is available here, so whether real CORS middleware returns `null` or omits `Vary: Origin` rests on MDN's `Access-Control-Allow-Origin` reference and the Fetch Standard's CORS protocol and HTTP caches section (Sources). The block sends three requests to the same path: one with `Origin: null`, one with your app's origin and one with no `Origin` header. An exposed API returns `Access-Control-Allow-Origin: null` to the first, or returns your origin to the second and a different or missing `Access-Control-Allow-Origin` to the third while either of those two responses lacks `Origin` in `Vary`; the fixed API returns no `null` value and lists `Origin` in `Vary` on both. When the third request also gets your origin and either response lacks `Origin` in `Vary`, the block cannot tell a static value, which needs no `Vary`, from an allow list that falls back to your origin, which needs `Vary: Origin`. It reports that case as inconclusive with status 3, never as a pass; if your configuration allows exactly one origin, that status is expected and your configuration settles it. The block exits with status 2 when a guard refuses or curl is not installed, otherwise with status 1 for either finding, otherwise with status 3 when a transfer fails, a status is not 2xx, your own origin is not returned or the case above occurs, and otherwise with status 0; `Vary: *` and any other `Access-Control-Allow-Origin` value are printed and left for you to judge. Stub runs of this block on 2026-11-29 under Bash 5.3.9 with `LC_ALL=C`, with curl replaced by a local stub that printed fixed headers and no network, gave these results. The unsubstituted placeholder was refused with status 2. A stub that echoed every `Origin`, `null` included, and sent no `Vary` printed both findings and exited 1. A stub that returned your origin only to your origin and sent no `Vary` printed the `Vary` finding and exited 1. A stub that returned your origin only to your origin and sent `Vary: Origin` on every response exited 0, as did a two-origin allow list that fell back to your origin and listed `Origin` in `Vary`. The same allow list without `Vary`, and a stub that always returned your origin without `Vary`, each printed the inconclusive line and exited 3. A stub that sent `Vary: *` printed its unclassified line and exited 0, and a stub that failed every transfer with exit 7 printed the inconclusive lines and exited 3. An earlier form of this block with the same guards also refused Api.Example.Com as the API host with status 2. No run removed curl, so the `command -v curl` refusal was not exercised; no other shell was run, and these stub runs record the block's classification, not any deployed middleware's CORS decisions.
+**REASONED:** following block; not demonstrated against a deployed API: no deployed API or browser session is available here, so whether real CORS middleware returns `null` or omits `Vary: Origin` rests on MDN's `Access-Control-Allow-Origin` reference and the Fetch Standard's CORS protocol and HTTP caches section (Sources). The block sends three requests to the same path: one with `Origin: null`, one with your app's origin and one with no `Origin` header. An exposed API returns `Access-Control-Allow-Origin: null` to the first, or returns your origin to the second and a different or missing `Access-Control-Allow-Origin` to the third while either of those two responses lacks `Origin` in `Vary`; the fixed API returns no `null` value and lists `Origin` in `Vary` on both. When the third request also gets your origin and either response lacks `Origin` in `Vary`, the block cannot tell a static value, which needs no `Vary`, from an allow list that falls back to your origin, which needs `Vary: Origin`. It reports that case as inconclusive with status 3, never as a pass; if your configuration allows exactly one origin, that status is expected and your configuration settles it. The block exits with status 2 when a guard refuses or curl is not installed, otherwise with status 1 for either finding, otherwise with status 3 when a transfer fails, a status is not 2xx, your own origin is not returned or the case above occurs, and otherwise with status 0; `Vary: *` and any other `Access-Control-Allow-Origin` value are printed and left for you to judge. Stub runs of this block, before its non-ASCII refusal, on 2026-11-29 under Bash 5.3.9 with `LC_ALL=C`, with curl replaced by a local stub that printed fixed headers and no network, gave these results. The unsubstituted placeholder was refused with status 2. A stub that echoed every `Origin`, `null` included, and sent no `Vary` printed both findings and exited 1. A stub that returned your origin only to your origin and sent no `Vary` printed the `Vary` finding and exited 1. A stub that returned your origin only to your origin and sent `Vary: Origin` on every response exited 0, as did a two-origin allow list that fell back to your origin and listed `Origin` in `Vary`. The same allow list without `Vary`, and a stub that always returned your origin without `Vary`, each printed the inconclusive line and exited 3. A stub that sent `Vary: *` printed its unclassified line and exited 0, and a stub that failed every transfer with exit 7 printed the inconclusive lines and exited 3. An earlier form of this block with the same guards also refused Api.Example.Com as the API host with status 2. No run removed curl, so the `command -v curl` refusal was not exercised; no other shell was run, and these stub runs record the block's classification, not any deployed middleware's CORS decisions. The current form also refuses an API or origin host name that holds a non-ASCII character with status 2, a message asking for its xn-- form and no curl call, before its placeholder checks; no run of it is recorded.
 
 ```bash
 (                                       # a subshell, so your own script arguments are untouched
@@ -148,6 +158,16 @@ Keep the origin list in configuration per environment rather than hardcoding loc
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo "the set -- line needs exactly 2 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  case "$(LC_ALL=C; case "$2" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     ""|*REPLACE_WITH_*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute your API's public host name (no scheme, user name, port, path, query, fragment, percent sign or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -296,7 +316,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-27",
   "documentation_checked": "2026-09",
-  "body_sha256": "f3681e11f1f2f7b3d2531126152d566da773c4c06b89aa8ffc1a6e79c9321f7a",
+  "body_sha256": "f099c56a2c92f79bb0ad5225f41fd45fbda68accdc38bfc80e594f190669cf82",
   "components": {
     "protocol": {
       "name": "MDN CORS documentation",
