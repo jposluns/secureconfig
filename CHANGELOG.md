@@ -23,9 +23,14 @@ Each new or changed bullet has at most 3 sentences of at most 25 words each, as
 `VERSION` holds. Older bullets are rewritten to that rule in batches. The detail a rewrite
 drops is not archived; it stays in git history and pull request bodies.
 
-## 2026-11-30
+## 2026-12-01
 
 - vault.md, minio.md, ai-infra-services.md and self-hosted-ci-runners.md: Verify blocks now refuse a non-ASCII host, URL or bucket name with exit 2 before probing. A host must be given in its ASCII (`xn--`) form. Paths, ports, IDs, keys and other values that are not hosts carry C5 waivers instead (#1515)
+- `ruby.md` and `php.md` snippets now carry notes naming the gem, Composer package or PHP extension each uses and its `require` or `use` lines. Install lines appear only where a cited page shows one: Puma, Sidekiq and Devise. Rails, Laravel and the PHP curl extension get none, and Sources cite each page used (#1514)
+
+## 2026-11-30
+
+- `java.md` and `dotnet.md` now give each snippet's install line and the package or namespace of its imports where a cited page shows them. Spring starter blocks are quoted, and the four NuGet install lines pin 10.0.15, the latest 10.0 servicing release as of 2026-11-30. Where no cited page shows a package or namespace, the note says so (#1513)
 - `tools/check_prose_conventions.py` now fails on source-collection wording in enrolled guides: unquoted `fetched` outside a closed allowlist, `the orchestrator` as a reporting subject, and `README-orchestrator`. Fenced code, block quotations, quotations and URLs stay exempt, except for `README-orchestrator`. The guide wording it reported when drafted was reworded by #1506 and #1509, and it reports none on today's guides. (#1512)
 - `nextjs.md` now names the package and release each snippet's third-party import needs, citing npm registry entries and quoting any install line a cited page shows. The jose and better-auth notes give none. `frontend-frameworks.md` says its Nuxt snippet has no import line and needs no install line, reading `defineEventHandler` as a Nuxt auto import (#1511)
 - Seven more guides' Verify blocks now refuse a non-ASCII host or URL with exit 2 before probing, asking for its ASCII (`xn--`) form. File paths, passwords, keys, topics and other values that are not hosts carry C5 waivers instead. rabbitmq.md and vector-databases.md follow in a later family (#1510).

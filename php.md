@@ -75,12 +75,16 @@ Behind a proxy, name it in `bootstrap/app.php` (Laravel 12.x docs; check the doc
 })
 ```
 
+The `Middleware` type in this callback needs `use Illuminate\Foundation\Configuration\Middleware;` in `bootstrap/app.php`, the class in [laravel/framework v12.74.0](https://github.com/laravel/framework/blob/v12.74.0/src/Illuminate/Foundation/Configuration/Middleware.php). The `laravel/framework` package comes with the app: the Laravel 12.x skeleton's [composer.json](https://github.com/laravel/laravel/blob/f6b2e79bdbfc5bf4a37ad16466cc06ad79cc9e8f/composer.json) requires `"laravel/framework": "^12.0"`.
+
 Force HTTPS in generated URLs with `URL::forceHttps()` (or `URL::forceScheme('https')`) in a service provider's `boot()` method. Passwords: `Hash::make()` and `Hash::check()` use bcrypt by default; `HASH_DRIVER=argon2id` switches the driver, `Hash::needsRehash()` indicates whether a hash needs rehashing, and `Hash::check()` rejects hashes made with a different algorithm unless `HASH_VERIFY=false`. Rate-limit the login route in `AppServiceProvider::boot()` and attach it with the `throttle` middleware:
 
 ```php
 RateLimiter::for('login', fn (Request $request) => Limit::perMinute(5)->by($request->email.$request->ip()));
 Route::post('/login', [AuthController::class, 'store'])->middleware('throttle:login');   // attach the limiter to your real login route and handler
 ```
+
+The first line goes in `AppServiceProvider::boot()` with `use Illuminate\Cache\RateLimiting\Limit;`, `use Illuminate\Http\Request;` and `use Illuminate\Support\Facades\RateLimiter;`, and the second goes in your routes file with `use Illuminate\Support\Facades\Route;`. These classes are in laravel/framework v12.74.0: [Limit](https://github.com/laravel/framework/blob/v12.74.0/src/Illuminate/Cache/RateLimiting/Limit.php), [RateLimiter](https://github.com/laravel/framework/blob/v12.74.0/src/Illuminate/Support/Facades/RateLimiter.php) and [Route](https://github.com/laravel/framework/blob/v12.74.0/src/Illuminate/Support/Facades/Route.php), whose docblock also names `\Illuminate\Http\Request`.
 
 The 12.x starter kits (React, Vue, Svelte, Livewire) authenticate through Laravel Fortify, which throttles login by username plus IP, regenerates the session ID on login, and ships TOTP two-factor authentication with recovery codes: `Features::twoFactorAuthentication(['confirm' => true, 'confirmPassword' => true])` in `config/fortify.php`. Fortify alone (`composer require laravel/fortify`, `php artisan fortify:install`) gives the same backend without views. Laravel Socialite handles OAuth login for Google, GitHub, GitLab, Slack, and others; OpenID Connect providers come through the community Socialite Providers packages. After the callback, apply the allowlist and token checks in [oidc-integration.md](oidc-integration.md), and keep the `redirect` in `config/services.php` on `https://`.
 
@@ -97,6 +101,8 @@ Restrict accepted hostnames at the web server. Laravel accepts arbitrary `Host` 
 $middleware->trustHosts(at: ['^app\.example\.com$'], subdomains: false);
 ```
 
+This statement goes inside the same callback, so the `Middleware` `use` line above covers it.
+
 Keep Telescope and Debugbar out of the production installation. Use Telescope's documented local-only installation, including conditional provider registration, so production does not attempt to load an omitted development dependency. Debugbar's maintainer also recommends omitting it from production. [Telescope local-only installation](https://laravel.com/framework/docs/12.x/telescope#local-only-installation), [Debugbar](https://github.com/fruitcake/laravel-debugbar).
 
 ## 4. Client-side TLS discipline
@@ -106,6 +112,8 @@ curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);                     // the defau
 curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);                        // the default; keep 2 in production
 curl_setopt($ch, CURLOPT_CAINFO, '/etc/ssl/certs/internal-ca.pem'); // internal CA instead of disabling checks
 ```
+
+These calls use PHP's curl extension, which is not a Composer package and needs no `use` line. The Installation section of php.net's [cURL installation page](https://www.php.net/manual/en/curl.installation.php) gives a build flag for compiling PHP, `--with-curl[=DIR]`, not an install command.
 
 ## 5. php.ini production error and banner hardening
 
@@ -425,6 +433,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - fail2ban 1.1.1 nginx-limit-req filter expression (checked October 2026): https://github.com/fail2ban/fail2ban/blob/1.1.1/config/filter.d/nginx-limit-req.conf#L48-L49
 - PHP `password_hash()`: https://www.php.net/manual/en/function.password-hash.php
 - PHP cURL constants (`CURLOPT_SSL_VERIFYPEER`, `CURLOPT_SSL_VERIFYHOST`, `CURLOPT_CAINFO`): https://www.php.net/manual/en/curl.constants.php
+- PHP cURL installation (the `--with-curl[=DIR]` build flag in its Installation section) (checked November 2026): https://www.php.net/manual/en/curl.installation.php
 - curl manual, exit codes 6, 7, 28 and 60 and the `exitcode` and `errormsg` write-out variables (added in curl 7.75.0) (checked October 2026): https://curl.se/docs/manpage.html
 - Laravel 12.x encryption (`APP_KEY`, `key:generate`, `APP_PREVIOUS_KEYS`): https://laravel.com/framework/docs/12.x/encryption
 - Laravel 12.x requests (trusted proxies, trusted hosts): https://laravel.com/framework/docs/12.x/requests
@@ -432,6 +441,11 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Laravel 12.x `UrlGenerator::forceHttps()` and `forceScheme()`: https://api.laravel.com/docs/12.x/Illuminate/Routing/UrlGenerator.html
 - Laravel 12.x hashing: https://laravel.com/framework/docs/12.x/hashing
 - Laravel 12.x routing (rate limiting): https://laravel.com/framework/docs/12.x/routing
+- laravel/framework v12.74.0 `Illuminate\Foundation\Configuration\Middleware` class (checked November 2026): https://github.com/laravel/framework/blob/v12.74.0/src/Illuminate/Foundation/Configuration/Middleware.php
+- laravel/framework v12.74.0 `Illuminate\Cache\RateLimiting\Limit` class (checked November 2026): https://github.com/laravel/framework/blob/v12.74.0/src/Illuminate/Cache/RateLimiting/Limit.php
+- laravel/framework v12.74.0 `Illuminate\Support\Facades\RateLimiter` facade (checked November 2026): https://github.com/laravel/framework/blob/v12.74.0/src/Illuminate/Support/Facades/RateLimiter.php
+- laravel/framework v12.74.0 `Illuminate\Support\Facades\Route` facade, whose docblock names `Illuminate\Http\Request` (checked November 2026): https://github.com/laravel/framework/blob/v12.74.0/src/Illuminate/Support/Facades/Route.php
+- Laravel 12.x skeleton `composer.json`, requiring `laravel/framework` `^12.0` (checked November 2026): https://github.com/laravel/laravel/blob/f6b2e79bdbfc5bf4a37ad16466cc06ad79cc9e8f/composer.json
 - Laravel 12.x starter kits (Fortify, two-factor, rate limiting): https://laravel.com/framework/docs/12.x/starter-kits
 - Laravel 12.x Fortify: https://laravel.com/framework/docs/12.x/fortify
 - Laravel 12.x Socialite: https://laravel.com/framework/docs/12.x/socialite
@@ -550,7 +564,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-18",
   "documentation_checked": "2026-09",
-  "body_sha256": "dc18d8ab3a38e02187597e1298aa38caec2eb3e1d84ce5f49b60536393959cc8",
+  "body_sha256": "9812dba159400a8acc1ecb3784df52d05d9ede4bccb185c6496887ef4047ccc2",
   "components": {
     "php8": {
       "name": "PHP native configuration",
