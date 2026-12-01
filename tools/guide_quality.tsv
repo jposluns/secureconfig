@@ -6,7 +6,7 @@ ai-infra-services.md	C	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	2adda679a1e
 apache.md	S	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	63870dabdad68c48905afb24dfc0cc3f161ab00c03a317be88baa863675880f6	2026-11-10	tool	current
 authentication.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	b960948cde3ef5ee4875f5786c28d852c62a4d345b74f2bac88caab1c7d4cce6	2026-11-10	tool	current
 bi-dashboards.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	8d03bf44523305d587ef426041d8701ab42ec2e7b08f9052f83e85fdd0b51628	2026-11-10	tool	current
-caddy.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	f3acbc8cb93b73b803a9acc8bded54c0f1eae7011ddb2069cf419dc8ec0b6292	2026-11-10	tool	current
+caddy.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	bfdaa6740a534811ec9c9674d646d769ebc4d553bc6a2caca8cc021f3a305b6b	2026-11-10	tool	current
 chat-uis.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	8c1366bb1884c877053bed70c26e860bc9880cfc6e8376ad641b37a480188eaa	2026-11-10	tool	current
 clickhouse.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	c3757c830ca936e3ae15d9ac7a4b8cf790aa093085dbce0ba09e69dc98349c9c	2026-11-10	tool	current
 cloud-firewalls.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	42fc0f36e4ea624596fa9622e97a2d47085460d9715e3ad69296d21ab7e8ba39	2026-11-10	tool	current
