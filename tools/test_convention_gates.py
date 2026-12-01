@@ -319,57 +319,57 @@ def collection_hits(text):
 
 
 # (description, guide body, must_be_caught, origin). These were not found in a review round:
-# the MISSES are the phrasings backlog note TP:196 quotes and the forms the corpus held when the
+# the MISSES are the three phrasings that prompted the rule and the forms the corpus held when the
 # rule was added; the FALSE ALARMS are the legitimate uses that same corpus survey found. Each
 # false alarm is clean on the old gate too, because it had no such rule; what it guards is the
 # allowlist or exemption named in its description, and it fails when that is removed.
 COLLECTION_CASES = (
     # MISSES.
-    ("the note's 'the fetched files'",
-     "The fetched files do not establish a complete backup procedure.", True, "TP:196"),
-    ("the note's 'was not fetched'",
-     "The helper definition was not fetched, so its behaviour is unknown.", True, "TP:196"),
-    ("the note's 'The orchestrator reports'",
-     "The orchestrator reports no later stable tag.", True, "TP:196"),
+    ("prompting phrasing 'the fetched files'",
+     "The fetched files do not establish a complete backup procedure.", True, "#1512"),
+    ("prompting phrasing 'was not fetched'",
+     "The helper definition was not fetched, so its behaviour is unknown.", True, "#1512"),
+    ("prompting phrasing 'The orchestrator reports'",
+     "The orchestrator reports no later stable tag.", True, "#1512"),
     ("collection wording attributed to the orchestrator",
-     "According to the orchestrator, no later stable tag exists.", True, "TP:196"),
+     "According to the orchestrator, no later stable tag exists.", True, "#1512"),
     ("a retrieval date in a Sources label",
      "- [Vendor changelog](https://example.com/changelog) (checked November 2026, "
-     "fetched 2026-11-04): lists the release.", True, "TP:196"),
+     "fetched 2026-11-04): lists the release.", True, "#1512"),
     ("README-orchestrator in backticks, which takes no exemption",
-     "Run order is in `README-orchestrator.md`.", True, "TP:196"),
+     "Run order is in `README-orchestrator.md`.", True, "#1512"),
     ("collection wording in a fence comment, which a reader reads",
-     "```bash\n# The fetched pages give a portal path\n```", True, "TP:196"),
+     "```bash\n# The fetched pages give a portal path\n```", True, "#1512"),
     ("a past-tense passive is collection, not software behaviour",
-     "Each tarball was fetched from go.dev on 26 October 2026.", True, "TP:196"),
+     "Each tarball was fetched from go.dev on 26 October 2026.", True, "#1512"),
     ("a negated modal passive is collection, not software behaviour",
-     "The helper definition could not be fetched, so its behaviour is unknown.", True, "TP:196"),
+     "The helper definition could not be fetched, so its behaviour is unknown.", True, "#1512"),
 
     # FALSE ALARMS.
     ("allowlist: a present passive describing software",
-     "The config holds a reference and the value is fetched at runtime.", False, "TP:196"),
+     "The config holds a reference and the value is fetched at runtime.", False, "#1512"),
     ("allowlist: data a program holds",
-     "The handler copies the fetched permissions and replaces one key.", False, "TP:196"),
+     "The handler copies the fetched permissions and replaces one key.", False, "#1512"),
     ("allowlist: the reader's own client",
-     "The issuer must match the prefix you fetched it from.", False, "TP:196"),
+     "The issuer must match the prefix you fetched it from.", False, "#1512"),
     # The quoted words must not match the allowlist: an earlier draft quoted "could not be
     # fetched", whose `be fetched` the allowlist admits, so it stayed clean with the quotation
     # exemption removed and guarded nothing.
     ("a quoted error message",
-     'The client logs "manifest was not fetched" and exits.', False, "TP:196"),
+     'The client logs "manifest was not fetched" and exits.', False, "#1512"),
     ("a fenced command",
-     "```bash\ngit fetch origin && echo fetched\n```", False, "TP:196"),
+     "```bash\ngit fetch origin && echo fetched\n```", False, "#1512"),
     ("orchestrator as a product category",
      "Your orchestrator needs /health/ready; the orchestrator restarts the pod.",
-     False, "TP:196"),
+     False, "#1512"),
     ("a vendor product named Orchestrator",
-     "The Orchestrator reports job status to the dashboard.", False, "TP:196"),
+     "The Orchestrator reports job status to the dashboard.", False, "#1512"),
     ("unfetched is a different word",
-     "Enumeration omits shallow/unfetched history.", False, "TP:196"),
+     "Enumeration omits shallow/unfetched history.", False, "#1512"),
     ("known limit: an active past tense describing software is flagged",
-     "The agent fetched a URL from the prompt and posted it.", True, "TP:196"),
+     "The agent fetched a URL from the prompt and posted it.", True, "#1512"),
     ("known limit: a product orchestrator as subject of a listed verb is flagged",
-     "If the probe fails, the orchestrator records the exit code and restarts it.", True, "TP:196"),
+     "If the probe fails, the orchestrator records the exit code and restarts it.", True, "#1512"),
 )
 
 
