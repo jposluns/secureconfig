@@ -1720,8 +1720,12 @@ case "$gc_out" in
       bad "guard-conventions printed PASS but exited $gc_status"
     fi
     case "$gc_out" in
-      *": [C1-"*|*": [C2-"*|*": [C3-"*|*": [C4-"*)
+      *": [C1-"*|*": [C2-"*|*": [C3-"*|*": [C4-"*|*": [C5-"*)
         bad "guard-conventions printed findings alongside a PASS result" ;;
+    esac
+    case "$gc_out" in
+      *"; C5-NON-ASCII-TARGET on"*) ;;
+      *) bad "guard-conventions passed without running C5-NON-ASCII-TARGET" ;;
     esac
     ;;
   *"GATE guard-conventions: FAIL"*)
