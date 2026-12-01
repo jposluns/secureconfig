@@ -682,7 +682,7 @@ class LlmsFullCheckTests(unittest.TestCase):
 
     def test_rewrite_changes_only_link_destinations(self):
         """The rewrite leaves link-shaped prose, a code span that spans lines and indented code
-        as written, and rewrites each real link destination (TODO rows TP:417 and TP:418)."""
+        as written, and rewrites each real link destination."""
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             env = self.fixture(root)
@@ -698,7 +698,7 @@ class LlmsFullCheckTests(unittest.TestCase):
 
     def test_link_to_an_untracked_file_fails(self):
         """A link to a file the checkout holds but git does not track fails the build and leaves
-        site/llms-full.txt unwritten (TODO row TP:418)."""
+        site/llms-full.txt unwritten, as a repository link must name a file git tracks."""
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             env = self.fixture(root)
