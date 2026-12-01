@@ -24,7 +24,8 @@ in any case, `.JS` and `.js.map` included; site-src/notes.js, site-src/action.ym
 site-src/guide.md, a name with no suffix, an allowed ending followed by more text), a guide (a
 new one included), README.md,
 controls-reference.md, a file under plugin/, tools/, scripts/, .baseline/, .aiqt/ and .github/, a
-requirements file at any depth (one under site/ included), CLAUDE.md, AGENTS.md, CONTRIBUTING.md,
+requirements file at any depth and in any case (one under site/ in upper case included), a file in
+a directory named requirements at the root or under tools/, CLAUDE.md, AGENTS.md, CONTRIBUTING.md,
 SECURITY.md, README.sources.md, NOTICE, LICENSE, VERSION, a guide request, an unmapped path, a
 path git quotes, an empty list and a list of blank lines; so do scoped content beside any of them
 and a map naming a section the suite does not have.
@@ -183,6 +184,14 @@ EVERY = (
     ("a root requirements file", ["requirements.txt"], "**/*requirements*"),
     ("a requirements file under site/", ["site/requirements.txt"], "**/*requirements*"),
     ("a dev-requirements file under site-src/", ["site-src/dev-requirements.txt"], "**/*requirements*"),
+    ("a requirements file named in mixed case", ["Requirements.txt"], "**/*requirements*"),
+    ("a requirements file named in upper case under site/", ["site/REQUIREMENTS.TXT"],
+     "**/*requirements*"),
+    ("a dev-requirements file named in mixed case under site-src/",
+     ["site-src/Dev-Requirements.txt"], "**/*requirements*"),
+    ("a file in a directory named requirements", ["requirements/dev.txt"], None),
+    ("a file in a directory named requirements under tools/", ["tools/requirements/base.txt"],
+     None),
     ("CLAUDE.md", ["CLAUDE.md"], None),
     ("AGENTS.md", ["AGENTS.md"], None),
     ("CONTRIBUTING.md", ["CONTRIBUTING.md"], None),
