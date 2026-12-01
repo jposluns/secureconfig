@@ -1029,7 +1029,7 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
   AskUserQuestion at 2026-11-05T23:27Z, and the orchestrator recorded the ruling in its store as: "move pocketbase.md
   to v0.41.1 and cite the forge (ganigeorgiev.com) tagged pages, reading source from the Go module proxy zip that
   sum.golang.org checksums." No reasoning reached this entry beyond its terms. Its effect (applied by #1234):
-  `pocketbase.md`'s PocketBase basis moves from v0.40.4 to v0.41.1, every PocketBase citation moves to the forge's
+  `pocketbase.md`'s PocketBase basis moves from v0.40.4 to v0.41.1, every PocketBase source citation moves to the forge's
   `files/<path>?rev=v0.41.1` form with line ranges in the link text, and the cited files are read in the v0.41.1
   module zip from the Go module proxy. What that could not settle about the forge pages is tracked in TODO 1.439.
   The revert path is a later maintainer ruling for another basis or citation host, which re-pins the sources again.

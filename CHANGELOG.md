@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-01
 
+- `DONE.md` and `DECISIONS.md`: DONE 1.402 also names the reordered per-class blocks of both JupyterHub configuration references' help output. DONE 1.312 records 1 LOW fix in 4 parts, not 4 LOW fixes. The #1234 ruling entry says every PocketBase source citation moves to the forge's form, not every PocketBase citation (#1535)
 - docker.md's Verify section no longer says the gate checks were not repeated on the current exposure block. CI's shell-block gate runs bash -n and ShellCheck on it for every non-draft pull request that changes the guide (#1534)
 - `tools/check_guard_conventions.py` now runs C5-NON-ASCII-TARGET by default, so the gate suite fails a Verify guard block whose placeholder-checked value lacks the non-ASCII refusal. `--no-c5` skips it, and `--non-ascii-guards` is accepted and ignored. The bundle 3 part 2 sweep, whose last family was #1531, left no finding (#1533)
 - The section 9 header cases in `tools/test_csp_hashes.py` cover repeats, narrower rules and detaches for every pinned header, and detaches for each header Cloudflare sends. `tools/test_select_gates.py` adds mixed-case requirements names and files in a directory named requirements (#1532)
