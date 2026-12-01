@@ -20,7 +20,7 @@ site/ or site-src/ runs every section: `_headers` (the CSP and the other served 
 source maps, Markdown, YAML such as an action.yml, any type not in SITE_CONTENT and a name with
 no suffix. Every other path runs every section too: every guide, README.md, controls-reference.md,
 plugin/, every file under tools/, scripts/, .baseline/, .aiqt/ and .github/, any requirements
-file, CLAUDE.md, AGENTS.md, CONTRIBUTING.md, SECURITY.md, NOTICE, LICENSE, VERSION and any other
+file, CLAUDE.md, AGENTS.md, CONTRIBUTING.md, SECURITY.md, NOTICE.md, LICENSE, VERSION and any other
 path.
 
 THE MAP is MAP below, the one place it is written: a path takes the sections of the first pattern

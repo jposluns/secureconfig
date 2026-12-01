@@ -26,7 +26,7 @@ new one included), README.md,
 controls-reference.md, a file under plugin/, tools/, scripts/, .baseline/, .aiqt/ and .github/, a
 requirements file at any depth and in any case (one under site/ in upper case included), a file in
 a directory named requirements at the root or under tools/, CLAUDE.md, AGENTS.md, CONTRIBUTING.md,
-SECURITY.md, README.sources.md, NOTICE, LICENSE, VERSION, a guide request, an unmapped path, a
+SECURITY.md, README.sources.md, NOTICE.md, LICENSE, VERSION, a guide request, an unmapped path, a
 path git quotes, an empty list and a list of blank lines; so do scoped content beside any of them
 and a map naming a section the suite does not have.
 
@@ -197,7 +197,7 @@ EVERY = (
     ("CONTRIBUTING.md", ["CONTRIBUTING.md"], None),
     ("SECURITY.md", ["SECURITY.md"], None),
     ("README.sources.md", ["README.sources.md"], None),
-    ("NOTICE", ["NOTICE"], None),
+    ("NOTICE.md", ["NOTICE.md"], None),
     ("LICENSE", ["LICENSE"], None),
     ("VERSION", ["VERSION"], None),
     ("a guide request", ["requests/TEMPLATE.md"], None),

@@ -16,7 +16,7 @@ dest="plugin/skills/secureconfig/references"
 # root below, so the plugin zip, which holds every file under plugin/, and the skill zip, which
 # holds only plugin/skills/secureconfig/, both carry them. The listing below and the copies all
 # read this one array, so the generated-file record cannot name other files than the copies use.
-notices=(LICENSE NOTICE)
+notices=(LICENSE NOTICE.md)
 notice_dirs=(plugin plugin/skills/secureconfig)
 
 mapfile -t files < <(bash scripts/build-llms-full.sh --list-guides)
@@ -26,11 +26,11 @@ if [ "${#files[@]}" -eq 0 ]; then
 fi
 
 if [ "${1:-}" = "--list-inputs" ]; then
-  # The guide list, the script it came from, VERSION, LICENSE and NOTICE, the 9 files under
+  # The guide list, the script it came from, VERSION, LICENSE and NOTICE.md, the 9 files under
   # tools/ from tools/version_basis.py to tools/requirements-gates.txt, and CHANGELOG.md are all
   # inputs to this build, and the generated-file record has to say so. Changing
   # build-llms-full.sh changes what this bundle contains, VERSION sets plugin.json's version
-  # below, LICENSE and NOTICE are copied into plugin/ and plugin/skills/secureconfig/ below, and
+  # below, LICENSE and NOTICE.md are copied into plugin/ and plugin/skills/secureconfig/ below, and
   # the version-basis check below reads the 9 tools/ files and CHANGELOG.md. It reads
   # tools/_reason.py because tools/_markdown.py imports reason_present() from it, and
   # tools/requirements-gates.txt because it loads the pinned parser through gate_parser() in
@@ -72,7 +72,7 @@ for f in "${files[@]}"; do
   cp "$f" "$dest/$f"
 done
 
-# The root LICENSE and NOTICE, byte for byte, at the plugin's root and at the skill's root, so
+# The root LICENSE and NOTICE.md, byte for byte, at the plugin's root and at the skill's root, so
 # the plugin zip, the skill zip (which holds only plugin/skills/secureconfig/), an installed
 # plugin and a copied skill all carry them. A cp onto a symbolic link writes through it and
 # leaves the link in place, so an existing file or symbolic link is removed first and each copy

@@ -37,6 +37,9 @@ import sys
 
 NOT_A_GUIDE = {
     "CONTRIBUTING.md",
+    # The attribution notice for the Apache License 2.0 section 4(d), not a per-service guide,
+    # so a Verify section and dated Sources would be ceremony.
+    "NOTICE.md",
     # The security policy: a reporting-and-scope document, not a per-service guide, so a Verify
     # section and dated Sources would be ceremony.
     "SECURITY.md",
