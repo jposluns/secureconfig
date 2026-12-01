@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-01
 
+- llm-observability.md, litellm.md, gradio.md, gitops-controllers.md and code-server.md: Verify blocks now refuse a non-ASCII host, URL or address with exit 2 before probing. A host must be given in its ASCII (`xn--`) form. Ports, paths, keys, cookies and other values that are not hosts carry C5 waivers instead (#1525)
 - model-servers.md, mlflow.md, forgejo.md, java.md and dotnet.md: Verify blocks now refuse a non-ASCII host, URL or address with exit 2 before probing. A host must be given in its ASCII (`xn--`) form. Paths, ports, tokens and other values that are not hosts carry C5 waivers instead (#1524)
 - traefik.md, haproxy.md, ray.md, pocketbase.md, openclaw.md and open-webui.md: Verify blocks now refuse a non-ASCII host, URL, address or origin with exit 2 before probing. A host must be given in its ASCII (`xn--`) form. Paths, ports, tokens, passwords, modes and other values that are not hosts carry C5 waivers, and the traefik.md canary and app ports must be digits (#1523)
 - Comments and docstrings in `tools/` and `scripts/build-llms-full.sh` no longer cite private backlog ids, which readers cannot look up, and say what the code covers. The origin values of the source-collection cases in `tools/test_convention_gates.py` are test data and stay as they are (#1522)

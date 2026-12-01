@@ -74,6 +74,21 @@ REASONED: following block; listener inventory and direct-origin reachability, pe
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo 'paste the whole block; not probing'; exit 2; }
   shift
   [ "$#" -eq 3 ] || { echo 'exactly three values are required; not probing'; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  case "$(LC_ALL=C; case "$2" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the address holds a non-ASCII character: give an ASCII IP address or the host's punycode (xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the published TCP port, value 3, which the case below the joined check accepts only as digits; it goes only into the port field of --connect-to
+  case "$3" in
+    *REPLACE_WITH_*) echo 'substitute all values inside the quotes; not probing'; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this case checks all three values joined; the origin URL, value 1, and the public IP, value 2, pass the non-ASCII guards above, and the port, value 3, must be digits only
   case "$1|$2|$3" in
     *REPLACE_WITH_*) echo 'substitute all values inside the quotes; not probing'; exit 2 ;;
   esac
@@ -123,6 +138,11 @@ REASONED: following block; listener inventory and direct-origin reachability, pe
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo 'paste the whole block, including its set -- line; not probing'; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo 'the set -- line needs exactly 1 value; not probing'; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     ''|*REPLACE_WITH_*) echo 'substitute the editor URL; not probing'; exit 2 ;;
     https://*) ;;
@@ -140,6 +160,7 @@ REASONED: following block; listener inventory and direct-origin reachability, pe
   IFS= read -r -s -p 'Cookie value (name=value; name=value), then Enter: ' code_server_cookie < /dev/tty ||
     { printf '\n'; echo 'cookie input failed; not probing'; exit 3; }
   printf '\n'
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the session cookie, read at the hidden prompt and sent only in a Cookie header that curl reads on stdin (--header @-), never in a URL
   case "$code_server_cookie" in
     ''|*REPLACE_WITH_*|*[[:cntrl:]]*) echo 'a valid session cookie is required; not probing'; exit 2 ;;
   esac
@@ -229,7 +250,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-07",
   "documentation_checked": "2026-11",
-  "body_sha256": "a1835d6ff4a8607f5ebceb9773e8ca77095b9e12cb56a73f41411b09da8b8124",
+  "body_sha256": "1f493a82f578e8b448e253c9654c819c4722221e97c7571557c548d513a5c457",
   "components": {
     "server": {
       "name": "code-server",
