@@ -102,9 +102,8 @@ WHAT THIS CATCHES
                  --example-hosts is still accepted and ignored, so it never
                  overrides --no-c4 in either order.
 
-  C5-NON-ASCII-TARGET  (opt-in with --non-ascii-guards until the bundle 3
-                 part 2 sweep leaves no finding; then on by default, as C4
-                 was after its sweep)
+  C5-NON-ASCII-TARGET  (on by default and run by run_all_checks; --no-c5
+                 skips it)
                  in a fenced shell block inside a Verify section that C2
                  recognizes as a guard fence (a case pattern holding
                  REPLACE_WITH_), whatever client it runs (curl, psql, mysql,
@@ -130,7 +129,10 @@ WHAT THIS CATCHES
                  which value is a host (it does not track dataflow), so a
                  value that is not a host or URL (a token, a yes/no answer, a
                  port) carries the C5 waiver below. The finding is reported
-                 at the subject's placeholder case line.
+                 at the subject's placeholder case line. On by default since
+                 the bundle 3 part 2 sweep, whose last family was #1531,
+                 left no finding; --non-ascii-guards is still accepted and
+                 ignored, so it never overrides --no-c5 in either order.
 
 WHAT THIS IS NOT
   This is a tripwire for the accidental case; a determined author walks
@@ -2804,10 +2806,12 @@ def run_scan(opts):
         print("%s:%d: [%s] %s%s" % (path, lineno, code, MESSAGES[code], extra))
     print("checked %d file(s), %d shell fence(s), %d curl invocation(s), "
           "%d probe(s), %d guard fence(s); %d waiver(s); "
-          "%d Verify inline command(s); %d unparseable line(s) skipped"
+          "%d Verify inline command(s); %d unparseable line(s) skipped; "
+          "C5-NON-ASCII-TARGET %s"
           % (stats.files, stats.fences, stats.curls, stats.probes,
              stats.guard_fences, stats.waivers, stats.inline_commands,
-             stats.unparseable))
+             stats.unparseable,
+             "on" if opts.non_ascii_guards else "off"))
     failed = bool(findings)
     if stats.curls < opts.min_curls:
         print("scope regression: scanned %d curl invocation(s), expected at "
@@ -4588,6 +4592,11 @@ _C4_GUARDED = r"""(
   case "$1" in
     ""|*REPLACE_WITH_*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "host"; exit 2 ;;
   esac
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   shopt -s nocasematch || { echo "this block needs bash; run it in bash; not probing"; exit 2; }
   case "$1" in
     example.com|example.net|example.org|*.example.com|*.example.net|*.example.org) echo "reserved"; exit 2 ;;
@@ -4919,12 +4928,27 @@ _C5_CASES = [
      'exit 2 ;; esac\n' + _C5_GUARD.replace('case "$1" in *[',
      'case "$*" in *[') + _C5_PROBE, []),
 ]
+# C5 is on by default; the cases above pass --non-ascii-guards, which is still
+# accepted and ignored. The default and --no-c5 cases below prove that C5 runs
+# without it and that --no-c5 skips it, including when --non-ascii-guards
+# comes before or after it.
 for _name, _shell, _codes in _C5_CASES:
     SELF_TEST_CASES.append(("c5-" + _name, "## Verify\n```bash\n" + _shell
                             + "```\n", _codes, ("--non-ascii-guards",)))
 SELF_TEST_CASES += [
-    ("c5-off-by-default", "## Verify\n```bash\n" + _C5_HEAD + _C5_PH1
-     + _C5_PROBE + "```\n", [], ()),
+    ("c5-default", "## Verify\n```bash\n" + _C5_HEAD + _C5_PH1
+     + _C5_PROBE + "```\n", ["C5-NON-ASCII-TARGET"], ()),
+    ("c5-default-with-no-c4", "## Verify\n```bash\n" + _C5_HEAD + _C5_PH1
+     + _C5_PROBE + "```\n", ["C5-NON-ASCII-TARGET"], ("--no-c4",)),
+    ("c5-no-c5", "## Verify\n```bash\n" + _C5_HEAD + _C5_PH1
+     + _C5_PROBE + "```\n", [], ("--no-c5",)),
+    ("c5-no-c5-then-non-ascii-guards", "## Verify\n```bash\n" + _C5_HEAD
+     + _C5_PH1 + _C5_PROBE + "```\n", [], ("--no-c5", "--non-ascii-guards")),
+    ("c5-non-ascii-guards-then-no-c5", "## Verify\n```bash\n" + _C5_HEAD
+     + _C5_PH1 + _C5_PROBE + "```\n", [], ("--non-ascii-guards", "--no-c5")),
+    ("c5-no-c5-keeps-c4", "## Verify\n```bash\n" + _C5_HEAD + _C5_PH1
+     + "  curl -q https://example.com/\n)\n```\n", ["C4-EXAMPLE-HOST"],
+     ("--no-c5",)),
     ("c5-outside-verify", "## Setup\n```bash\n" + _C5_HEAD + _C5_PH1
      + _C5_PROBE + "```\n", [], ("--non-ascii-guards",)),
     ("c5-with-no-c4", "## Verify\n```bash\n" + _C5_HEAD + _C5_PH1
@@ -5115,12 +5139,16 @@ def parse_args(argv):
                     dest="example_hosts_legacy",
                     help="accepted and ignored: C4-EXAMPLE-HOST already runs "
                          "by default, and this flag never overrides --no-c4")
+    ap.add_argument("--no-c5", action="store_false", dest="non_ascii_guards",
+                    default=True,
+                    help="skip C5-NON-ASCII-TARGET, on by default: a "
+                         "placeholder-guarded Verify value must pass the "
+                         "non-ASCII refusal before its first use")
     ap.add_argument("--non-ascii-guards", action="store_true",
-                    dest="non_ascii_guards",
-                    help="also apply C5-NON-ASCII-TARGET: a placeholder-"
-                         "guarded Verify value must pass the non-ASCII "
-                         "refusal before its first use (opt-in until the "
-                         "bundle 3 part 2 sweep is done)")
+                    dest="non_ascii_guards_legacy",
+                    help="accepted and ignored: C5-NON-ASCII-TARGET already "
+                         "runs by default, and this flag never overrides "
+                         "--no-c5")
     ap.add_argument("--q-anywhere", action="store_true", dest="q_anywhere",
                     help="accept -q in any position (triage aid; curl only "
                          "honors a FIRST-position -q)")
