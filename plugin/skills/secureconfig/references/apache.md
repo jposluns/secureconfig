@@ -134,8 +134,10 @@ malformed, or if the unconfigured name is your own host name in any letter case.
 comparison cannot see your other ServerName and ServerAlias values, so check the name against
 them yourself. The comparison runs in the C locale, so the letters A to Z match in either case
 in every locale, Turkish included, and every other letter matches only itself; the block refuses
-with status 2 if LC_ALL is read-only in your shell. Only that comparison runs in the C locale,
-in a nested subshell of its own, so the rest of the block, including the commands it runs, keeps
+with status 2 if LC_ALL is read-only in your shell. Only that comparison and the checks that
+refuse, with status 2, a host name or unconfigured name that holds a non-ASCII character run in
+the C locale, each in a nested subshell of its own, so the rest of the block, including the
+commands it runs, keeps
 your locale settings. The block also needs bash: in a shell without bash's `shopt`, such as
 dash, it refuses with status 2 before probing. The block then runs the
 configuration test and reload, classifies its requests to the site root and to the
@@ -152,6 +154,16 @@ vhost list it prints.
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 3 ] || { echo "the set -- line needs exactly 3 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  case "$(LC_ALL=C; case "$2" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     ""|*REPLACE_WITH_*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute your public host name (no scheme, user name, port, path, query, fragment, percent sign or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -163,6 +175,7 @@ vhost list it prints.
   case "$2" in
     ""|*REPLACE_WITH_*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute a name your certificate covers that no ServerName or ServerAlias matches (no scheme, user name, port, path, query, fragment, percent sign or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
   esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the protected path, value 3, a path that its own case checks for a leading slash, white space and control characters and that goes only into the probe URL's path, after the literal / that follows the host name, never in a host name
   case "$3" in
     ""|*REPLACE_WITH_*|/*|*[[:space:][:cntrl:]]*) echo "substitute a protected path, without its leading slash, inside the quotes on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -358,7 +371,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-18",
   "documentation_checked": "2026-09",
-  "body_sha256": "25fcd5e6fab9ed317b7bc067e49311eb0dce9789e074decf04b3b53df627f420",
+  "body_sha256": "63870dabdad68c48905afb24dfc0cc3f161ab00c03a317be88baa863675880f6",
   "components": {
     "apache": {
       "name": "Apache HTTP Server",

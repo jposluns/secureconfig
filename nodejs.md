@@ -154,6 +154,11 @@ This guide also requires that the origin be unreachable around Access. Cloudflar
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 3 ] || { echo "the set -- line needs exactly 3 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     ""|*REPLACE_WITH_*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute your public host name (no scheme, user name, port, path, query, fragment, percent sign or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -162,9 +167,11 @@ This guide also requires that the origin be unreachable around Access. Cloudflar
     example.com|example.net|example.org|*.example.com|*.example.net|*.example.org) echo "example.com, example.net, example.org and their subdomains are not your deployment: substitute your own host name on the set -- line above; not probing"; exit 2 ;;
   esac
   shopt -u nocasematch   # every match below compares letter case exactly again
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the protected path, value 2, a URL path without its leading slash that its own case checks for an empty value, a leading slash, white space and control characters and that goes only after the guarded host name and the fixed slash that ends it in the probe URLs, never in a host name
   case "$2" in
     ""|*REPLACE_WITH_*|/*|*[[:space:][:cntrl:]]*) echo "substitute a protected path, without its leading slash, inside the quotes on the set -- line above; not probing"; exit 2 ;;
   esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the session cookie file, value 3, a local file path that its own case checks for an empty value, a lone dash, control characters and an equals sign and that goes only to the file tests and to curl's -b option as a file to read, never in a host name or URL
   case "$3" in
     ""|-|*REPLACE_WITH_*|*[[:cntrl:]]*) echo "substitute the path of a file holding a valid session cookie inside the quotes on the set -- line above; not probing"; exit 2 ;;
     *'='*) echo "cookie file path must not contain =; not probing"; exit 2 ;;
@@ -374,7 +381,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-21",
   "documentation_checked": "2026-09",
-  "body_sha256": "80f236f12732b465d316ac9032158bfa05d5cd254a7ca019ec3a12d008a71179",
+  "body_sha256": "c9b5195c435fb8160ed6615ba4398b36384aef8d66c041ba354996badb3f1902",
   "components": {
     "node-v26": {
       "name": "Node.js API documentation",
