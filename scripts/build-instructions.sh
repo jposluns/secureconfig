@@ -72,7 +72,7 @@ HEAD = """\
 # secureconfig instructions for AI assistants
 
 > Generated from https://github.com/jposluns/secureconfig by scripts/build-instructions.sh \
-(Apache-2.0; see LICENSE and NOTICE there. Versions before 1.0.1341 are CC0 1.0). Do not edit \
+(Apache-2.0; see LICENSE and NOTICE.md there). Do not edit \
 this file by hand.
 > Per-guide index with fetch links: https://secureconfig.ai/llms.txt . Every guide in one \
 file: https://secureconfig.ai/llms-full.txt .

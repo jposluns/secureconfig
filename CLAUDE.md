@@ -85,10 +85,10 @@ blocked upstream.
 
 secureconfig publishes deployment-exposure guides: TLS, authentication, MFA, secret handling, and
 network exposure for services that AI-assisted projects commonly run. Everything is licensed under the
-Apache License 2.0 (versions before 1.0.1341 stay CC0 1.0), including the AIQT Guardrails material
-listed in `.aiqt/PIN`, which keeps its own `.aiqt/NOTICE`. From template 1.15.0 the site template's
-copied files are Copyright 2026 Jeff Posluns and under the same Apache License 2.0 (template versions
-1.13.0 and earlier stay CC0 1.0), with 3 exceptions, which `NOTICE.md` records. The template's 4 fonts,
+Apache License 2.0, including the AIQT Guardrails material
+listed in `.aiqt/PIN`, which keeps its own `.aiqt/NOTICE`. The site template's
+copied files are Copyright 2026 Jeff Posluns and under the same Apache License 2.0,
+with 3 exceptions, which `NOTICE.md` records. The template's 4 fonts,
 under `site/assets/baseline/fonts/`, and the card builder's Inter fonts, under `.baseline/card-fonts/`
 (not served), are under the SIL OFL 1.1, and the template's GitHub, LinkedIn and ORCID marks, under
 `site/assets/baseline/marks/`, are their owners' trademarks. The project names the template's logos

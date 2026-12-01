@@ -270,7 +270,7 @@ CONTENT_SCHEMA = {
                                 "evidence": [(str, str)]}],
                    "browser": TEXT, "security": TEXT, "next": NEXT},
     "license": {"description": TEXT, "meta": TEXT, "scope": TEXT, "parts": [TEXT],
-                "apache": [Either("list", {"list": [str]}, TEXT)], "cc0": [TEXT], "ofl": [TEXT],
+                "apache": [Either("list", {"list": [str]}, TEXT)], "ofl": [TEXT],
                 "governs": TEXT, "note": TEXT, "next": NEXT},
     "notfound": {"lead": TEXT, "next": NEXT},
     "advisory_n8n": {**{key: TEXT for key in ("label", "h1", "status", "intro", "report_summary",
@@ -935,8 +935,6 @@ class Builder:
                 summary.append("<ul>" + "".join(f"<li>{self.inline(x)}</li>" for x in p["list"]) + "</ul>")
             else:
                 summary.append(f"<p>{self.inline(p['text'])}</p>")
-        summary.append("<h3>Earlier versions under CC0 1.0</h3>")
-        summary += [f"<p>{self.inline(p['text'])}</p>" for p in lic["cc0"]]
         summary.append("<h3>The fonts under the SIL Open Font License</h3>")
         summary += [f"<p>{self.inline(p['text'])}</p>" for p in lic["ofl"]]
         body = [f'<p class="meta">{self.inline(lic["meta"]["text"])}</p>',
