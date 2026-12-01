@@ -226,7 +226,18 @@ REASONED: following block; listener inventory, including container namespaces an
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 3 ] || { echo "the set -- line needs exactly 3 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the address holds a non-ASCII character: give an ASCII IP address or the host's punycode (xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   if [ -z "$1" ] || [ -z "$2" ]; then echo "substitute the values on the set -- line above; not probing"; exit 2; fi
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the TCP port, value 2, which must be digits only
+  case "$2" in
+    *REPLACE_WITH_*|*[[:cntrl:]]*) echo "substitute the values on the set -- line above; not probing"; exit 2 ;;
+    *[!0123456789]*) echo "the port must be digits only; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this case checks both values joined; the one address, value 1, passes the non-ASCII guard above, and the port, value 2, must be digits only
   case "$1:$2" in
     *REPLACE_WITH_*|*[[:cntrl:]]*) echo "substitute the values on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -281,7 +292,15 @@ REASONED: following block; frontend key comparison, and this paragraph's combine
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo "the set -- line needs exactly 2 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   if [ -z "$1" ] || [ -z "$2" ]; then echo "substitute the values on the set -- line above; not probing"; exit 2; fi
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the API key, value 2, sent only as the api-key request header value on curl's stdin
+  case "$2" in *REPLACE_WITH_*|*[[:cntrl:]]*) echo "substitute the values on the set -- line above; not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this case checks both values joined; the one host name, value 1, passes the non-ASCII guard above, and the API key, value 2, is sent only as a request header value
   case "$1:$2" in
     *REPLACE_WITH_*|*[[:cntrl:]]*) echo "substitute the values on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -324,6 +343,11 @@ REASONED: following block; the Weaviate and Chroma fronted checks, of which the 
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo "the set -- line needs exactly 2 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     ""|*REPLACE_WITH_*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute your public host name (no scheme, user name, port, path, query, fragment, percent sign or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -332,6 +356,7 @@ REASONED: following block; the Weaviate and Chroma fronted checks, of which the 
     example.com|example.net|example.org|*.example.com|*.example.net|*.example.org) echo "example.com, example.net, example.org and their subdomains are not your deployment: substitute your own host name on the set -- line above; not probing"; exit 2 ;;
   esac
   shopt -u nocasematch   # every match below compares letter case exactly again
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the path of a local file holding an Authorization header line, checked with -r and given to curl as -H @file
   case "$2" in
     ""|*REPLACE_WITH_*|*[[:cntrl:]]*) echo "substitute the path of the file holding your Authorization header line inside the quotes on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -371,6 +396,11 @@ REASONED: following block; the Weaviate and Chroma fronted checks, of which the 
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     ""|*REPLACE_WITH_*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute your public host name (no scheme, user name, port, path, query, fragment, percent sign or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -608,7 +638,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-04",
   "documentation_checked": "2026-10",
-  "body_sha256": "ec067a3fd40ceacd5f4ea4af36b280451151f172fda4bccba741a2d5e4e068e3",
+  "body_sha256": "ad173a3524f8475e5920010f8598fd879b0a268f3176f9606758775a695e82d0",
   "components": {
     "q": {
       "name": "Qdrant source",

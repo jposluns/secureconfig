@@ -206,6 +206,11 @@ REASONED: following block; listener inventory and interpretation, per the guide'
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute the LiveKit base URL on the set -- line above; not probing"; exit 2 ;;
     http://*|https://*) : ;;
@@ -249,6 +254,19 @@ REASONED: following block; anonymous and credentialed `turnutils_uclient -v -e` 
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 3 ] || { echo "the set -- line needs exactly 3 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$2" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the address holds a non-ASCII character: give an ASCII IP address or the host's punycode (xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  case "$(LC_ALL=C; case "$3" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the TURN test user name, value 1, which turnutils_uclient takes as a separate -u argument
+  case "$1" in *REPLACE_WITH_*) echo "substitute the test user, peer and TURN host on the set -- line above (no empty value, none starting with -); not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this case checks all three values joined; the peer address, value 2, and the TURN host, value 3, pass the non-ASCII guards above, and the test user name, value 1, is waived above
   case "|$1|$2|$3|" in
     *REPLACE_WITH_*|*'||'*|*'|-'*|*[[:cntrl:]]*)
       echo "substitute the test user, peer and TURN host on the set -- line above (no empty value, none starting with -); not probing"; exit 2 ;;
@@ -262,6 +280,7 @@ REASONED: following block; anonymous and credentialed `turnutils_uclient -v -e` 
   IFS= read -r -s -p 'Throwaway test password (input hidden; it WILL be in argv while the next command runs): ' pw < /dev/tty ||
     { echo 'password input failed; not probing'; exit 3; }
   printf '\n'
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the throwaway TURN password, read at a hidden prompt and passed only as turnutils_uclient's -w credential
   case "$pw" in
     ""|*REPLACE_WITH_*|*[[:cntrl:]]*) echo 'empty password, placeholder or control character; not probing'; exit 2 ;;
   esac
@@ -283,6 +302,7 @@ REASONED: following block; LiveKit credential resolution and storage, token mint
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not minting"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not minting"; exit 2; }
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the LiveKit API key, passed to lk only as the LIVEKIT_API_KEY environment value
   case "$1" in
     *REPLACE_WITH_*|""|*[[:cntrl:]]*) echo "substitute the old or the new API key on the set -- line above; not minting"; exit 2 ;;
   esac
@@ -293,6 +313,7 @@ REASONED: following block; LiveKit credential resolution and storage, token mint
   IFS= read -r -s -p 'API secret for that key (input hidden): ' sec < /dev/tty ||
     { echo 'secret input failed; not minting'; exit 3; }
   printf '\n'
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the LiveKit API secret, read at a hidden prompt and passed to lk only as the LIVEKIT_API_SECRET environment value, the token signing key
   case "$sec" in
     ""|*REPLACE_WITH_*|*[[:cntrl:]]*) echo 'empty secret, placeholder or control character; not minting'; exit 2 ;;
   esac
@@ -312,6 +333,11 @@ REASONED: following block; fatal hostname and CA verification with `openssl s_cl
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     ""|*REPLACE_WITH_*|-*|+*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute the TURN server's host name (no scheme, user name, port, path, query, fragment, percent sign, leading hyphen, leading plus sign or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -475,7 +501,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-12",
   "documentation_checked": "2026-09",
-  "body_sha256": "f65e69220dca391a9b37e63a3abe56505a0542b86715f068b4328ff9e2174e8c",
+  "body_sha256": "f48c721ca7f582f5c733f0a4f681cb7835664746473f30e34fd2f7dcdb9238d1",
   "components": {
     "livekit": {
       "name": "LiveKit",
