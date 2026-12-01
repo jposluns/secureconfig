@@ -366,6 +366,7 @@ REASONED: following block; reading a failed probe and running the positive contr
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: an EC2 instance ID, which only fills --instance-ids, so the AWS CLI takes its endpoint host from your region and configuration, never from this value; its own case below refuses the placeholder, emptiness, a leading -, white space and control characters
   case "$1" in
     ""|*REPLACE_WITH_*|-*|*[[:space:][:cntrl:]]*) echo "substitute your instance ID inside the quotes on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -481,7 +482,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-18",
   "documentation_checked": "2026-09",
-  "body_sha256": "6dae4f8089663ec395bc480e2f9db5378fce6e99a9cb7e58bf0a186d4d421caf",
+  "body_sha256": "5d773ee1d201651cec138b8c3cf4e43e506a30d4de5b0cf587554f02d2c185aa",
   "components": {
     "aws": {
       "name": "AWS metadata and networking",
