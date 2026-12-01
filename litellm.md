@@ -303,6 +303,7 @@ Use a valid virtual key whose `allowed_routes` includes `/v1/models`. Substitute
     [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
     shift
     [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+    # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the virtual key, value 1, sent only in an Authorization header that curl reads on stdin (-H @-) to the fixed http://127.0.0.1:4000 URL, never in a URL
     case "$1" in
       *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|""|*[[:cntrl:]]*) echo "substitute the virtual key on the set -- line above; not probing"; exit 2 ;;
       *)
@@ -387,6 +388,27 @@ Use `http://127.0.0.1:4000/...` on the backend host, or your actual HTTPS endpoi
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 4 ] || { echo "provide endpoint, method, header file and JSON file; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the HTTP method, value 2, which the request case accepts only as POST or GET
+  case "$2" in
+    *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|*'||'*|*[[:cntrl:]]*)
+      echo "substitute every placeholder inside the quotes; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the header file path, value 3, which must be a readable local file and goes only to curl as -H @file, never in a URL
+  case "$3" in
+    *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|*'||'*|*[[:cntrl:]]*)
+      echo "substitute every placeholder inside the quotes; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the JSON file path, value 4, which must be a readable local file and goes only to curl as --data-binary @file, never in a URL
+  case "$4" in
+    *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|*'||'*|*[[:cntrl:]]*)
+      echo "substitute every placeholder inside the quotes; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this case checks all four values joined; the endpoint URL, value 1, passes the non-ASCII guard above, the method, value 2, must be POST or GET, and the header and JSON files, values 3 and 4, must be readable local files
   case "|$1|$2|$3|$4|" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|*'||'*|*[[:cntrl:]]*)
       echo "substitute every placeholder inside the quotes; not probing"; exit 2 ;;
@@ -600,7 +622,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "5bd7c54e81329c1e7c542dd0eedf5ebf166741bf8425ff6d9f26d4cc5175cff8",
+  "body_sha256": "1fbbde987653ba2f3090beb1d4143b2b4d6b9b409b8ccf83cabc97be8ddea670",
   "components": {
     "sso": {
       "name": "LiteLLM SSO allowance",
