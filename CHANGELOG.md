@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-01
 
+- low-code-builders.md, ollama.md, cloudflare.md and mcp-servers.md: Verify blocks now refuse a non-ASCII host, URL, address or origin with exit 2 before probing. A host must be given in its ASCII (`xn--`) form. File paths, container and unit names, client credentials and other values that are not hosts carry C5 waivers instead (#1518)
 - vault.md, minio.md, ai-infra-services.md and self-hosted-ci-runners.md: Verify blocks now refuse a non-ASCII host, URL or bucket name with exit 2 before probing. A host must be given in its ASCII (`xn--`) form. Paths, ports, IDs, keys and other values that are not hosts carry C5 waivers instead (#1515)
 - `ruby.md` and `php.md` snippets now carry notes naming the gem, Composer package or PHP extension each uses and its `require` or `use` lines. Install lines appear only where a cited page shows one: Puma, Sidekiq and Devise. Rails, Laravel and the PHP curl extension get none, and Sources cite each page used (#1514)
 

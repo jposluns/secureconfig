@@ -11,7 +11,7 @@ chat-uis.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	db19a9fa53c158dd4129ba274cc72219ae742497
 clickhouse.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	c3757c830ca936e3ae15d9ac7a4b8cf790aa093085dbce0ba09e69dc98349c9c	2026-11-10	tool	current
 cloud-firewalls.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	0720e4fef0d328884e0e4c2660d5fce15bfc6a7b5b5cf902de14ce74a87a6b03	2026-11-10	tool	current
 cloud-identity-proxies.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	b4c7dfd4099c0cbe0d4c35bbc41a40a0e7590a878c5b3203e66008319ec9ca78	2026-11-10	tool	current
-cloudflare.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	5efb741c54c5c1aa14e5b1584c0ca6ff89e9be98f923b6f44447ce5d32e42dd6	2026-11-10	tool	current
+cloudflare.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	2e723ae0c65bc4dafc2c03951814615349b05212d3c01438588c62557abb5cc5	2026-11-10	tool	current
 code-server.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	a1835d6ff4a8607f5ebceb9773e8ca77095b9e12cb56a73f41411b09da8b8124	2026-11-10	tool	current
 common-mistakes.md	K	P	n/a	?	n/a	n/a	n/a	?	?	n/a	?	SOLID	b4a22108842595f276f0bbbcd8b43a3677e71ad3a3cbd1d5116fd0789cbdd7ad	2026-11-10	tool	current
 connection-poolers.md	C	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	36bbd72253c2d2d2e77f994aa19168759ad65ce6500cd6613ed98aac016675da	2026-11-10	tool	current
@@ -48,10 +48,10 @@ kubernetes.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	f0096e3cfc3ffd2f5e71aaa27cb80b8a5979fe
 lighttpd.md	S	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	37bca792d75cbde44175d4b4874197925967e1a6c3845b3c10afefbbfbc46d70	2026-11-10	tool	current
 litellm.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	5bd7c54e81329c1e7c542dd0eedf5ebf166741bf8425ff6d9f26d4cc5175cff8	2026-11-10	tool	current
 llm-observability.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	a963eae348f96d30654b8f4c826c4dea252de0a7f37dd4c8d4ee301d85f79f56	2026-11-10	tool	current
-low-code-builders.md	C	P	PARTIAL(A1,A3)	?(B1,B3)	PARTIAL(C1,C3,C4)	?(D2)	PARTIAL(E1,E2)	PARTIAL(F2) ?(F1)	PARTIAL(G1,G2,G3)	P	?	SOLID	2166d0823822aac2d290a796fbc01423307708cedf2c523dc0e1f395e8cb14dd	2026-11-27	claude+agy-reconciled	current
+low-code-builders.md	C	P	PARTIAL(A1,A3)	?(B1,B3)	PARTIAL(C1,C3,C4)	?(D2)	PARTIAL(E1,E2)	PARTIAL(F2) ?(F1)	PARTIAL(G1,G2,G3)	P	?	SOLID	a7d88ca9bf6b8c1d7231b03f5c503f69ab17fc4b7b6aad8ce43a45c64cc09ffa	2026-11-27	claude+agy-reconciled	current
 machine-auth.md	X	P	?	?	?	P	?	?	?	?	?	SOLID	72f4488bdf4f1c9b0deec0c98b3f1f75a9c27b551fa2958ce7eaa0b8a2736b1c	2026-11-10	tool	current
 mcp-clients.md	C	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	76aa9e145ccd0264af74434f2441a6ddcb902c8a5b6a6b76fcd7d84f6b12dd2b	2026-11-10	tool	current
-mcp-servers.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	bcc4530157fde6e1c2ac632011a7aee0edc398450755278c52399171a8e9fcd9	2026-11-10	tool	current
+mcp-servers.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	19075398d7ce0eabfc2a0a19f730878a20d9c1047b6e56daf84d869c6c5d8e43	2026-11-10	tool	current
 memcached.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	d5a331c02ae4390f1b1cfa6da9b4fc0f365189690b2fe85e2eab2a029d224ac1	2026-11-10	tool	current
 mfa.md	X	PARTIAL(M1)	?	?	?	n/a	?	?	?	?	?	SOLID	9f18cf389b2cb6ea64854d8320047a831ee77eb8bfe15ce007cd69eda76e9352	2026-11-10	tool	current
 minio.md	S	P	?	?	?	P	?	PARTIAL(F1)	PARTIAL(G1)	?	?	SOLID	6597f9925b8fb337ccdce72a06aab2b3a9e7a5c840192e9f35a5bff0d342a8c9	2026-11-10	tool	current
@@ -70,7 +70,7 @@ nomad-consul.md	C	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	ec230a9051687580
 object-storage.md	C	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	2514028efd9050b38a387310b08a837fe582f87a79132d5ac1f1a10eba3f05a8	2026-11-10	tool	current
 observability-components.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	80c31dc4b6e2b57b13b6aea90c1fa9cff342e9c5c4ab03bb107f730780d6145c	2026-11-10	tool	current
 oidc-integration.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	7fc54417bb0bbef8447597333cbde653bbbcccfe784d0701d89d64892c2f0547	2026-11-10	tool	current
-ollama.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	007abcf8c3bd188ad60f5564ce0e5dc652e7310525165bb8f6ee56c6faccadb8	2026-11-10	tool	current
+ollama.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	b186f883c59b17b2a808b17a3693c12bbbc8ce0d9b04ec5853e4ddf6b1a0e647	2026-11-10	tool	current
 open-webui.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	bd837562596dd63c60e260027b6c4cf2978f3b00a3745afaee78c8de47668f09	2026-11-10	tool	current
 openclaw.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	104b488df3f27e73893a88da1f17271cd84118a05db48bec3a8c574de4c50dbc	2026-11-10	tool	current
 paas.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	c80053b1784c73c55cfb0e4c60cef4335221b867239c1ced727ca5e60f99452b	2026-11-10	tool	current

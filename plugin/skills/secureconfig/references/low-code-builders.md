@@ -375,6 +375,7 @@ unclassified-observation line.
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not checking"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not checking"; exit 2; }
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: a local environment or Compose file path, read with -f and -r and searched by grep
   case "$1" in *REPLACE_WITH_*|"") echo "substitute your file on the set -- line above; not checking"; exit 2 ;; esac
   { [ -f "$1" ] && [ -r "$1" ]; } || { echo "cannot read $1 as a regular file; not checked"; exit 2; }
   if grep -n -E '(^|[^ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_])(testsecret|budibase|abcd|changeme|569a1821-0a93-45e8-87ab-eb857f20a010)([^ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_]|$)' -- "$1"; then   # every whole-token hit
@@ -438,6 +439,7 @@ REASONED: following block; Docker exec inheritance and pinned NocoDB start scrip
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not checking"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not checking"; exit 2; }
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the local container name, passed to docker exec
   case "$1" in *REPLACE_WITH_*|""|-*|*[[:cntrl:]]*) echo "substitute the container name on the set -- line above; not checking"; exit 2 ;; esac
   # shellcheck disable=SC2016  # the single-quoted script is meant to expand inside the container
   if docker exec "$1" sh -c 'set +x; if [ -n "${NC_CONNECTION_ENCRYPT_KEY-}" ]; then exit 0; else exit 3; fi'; then
@@ -468,6 +470,11 @@ REASONED: following block; no live Windmill deployment was available and the aut
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|""|*[[:cntrl:]]*) echo "substitute the base URL on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -501,6 +508,17 @@ REASONED: following block; Budibase v3.46.0 sample environment supplies the samp
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo "the set -- line needs exactly 2 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  case "$(LC_ALL=C; case "$2" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this case checks both values joined; the Budibase proxy URL, value 1, and the LiteLLM URL, value 2, pass the non-ASCII guards above
   case "$1|$2" in
     *REPLACE_WITH_*|"|"*|*"|"|-*|*'|-'*|*" "*|*[[:cntrl:]]*) echo "substitute both URLs on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -567,6 +585,11 @@ REASONED: following block; no public probing host and no live deployment were av
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo "the set -- line needs exactly 2 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the address holds a non-ASCII character: give one ASCII IPv4 or IPv6 address (this block refuses host names, xn-- forms included); not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in *REPLACE_WITH_*|"") echo "substitute one IP address on the set -- line above; not probing"; exit 2 ;; esac
   case "$1" in 0.0.0.0) echo "$1 reaches this host itself; give the public address of the service; not probing"; exit 2 ;; esac
   set -- "$1" "$2" '^((25[012345]|2[01234][0123456789]|1[0123456789][0123456789]|[123456789]?[0123456789])[.]){3}(25[012345]|2[01234][0123456789]|1[0123456789][0123456789]|[123456789]?[0123456789])$'   # the address, the control port, then the IPv4 pattern, held here rather than in a named variable
@@ -637,6 +660,11 @@ REASONED: following block; the login paths, request bodies and outcomes follow t
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 4 ] || { echo "the set -- line needs exactly 4 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$2" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in nocodb|baserow|appsmith|budibase|windmill) ;; *) echo "the tool must be nocodb, baserow, appsmith, budibase or windmill; not probing"; exit 2 ;; esac
   case "$2" in *REPLACE_WITH_*|""|-*|*" "*|*[[:cntrl:]]*) echo "substitute the login URL on the set -- line above; not probing"; exit 2 ;; esac
   case "$3" in ""|0*|*[!0123456789]*|???*) echo "the attempt count must be a whole number from 1 to 99; not probing"; exit 2 ;; esac
@@ -685,6 +713,7 @@ REASONED: following block; the fail2ban jail check for the brute-force control i
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not checking"; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo "the set -- line needs exactly 2 values; not checking"; exit 2; }
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the fail2ban jail name (letters, digits, dots, underscores and hyphens), passed to fail2ban-client status
   case "$1" in *REPLACE_WITH_*|""|-*|*[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-]*) echo "substitute the jail name (letters, digits, dots, underscores and hyphens) on the set -- line above; not checking"; exit 2 ;; esac
   set -- "$1" "$2" '^((25[012345]|2[01234][0123456789]|1[0123456789][0123456789]|[123456789]?[0123456789])[.]){3}(25[012345]|2[01234][0123456789]|1[0123456789][0123456789]|[123456789]?[0123456789])$'   # the jail, the address, then the IPv4 pattern, held here rather than in a named variable
   case "$2" in
@@ -717,6 +746,7 @@ REASONED: following block; this file check reads only a local file and needs no 
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not checking"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not checking"; exit 2; }
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: a local environment or Compose file path, read with -f and -r and by head, od and grep
   case "$1" in *REPLACE_WITH_*|"") echo "substitute your file on the set -- line above; not checking"; exit 2 ;; esac
   { [ -f "$1" ] && [ -r "$1" ]; } || { echo "cannot read $1 as a regular file; not checked"; exit 2; }
   case "$(head -c 2 -- "$1" | od -A n -t x1 | tr -d ' \n')" in   # the first two bytes in hex: FF FE or FE FF starts a UTF-16 file
@@ -785,6 +815,7 @@ REASONED: following block; this check reads NocoDB's proxy-trust setting from th
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not checking"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not checking"; exit 2; }
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the local container name, passed to docker exec
   case "$1" in *REPLACE_WITH_*|""|-*|*[[:cntrl:]]*) echo "substitute the container name on the set -- line above; not checking"; exit 2 ;; esac
   command -v docker >/dev/null || { echo "docker is not installed here; not checking"; exit 2; }
   # shellcheck disable=SC2016  # the single-quoted script is meant to expand inside the container
@@ -839,6 +870,16 @@ REASONED: following block; the CORS check for the NocoDB section, reasoned from 
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo "the set -- line needs exactly 2 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  case "$(LC_ALL=C; case "$2" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the origin holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|""|-*|*[[:space:][:cntrl:]]*) echo "substitute the NocoDB URL on the set -- line above; not probing"; exit 2 ;;
     http://?*|https://?*) ;;
@@ -881,6 +922,7 @@ REASONED: following block; this check reads `NO_AUTH` from a Windmill server con
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not checking"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not checking"; exit 2; }
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the local container name, passed to docker exec
   case "$1" in *REPLACE_WITH_*|""|-*|*[[:cntrl:]]*) echo "substitute the container name on the set -- line above; not checking"; exit 2 ;; esac
   command -v docker >/dev/null || { echo "docker is not installed here; not checking"; exit 2; }
   # shellcheck disable=SC2016  # the single-quoted script is meant to expand inside the container
@@ -902,6 +944,7 @@ REASONED: following block; this check reads the PID-isolation variables from a W
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not checking"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not checking"; exit 2; }
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the local container name, passed to docker exec
   case "$1" in *REPLACE_WITH_*|""|-*|*[[:cntrl:]]*) echo "substitute the container name on the set -- line above; not checking"; exit 2 ;; esac
   command -v docker >/dev/null || { echo "docker is not installed here; not checking"; exit 2; }
   # shellcheck disable=SC2016  # the single-quoted script is meant to expand inside the container
@@ -1318,7 +1361,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "2166d0823822aac2d290a796fbc01423307708cedf2c523dc0e1f395e8cb14dd",
+  "body_sha256": "a7d88ca9bf6b8c1d7231b03f5c503f69ab17fc4b7b6aad8ce43a45c64cc09ffa",
   "components": {
     "nocodb": {
       "name": "NocoDB",
