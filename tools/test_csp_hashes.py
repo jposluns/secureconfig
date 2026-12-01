@@ -65,10 +65,9 @@ gate admits exactly one X-Robots-Tag, `noindex` under /advisories/*, which keeps
 advisory pages out of search; removing it, giving it another value, duplicating it, detaching it, or
 any X-Robots-Tag under another rule or under /* fails. A comment between the rule and its headers
 passes, as Cloudflare allows.
-X-Frame-Options, Permissions-Policy and Cross-Origin-Opener-Policy each fail when missing, changed
-or detached, and X-Frame-Options also when set twice or set only under a narrower rule;
-X-Content-Type-Options, Referrer-Policy and Strict-Transport-Security fail when set, and
-Referrer-Policy also when detached.
+X-Frame-Options, Permissions-Policy and Cross-Origin-Opener-Policy each fail when missing, changed,
+detached, set twice or set only under a narrower rule; X-Content-Type-Options, Referrer-Policy
+and Strict-Transport-Security each fail when set or detached.
 
 Exit 0 ok, 1 on a finding.
 """
@@ -125,6 +124,13 @@ FOR_AI_MOON_LINE = SCRIPTED[:SCRIPTED.index(MOON_PATH)].count("\n") + 1
 # Section 9's other header lines under /*, as site/_headers writes them.
 XFO_LINE = "  X-Frame-Options: DENY\n"
 COOP_LINE = "  Cross-Origin-Opener-Policy: same-origin\n"
+PP_LINES = re.findall(r"^  Permissions-Policy: [^\n]*\n", HEADERS, re.M)
+if len(PP_LINES) != 1:
+    raise AssertionError(f"site/_headers sets Permissions-Policy {len(PP_LINES)} times, not once")
+PP_LINE = PP_LINES[0]
+# Each of section 9's other headers with its line, for the cases that repeat or move one.
+SECTION9_LINES = (("X-Frame-Options", XFO_LINE), ("Permissions-Policy", PP_LINE),
+                  ("Cross-Origin-Opener-Policy", COOP_LINE))
 CLOUDFLARE_SENDS = "which Cloudflare sends itself"
 
 
@@ -578,14 +584,16 @@ CASES = [
     ("X-Frame-Options: SAMEORIGIN",
      None, edited(HEADERS, "X-Frame-Options: DENY", "X-Frame-Options: SAMEORIGIN"), True,
      "sets X-Frame-Options under /* to SAMEORIGIN"),
-    ("X-Frame-Options set again under /guides/*",
-     None, HEADERS + "\n/guides/*\n  X-Frame-Options: DENY\n", True, "sets X-Frame-Options 2 times"),
-    ("X-Frame-Options only under /guides/*",
-     None, edited(HEADERS, XFO_LINE, "") + "\n/guides/*\n" + XFO_LINE, True,
-     "sets X-Frame-Options under the rule /guides/*"),
+    *[(f"{name} set again under /guides/*",
+       None, HEADERS + "\n/guides/*\n" + line, True, f"sets {name} 2 times (/*, /guides/*)")
+      for name, line in SECTION9_LINES],
+    *[(f"{name} only under /guides/*",
+       None, edited(HEADERS, line, "") + "\n/guides/*\n" + line, True,
+       f"sets {name} under the rule /guides/*")
+      for name, line in SECTION9_LINES],
     *[(f"{name} detached under /guides/*",
        None, HEADERS + f"\n/guides/*\n  ! {name}\n", True, f"detaches {name} under /guides/*")
-      for name in ("X-Frame-Options", "Permissions-Policy", "Cross-Origin-Opener-Policy")],
+      for name, _ in SECTION9_LINES],
     ("Permissions-Policy removed",
      None, edited(HEADERS, "  Permissions-Policy: ", "  X-Other: "), True,
      "sets Permissions-Policy 0 times"),
@@ -603,9 +611,10 @@ CASES = [
       for name, value in (("X-Content-Type-Options", "nosniff"),
                           ("Referrer-Policy", "strict-origin-when-cross-origin"),
                           ("Strict-Transport-Security", "max-age=31536000"))],
-    ("Referrer-Policy detached under /guides/*",
-     None, HEADERS + "\n/guides/*\n  ! Referrer-Policy\n", True,
-     f"sets or detaches Referrer-Policy, {CLOUDFLARE_SENDS}"),
+    *[(f"{name} detached under /guides/*",
+       None, HEADERS + f"\n/guides/*\n  ! {name}\n", True,
+       f"sets or detaches {name}, {CLOUDFLARE_SENDS}")
+      for name in ("X-Content-Type-Options", "Referrer-Policy", "Strict-Transport-Security")],
 ]
 
 # Cases carried by run_against arguments rather than page/headers overrides.

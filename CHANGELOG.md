@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-01
 
+- The section 9 header cases in `tools/test_csp_hashes.py` cover repeats, narrower rules and detaches for every pinned header, and detaches for each header Cloudflare sends. `tools/test_select_gates.py` adds mixed-case requirements names and files in a directory named requirements (#1532)
 - Verify blocks in workflow-orchestrators.md, streamlit.md, server-admin-panels.md, ruby.md, python.md, paas.md, nginx.md, nextjs.md, n8n.md and lighttpd.md now refuse non-ASCII targets with exit 2 before probing. A host, address, origin or URL must be given in its ASCII (`xn--`) form. Paths, a config file path, an API key and a password carry C5 waivers (#1529)
 - Verify blocks in supabase-self-hosted.md, object-storage.md, nomad-consul.md, nodejs.md, kubernetes.md, firebase-supabase.md, apache.md and agent-builders.md now refuse non-ASCII targets with exit 2 before probing. A host must be given in its ASCII (`xn--`) form, and an S3 bucket as S3 lists it, with no `xn--` conversion. Paths, file paths, a function name and tokens carry C5 waivers (#1528)
 - cloud-firewalls.md, cors.md, deployment-lifecycle.md, gitlab.md and headless-cms-instant-api.md: Verify blocks now refuse a non-ASCII host, URL or address with exit 2 before probing. A host must be given in its ASCII (`xn--`) form. Organization IDs, Azure resource names, request headers and the GitLab CA bundle path carry C5 waivers (#1527)
