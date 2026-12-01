@@ -122,7 +122,7 @@ Without `--tlsverify` the daemon does not check client certificates. Firewall 23
 
 ## Verify
 
-REASONED: following block; listener check, per the panel and Docker daemon sources below, which also support the panel-login and 2375/2376 checks in the two blocks after it; each of the three blocks carries its own marker and exit status. No deployed panels, certificate fixture or external test network is available here. Comments give expected outcomes and limits; no live run is recorded. The panel-login curl takes one panel's host name on a guarded `set --` line that refuses example.com, example.net, example.org and their subdomains; that guard and the Docker block's address and certificate-file guards have been run only under stubs, without network access.
+REASONED: following block; listener check, per the panel and Docker daemon sources below, which also support the panel-login and 2375/2376 checks in the two blocks after it; each of the three blocks carries its own marker and exit status. No deployed panels, certificate fixture or external test network is available here. Comments give expected outcomes and limits; no live run is recorded. The panel-login curl takes one panel's host name on a guarded `set --` line that refuses example.com, example.net, example.org and their subdomains; that guard and the Docker block's address and certificate-file guards have been run only under stubs, without network access, and no run is recorded of the non-ASCII refusal that each of those two blocks now applies with status 2 before probing.
 
 ```bash
 (                                                   # a subshell, so the exits below end only this check
@@ -142,12 +142,17 @@ REASONED: following block; listener check, per the panel and Docker daemon sourc
 ```
 
 ```bash
-# REASONED: panel-login check from the cited Portainer, Jenkins and Gitea sources; no deployed panel or external test network is available, the guard has been run only under stubs, and no live result is recorded.
+# REASONED: panel-login check from the cited Portainer, Jenkins and Gitea sources; no deployed panel or external test network is available, the reserved-name guard has been run only under stubs, no run of its non-ASCII refusal is recorded, and no live result is recorded.
 (                                                   # a subshell, so your own script arguments are untouched
   set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_YOUR_PANEL_HOST'   # the public host name your proxy serves one panel on, no scheme, user name, port, path, query, fragment, percent sign or trailing dot: replace inside the quotes, keeping them, and run the block once per panel
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     ""|*REPLACE_WITH_*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute your public host name (no scheme, user name, port, path, query, fragment, percent sign or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -184,7 +189,7 @@ REASONED: following block; listener check, per the panel and Docker daemon sourc
 # DOCKER_CONTEXT=x or a multi-line value holding a DOCKER_ line inherited, where the previous form
 # exited 0, 1 and 1. With 2375 refused, both forms exited 0 in a clean environment, and with
 # DOCKER_TLS=1 inherited this form exited 2 and the previous form 0. With env absent from PATH both
-# forms exited 3.
+# forms exited 3. In this comment, "this form" is the block before its non-ASCII address refusal, which now exits 2 before any probe; no run of that refusal is recorded.
 # clears a pre-set declare -i or -l attribute, and any stale
 # value; copy this whole block, not just the command below
 (                                                   # a subshell, so your own script arguments are untouched
@@ -192,6 +197,11 @@ REASONED: following block; listener check, per the panel and Docker daemon sourc
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the address holds a non-ASCII character: give an ASCII IP address or the host's punycode (xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|*YOUR_PUBLIC_IP*|"") echo "substitute your own address on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -377,7 +387,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-04",
   "documentation_checked": "2026-09",
-  "body_sha256": "acf479e9729af03a92b5bb416f642258405e8a55097980880baef5fdf4648efa",
+  "body_sha256": "bd8ce60e9e14eb2a4291cc21dace861c8c427ce559c6eb2e7b1ab403b5ef43ca",
   "components": {
     "portainer": {
       "name": "Portainer",
