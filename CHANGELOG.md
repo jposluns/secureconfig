@@ -23,6 +23,10 @@ Each new or changed bullet has at most 3 sentences of at most 25 words each, as
 `VERSION` holds. Older bullets are rewritten to that rule in batches. The detail a rewrite
 drops is not archived; it stays in git history and pull request bodies.
 
+## 2026-12-01
+
+- `ruby.md` and `php.md` snippets now carry notes naming the gem, Composer package or PHP extension each uses and its `require` or `use` lines. Install lines appear only where a cited page shows one: Puma, Sidekiq and Devise. Rails, Laravel and the PHP curl extension get none, and Sources cite each page used (#1514)
+
 ## 2026-11-30
 
 - `java.md` and `dotnet.md` now give each snippet's install line and the package or namespace of its imports where a cited page shows them. Spring starter blocks are quoted, and the four NuGet install lines pin 10.0.15, the latest 10.0 servicing release as of 2026-11-30. Where no cited page shows a package or namespace, the note says so (#1513)
