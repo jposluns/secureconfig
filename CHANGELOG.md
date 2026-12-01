@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-01
 
+- `TODO.md` gains rows 3.130 to 3.147: the sites standard rule 3a.8 report, each rule 10 item and each item waiting on others. `PENDING-DECISIONS.md` opens P7 and P8. `DECISIONS.md` records two maintainer rulings of 2026-11-30 (#1521).
 - low-code-builders.md, ollama.md, cloudflare.md and mcp-servers.md: Verify blocks now refuse a non-ASCII host, URL, address or origin with exit 2 before probing. A host must be given in its ASCII (`xn--`) form. File paths, container and unit names, client credentials and other values that are not hosts carry C5 waivers instead (#1518)
 - `python.md`: the Gunicorn, Uvicorn and Django snippets now give each project's install line from its own page at a pinned release. Each note also cites the release's PyPI entry, and Sources list every page cited. The Uvicorn note says its `main:app` names an `app` attribute in a `main` module, the format Uvicorn's settings page gives (#1517)
 - `java.md` now records Spring Security HSTS at 6.5.11 for the Spring Boot 3.5 line and 7.1.2 for the 4.1 line, replacing the 6.5 basis. Its HSTS, redirect and TLS Verify claims cite each release's pinned `HstsHeaderWriter`, `http.adoc` and `HttpsRedirectConfigurer` sources. The body quotes their shared default-expiry sentence and marks the 6.5 minimum for `redirectToHttps` as inference (#1516)
