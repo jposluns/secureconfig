@@ -17,6 +17,22 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
 
 ## Rulings
 
+- **Maintainer ruling of 2026-11-30 on how far the site hold reaches under the sites standard (#1521).**
+  The maintainer gave this ruling on 2026-11-30, choosing "Tooling may land (Recommended)". No reasoning was
+  recorded beyond those words. Pull requests touching only `tools/`, `export/` and the project records proceed
+  under normal gates and QA, while `site/` and `site-src/` stay held for the owner's go. No export of any kind runs
+  until baseline 1.16.0 is announced, the infrastructure project confirms this project's account and UID
+  separation, and the rule 3a.8 report is complete.
+  - Effect. `TODO.md` rows 3.145 and 3.146 record the hold, and row 3.147 tracks the rule 3a.8 report.
+  - Revert. The revert path is a later maintainer ruling that replaces this one.
+
+- **Maintainer ruling of 2026-11-30 that the empty draft root lands with the site move (#1521).**
+  The maintainer gave this ruling on 2026-11-30, choosing "With the move (Recommended)". No reasoning was recorded beyond those words. The sites standard's
+  empty draft deployment root lands at cutover with the rule 9.2 move of the draft flow, as an earlier decision
+  ordered for another project's draft noindex divergence, and until then it is a known divergence.
+  - Effect. `TODO.md` row 3.143 records it.
+  - Revert. The revert path is a later maintainer ruling that replaces this one.
+
 - **Maintainer ruling of 2026-11-29 accepting the reversal of the #906 `converted_to_draft` cancellation (#1488).**
   The maintainer gave this ruling on 2026-11-29, choosing "Accept the reversal (Recommended)". No reasoning was
   recorded beyond those words. Draft and ready pull request runs of `.github/workflows/checks.yml` may use separate
