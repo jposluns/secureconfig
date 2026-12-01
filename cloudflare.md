@@ -148,18 +148,25 @@ REASONED: the usage and secret-handling notes for the service-token block below,
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo 'paste the whole block, including its set -- line; not probing'; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo 'the set -- line needs a URL and client ID; not probing'; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     ''|*REPLACE_WITH_*|*example.com*|*example.net*|*example.org*|*[[:cntrl:]]*)
       echo 'substitute your own application URL inside the quotes; not probing'; exit 2 ;;
     https://*) ;;
     *) echo 'use an https:// URL; not probing'; exit 2 ;;
   esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the Access client ID, sent only as a request header value on curl's stdin
   case "$2" in
     ''|*REPLACE_WITH_*|*[[:cntrl:]]*) echo 'supply the client ID without control characters; not probing'; exit 2 ;;
   esac
   IFS= read -r -s -p 'Client secret (input hidden): ' HDR ||
     { echo 'secret input failed; not probing'; exit 3; }
   printf '\n'
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the Access client secret, read hidden and sent only as a request header value on curl's stdin
   case "$HDR" in
     ''|*REPLACE_WITH_*|*[[:cntrl:]]*) echo 'supply the secret without control characters; not probing'; exit 2 ;;
   esac
@@ -191,6 +198,11 @@ REASONED: following block; direct-origin isolation follows the cited Create a re
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the address holds a non-ASCII character: give an ASCII IP address or the host's punycode (xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|*YOUR_ORIGIN_IP*|"") echo "substitute your origin's public IP on the set -- line above; not probing"; exit 2 ;;
     *) set -- "$1" "$(if curl -q -g -s -o /dev/null --noproxy '*' --connect-timeout 5 --max-time 20 \
@@ -220,9 +232,25 @@ REASONED: the remote-origin HTTPS direct probe in the following block, whose dec
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo 'paste the whole block, including its set -- line; not probing'; exit 2; }
   shift
   [ "$#" -eq 5 ] || { echo 'the set -- line needs an origin IP, certificate hostname, HTTP Host, CA choice and port; not probing'; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the address holds a non-ASCII character: give an ASCII IP address or the host's punycode (xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  case "$(LC_ALL=C; case "$2" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  case "$(LC_ALL=C; case "$3" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in ''|*REPLACE_WITH_*|-*|*[[:space:]]*) echo 'substitute your origin public IP; not probing'; exit 2 ;; esac
   case "$2" in ''|*REPLACE_WITH_*|-*|*[[:space:]]*) echo 'substitute the certificate hostname; not probing'; exit 2 ;; esac
   case "$3" in ''|*REPLACE_WITH_*|-*|*[[:space:][:cntrl:]]*) echo 'substitute the effective HTTP Host; not probing'; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: SYSTEM_TRUST or a local CA bundle file path, read with -r and given to --cacert
   case "$4" in ''|*REPLACE_WITH_*|-*|*[[:space:]]*) echo 'supply SYSTEM_TRUST or the combined CA bundle path; not probing'; exit 2 ;; esac
   case "$5" in ''|*[!0123456789]*) echo 'supply an HTTPS port from 1 to 65535; not probing'; exit 2 ;; esac
   if [ "${#5}" -gt 5 ] || [ "$5" -lt 1 ] || [ "$5" -gt 65535 ]; then
@@ -269,9 +297,20 @@ REASONED: following block; port-80 HTTP virtual-host route probe; local marking 
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 4 ] || { echo "the set -- line needs an origin IP, app hostname, app route and the service-token block's exit status; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the address holds a non-ASCII character: give an ASCII IP address or the host's punycode (xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  case "$(LC_ALL=C; case "$2" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$2" in
     *REPLACE_WITH_*|""|-*|*[[:space:]]*) echo "substitute your app hostname on the set -- line above; not probing"; exit 2 ;;
   esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the app route, which this case requires to start with a literal slash, so it is only ever the URL path after the host
   case "$3" in
     *REPLACE_WITH_*|""|-*|*[[:space:]]*) echo "substitute your app route on the set -- line above; not probing"; exit 2 ;;
     /*) ;;
@@ -280,6 +319,7 @@ REASONED: following block; port-80 HTTP virtual-host route probe; local marking 
   case "$1" in
     *REPLACE_WITH_*|*YOUR_ORIGIN_IP*|""|-*|*[[:space:]]*) echo "substitute your origin's public IP on the set -- line above; not probing"; exit 2 ;;
   esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the service-token block's exit status, digits only, compared with 0 and printed
   case "$4" in
     *REPLACE_WITH_*|""|*[!0123456789]*) echo "substitute the exit status the service-token block printed for this route on the set -- line above; not probing"; exit 2 ;;
     0) ;;
@@ -405,7 +445,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-18",
   "documentation_checked": "2026-09",
-  "body_sha256": "5efb741c54c5c1aa14e5b1584c0ca6ff89e9be98f923b6f44447ce5d32e42dd6",
+  "body_sha256": "2e723ae0c65bc4dafc2c03951814615349b05212d3c01438588c62557abb5cc5",
   "components": {
     "token-file": {
       "name": "cloudflared token-file minimum",
