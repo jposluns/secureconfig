@@ -168,6 +168,11 @@ REASONED: following block; the cited oauth2-proxy/Authelia integrations, pinned 
     [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
     shift
     [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+    case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+      a) ;;
+      n) echo "the address holds a non-ASCII character: give an ASCII IP address or the host's punycode (xn--) form; not probing"; exit 2 ;;
+      *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+    esac
     case "$1" in
       *REPLACE_WITH_*|*YOUR_PUBLIC_IP*|"") echo "substitute your own address on the set -- line above; not probing"; exit 2 ;;
     esac
@@ -218,6 +223,11 @@ REASONED: following block; the cited oauth2-proxy/Authelia integrations, pinned 
     [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
     shift
     [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+    case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+      a) ;;
+      n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+      *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+    esac
     case "$1" in
       ""|*REPLACE_WITH_*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute your public host name (no scheme, user name, port, path, query, fragment, percent sign or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
     esac
@@ -261,6 +271,7 @@ REASONED: following block; the pinned Pomerium shared-secret, cookie and signing
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not searching"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not searching"; exit 2; }
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the repository path, value 1, a local directory path that its own case checks for the placeholder and emptiness and that goes only to git -C, whose top level then replaces it, never in a host name or URL
   case "$1" in
     *REPLACE_WITH_*|*YOUR_REPO_PATH*|"") echo "substitute the path to your repository inside the quotes on the set -- line above; not searching"; exit 2 ;;
   esac
@@ -505,7 +516,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-06",
   "documentation_checked": "2026-09",
-  "body_sha256": "ae29c4be279be37e7d929339cf20932d7138e4ef0757459518c1dea0d937f58e",
+  "body_sha256": "805c83e1cd4ada076c57d0b028e447c5e71db5288ca4ecef9d3cf2861913a880",
   "components": {
     "oauth": {
       "name": "oauth2-proxy",
