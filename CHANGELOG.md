@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-01
 
+- time-series-metrics-stores.md covers cluster `vmstorage`'s `-enableIngestionAPI` flag, off by default, which adds Prometheus remote write on `8482`. Readers keep it off or allow `8482` only from hosts that need it. Single-node `/influx/ping` joins the routes that pass Basic auth (#1539)
 - ollama.md section 6 links `server/sched.go` lines 578 and 1440 at v0.40.14 and names `effectiveLlamaServerContext`, which multiplies the capped context by the parallel count. The `num_ctx` Sources label now names `usesAutomaticNumCtx`. Section 7 says the token request after a `401` and the blob part `GET` requests are not shown to use the default redirect check (#1538)
 - `DONE.md`: DONE 1.396 now says that `fronting-auth.md` labels both its nginx and its Traefik `--trusted-proxy-ip` fits as its inference, as the guide does (#1537)
 - The root `NOTICE` is now `NOTICE.md`, as the fleet standard's item C-9 names it, and so are its two plugin copies. The README and contributor links, the export allowlist, export gate G7, the plugin build, the guide-exclusion lists and their tests follow. `site/llms-full.txt` is rebuilt in the same change (#1536)
