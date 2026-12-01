@@ -390,13 +390,13 @@ SINGLE_FORM = (
     ("site/llms-full.txt", "The next version is staged [x](draft%3Ahere) for review.\n",
      "destination", 0),
 )
-# The cases the regex rule passed and the parser refuses (bundle 7: TP:602, TP:603, TP:607 and
-# the #1191 residuals), in SINGLE_FORM's shape: a leading C0 control other than tab, LF or CR,
+# The cases the regex rule passed and the parser refuses (bundle 7's gaps in that rule and the
+# #1191 residuals), in SINGLE_FORM's shape. They are a leading C0 control other than tab, LF or CR,
 # which a browser strips from a URL; a meta refresh whose delay and URL are separated by a space or
 # a comma only, on a meta whose http-equiv is spelled data-http-equiv; a line end inside a refresh
-# URL and inside a scheme; a tab, LF or CR inside a percent escape, in an attribute and in prose; a
-# srcset candidate; in a hand-written index, a C0 control inside the word and a line end inside
-# a link's URL; and (bundle 7 round 2) an autolink and the unparsed carriers.
+# URL and inside a scheme; a tab, LF or CR inside a percent escape, in an attribute and in prose;
+# and a srcset candidate. In a hand-written index they are a C0 control inside the word and a line
+# end inside a link's URL. Bundle 7 round 2 added an autolink and the unparsed carriers.
 NEW_FORMS = (
     ("site/llms-full.txt", 'The next version is staged <a href="\x01draft">here</a>.\n', "attribute", 0),
     ("site/llms-full.txt", "The next version is staged [x](\x01draft) for review.\n", "destination", 0),

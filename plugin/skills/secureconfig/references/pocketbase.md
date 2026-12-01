@@ -940,10 +940,16 @@ REASONED: following block; resource and scope comparisons follow the cited vendo
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo "the set -- line needs exactly 2 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|""|*[[:cntrl:]]*|*'@'*|*'?'*|*'#'*)
       echo "substitute an unsigned HTTPS resource URL; not probing"; exit 2 ;;
     https://*)
+      # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the protected headers file, value 2, a local path that the block tests with -f and -r and feeds to curl's stdin as request headers
       case "$2" in
         *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|""|*[[:cntrl:]]*)
           echo "substitute the protected headers file path; not probing"; exit 2 ;;
@@ -1001,10 +1007,16 @@ file and curl's memory. Console registration comparisons follow the pinned Appwr
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo "the set -- line needs exactly 2 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the origin holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|""|*[[:cntrl:]]*|*'@'*|*'?'*|*'#'*)
       echo "substitute the console API HTTPS origin; not probing"; exit 2 ;;
     https://*)
+      # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the protected signup JSON file, value 2, a local path that the block tests with -f and -r and feeds to curl's stdin as the request body
       case "$2" in
         *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|""|*[[:cntrl:]]*)
           echo "substitute the protected signup JSON path; not probing"; exit 2 ;;
@@ -1093,10 +1105,12 @@ REASONED: following block; privileged-credential scanning follows the cited auth
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not scanning"; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo "the set -- line needs exactly 2 values; not scanning"; exit 2; }
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the protected patterns file, value 1, a local path that grep reads with -f as its fixed-string patterns
   case "$1" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"")
       echo "substitute the protected patterns file path; not scanning"; exit 2 ;;
     *)
+      # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the client bundle directory, value 2, a local path that grep searches recursively after --
       case "$2" in
         *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"")
           echo "substitute the client bundle directory; not scanning"; exit 2 ;;
@@ -1442,7 +1456,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-05",
   "documentation_checked": "2026-11",
-  "body_sha256": "107d244c62af66bd63dbcde4e6a790ba50f6e26a296e730ee2a661785bdb68c4",
+  "body_sha256": "73a22fdd0e0bddb54ab127f0e6acd55d02abe42aa7acccd706091e34137b2643",
   "components": {
     "pb": {
       "name": "PocketBase",
