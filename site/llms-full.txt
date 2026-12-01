@@ -21884,7 +21884,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Spring Boot 4.1.2, Spring Boot starter migration 4.0, Spring Security HSTS 6.5, JDK keytool documentation 21, Tomcat HTTP connector 10.1, curl minimum diagnostics version 7.75.0, OpenJDK jdk21u javax.net.ssl sources jdk-21.0.12.1-ga, and Authelia source v4.39.28, plus 1 more recorded basis; 2 further sources are pinned to a commit and 4 carry no recorded version. Metadata reviewed 2026-10-19; documentation checked September 2026. The guide records 57 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against Spring Boot 4.1.2, Spring Boot starter migration 4.0, Spring Security HSTS 6.5.11 and 7.1.2, JDK keytool documentation 21, Tomcat HTTP connector 10.1, curl minimum diagnostics version 7.75.0, OpenJDK jdk21u javax.net.ssl sources jdk-21.0.12.1-ga, and Authelia source v4.39.28, plus 1 more recorded basis; 2 further sources are pinned to a commit and 4 carry no recorded version. Metadata reviewed 2026-10-19; documentation checked September 2026. The guide records 57 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -21905,7 +21905,7 @@ server.ssl.enabled-protocols=TLSv1.2,TLSv1.3
 # server.ssl.key-store-type=PKCS12
 ```
 
-Spring Boot configures one connector from properties, HTTP or HTTPS, not both; the how-to recommends HTTPS in properties and an HTTP connector added in code if a port 80 redirect is needed. With Spring Security 6.5 or later, `http.redirectToHttps(withDefaults())` in the `SecurityFilterChain` sends requests that arrive over HTTP to HTTPS, and Spring Security's default writer emits `Strict-Transport-Security` only when the request's `isSecure()` returns `true`. The HSTS defaults are one year (`max-age=31536000`), `includeSubDomains=true`, and `preload=false`. Behind TLS termination, trusted forwarded-header handling matters because it determines whether the application sees the request as secure. In the proxy layout, let the proxy do the redirect and skip the second connector.
+Spring Boot configures one connector from properties, HTTP or HTTPS, not both; the how-to recommends HTTPS in properties and an HTTP connector added in code if a port 80 redirect is needed. With Spring Security 6.5 or later, `http.redirectToHttps(withDefaults())` in the `SecurityFilterChain` sends requests that arrive over HTTP to HTTPS, and Spring Security's default writer emits `Strict-Transport-Security` only when the request's `isSecure()` returns `true`. The "6.5 or later" is this guide's inference: the cited `http.adoc` shows `redirectToHttps` at 6.5.11 and 7.1.2, and `HttpsRedirectConfigurer`, which those pages do not name, is marked `@since 6.5`. The HSTS defaults are one year (`max-age=31536000`), `includeSubDomains=true`, and `preload=false`. This guide cites Spring Security 6.5.11 for the Spring Boot 3.5 line and 7.1.2 for the 4.1 line; at both releases, `HstsHeaderWriter` says "By default the expiration is one year, subdomains will be included and preload will not be included" and sets `DEFAULT_MAX_AGE_SECONDS = 31536000`. Behind TLS termination, trusted forwarded-header handling matters because it determines whether the application sees the request as secure. In the proxy layout, let the proxy do the redirect and skip the second connector.
 
 ## 2. Behind a proxy
 
@@ -22475,7 +22475,12 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Spring Boot REST clients and SSL helper imports (rolling documentation, checked September 2026): https://docs.spring.io/spring-boot/3.5/reference/io/rest-client.html
 - Spring Boot REST clients and moved SSL helper imports (rolling documentation, checked October 2026): https://docs.spring.io/spring-boot/4.1/reference/io/rest-client.html
 - Spring Framework ForwardedHeaderFilter, proxy trust boundary: https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/filter/ForwardedHeaderFilter.html
-- Spring Security 6.5 HstsHeaderWriter, secure-request condition and defaults: https://docs.spring.io/spring-security/reference/6.5/api/java/org/springframework/security/web/header/writers/HstsHeaderWriter.html
+- Spring Security 6.5.11 HstsHeaderWriter source, cited for the Spring Boot 3.5 line, secure-request condition and defaults (checked November 2026): https://github.com/spring-projects/spring-security/blob/6.5.11/web/src/main/java/org/springframework/security/web/header/writers/HstsHeaderWriter.java
+- Spring Security 7.1.2 HstsHeaderWriter source, cited for the Spring Boot 4.1 line, secure-request condition and defaults (checked November 2026): https://github.com/spring-projects/spring-security/blob/7.1.2/web/src/main/java/org/springframework/security/web/header/writers/HstsHeaderWriter.java
+- Spring Security 6.5.11 servlet HTTP documentation source, redirect to HTTPS and HSTS enabled by default (checked November 2026): https://github.com/spring-projects/spring-security/blob/6.5.11/docs/modules/ROOT/pages/servlet/exploits/http.adoc
+- Spring Security 7.1.2 servlet HTTP documentation source, redirect to HTTPS and HSTS enabled by default (checked November 2026): https://github.com/spring-projects/spring-security/blob/7.1.2/docs/modules/ROOT/pages/servlet/exploits/http.adoc
+- Spring Security 6.5.11 HttpsRedirectConfigurer source, redirect of all HTTP requests to HTTPS, marked since 6.5 (checked November 2026): https://github.com/spring-projects/spring-security/blob/6.5.11/config/src/main/java/org/springframework/security/config/annotation/web/configurers/HttpsRedirectConfigurer.java
+- Spring Security 7.1.2 HttpsRedirectConfigurer source, redirect of all HTTP requests to HTTPS, marked since 6.5 (checked November 2026): https://github.com/spring-projects/spring-security/blob/7.1.2/config/src/main/java/org/springframework/security/config/annotation/web/configurers/HttpsRedirectConfigurer.java
 - Spring Security HstsHeaderWriter, secure-request condition and defaults (rolling documentation, checked September 2026): https://docs.spring.io/spring-security/reference/api/java/org/springframework/security/web/header/writers/HstsHeaderWriter.html
 - Spring Security multiple filter chains and unmatched requests: https://docs.spring.io/spring-security/reference/servlet/configuration/java.html
 - Spring Security CSRF and stateless browser applications: https://docs.spring.io/spring-security/reference/features/exploits/csrf.html
@@ -22500,7 +22505,8 @@ Components (recorded basis):
 
 - boot41: Spring Boot (4.1.2)
 - boot40: Spring Boot starter migration (4.0)
-- security65: Spring Security HSTS (6.5)
+- security65: Spring Security HSTS (6.5.11)
+- security71: Spring Security HSTS (7.1.2)
 - boot: Spring Boot documentation (unknown)
 - boot-docs: Spring Boot documentation (rolling) (unknown)
 - security: Spring Security documentation (rolling) (unknown)
@@ -22518,8 +22524,8 @@ Claims (full source mapping in the JSON block below):
 
 - tls (REASONED; boot, boot-docs): Direct HTTPS on 8443 uses PEM certificate/key or PKCS12 and TLSv1.2/TLSv1.3; older releases must confirm PEM property support.
 - connector (REASONED; boot): Properties configure one HTTP or HTTPS connector; add the port-80 redirect connector in code, or let the proxy redirect.
-- https-redirect (REASONED; security, security65): Spring Security 6.5+ redirectToHttps redirects insecure requests; trusted forwarded headers determine secure status behind TLS termination.
-- hsts (REASONED; security65, security): Default HSTS writer runs only for secure requests; defaults are one year, includeSubDomains=true and preload=false.
+- https-redirect (REASONED; security, security65, security71): Spring Security 6.5+ redirectToHttps redirects insecure requests (6.5 inferred from HttpsRedirectConfigurer since 6.5); trusted forwarded headers determine secure status behind TLS termination.
+- hsts (REASONED; security65, security71, security): Default HSTS writer runs only for secure requests; defaults are one year, includeSubDomains=true and preload=false, cited at Spring Security 6.5.11 (Boot 3.5) and 7.1.2 (Boot 4.1).
 - proxy-bind (REASONED; boot, boot-docs): Guide advice: bind 127.0.0.1:8080 behind the TLS proxy.
 - forwarding (REASONED; boot): NATIVE delegates forwarded headers to the server, FRAMEWORK uses ForwardedHeaderFilter; outside supported cloud platforms the default is NONE.
 - proxy-trust (REASONED; boot, framework): Restrict Tomcat internal-proxies, strip inbound Forwarded/X-Forwarded-* at the edge and prevent direct listener bypass.
@@ -22561,7 +22567,7 @@ Claims (full source mapping in the JSON block below):
 - form-limit (REASONED; boot-docs, tomcat): Tomcat max-http-form-post-size defaults to 2MB for form-to-parameter processing, not arbitrary request bodies.
 - header-limit (REASONED; boot-docs, tomcat): max-http-request-header-size defaults to 8KB; Tomcat counts request line and all header names/values together.
 - json-limit (REASONED; boot-docs, tomcat): These properties do not establish a universal JSON body limit; bound other bodies at the proxy/application and test the actual route and content type.
-- verify-tls (REASONED; boot, security65, security): HTTPS must succeed without -k and show HSTS.
+- verify-tls (REASONED; boot, security65, security71, security): HTTPS must succeed without -k and show HSTS.
 - verify-auth (REASONED; boot-docs): Unauthenticated /api should return 401 or a 302 login redirect.
 - verify-bind (REASONED; boot-docs): Guide advice: inspect every listener for loopback-only Java binding behind the proxy.
 - verify-user (REASONED; boot-docs): Positive generated-password log count records generation; zero is inconclusive because logging or a configured password can hide the default account.
@@ -22579,7 +22585,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-19",
   "documentation_checked": "2026-09",
-  "body_sha256": "9dceaf8fe70e847d6b3906d0069910583af17ff5039bd49348c0531ff53dd2c1",
+  "body_sha256": "e1bdf5c1351f8a06528d676690b97c415af2e0ec69b63b5b3cd571e56a342891",
   "components": {
     "boot41": {
       "name": "Spring Boot",
@@ -22600,9 +22606,20 @@ Claims (full source mapping in the JSON block below):
     },
     "security65": {
       "name": "Spring Security HSTS",
-      "basis": "6.5",
+      "basis": "6.5.11",
       "sources": {
-        "s527bf5b95139": "https://docs.spring.io/spring-security/reference/6.5/api/java/org/springframework/security/web/header/writers/HstsHeaderWriter.html"
+        "s40d6dd9d69fe": "https://github.com/spring-projects/spring-security/blob/6.5.11/web/src/main/java/org/springframework/security/web/header/writers/HstsHeaderWriter.java",
+        "s5e2c0ed3c1a1": "https://github.com/spring-projects/spring-security/blob/6.5.11/docs/modules/ROOT/pages/servlet/exploits/http.adoc",
+        "s7b3da6822f89": "https://github.com/spring-projects/spring-security/blob/6.5.11/config/src/main/java/org/springframework/security/config/annotation/web/configurers/HttpsRedirectConfigurer.java"
+      }
+    },
+    "security71": {
+      "name": "Spring Security HSTS",
+      "basis": "7.1.2",
+      "sources": {
+        "s632b66c870d4": "https://github.com/spring-projects/spring-security/blob/7.1.2/web/src/main/java/org/springframework/security/web/header/writers/HstsHeaderWriter.java",
+        "s784dc2786c54": "https://github.com/spring-projects/spring-security/blob/7.1.2/docs/modules/ROOT/pages/servlet/exploits/http.adoc",
+        "s9c7be1c3be2f": "https://github.com/spring-projects/spring-security/blob/7.1.2/config/src/main/java/org/springframework/security/config/annotation/web/configurers/HttpsRedirectConfigurer.java"
       }
     },
     "boot": {
@@ -22727,8 +22744,8 @@ Claims (full source mapping in the JSON block below):
   "claims": {
     "tls": {"text": "Direct HTTPS on 8443 uses PEM certificate/key or PKCS12 and TLSv1.2/TLSv1.3; older releases must confirm PEM property support.", "components": ["boot", "boot-docs"], "sources": ["boot:s4f6aa9df744a", "boot-docs:se7aed3f6650b"], "status": "REASONED"},
     "connector": {"text": "Properties configure one HTTP or HTTPS connector; add the port-80 redirect connector in code, or let the proxy redirect.", "components": ["boot"], "sources": ["boot:s4f6aa9df744a"], "status": "REASONED"},
-    "https-redirect": {"text": "Spring Security 6.5+ redirectToHttps redirects insecure requests; trusted forwarded headers determine secure status behind TLS termination.", "components": ["security", "security65"], "sources": ["security:s23cf30cad42c", "security65:s527bf5b95139"], "status": "REASONED"},
-    "hsts": {"text": "Default HSTS writer runs only for secure requests; defaults are one year, includeSubDomains=true and preload=false.", "components": ["security65", "security"], "sources": ["security65:s527bf5b95139", "security:s6fb344722a7c"], "status": "REASONED"},
+    "https-redirect": {"text": "Spring Security 6.5+ redirectToHttps redirects insecure requests (6.5 inferred from HttpsRedirectConfigurer since 6.5); trusted forwarded headers determine secure status behind TLS termination.", "components": ["security", "security65", "security71"], "sources": ["security:s23cf30cad42c", "security65:s5e2c0ed3c1a1", "security65:s7b3da6822f89", "security71:s784dc2786c54", "security71:s9c7be1c3be2f"], "status": "REASONED"},
+    "hsts": {"text": "Default HSTS writer runs only for secure requests; defaults are one year, includeSubDomains=true and preload=false, cited at Spring Security 6.5.11 (Boot 3.5) and 7.1.2 (Boot 4.1).", "components": ["security65", "security71", "security"], "sources": ["security65:s40d6dd9d69fe", "security71:s632b66c870d4", "security:s6fb344722a7c"], "status": "REASONED"},
     "proxy-bind": {"text": "Guide advice: bind 127.0.0.1:8080 behind the TLS proxy.", "components": ["boot", "boot-docs"], "sources": ["boot:s4f6aa9df744a", "boot-docs:s34f52429c110", "boot-docs:s61bf6b20e945"], "status": "REASONED"},
     "forwarding": {"text": "NATIVE delegates forwarded headers to the server, FRAMEWORK uses ForwardedHeaderFilter; outside supported cloud platforms the default is NONE.", "components": ["boot"], "sources": ["boot:s4f6aa9df744a"], "status": "REASONED"},
     "proxy-trust": {"text": "Restrict Tomcat internal-proxies, strip inbound Forwarded/X-Forwarded-* at the edge and prevent direct listener bypass.", "components": ["boot", "framework"], "sources": ["boot:s4f6aa9df744a", "framework:sc25b4ff29bc9"], "status": "REASONED"},
@@ -22770,7 +22787,7 @@ Claims (full source mapping in the JSON block below):
     "form-limit": {"text": "Tomcat max-http-form-post-size defaults to 2MB for form-to-parameter processing, not arbitrary request bodies.", "components": ["boot-docs", "tomcat"], "sources": ["boot-docs:s6198bce672f6", "boot-docs:sc24ee7294b38", "tomcat:s20a557a45f7a"], "status": "REASONED"},
     "header-limit": {"text": "max-http-request-header-size defaults to 8KB; Tomcat counts request line and all header names/values together.", "components": ["boot-docs", "tomcat"], "sources": ["boot-docs:s6198bce672f6", "boot-docs:sc24ee7294b38", "tomcat:s20a557a45f7a"], "status": "REASONED"},
     "json-limit": {"text": "These properties do not establish a universal JSON body limit; bound other bodies at the proxy/application and test the actual route and content type.", "components": ["boot-docs", "tomcat"], "sources": ["boot-docs:s6198bce672f6", "boot-docs:sc24ee7294b38", "tomcat:s20a557a45f7a"], "status": "REASONED"},
-    "verify-tls": {"text": "HTTPS must succeed without -k and show HSTS.", "components": ["boot", "security65", "security"], "sources": ["boot:s4f6aa9df744a", "security65:s527bf5b95139", "security:s6fb344722a7c"], "status": "REASONED", "verify": [1]},
+    "verify-tls": {"text": "HTTPS must succeed without -k and show HSTS.", "components": ["boot", "security65", "security71", "security"], "sources": ["boot:s4f6aa9df744a", "security65:s40d6dd9d69fe", "security65:s5e2c0ed3c1a1", "security71:s632b66c870d4", "security71:s784dc2786c54", "security:s6fb344722a7c"], "status": "REASONED", "verify": [1]},
     "verify-auth": {"text": "Unauthenticated /api should return 401 or a 302 login redirect.", "components": ["boot-docs"], "sources": ["boot-docs:s8cf61ca65ae4"], "status": "REASONED", "verify": [1]},
     "verify-bind": {"text": "Guide advice: inspect every listener for loopback-only Java binding behind the proxy.", "components": ["boot-docs"], "sources": ["boot-docs:s34f52429c110", "boot-docs:s61bf6b20e945"], "status": "REASONED", "verify": [1]},
     "verify-user": {"text": "Positive generated-password log count records generation; zero is inconclusive because logging or a configured password can hide the default account.", "components": ["boot-docs"], "sources": ["boot-docs:s8cf61ca65ae4"], "status": "REASONED", "verify": [2]},
