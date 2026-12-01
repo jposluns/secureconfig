@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the secureconfig.ai pages on the shared site template (baseline 1.15.2).
+"""Build the secureconfig.ai pages on the shared site template (baseline 1.16.0).
 
 Usage:
   python3 -I -B scripts/build-site.py                 write the pages under site/
@@ -745,7 +745,7 @@ class Builder:
                 f'{NEWTAB}</a></li>')
         sig = (f'<div class="tile sigtile"><a class="sig" href="https://posluns.ca/" {ext} '
                f'aria-label="A Jeff at Posluns dot ca project: posluns.ca (opens in a new tab)">'
-               f'<span class="pre">A </span>Jeff<span class="gold">@</span>Posluns'
+               f'<span class="pre">A </span>jeff<span class="gold">@</span>posluns'
                f'<span class="gold">.ca</span><span class="post"> Project</span></a></div>')
         return (f'<footer class="family wrap"><div class="bar"><ul class="cards rainbow" '
                 f'aria-label="The 7 project sites">{"".join(cards)}</ul><ul class="tail" '

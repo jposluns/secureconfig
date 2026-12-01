@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-01
 
+- Site template baseline 1.16.0, from 1.15.2: `scripts/copy-baseline.py` names the new version and digests, and rerunning it copied `site/assets/baseline/baseline.css`, whose header comment alone changed (D-373). The footer signature on every generated page now shows the plain-address form of the 1.16.0 reference pages; its link, spans and label are unchanged. `.baseline/pin.toml`, `NOTICE.md` with its plugin copies, the `.baseline/site-card.toml` comment, the build script's docstring and `tools/test_baseline_pin.py` now name baseline 1.16.0. (#1540)
 - `DONE.md`: DONE 1.396 now says that `fronting-auth.md` labels both its nginx and its Traefik `--trusted-proxy-ip` fits as its inference, as the guide does (#1537)
 - The root `NOTICE` is now `NOTICE.md`, as the fleet standard's item C-9 names it, and so are its two plugin copies. The README and contributor links, the export allowlist, export gate G7, the plugin build, the guide-exclusion lists and their tests follow. `site/llms-full.txt` is rebuilt in the same change (#1536)
 - `DONE.md` and `DECISIONS.md`: DONE 1.402 also names the reordered per-class blocks of both JupyterHub configuration references' help output. DONE 1.312 records 1 LOW fix in 4 parts, not 4 LOW fixes. The #1234 ruling entry says every PocketBase source citation moves to the forge's form, not every PocketBase citation (#1535)
