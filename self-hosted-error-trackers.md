@@ -120,6 +120,11 @@ REASONED: following block; listener expectations follow the cited vendor sources
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo "the set -- line needs exactly 2 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute a full URL on the set -- line above; not probing"; exit 2 ;;
     http://*|https://*) : ;;
@@ -228,7 +233,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "edbd055603171ef8b79e7910a038b4cff42d0f23f69870988b33241afe6e30cb",
+  "body_sha256": "55d11b2bfe8794608cc72195d15768c262434095c5b61aa2a6f103d458154a8e",
   "components": {
     "sentry": {
       "name": "Sentry and self-hosted distribution",
