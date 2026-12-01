@@ -210,6 +210,7 @@ REASONED: No Forgejo instance runs here. An un-installed Forgejo serves the inst
     echo "the set -- line needs exactly 2 values; not probing"; exit 2
   fi
   for arg in "$@"; do
+    # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this loop checks both values in turn; the URL, value 1, becomes base, which passes the non-ASCII guard below before any probe
     case "$arg" in
       *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"")
         echo "substitute every placeholder inside the quotes; not probing"; exit 2 ;;
@@ -219,6 +220,11 @@ REASONED: No Forgejo instance runs here. An un-installed Forgejo serves the inst
   done
   base=$1
   ca=$2
+  case "$(LC_ALL=C; case "$base" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$base" in
     https://*) ;;
     *) echo "an https:// base URL is required so no credential is sent in plaintext; not probing"; exit 2 ;;
@@ -272,6 +278,7 @@ REASONED: No Forgejo instance runs here. With `REQUIRE_SIGNIN_VIEW` true, an ano
     echo "the set -- line needs exactly 2 values; not probing"; exit 2
   fi
   for arg in "$@"; do
+    # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this loop checks both values in turn; the URL, value 1, becomes base, which passes the non-ASCII guard below before any probe
     case "$arg" in
       *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"")
         echo "substitute every placeholder inside the quotes; not probing"; exit 2 ;;
@@ -281,6 +288,11 @@ REASONED: No Forgejo instance runs here. With `REQUIRE_SIGNIN_VIEW` true, an ano
   done
   base=$1
   ca=$2
+  case "$(LC_ALL=C; case "$base" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$base" in
     https://*) ;;
     *) echo "an https:// base URL is required; not probing"; exit 2 ;;
@@ -324,6 +336,7 @@ REASONED: No Forgejo instance runs here. Forgejo serves `/user/sign_up` with `20
     echo "the set -- line needs exactly 2 values; not probing"; exit 2
   fi
   for arg in "$@"; do
+    # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this loop checks both values in turn; the URL, value 1, becomes base, which passes the non-ASCII guard below before any probe
     case "$arg" in
       *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"")
         echo "substitute every placeholder inside the quotes; not probing"; exit 2 ;;
@@ -333,6 +346,11 @@ REASONED: No Forgejo instance runs here. Forgejo serves `/user/sign_up` with `20
   done
   base=$1
   ca=$2
+  case "$(LC_ALL=C; case "$base" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$base" in
     https://*) ;;
     *) echo "an https:// base URL is required; not probing"; exit 2 ;;
@@ -450,7 +468,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-10",
   "documentation_checked": "2026-11",
-  "body_sha256": "86482ffc965ef84ae4c6aee797f0082e78da6684d8607b790c4d8f1b1de4f8c1",
+  "body_sha256": "dabf15e095e48cf342c12f733f5912da590cd1d2bf39f0b31859600ddcdc7a02",
   "components": {
     "forgejo": {
       "name": "Forgejo",
