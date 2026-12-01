@@ -19,7 +19,7 @@ container-hardening.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	3c3a2b0513e478f19b2
 cors.md	X	P	?	?	?	P	?	?	?	?	?	SOLID	f099c56a2c92f79bb0ad5225f41fd45fbda68accdc38bfc80e594f190669cf82	2026-11-10	tool	current
 deployment-lifecycle.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	610b671b20a20111992b9847b80aca765c4e847643c785781e2836c058c9e62a	2026-11-10	tool	current
 devops-uis.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	bd8ce60e9e14eb2a4291cc21dace861c8c427ce559c6eb2e7b1ab403b5ef43ca	2026-11-10	tool	current
-docker.md	S	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	5366969e05c1d606847d7c4613f395289ca0b0d2b640215bc8efe07a00aa0b4a	2026-11-10	tool	current
+docker.md	S	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	af133f0ddcd7cb55bfd7a132d15675924f540c7642b9ba7415a028c0de3efa72	2026-11-10	tool	current
 dotnet.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	c930e37f59cd3a93bd030ca0b742da9e2f2da85c121347f3a40b3fa214ee9a20	2026-11-10	tool	current
 egress-metadata.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	5d773ee1d201651cec138b8c3cf4e43e506a30d4de5b0cf587554f02d2c185aa	2026-11-10	tool	current
 elasticsearch.md	C	P	?	?	?	P	?	?	PARTIAL(G1) ?(G2,G3)	?	?	SOLID	0de3c419a58a7cf706c57a4122c7253bca932fc198ca5d909792284c538075d1	2026-11-10	tool	current
