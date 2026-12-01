@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-01
 
+- time-series-metrics-stores.md covers cluster `vmstorage`'s `-enableIngestionAPI` flag, off by default, which adds Prometheus remote write on `8482`. Readers keep it off or allow `8482` only from hosts that need it. Single-node `/influx/ping` joins the routes that pass Basic auth (#1539)
 - `DONE.md`: DONE 1.396 now says that `fronting-auth.md` labels both its nginx and its Traefik `--trusted-proxy-ip` fits as its inference, as the guide does (#1537)
 - The root `NOTICE` is now `NOTICE.md`, as the fleet standard's item C-9 names it, and so are its two plugin copies. The README and contributor links, the export allowlist, export gate G7, the plugin build, the guide-exclusion lists and their tests follow. `site/llms-full.txt` is rebuilt in the same change (#1536)
 - `DONE.md` and `DECISIONS.md`: DONE 1.402 also names the reordered per-class blocks of both JupyterHub configuration references' help output. DONE 1.312 records 1 LOW fix in 4 parts, not 4 LOW fixes. The #1234 ruling entry says every PocketBase source citation moves to the forge's form, not every PocketBase citation (#1535)
