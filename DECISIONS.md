@@ -17,6 +17,14 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
 
 ## Rulings
 
+- **Maintainer ruling of 2026-12-01 that a file in a `requirements/` directory is a requirements file (#1541).**
+  The maintainer gave this ruling on 2026-12-01, choosing "(a)": treat any file under a `requirements/` folder as
+  a requirements file, widen the gate selector's fail-safe pattern and add a test. No reasoning was recorded
+  beyond those words.
+  - Effect. `tools/select_gates.py` maps `**/requirements/**` to every section, after `**/*requirements*`, so
+    `site/requirements/dev.txt` and `site-src/x/Requirements/base.txt` run the whole suite.
+  - Revert. The revert path is a later maintainer ruling that replaces this one.
+
 - **Maintainer ruling of 2026-11-30 on how far the site hold reaches under the sites standard (#1521).**
   The maintainer gave this ruling on 2026-11-30, choosing "Tooling may land (Recommended)". No reasoning was
   recorded beyond those words. Pull requests touching only `tools/`, `export/` and the project records proceed

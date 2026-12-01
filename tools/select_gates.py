@@ -28,8 +28,8 @@ it matches, and a path that matches no pattern takes every section. Every scoped
 ANY_PATH, the sections that read every file (the secrets scan), resolve links to any path (a
 removed or renamed file can break a link elsewhere) or hold every tracked path to the export
 allowlist (an added, removed or renamed file can leave a path unlisted or a line matching
-nothing). A pattern's `*` matches within one path segment and `**/` any number of whole
-segments, including none. An ALL pattern matches in any
+nothing). A pattern's `*` matches within one path segment, `**/` any number of whole segments,
+including none, and a final `**` the rest of the path. An ALL pattern matches in any
 case, since matching more paths only runs more sections; a scoped pattern matches case exactly,
 except a name ending after a `*` in its last segment, which matches in any case, so
 `site/**/*.html` takes INDEX.HTML too. A section belongs to a scoped path when it reads that
@@ -49,12 +49,13 @@ with exit 2, like an unreadable suite.
 
 FAIL SAFE: every section runs when the list is empty, when a path matches no pattern (a file under
 site/ or site-src/ outside the allowlist included), and when a path matches an ALL pattern (a
-requirements file, even under site/, and `_headers` or `_redirects` at any depth, which the ALL
-patterns name before the site content). A path git quotes (a name with unusual characters)
-matches nothing, so it runs every section too. The section names come from the suite's own
-`# section: NAME` lines; tools/test_select_gates.py holds MAP to them, and if MAP names one the
-suite no longer has, every section runs and a warning says so. The selection only chooses; the
-gates still decide. Exit 0 with the names printed, 2 when the suite cannot be read.
+requirements file, which is a name containing "requirements" or any file in a directory named
+requirements, at any depth and in any case, even under site/, and `_headers` or `_redirects` at
+any depth, which the ALL patterns name before the site content). A path git quotes (a name with
+unusual characters) matches nothing, so it runs every section too. The section names come from
+the suite's own `# section: NAME` lines; tools/test_select_gates.py holds MAP to them, and if MAP
+names one the suite no longer has, every section runs and a warning says so. The selection only
+chooses; the gates still decide. Exit 0 with the names printed, 2 when the suite cannot be read.
 """
 import re
 import sys
@@ -84,8 +85,11 @@ SITE_CONTENT = (".html", ".css", ".json", ".svg", ".png", ".jpg", ".jpeg", ".web
 
 MAP = (
     # Fail safe: a requirements file at any depth, site/ included, pins packages the gates run on;
-    # any name containing "requirements" (dev-requirements.txt included) counts.
+    # any name containing "requirements" (dev-requirements.txt included) counts, and so does any
+    # file in a directory named requirements, at any depth and in any case (maintainer ruling of
+    # 2026-12-01, DECISIONS.md).
     ("**/*requirements*", ALL),
+    ("**/requirements/**", ALL),
     # The CSP and the other served headers, and the redirects, at any depth.
     ("**/_headers", ALL),
     ("**/_redirects", ALL),
