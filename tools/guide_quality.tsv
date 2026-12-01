@@ -70,7 +70,7 @@ nomad-consul.md	C	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	9c084864d2db7e6c
 object-storage.md	C	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	86f6eae634af8b17f497d16fc976f74cd176eb5a82aebcd8b3b826e7b3fa7b62	2026-11-10	tool	current
 observability-components.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	afc09050c92a3aa978d98a119a66b600ed83a654e7833254c0451d5ef20ca56e	2026-11-10	tool	current
 oidc-integration.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	0824349054d8b96b3d8833892418d56ae34693becd85063393bc5e3112ee1734	2026-11-10	tool	current
-ollama.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	b186f883c59b17b2a808b17a3693c12bbbc8ce0d9b04ec5853e4ddf6b1a0e647	2026-11-10	tool	current
+ollama.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	ab1f254601e41837e4c6aa56aba57d6835635382557f6753d18615311681befc	2026-11-10	tool	current
 open-webui.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	c5e158a5c4a4bbff64c1b43ca4c6bda56db3bebad0c08fefc17e031a2d0eec45	2026-11-10	tool	current
 openclaw.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	648fb7510f1d55ba12c2cd3596e467b9f36cb9ff175ab526faff8fbbc1bb5df0	2026-11-10	tool	current
 paas.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	d9d2e8db562be47a49cb3c4debab17707dcfe536242ad8d1440737322d498ff7	2026-11-10	tool	current
