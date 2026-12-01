@@ -77,7 +77,7 @@ paas.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	c80053b1784c73c55cfb0e4c60cef43352
 php.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	9812dba159400a8acc1ecb3784df52d05d9ede4bccb185c6496887ef4047ccc2	2026-11-10	tool	current
 pocketbase.md	C	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	107d244c62af66bd63dbcde4e6a790ba50f6e26a296e730ee2a661785bdb68c4	2026-11-10	tool	current
 postgresql.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	96d41b65691dad05ee156a0a3adb8f0ca771ecb3d39fb83eb896656d51c16e62	2026-11-10	tool	current
-python.md	S	PARTIAL(M1)	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	950f121c485c1c87d322410f132a72d91170fbc516e984d4a51def6e32589cbe	2026-11-10	tool	current
+python.md	S	PARTIAL(M1)	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	941e67fd6078909491750e76e02b1ad11ae1f1b18fd86dc4e0e54595778ba960	2026-11-10	tool	current
 rabbitmq.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	7ab755f21e36fc9de4109643a024bc039046f979792d74bde286f8c23e68801f	2026-11-10	tool	current
 ray.md	S	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	0d05eb7d0ab1b9b1509920bb42081eed43e3aa7a16df6cdf0b5f17e17778d016	2026-11-10	tool	current
 realtime-voice-infra.md	C	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	f65e69220dca391a9b37e63a3abe56505a0542b86715f068b4328ff9e2174e8c	2026-11-10	tool	current

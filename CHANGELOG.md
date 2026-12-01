@@ -25,6 +25,8 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-01
 
+- `python.md`: the Gunicorn, Uvicorn and Django snippets now give each project's install line from its own page at a pinned release. Each note also cites the release's PyPI entry, and Sources list every page cited. The Uvicorn note says its `main:app` names an `app` attribute in a `main` module, the format Uvicorn's settings page gives (#1517)
+
 - `ruby.md` and `php.md` snippets now carry notes naming the gem, Composer package or PHP extension each uses and its `require` or `use` lines. Install lines appear only where a cited page shows one: Puma, Sidekiq and Devise. Rails, Laravel and the PHP curl extension get none, and Sources cite each page used (#1514)
 
 ## 2026-11-30
