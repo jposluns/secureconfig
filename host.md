@@ -138,6 +138,11 @@ REASONED: listener and firewall inventory; no exposed/fixed run is recorded in t
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the address holds a non-ASCII character: give an ASCII IP address or the host's punycode (xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|*YOUR_PUBLIC_IP*|"") echo "substitute your own address on the set -- line above; not probing"; exit 2 ;;
     *) if nc -vz -w 3 "$1" 22; then   # from an address outside the admin range: must fail to connect
@@ -313,7 +318,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-18",
   "documentation_checked": "2026-09",
-  "body_sha256": "a7f077c7676a934ec70793b3c4e55447c5ac56d5a0ce9aae9c200ee832808c09",
+  "body_sha256": "990b7efb9f5dfca7dceeeb3232d0f7130d5cefc24f1e771cf80c80cc4f637b79",
   "components": {
     "ssh": {
       "name": "OpenSSH documentation",
