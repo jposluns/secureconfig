@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-01
 
+- docker.md's Verify section no longer says the gate checks were not repeated on the current exposure block. CI's shell-block gate runs bash -n and ShellCheck on it for every non-draft pull request that changes the guide (#1534)
 - Verify blocks in ten guides now refuse a non-ASCII host, URL or address with exit 2 before probing, asking for its ASCII (`xn--`) form. The guides are tailscale.md, self-hosted-error-trackers.md, oidc-integration.md, mcp-clients.md, host.md, headless-browser-services.md, frontend-frameworks.md, egress-metadata.md, docker.md and chat-uis.md. An EC2 instance ID and a local config directory, which are not hosts, carry C5 waivers instead (#1531)
 - admin-uis.md, bi-dashboards.md, caddy.md, cloud-identity-proxies.md, devops-uis.md, exposure-index.md, free-certificates.md, fronting-auth.md, go.md, image-gen-uis.md and jupyter.md: Verify blocks refuse non-ASCII hosts, URLs, addresses and origins with exit 2. A host must be given in its ASCII (`xn--`) form before any probe or scan. Paths, a password, local files and other values that are not hosts carry C5 waivers instead (#1530)
 - Verify blocks in workflow-orchestrators.md, streamlit.md, server-admin-panels.md, ruby.md, python.md, paas.md, nginx.md, nextjs.md, n8n.md and lighttpd.md now refuse non-ASCII targets with exit 2 before probing. A host, address, origin or URL must be given in its ASCII (`xn--`) form. Paths, a config file path, an API key and a password carry C5 waivers (#1529)
