@@ -220,6 +220,7 @@ Leave the final value as `browser` for a password-only server. If a token is alr
   [ "$#" -eq 3 ] || { echo "the set -- line needs exactly 3 values; not probing"; exit 2; }
   (
     while [ "$#" -gt 0 ]; do
+      # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this loop checks all three values in turn; the URL, value 1, passes the non-ASCII guard below before any probe, the CA bundle, value 2, is a local file with its own checks below, and value 3 must be browser or token
       case "$1" in
         *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"")
           echo "substitute every placeholder inside the quotes; not probing"; exit 2 ;;
@@ -228,6 +229,11 @@ Leave the final value as `browser` for a password-only server. If a token is alr
       shift
     done
   ) || exit 2
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in https://*) ;; *) echo "HTTPS URL required; not probing"; exit 2 ;; esac
   case "$1" in
     *'@'*|*'?'*|*'#'*|*' '*) echo "use a URL without credentials, query, fragment or spaces; not probing"; exit 2 ;;
@@ -359,6 +365,7 @@ Set the base URL to the actual server URL, including any deployment prefix. Set 
   [ "$#" -eq 5 ] || { echo "the set -- line needs exactly 5 values; not probing"; exit 2; }
   (
     while [ "$#" -gt 0 ]; do
+      # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this loop checks all five values in turn; the base URL, value 1, and the origin, value 5, pass the non-ASCII guards below before any probe, and values 2 to 4 are local files with their own checks below
       case "$1" in
         *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"")
           echo "substitute every placeholder inside the quotes; not probing"; exit 2 ;;
@@ -367,6 +374,16 @@ Set the base URL to the actual server URL, including any deployment prefix. Set 
       shift
     done
   ) || exit 2
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  case "$(LC_ALL=C; case "$5" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the origin holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in https://*) ;; *) echo "HTTPS base URL required; not probing"; exit 2 ;; esac
   case "$5" in https://*) ;; *) echo "HTTPS origin required; not probing"; exit 2 ;; esac
   case "$1$5" in
@@ -800,7 +817,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-05",
   "documentation_checked": "2026-09",
-  "body_sha256": "8dd72f90ca09a18fb555681a31732dddaad6b489dc724d4016c4c516c85fc683",
+  "body_sha256": "0e7025f93156c55a4c8eca2b5a3f623b3f4df2e9cc0f273fd9e2638484800418",
   "components": {
     "server": {
       "name": "Jupyter Server",
