@@ -45,6 +45,10 @@ if (!app.Environment.IsDevelopment()) { app.UseHsts(); }   // browsers cache HST
 app.UseHttpsRedirection();                                  // needs the HTTPS port: ASPNETCORE_HTTPS_PORT=443 or options.HttpsPort
 ```
 
+The C# snippets in this guide assume a project on the `Microsoft.NET.Sdk.Web` SDK. The [ASP.NET Core shared framework page](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/metapackage-app?view=aspnetcore-10.0) says that such projects "implicitly reference the `Microsoft.AspNetCore.App` framework" and that "No additional references are required for these projects", so a snippet that uses only that shared framework needs no package line. A snippet that needs a NuGet package has its install line beside it. With implicit usings on, the [.NET project SDK overview](https://learn.microsoft.com/en-us/dotnet/core/project-sdk/overview) lists the namespaces the Web SDK adds as `global using` directives, among them `System`, `System.IO`, `Microsoft.AspNetCore.Builder`, `Microsoft.AspNetCore.Http` and `Microsoft.Extensions.DependencyInjection`.
+
+In this snippet, `SslProtocols` is in the `System.Security.Authentication` namespace, per its [.NET 10 API page](https://learn.microsoft.com/en-us/dotnet/api/system.security.authentication.sslprotocols?view=net-10.0). That namespace is not among the Web SDK implicit usings that the SDK overview lists, so add a `using` directive for it.
+
 Version scope: ASP.NET Core on .NET 10 LTS. Kestrel's default `SslProtocols.None` delegates protocol selection to the operating system; it does not disable TLS. The explicit `Tls12 | Tls13` above intentionally restricts the permitted versions. In .NET 10, `HstsOptions` defaults to a 30-day `MaxAge`, `IncludeSubDomains = false`, and `Preload = false`. This guide intentionally chooses 365 days and subdomain coverage; enable that coverage only when every affected subdomain supports HTTPS.
 
 ## 2. Behind a proxy
@@ -56,6 +60,8 @@ builder.Services.Configure<ForwardedHeadersOptions>(o => {
     o.KnownProxies.Add(IPAddress.Parse("127.0.0.1")); });   // adds to the default loopback trust entries
 app.UseForwardedHeaders();   // first in the pipeline
 ```
+
+`ForwardedHeaders` is in the `Microsoft.AspNetCore.HttpOverrides` namespace, per its [ASP.NET Core 10.0 API page](https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.httpoverrides.forwardedheaders?view=aspnetcore-10.0), and `IPAddress` is in `System.Net`, per its [.NET 10 API page](https://learn.microsoft.com/en-us/dotnet/api/system.net.ipaddress?view=net-10.0). Neither namespace is among the Web SDK implicit usings in the [.NET project SDK overview](https://learn.microsoft.com/en-us/dotnet/core/project-sdk/overview), so add a `using` directive for each. This guide has not reviewed which namespace holds `ForwardedHeadersOptions` or `UseForwardedHeaders`, so confirm that they resolve in the build.
 
 In .NET 10, forwarded-header trust already includes IPv6 loopback `::1` and the IPv4 loopback network `127.0.0.0/8`; adding `127.0.0.1` does not make it the sole trusted address. `KnownNetworks` is obsolete in .NET 10: use `KnownIPNetworks`, whose entries are `System.Net.IPNetwork`, for trusted network ranges. If the deployment needs a narrower trust list, clear the default entries and populate the actual proxy addresses or networks together; never leave both lists empty, which permits any proxy.
 
@@ -79,6 +85,8 @@ builder.Services.ConfigureApplicationCookie(options => {
     options.ExpireTimeSpan = TimeSpan.FromHours(8); });
 ```
 
+This snippet uses two NuGet packages, `Microsoft.AspNetCore.Identity.UI` for `AddDefaultIdentity` and `Microsoft.AspNetCore.Identity.EntityFrameworkCore` for `AddEntityFrameworkStores`. Install them with `dotnet add package Microsoft.AspNetCore.Identity.UI --version 10.0.15` and `dotnet add package Microsoft.AspNetCore.Identity.EntityFrameworkCore --version 10.0.15`, the lines on NuGet's [Identity.UI 10.0.15](https://www.nuget.org/packages/Microsoft.AspNetCore.Identity.UI/10.0.15) and [Identity.EntityFrameworkCore 10.0.15](https://www.nuget.org/packages/Microsoft.AspNetCore.Identity.EntityFrameworkCore/10.0.15) pages; 10.0.15 is the latest 10.0 servicing release as of 2026-11-30. `IdentityUser` needs `using Microsoft.AspNetCore.Identity;`, the first line of the .NET 10 `Program.cs` on the [Identity scaffolding page](https://learn.microsoft.com/en-us/aspnet/core/security/authentication/scaffold-identity?view=aspnetcore-10.0), and `ApplicationDbContext` is the application's own database context, which that example imports from the app's `Data` namespace.
+
 In .NET 10, the authentication cookie defaults to `SameSite=Lax`. Choosing `Strict` can prevent an existing app cookie from accompanying a cross-site request, but it does not universally break OAuth2 or OIDC callbacks. Remote authentication correlation cookies and OIDC nonce cookies are separate cookies that default to `SameSite=None`; retain their secure cross-site settings and avoid a global cookie policy that rewrites them to `Lax` or `Strict`.
 
 Lockout counts a failure only when the sign-in call asks for it: pass `lockoutOnFailure: true` to `_signInManager.PasswordSignInAsync(email, password, rememberMe, lockoutOnFailure: true)`. The template passes `false`, so password failures through that call do not count toward lockout.
@@ -94,6 +102,8 @@ builder.Services.AddRateLimiter(options => {
 app.UseRateLimiter();   // after UseRouting when policies are per endpoint
 app.MapPost("/login", LoginHandler).RequireRateLimiting("login");
 ```
+
+`UseRateLimiter` is in the `Microsoft.AspNetCore.Builder` namespace, per the [ASP.NET Core 10.0 API page for `RateLimiterApplicationBuilderExtensions`](https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.builder.ratelimiterapplicationbuilderextensions?view=aspnetcore-10.0), and the Web SDK adds that namespace as an implicit using (section 1). This guide has not reviewed the namespaces of `AddRateLimiter`, `AddFixedWindowLimiter`, `RequireRateLimiting` and `StatusCodes`, so confirm that they resolve in the build.
 
 SSO: the `Microsoft.AspNetCore.Authentication.OpenIdConnect` package adds `.AddOpenIdConnect(options => { options.Authority = ...; options.ClientId = ...; options.ClientSecret = ...; options.ResponseType = OpenIdConnectResponseType.Code; })` next to `.AddCookie()`, with the cookie as `DefaultScheme` and OIDC as `DefaultChallengeScheme`; keep the secret out of `appsettings.json`. Validation and allowlist checks are in [oidc-integration.md](oidc-integration.md), providers in [identity-providers.md](identity-providers.md). MFA: enforce it at the identity provider, or require MFA in the fronting layer per [mfa.md](mfa.md). This guide recommends Cloudflare Access with independent MFA as one fronting option for a self-hosted public application, provided the effective policy requires MFA and the origin cannot be reached around Access.
 
@@ -130,6 +140,8 @@ if (builder.Environment.IsDevelopment())
 }
 ```
 
+Install the `Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore` package named above with `dotnet add package Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore --version 10.0.15`, the line on [NuGet's Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore 10.0.15 page](https://www.nuget.org/packages/Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore/10.0.15); 10.0.15 is the latest 10.0 servicing release as of 2026-11-30.
+
 After building the app, keep the migrations endpoint in the same environment boundary:
 
 ```csharp
@@ -138,6 +150,8 @@ if (app.Environment.IsDevelopment())
     app.UseMigrationsEndPoint();
 }
 ```
+
+This snippet uses the same package: the configuration step on [NuGet's Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore 10.0.15 page](https://www.nuget.org/packages/Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore/10.0.15) calls `app.UseMigrationsEndPoint();` after `builder.Services.AddDatabaseDeveloperPageExceptionFilter();`.
 
 Move any existing unconditional calls into these branches. The migrations middleware processes requests to execute migrations; production database changes belong in the deployment process.
 
@@ -159,6 +173,8 @@ builder.Services.Configure<FormOptions>(options =>
     options.MultipartBodyLengthLimit = 1_048_576;
 });
 ```
+
+The [shared framework page](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/metapackage-app?view=aspnetcore-10.0) does not list `Microsoft.AspNetCore.Http.Features`, and this guide has not reviewed which package supplies it, so confirm that this snippet builds without a package line.
 
 For MVC actions, `[RequestSizeLimit(1_048_576)]` sets a per-request body limit. Apply overrides before the body is read. Avoid `[DisableRequestSizeLimit]`, which removes this protection rather than providing an upload-specific budget.
 
@@ -212,6 +228,8 @@ builder.Services.AddDataProtection()
     .ProtectKeysWithCertificate(keyEncryptionCertificate);
 ```
 
+The [shared framework page](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/metapackage-app?view=aspnetcore-10.0) does not list `Microsoft.AspNetCore.DataProtection`, and this guide has not reviewed which package supplies it, so confirm that this snippet builds without a package line.
+
 Provision that directory with permissions restricted to the application identity and mount durable storage there. Replicas need the same shared key repository, the same application name, and access to the required decryption certificates; identical directory names on separate local disks do not share keys. An external durable key repository is another option.
 
 Explicitly choosing a key repository disables automatic key encryption at rest, so configure protection such as `ProtectKeysWithCertificate` as well as persistence. Retain the keys and decryption certificates needed for still-valid cookies and tokens.
@@ -259,11 +277,15 @@ if (app.Environment.IsDevelopment())
 }
 ```
 
+Install the `Microsoft.AspNetCore.OpenApi` package with `dotnet add package Microsoft.AspNetCore.OpenApi --version 10.0.15`, the line on [NuGet's Microsoft.AspNetCore.OpenApi 10.0.15 page](https://www.nuget.org/packages/Microsoft.AspNetCore.OpenApi/10.0.15); 10.0.15 is the latest 10.0 servicing release as of 2026-11-30.
+
 If production clients need the document, replace that conditional mapping with an authorized mapping:
 
 ```csharp
 app.MapOpenApi().RequireAuthorization();
 ```
+
+This mapping also needs the `Microsoft.AspNetCore.OpenApi` package, whose install line follows the Development-only snippet above.
 
 This requires the authentication and authorization setup from section 3. Use a dedicated authorization policy when only operators should see the document.
 
@@ -574,6 +596,17 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Cloudflare documentation `c896795b8e8bab68d05ae78d64c9cbcda1fdb104`, independent MFA and supported TOTP/WebAuthn factors (checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/access-settings/independent-mfa.mdx#L15-L24
 - Cloudflare documentation `c896795b8e8bab68d05ae78d64c9cbcda1fdb104`, self-hosted public application authentication layer (checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app.mdx#L14-L16
 - Cloudflare documentation `c896795b8e8bab68d05ae78d64c9cbcda1fdb104`, publicly routable origin protection requirement (checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app.mdx#L48-L48
+- ASP.NET Core shared framework, implicit `Microsoft.AspNetCore.App` reference for `Microsoft.NET.Sdk.Web` projects (.NET 10, checked November 2026): https://learn.microsoft.com/en-us/aspnet/core/fundamentals/metapackage-app?view=aspnetcore-10.0
+- .NET project SDK implicit `global using` directives for `Microsoft.NET.Sdk.Web` (rolling documentation, checked November 2026): https://learn.microsoft.com/en-us/dotnet/core/project-sdk/overview
+- .NET 10 Identity scaffolding, `Program.cs` with `using Microsoft.AspNetCore.Identity;` (checked November 2026): https://learn.microsoft.com/en-us/aspnet/core/security/authentication/scaffold-identity?view=aspnetcore-10.0
+- NuGet `Microsoft.AspNetCore.Identity.UI` page, `dotnet add package` line (10.0.15, checked November 2026): https://www.nuget.org/packages/Microsoft.AspNetCore.Identity.UI/10.0.15
+- NuGet `Microsoft.AspNetCore.Identity.EntityFrameworkCore` page, `dotnet add package` line (10.0.15, checked November 2026): https://www.nuget.org/packages/Microsoft.AspNetCore.Identity.EntityFrameworkCore/10.0.15
+- NuGet `Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore` page, `dotnet add package` line (10.0.15, checked November 2026): https://www.nuget.org/packages/Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore/10.0.15
+- NuGet `Microsoft.AspNetCore.OpenApi` page, `dotnet add package` line (10.0.15, checked November 2026): https://www.nuget.org/packages/Microsoft.AspNetCore.OpenApi/10.0.15
+- .NET `SslProtocols` API, namespace `System.Security.Authentication` (.NET 10, checked November 2026): https://learn.microsoft.com/en-us/dotnet/api/system.security.authentication.sslprotocols?view=net-10.0
+- ASP.NET Core `ForwardedHeaders` API, namespace `Microsoft.AspNetCore.HttpOverrides` (ASP.NET Core 10.0, checked November 2026): https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.httpoverrides.forwardedheaders?view=aspnetcore-10.0
+- .NET `IPAddress` API, namespace `System.Net` (.NET 10, checked November 2026): https://learn.microsoft.com/en-us/dotnet/api/system.net.ipaddress?view=net-10.0
+- ASP.NET Core `RateLimiterApplicationBuilderExtensions` API, namespace `Microsoft.AspNetCore.Builder` (ASP.NET Core 10.0, checked November 2026): https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.builder.ratelimiterapplicationbuilderextensions?view=aspnetcore-10.0
 
 
 <!-- version-basis:start -->
@@ -681,7 +714,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-05",
   "documentation_checked": "2026-09",
-  "body_sha256": "d93c4663fcd348151476433feff5b65db1646d1133027149b6368e41fda366fb",
+  "body_sha256": "edc0554dcc2a819ad8fff313168a76754ecf3c76afe3eb85cbba7f55cdb9ae85",
   "components": {
     "docs": {
       "name": "ASP.NET Core documentation",

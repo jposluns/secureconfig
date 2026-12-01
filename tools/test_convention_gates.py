@@ -302,6 +302,77 @@ PROSE_CASES = (
 )
 
 
+def collection_hits(text):
+    """Every source-collection finding the prose gate reports for a whole GUIDE body. main()
+    applies this rule to enrolled guides only; that file filter is not exercised here."""
+    found = []
+    fences = prose.Fences()
+    for lineno, line in enumerate(text.splitlines(), 1):
+        if fences.feed(line):
+            continue
+        quoted = not fences.inside and line.lstrip().startswith(">")
+        is_prose = not (fences.inside or quoted)
+        target = line if is_prose else ("" if quoted else prose._fence_comment(line))
+        if prose.collection_wording(prose.unquoted(target), line):
+            found.append(lineno)
+    return found
+
+
+# (description, guide body, must_be_caught, origin). These were not found in a review round:
+# the MISSES are the phrasings backlog note TP:196 quotes and the forms the corpus held when the
+# rule was added; the FALSE ALARMS are the legitimate uses that same corpus survey found. Each
+# false alarm is clean on the old gate too, because it had no such rule; what it guards is the
+# allowlist or exemption named in its description, and it fails when that is removed.
+COLLECTION_CASES = (
+    # MISSES.
+    ("the note's 'the fetched files'",
+     "The fetched files do not establish a complete backup procedure.", True, "TP:196"),
+    ("the note's 'was not fetched'",
+     "The helper definition was not fetched, so its behaviour is unknown.", True, "TP:196"),
+    ("the note's 'The orchestrator reports'",
+     "The orchestrator reports no later stable tag.", True, "TP:196"),
+    ("collection wording attributed to the orchestrator",
+     "According to the orchestrator, no later stable tag exists.", True, "TP:196"),
+    ("a retrieval date in a Sources label",
+     "- [Vendor changelog](https://example.com/changelog) (checked November 2026, "
+     "fetched 2026-11-04): lists the release.", True, "TP:196"),
+    ("README-orchestrator in backticks, which takes no exemption",
+     "Run order is in `README-orchestrator.md`.", True, "TP:196"),
+    ("collection wording in a fence comment, which a reader reads",
+     "```bash\n# The fetched pages give a portal path\n```", True, "TP:196"),
+    ("a past-tense passive is collection, not software behaviour",
+     "Each tarball was fetched from go.dev on 26 October 2026.", True, "TP:196"),
+    ("a negated modal passive is collection, not software behaviour",
+     "The helper definition could not be fetched, so its behaviour is unknown.", True, "TP:196"),
+
+    # FALSE ALARMS.
+    ("allowlist: a present passive describing software",
+     "The config holds a reference and the value is fetched at runtime.", False, "TP:196"),
+    ("allowlist: data a program holds",
+     "The handler copies the fetched permissions and replaces one key.", False, "TP:196"),
+    ("allowlist: the reader's own client",
+     "The issuer must match the prefix you fetched it from.", False, "TP:196"),
+    # The quoted words must not match the allowlist: an earlier draft quoted "could not be
+    # fetched", whose `be fetched` the allowlist admits, so it stayed clean with the quotation
+    # exemption removed and guarded nothing.
+    ("a quoted error message",
+     'The client logs "manifest was not fetched" and exits.', False, "TP:196"),
+    ("a fenced command",
+     "```bash\ngit fetch origin && echo fetched\n```", False, "TP:196"),
+    ("orchestrator as a product category",
+     "Your orchestrator needs /health/ready; the orchestrator restarts the pod.",
+     False, "TP:196"),
+    ("a vendor product named Orchestrator",
+     "The Orchestrator reports job status to the dashboard.", False, "TP:196"),
+    ("unfetched is a different word",
+     "Enumeration omits shallow/unfetched history.", False, "TP:196"),
+    ("known limit: an active past tense describing software is flagged",
+     "The agent fetched a URL from the prompt and posted it.", True, "TP:196"),
+    ("known limit: a product orchestrator as subject of a listed verb is flagged",
+     "If the probe fails, the orchestrator records the exit code and restarts it.", True, "TP:196"),
+)
+
+
 def tls_layout_cases():
     """Generated warnings are prose; human fences retain whole-file diagnostics."""
     import version_basis as vb
@@ -388,6 +459,18 @@ def main() -> int:
             want = "caught" if should_catch else "clean"
             failures.append(f"prose (round {rnd}) {desc}: expected {want}, was not")
 
+    for desc, body, should_catch, origin in COLLECTION_CASES:
+        caught = bool(collection_hits(body))
+        if caught != should_catch:
+            want = "caught" if should_catch else "clean"
+            failures.append(f"collection wording ({origin}) {desc}: expected {want}, was not")
+
+    # The rule is scoped to guides. The process files must stay out of that set, because they
+    # record the pipeline by name, and a K index guide must stay in it.
+    guides = prose.enrolled_guides(Path(__file__).resolve().parents[1])
+    if {"CHANGELOG.md", "TODO.md", "DONE.md"} & guides or "exposure-index.md" not in guides:
+        failures.append("collection wording: enrolled guide set is wrongly scoped")
+
     layout_count = 0
     for desc, doc, expected_line in tls_layout_cases():
         layout_count += 1
@@ -412,6 +495,7 @@ def main() -> int:
     print(f"  ok    {total} recorded review cases behave as recorded: "
           f"{total - limits - guards} findings closed, {guards} coverage "
           f"guard{'' if guards == 1 else 's'}, {limits} disclosed limits still open")
+    print(f"  ok    {len(COLLECTION_CASES)} source-collection wording cases behave as recorded")
     print(f"  ok    {layout_count} TLS generated-section cases, including whole-file line numbers")
     return 0
 
