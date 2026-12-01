@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-01
 
+- ollama.md section 6 links `server/sched.go` lines 578 and 1440 at v0.40.14 and names `effectiveLlamaServerContext`, which multiplies the capped context by the parallel count. The `num_ctx` Sources label now names `usesAutomaticNumCtx`. Section 7 says the token request after a `401` and the blob part `GET` requests are not shown to use the default redirect check (#1538)
 - `DONE.md`: DONE 1.396 now says that `fronting-auth.md` labels both its nginx and its Traefik `--trusted-proxy-ip` fits as its inference, as the guide does (#1537)
 - The root `NOTICE` is now `NOTICE.md`, as the fleet standard's item C-9 names it, and so are its two plugin copies. The README and contributor links, the export allowlist, export gate G7, the plugin build, the guide-exclusion lists and their tests follow. `site/llms-full.txt` is rebuilt in the same change (#1536)
 - `DONE.md` and `DECISIONS.md`: DONE 1.402 also names the reordered per-class blocks of both JupyterHub configuration references' help output. DONE 1.312 records 1 LOW fix in 4 parts, not 4 LOW fixes. The #1234 ruling entry says every PocketBase source citation moves to the forge's form, not every PocketBase citation (#1535)
