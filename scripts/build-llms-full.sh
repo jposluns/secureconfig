@@ -202,7 +202,7 @@ MUTATIONS = [
     f"[x]: {REPO}/blob/main/nope-missing.md",
     f'<a href="{REPO}/blob/main/nope-missing.md">x</a>',
     '<a href="HTTP://GitHub.com/jposluns/secureconfig/blob/main/nope-missing.md">x</a>',
-    # Other spellings of a link into this repository, such as other names for main and the raw host.
+    # Other spellings of a link into this repository, such as other names for main or the raw host.
     f"[x]({REPO}/blob/HEAD/nope-missing.md)",
     f"[x]({REPO}/blob/refs/heads/main/nope-missing.md)",
     f"[x]({REPO}/tree/REFS/Heads/Main/mfa.md/)",
