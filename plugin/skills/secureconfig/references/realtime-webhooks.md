@@ -77,6 +77,17 @@ REASONED: following block; the cookie-and-Origin WebSocket handshake pair and th
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo 'paste the whole block'; exit 2; }
   shift
   [ "$#" -eq 3 ] || { echo 'expected endpoint, allowed Origin, and ws or sse'; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  case "$(LC_ALL=C; case "$2" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the origin holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this case checks both values joined; the endpoint URL, value 1, and the allowed Origin, value 2, pass the non-ASCII guards above
   case "$1|$2" in
     *REPLACE_WITH_*|*example.com*|*example.net*|*example.org*) echo 'replace placeholders'; exit 2 ;;
   esac
@@ -90,6 +101,7 @@ REASONED: following block; the cookie-and-Origin WebSocket handshake pair and th
   printf 'Cookie header value (input hidden): '
   IFS= read -r -s AUDIT_COOKIE || { printf '\n'; echo 'no secret read'; exit 3; }
   printf '\n'
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the session Cookie header value, read at the hidden prompt and sent only as the Cookie header on curl stdin
   case "$AUDIT_COOKIE" in
     ''|*REPLACE_WITH_*|*[[:cntrl:]]*) echo 'empty secret, placeholder or control character'; exit 2 ;;
   esac
@@ -140,6 +152,16 @@ REASONED: following block; signature, replay and timestamp expectations follow t
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo 'paste the whole block'; exit 2; }
   shift
   [ "$#" -eq 3 ] || { echo 'expected URL, raw-body file, and github or stripe'; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the raw-body file, value 2, a local path that Python and curl read as the request body
+  case "$2" in
+    *REPLACE_WITH_*) echo 'replace placeholders'; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this case checks both values joined; the webhook URL, value 1, passes the non-ASCII guard above, and the raw-body file, value 2, is a local path, waived on its own case above
   case "$1|$2" in
     *REPLACE_WITH_*|*example.com*|*example.net*|*example.org*) echo 'replace placeholders'; exit 2 ;;
   esac
@@ -155,6 +177,7 @@ REASONED: following block; signature, replay and timestamp expectations follow t
   printf 'Webhook endpoint secret (input hidden): '
   IFS= read -r -s AUDIT_WEBHOOK_SECRET || { printf '\n'; echo 'no secret read'; exit 3; }
   printf '\n'
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the webhook endpoint secret, read at the hidden prompt and passed to Python on file descriptor 3 only as the HMAC-SHA256 key
   case "$AUDIT_WEBHOOK_SECRET" in
     ''|*REPLACE_WITH_*|*[[:cntrl:]]*) echo 'empty secret, placeholder or control character'; exit 2 ;;
   esac
@@ -212,6 +235,17 @@ REASONED: following block; origin reachability follows the cited curl documentat
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo 'paste the whole block'; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo 'expected URL and connect-to mapping'; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  case "$(LC_ALL=C; case "$2" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the address holds a non-ASCII character: give an ASCII IP address or the host's punycode (xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this case checks both values joined; the origin URL, value 1, and the connect-to mapping, value 2, pass the non-ASCII guards above
   case "$1|$2" in
     *REPLACE_WITH_*|*example.com*|*example.net*|*example.org*) echo 'replace placeholders'; exit 2 ;;
   esac
@@ -341,7 +375,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-17",
   "documentation_checked": "2026-09",
-  "body_sha256": "0f12ab65dcefe12b18bdde052d355bcbc7a836838d1772f6ed17243c779a3297",
+  "body_sha256": "cae106db8d8b13408df4da90e8e3e960da4bccb471bb569faf6cd6396399b23f",
   "components": {
     "websocket": {
       "name": "WebSocket protocol",

@@ -51,7 +51,7 @@ The placeholder check skips CHANGELOG.md, because an entry recording a placehold
 replacement has to name the old value, and a changelog line is not something a reader pastes
 into a server.
 
-Source-collection wording (backlog TP:196, maintainer ruling 2026-11-29). Drafts kept putting
+Source-collection wording (maintainer ruling 2026-11-29). Drafts kept putting
 the authoring pipeline into reader-facing guide text: `the fetched files`, `was not fetched`,
 `The orchestrator reports`. This applies to ENROLLED GUIDES only (tools/version_basis_guides.txt
 plus the two type-K index guides), because the changelog and the planning files record that
@@ -168,7 +168,7 @@ QUOTED_RE = re.compile("(`+)(?:(?!\\1)[\\s\\S])*?\\1|\"[^\"]*\"|“[^”]*”")
 # closed, and hid a real finding behind a blanked span.
 URL_RE = re.compile("""https?://[^\\s"`<>“”]+""", re.I)
 
-# Source-collection wording (backlog TP:196). A guide states what a source says and cites
+# Source-collection wording. A guide states what a source says and cites
 # it; `the fetched files`, `was not fetched` and `The orchestrator reports` describe how the
 # authoring pipeline collected that source, which a reader cannot use or check. Guides only:
 # the changelog, TODO, DONE and DECISIONS record that pipeline and must be able to name it.
@@ -189,7 +189,8 @@ FETCHED_RE = re.compile(r"\bfetched\b", re.I)
 # builder routes, and metrics fetched from an upstream service. This is tuned to the corpus
 # as of this change; a new legitimate use needs an entry here, or quoting if it is someone
 # else's words.
-# A negated passive ("could not be fetched", "is not fetched") is not admitted: it is the note's "was not fetched" in another tense.
+# A negated passive ("could not be fetched", "is not fetched") is not admitted: it is
+# "was not fetched", one of the three phrasings that prompted this rule, in another tense.
 FETCHED_ALLOWED_RE = re.compile(
     r"\b(?<!not )(?:is|are|be|being)(?: (?:then|only|also|still))? fetched\b"
     r"|\byou fetched\b|\bwas actually fetched\b"
