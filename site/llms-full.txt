@@ -7487,7 +7487,7 @@ authentik also reaches past this host. Its Compose file, by default, "mounts the
 
 ## Verify
 
-REASONED: scope of every live check below; the authoring host forbids opening listeners without an isolated network namespace, and has none, and ran neither identity provider. The fenced shell blocks below passed bash -n (Bash 5.3.9) and ShellCheck 0.11.0 at marking time with no diagnostics in an earlier form, which ran steps 1 to 8 as one block. The repository's gate suite runs bash -n and ShellCheck 0.11.0 over their current forms, whose exit statuses were also stub-run under Bash 5.3.9 with curl, ss and docker replaced by local stubs, all before step 2's issuer parse gained `python3 -I`. Those stub runs date from 2026-10-31, and the steps 2 to 5 and step 7 blocks were stub-run again on 2026-11-01 in their current forms, except that step 8's comments, in the step 7 block, were reworded later with no command changed, and step 2's issuer parse now runs as `python3 -I`. So Python does not import a module from your working directory; its program is unchanged, and those stub runs predate this change. In those 2026-11-01 runs, under Bash 5.3.9, both blocks refused example.com, example.net, example.org and their subdomains in lower, upper and mixed case with status 2 and no curl call, also after an inherited `shopt -s nocasematch`, `readonly`, `declare -i` or `set -e`, and passed other names, such as notexample.com and example.com.evil.io, to curl. Under dash and busybox sh, both blocks refused every name tried with 2 and "this block needs bash; run it in bash; not probing" before any probe. Live checks here are **REASONED**: the authoring host forbids opening listeners without an isolated network namespace, and has none. This source audit ran neither identity provider. The expected outcomes, including those of the existing checks below, follow the cited vendor documentation and pinned sources; the pinned curl and Keycloak sources support the documented exit codes, timeout options, proxy controls and listener defaults; no deployed outcome was observed. This guide assesses that a password-only refusal for an already-enrolled administrator does not distinguish enrolment from enforcement: Keycloak's default configured-OTP condition and authentik's validation-stage behaviour can both refuse that login. Test a user with no registered factor and inspect the realm flow or authentik stage settings. The runnable Verify commands below retain their existing pass conditions.
+REASONED: scope of every live check below; the authoring host forbids opening listeners without an isolated network namespace, and has none, and ran neither identity provider. The fenced shell blocks below passed bash -n (Bash 5.3.9) and ShellCheck 0.11.0 at marking time with no diagnostics in an earlier form, which ran steps 1 to 8 as one block. The repository's gate suite runs bash -n and ShellCheck 0.11.0 over their current forms, whose exit statuses were also stub-run under Bash 5.3.9 with curl, ss and docker replaced by local stubs, all before step 2's issuer parse gained `python3 -I` and before the steps 2 to 5 and step 7 blocks gained their non-ASCII refusals. Those stub runs date from 2026-10-31, and the steps 2 to 5 and step 7 blocks were stub-run again on 2026-11-01 in their forms before their non-ASCII refusals, except that step 8's comments, in the step 7 block, were reworded later with no command changed, and step 2's issuer parse now runs as `python3 -I`. So Python does not import a module from your working directory; its program is unchanged, and those stub runs predate this change. In those 2026-11-01 runs, under Bash 5.3.9, both blocks refused example.com, example.net, example.org and their subdomains in lower, upper and mixed case with status 2 and no curl call, also after an inherited `shopt -s nocasematch`, `readonly`, `declare -i` or `set -e`, and passed other names, such as notexample.com and example.com.evil.io, to curl. Under dash and busybox sh, both blocks refused every name tried with 2 and "this block needs bash; run it in bash; not probing" before any probe. Both blocks now first refuse a host name that holds a non-ASCII character, and the steps 2 to 5 block also an issuer URL that holds one, with 2 and a message asking for the xn-- form, before any probe; no stub run of that refusal is recorded here. Live checks here are **REASONED**: the authoring host forbids opening listeners without an isolated network namespace, and has none. This source audit ran neither identity provider. The expected outcomes, including those of the existing checks below, follow the cited vendor documentation and pinned sources; the pinned curl and Keycloak sources support the documented exit codes, timeout options, proxy controls and listener defaults; no deployed outcome was observed. This guide assesses that a password-only refusal for an already-enrolled administrator does not distinguish enrolment from enforcement: Keycloak's default configured-OTP condition and authentik's validation-stage behaviour can both refuse that login. Test a user with no registered factor and inspect the realm flow or authentik stage settings. The runnable Verify commands below retain their existing pass conditions.
 
 REASONED: authentik setup-flow comparison per the cited pinned root redirect, setup view, OOBE policy and source tests at version/2026.8.5; no disposable authentik instance or isolated test network is available in the authoring environment, so the expected redirects and logins were not observed. For authentik's setup check, use a disposable instance in an isolated test network and a fresh browser session. Open `http://127.0.0.1:9000/` locally or through the SSH forward. In the exposed state, with no bootstrap credentials and no usable `akadmin` password, expect the redirects through `/setup` to `/if/flow/initial-setup/`, then the setup form without a login. Complete it with test credentials and confirm those credentials log in as `akadmin`. After setup, a new anonymous session visiting `/setup` must return through the root to authentication rather than offer setup. Repeat on a fresh instance bootstrapped with `AUTHENTIK_BOOTSTRAP_PASSWORD`: expect login with the supplied password and no setup form. A direct visit to the flow is not a sufficient negative check because it is denied even before setup. The pinned root redirect, setup view, OOBE policy and source tests distinguish these outcomes; the tests were read, not executed here.
 
@@ -7564,6 +7564,16 @@ REASONED: following block; steps 2 to 5 per the Keycloak hostname, reverse proxy
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 3 ] || { echo "the set -- line needs exactly 3 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  case "$(LC_ALL=C; case "$3" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     ""|*REPLACE_WITH_*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute your public host name (no scheme, user name, port, path, query, fragment, percent sign or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -7572,6 +7582,7 @@ REASONED: following block; steps 2 to 5 per the Keycloak hostname, reverse proxy
     example.com|example.net|example.org|*.example.com|*.example.net|*.example.org) echo "example.com, example.net, example.org and their subdomains are not your deployment: substitute your own host name on the set -- line above; not probing"; exit 2 ;;
   esac
   shopt -u nocasematch   # every match below compares letter case exactly again
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the realm, value 2, which its own case refuses with a slash, query, fragment or percent sign and which goes only after /realms/ in the URL path, after the guarded host
   case "$2" in
     ""|*REPLACE_WITH_*|master|*/*|*[?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute the realm your applications use (not master; no slash, query, fragment or percent sign) inside the quotes on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -7689,6 +7700,11 @@ REASONED: following block; steps 2 to 5 per the Keycloak hostname, reverse proxy
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     ""|*REPLACE_WITH_*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute your public host name (no scheme, user name, port, path, query, fragment, percent sign or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -7747,7 +7763,7 @@ REASONED: following block; steps 2 to 5 per the Keycloak hostname, reverse proxy
 #    by the client-id form of the same mechanism and is not in the user list at all.
 ```
 
-REASONED: preceding block; step 7's direct port probes, step 8's bootstrap-account lookup, the repeat coverage across addresses and families and the surfaces these blocks do not test, per the cited Keycloak and authentik documentation, pinned sources and curl exit-code documentation. No deployed provider, isolated network namespace for listeners, or public address is available in the authoring environment, so none of the steps ran against a provider. The marking-time bash -n and ShellCheck 0.11.0 passes covered the earlier single-block form; the current blocks are covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by the stub runs recorded at the top of this section. The pinned curl and Keycloak sources support the documented exit codes, timeout options, proxy controls and listener defaults; no deployed outcome was observed. The step 7 block takes your public host name on its `set --` line and refuses with status 2 if it is left unsubstituted or malformed, if it is example.com, example.net, example.org or one of their subdomains, if a proxy variable cannot be cleared, or if the block is pasted into a shell other than bash, such as dash or busybox sh, where `shopt` does not exist, because the block needs bash. It also refuses with status 2 if the `PASTE_WHOLE_BLOCK` marker that opens its `set --` line is missing, as when that line is left out of the paste, printing "paste the whole block, including its set -- line; not probing", or if that line does not carry exactly one value. It records a finding (1) for a port whose curl exit is 0, 52 or 56, and an inconclusive result (3) for exit 28 or any other exit except 7. It records exit 7 as 0 and prints that the connection failure is consistent with isolation but not proof, counting only once the diagnostic shows the target you meant; behind a firewall that drops rather than refuses connections, it cannot end with 0. One name is not one address, and one address is not one origin. Repeat steps 2 to 5 and 7 for every public address the name carries and in both families, since a host filtered on IPv4 while it answers on IPv6 passes all of them. A CDN or load balancer answering on 443 also says nothing about whether the backend has its own reachable address, so check the origin directly as well. And nothing here tests `id-admin.internal`, the database, or any authentik outpost's boundary, including the embedded outpost's routes on the core server ports; those surfaces need separate checks. The port list is the one this guide's own topology creates, not an inventory: scan the whole range if you want one. Step 8's comments give no value for the users endpoint's default result limit: the 100-result default that an earlier version of them gave cites no Keycloak source and is not established at 26.8.2, and step 8's exact-name lookup does not rest on any default.
+REASONED: preceding block; step 7's direct port probes, step 8's bootstrap-account lookup, the repeat coverage across addresses and families and the surfaces these blocks do not test, per the cited Keycloak and authentik documentation, pinned sources and curl exit-code documentation. No deployed provider, isolated network namespace for listeners, or public address is available in the authoring environment, so none of the steps ran against a provider. The marking-time bash -n and ShellCheck 0.11.0 passes covered the earlier single-block form; the current blocks are covered by the gate suite's bash -n and ShellCheck 0.11.0 passes, and their forms before the non-ASCII refusals by the stub runs recorded at the top of this section. The pinned curl and Keycloak sources support the documented exit codes, timeout options, proxy controls and listener defaults; no deployed outcome was observed. The step 7 block takes your public host name on its `set --` line and refuses with status 2 if it is left unsubstituted or malformed, if it is example.com, example.net, example.org or one of their subdomains, if a proxy variable cannot be cleared, or if the block is pasted into a shell other than bash, such as dash or busybox sh, where `shopt` does not exist, because the block needs bash. It also refuses with status 2 if the `PASTE_WHOLE_BLOCK` marker that opens its `set --` line is missing, as when that line is left out of the paste, printing "paste the whole block, including its set -- line; not probing", or if that line does not carry exactly one value. It records a finding (1) for a port whose curl exit is 0, 52 or 56, and an inconclusive result (3) for exit 28 or any other exit except 7. It records exit 7 as 0 and prints that the connection failure is consistent with isolation but not proof, counting only once the diagnostic shows the target you meant; behind a firewall that drops rather than refuses connections, it cannot end with 0. One name is not one address, and one address is not one origin. Repeat steps 2 to 5 and 7 for every public address the name carries and in both families, since a host filtered on IPv4 while it answers on IPv6 passes all of them. A CDN or load balancer answering on 443 also says nothing about whether the backend has its own reachable address, so check the origin directly as well. And nothing here tests `id-admin.internal`, the database, or any authentik outpost's boundary, including the embedded outpost's routes on the core server ports; those surfaces need separate checks. The port list is the one this guide's own topology creates, not an inventory: scan the whole range if you want one. Step 8's comments give no value for the users endpoint's default result limit: the 100-result default that an earlier version of them gave cites no Keycloak source and is not established at 26.8.2, and step 8's exact-name lookup does not rest on any default.
 
 ## Sources (checked September 2026)
 
@@ -8002,7 +8018,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-05",
   "documentation_checked": "2026-09",
-  "body_sha256": "b6298ff088063a0e880f0cc4e2703d76a8bbc5253f89515a51710614f6bb6949",
+  "body_sha256": "390439536540d448ff88300d9ce377643c7d635a2e366a5c2c9c79776db7e167",
   "components": {
     "keycloak-admin-cli": {
       "name": "Keycloak Admin CLI",
@@ -17230,6 +17246,11 @@ every line after the first for your shell to run.
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 3 ] || { echo "the set -- line needs exactly 3 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     ""|*REPLACE_WITH_*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute the Argo CD server's host name (no scheme, user name, port, path, query, fragment, percent sign or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -17238,10 +17259,12 @@ every line after the first for your shell to run.
     example.com|example.net|example.org|*.example.com|*.example.net|*.example.org) echo "example.com, example.net, example.org and their subdomains are not your deployment: substitute your own host name on the set -- line above; not probing"; exit 2 ;;
   esac
   shopt -u nocasematch   # every match below compares letter case exactly again
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the CA file path, value 2, which must be a readable local file and goes only to curl's --cacert option, never in a URL
   case "$2" in
     ""|*REPLACE_WITH_*|*[[:cntrl:]]*) echo "substitute the path of the CA file that issued the Argo CD server's certificate inside the quotes on the set -- line above; not probing"; exit 2 ;;
   esac
   [ -r "$2" ] || { echo "the CA file named on the set -- line above is not readable here; not probing"; exit 2; }
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the application name, value 3, which its own case allows only as lowercase ASCII letters, digits, dots and hyphens and which python3 only compares with the listed names, never in a URL
   case "$3" in
     ""|*REPLACE_WITH_*|*[!abcdefghijklmnopqrstuvwxyz0123456789.-]*) echo "substitute the name of an application a valid token lists (lowercase letters, digits, dots and hyphens) inside the quotes on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -17490,6 +17513,11 @@ bytes without it (must be rejected) and then with it (must be accepted and trigg
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo "the set -- line needs exactly 2 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     ""|*REPLACE_WITH_*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute the receiver's public host name (no scheme, user name, port, path, query, fragment, percent sign or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -17498,6 +17526,7 @@ bytes without it (must be rejected) and then with it (must be accepted and trigg
     example.com|example.net|example.org|*.example.com|*.example.net|*.example.org) echo "example.com, example.net, example.org and their subdomains are not your deployment: substitute your own host name on the set -- line above; not probing"; exit 2 ;;
   esac
   shopt -u nocasematch   # every match below compares letter case exactly again
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the receiver path, value 2, which its own case refuses with a slash, query, fragment or percent sign and which goes only after /hook/ in the URL path, after the guarded host
   case "$2" in
     ""|*REPLACE_WITH_*|*/*|*[?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute the receiver's path after /hook/ (no slash, query, fragment or percent sign) inside the quotes on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -17802,7 +17831,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-19",
   "documentation_checked": "2026-09",
-  "body_sha256": "a47d5f235a50334ad0242a3714f9004cf71a8bb89ebcd5a7d91af3f88110f9c0",
+  "body_sha256": "0b47b54a0fa209186a59a770679e83da7878a930ff97cc2e75a3b8b0ca83720a",
   "components": {
     "argo": {
       "name": "Argo CD v3.5.3 source",
@@ -23299,7 +23328,7 @@ PHP 8.x's built-in `session.sid_length` and `session.sid_bits_per_character` def
 
 **REASONED: deployment checks have not been demonstrated.** The authoring environment has no PHP or PHP-FPM runtime, no Docker or Podman, and no supplied PHP/Laravel deployment. The listener, TLS, cookie, authentication, banner, and error-disclosure checks require a real deployment. Expected outcomes are REASONED from the cited PHP, Laravel, curl manual, and fronting-server documentation.
 
-REASONED: paste and probe guidance. A live PHP deployment stand-up opens a listener; the authoring host forbids that without an isolated network namespace, and none was available. The listener, TLS and cookie comparisons also need a deployed FPM listener and HTTPS application, which were unavailable. Exposed listener: `ss -tlnp` shows a wildcard FPM TCP bind; fixed listener: `ss -xlnp` shows a Unix socket or `ss -tlnp` shows `127.0.0.1:9000`, per the guide's cited PHP FPM configuration (`listen`, `listen.allowed_clients`, `listen.owner`) (PHP 8.x). Exposed TLS: the listener block first prints no headers and `exit=60`, the cited certificate failure marker; the backend-dependent `err=` wording names the certificate failure. Fixed TLS: the first request prints response headers and `exit=0` without `-k`; that success marker is REASONED, not stated in the cited exit-code passages. The exit-code distinction follows the curl manual, exit codes 6, 7, 28 and 60 and the `exitcode` and `errormsg` write-out variables (added in curl 7.75.0) (checked October 2026) entry. The Laravel 12.x deployment (nginx example, `APP_DEBUG`) and PHP cURL constants (`CURLOPT_SSL_VERIFYPEER`, `CURLOPT_SSL_VERIFYHOST`, `CURLOPT_CAINFO`) entries back the settings in sections 3 and 4; they do not establish this probe's outcomes. A lack of headers also appears on a DNS failure (`exit=6`), a refused connection (`exit=7`), a timeout (`exit=28`) or plain HTTP on 443, so on its own it does not show a certificate failure. Exposed cookie: `Set-Cookie` omits one of Secure, HttpOnly or SameSite; fixed cookie: `Set-Cookie` includes all three, per the guide's cited PHP session runtime configuration (PHP 8.x) and Laravel 12.x `config/session.php` defaults entries. All five Verify Bash blocks passed `bash -n` and ShellCheck 0.11.0 with no output. Stubbed URL blocks printed `substitute the full HTTPS URL inside the quotes above; not probing` or `substitute the full HTTPS fixture URL inside the quotes above; not probing` for their placeholders; dummy HTTPS URLs reached `curl-stub`. With `bash -u`, empty and extra values and a missing `set --` line printed `substitute the full HTTPS URL inside the quotes above; not probing` or `substitute the full HTTPS fixture URL inside the quotes above; not probing`, `the set -- line needs exactly 1 value; not probing`, and `paste the whole block, including its set -- line; not probing`, respectively. Local marking review (October 2026, Bash 5.3.9, ShellCheck 0.11.0): the listener block passed `bash -n` and ShellCheck with empty stdout/stderr and status 0. Each Bash -u trial used scratch `ss`, `curl` and `grep` stubs; all had empty stderr and real process status 0. The bash -n, ShellCheck and stub runs recorded here covered all five Bash blocks in earlier forms, in which the listener, route, banner and body blocks left the subshell with status 0 after a guard refusal; no recorded run covered the later form that ended those four blocks with `) || echo "block exit $?"`, which kept status 0 when a block was pasted whole. The current form of all five blocks, which reports each block's result in its exit status under CONTRIBUTING.md rule 6, is covered by the repository gate suite, which runs bash -n and ShellCheck 0.11.0 over every block, and the listener block's current form is also covered by the stub runs recorded later in this paragraph. Exact stdout of the earlier form follows, with `\n` denoting each printed line feed; the earlier form printed no `block exit` line.  Placeholder: `ss-stub:-xlnp\nsubstitute the full HTTPS URL inside the quotes above; not probing\n` (no curl calls).  Empty value: `ss-stub:-xlnp\nsubstitute the full HTTPS URL inside the quotes above; not probing\n` (no curl calls).  Missing set line: `ss-stub:-xlnp\npaste the whole block, including its set -- line; not probing\n` (no curl calls).  Wrong marker: `ss-stub:-xlnp\npaste the whole block, including its set -- line; not probing\n` (no curl calls).  Extra value: `ss-stub:-xlnp\nthe set -- line needs exactly 1 value; not probing\n` (no curl calls).  Option-like value: `ss-stub:-xlnp\nuse a URL, not an option; not probing\n` (no curl calls).  Spaced URL: `ss-stub:-xlnp\nremove whitespace from the URL; not probing\n` (no curl calls).  The http:// URL: `ss-stub:-xlnp\nuse an https:// URL; not probing\n` (no curl calls).  Bare host: `ss-stub:-xlnp\nuse an https:// URL; not probing\n` (no curl calls).  Certificate with cookie present: `ss-stub:-xlnp\nhttp=000 exit=60 err=SSL certificate problem: unable to get local issuer certificate\nSet-Cookie: session=x; Secure; HttpOnly; SameSite=Lax\n`.  Certificate with cookie missing: `ss-stub:-xlnp\nhttp=000 exit=60 err=SSL certificate problem: unable to get local issuer certificate\n`.  DNS with cookie present: `ss-stub:-xlnp\nhttp=000 exit=6 err=Could not resolve host\nSet-Cookie: session=x; Secure; HttpOnly; SameSite=Lax\n`.  DNS with cookie missing: `ss-stub:-xlnp\nhttp=000 exit=6 err=Could not resolve host\n`.  Refusal with cookie present: `ss-stub:-xlnp\nhttp=000 exit=7 err=Failed to connect\nSet-Cookie: session=x; Secure; HttpOnly; SameSite=Lax\n`.  Refusal with cookie missing: `ss-stub:-xlnp\nhttp=000 exit=7 err=Failed to connect\n`.  Timeout with cookie present: `ss-stub:-xlnp\nhttp=000 exit=28 err=Operation timed out\nSet-Cookie: session=x; Secure; HttpOnly; SameSite=Lax\n`.  Timeout with cookie missing: `ss-stub:-xlnp\nhttp=000 exit=28 err=Operation timed out\n`.  Success with cookie present: `ss-stub:-xlnp\nHTTP/2 200\nhttp=200 exit=0 err=\nSet-Cookie: session=x; Secure; HttpOnly; SameSite=Lax\n`.  Success with cookie missing: `ss-stub:-xlnp\nHTTP/2 200\nhttp=200 exit=0 err=\n`.  Success with a trailing slash and cookie present: `ss-stub:-xlnp\nHTTP/2 200\nhttp=200 exit=0 err=\nSet-Cookie: session=x; Secure; HttpOnly; SameSite=Lax\n`. In each curl-stub trial, the two calls were to `https://example.test/base` and `https://example.test/base/login`; the trailing-slash trial used `https://example.test/base/` then `https://example.test/base/login`. No request reached a network. No live outcome was observed. Paste each guarded block whole. Substitute a full HTTPS URL inside the single quotes on its `set --` line; use a URL without a literal apostrophe or embedded credentials. Supply the application's base URL; the cookie request appends `/login`, and no output from it is inconclusive. The `exitcode` and `errormsg` write-out variables require curl 7.75.0 or later per the curl manual, exit codes 6, 7, 28 and 60 and the `exitcode` and `errormsg` write-out variables (added in curl 7.75.0) (checked October 2026) entry. Each block records every classified result and every failed command as it runs and exits once: 0 for a pass or a result it leaves unclassified, 1 for a finding, 2 for a guard refusal and 3 for a failed command or an inconclusive result, a finding outranking an inconclusive result. In the listener block a missing `ss` refuses only the listener part: the block prints `ss is not installed here; not listing sockets`, still runs the HTTPS and cookie requests, and exits 2 only when they found nothing and were not inconclusive. Stub runs (October 2026, Bash 5.3.9, scratch `ss` and `curl` stubs, no network, under an inherited `readonly` variable, `declare -i` variable and `set -e`) covered the listener block in an earlier form. That form's `block exit` line named the listener list, the HTTPS response headers and the Set-Cookie lines even when they were not printed, and called a Set-Cookie line without all three attributes unclassified. The listener block's current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs under the same conditions, which exited 0 with `ss` and both stubbed requests passing, 3 with `ss` failing, and 2 with `ss` missing. With `ss` missing, a stubbed certificate failure (`exit=60`) gave 1, a stubbed refused connection gave 3 and the unsubstituted placeholder gave 2; with `ss` passing, a lone `Set-Cookie: x=y` gave 1, and a session cookie carrying all three attributes beside a cookie carrying none gave 0. Unless a guard ends the block early, each block ends with a `block exit` line that gives its status and names the output it leaves for the reader to judge; the listener block's `ss` check and URL guard refuse only their own part, so that block still prints the line. That line names the listener list only when `ss` ran, and the HTTPS response headers and Set-Cookie lines only when the URL part sent its requests, and it says that the block classified only the first request's curl exit and whether at least one login Set-Cookie line carries all three attributes. In the listener block `exit=60` from the first request is a finding and any other nonzero exit is inconclusive; the cookie request is inconclusive when it fails or prints no `Set-Cookie` line, and a finding when no `Set-Cookie` line carries all of Secure, HttpOnly and SameSite.
+REASONED: paste and probe guidance. A live PHP deployment stand-up opens a listener; the authoring host forbids that without an isolated network namespace, and none was available. The listener, TLS and cookie comparisons also need a deployed FPM listener and HTTPS application, which were unavailable. Exposed listener: `ss -tlnp` shows a wildcard FPM TCP bind; fixed listener: `ss -xlnp` shows a Unix socket or `ss -tlnp` shows `127.0.0.1:9000`, per the guide's cited PHP FPM configuration (`listen`, `listen.allowed_clients`, `listen.owner`) (PHP 8.x). Exposed TLS: the listener block first prints no headers and `exit=60`, the cited certificate failure marker; the backend-dependent `err=` wording names the certificate failure. Fixed TLS: the first request prints response headers and `exit=0` without `-k`; that success marker is REASONED, not stated in the cited exit-code passages. The exit-code distinction follows the curl manual, exit codes 6, 7, 28 and 60 and the `exitcode` and `errormsg` write-out variables (added in curl 7.75.0) (checked October 2026) entry. The Laravel 12.x deployment (nginx example, `APP_DEBUG`) and PHP cURL constants (`CURLOPT_SSL_VERIFYPEER`, `CURLOPT_SSL_VERIFYHOST`, `CURLOPT_CAINFO`) entries back the settings in sections 3 and 4; they do not establish this probe's outcomes. A lack of headers also appears on a DNS failure (`exit=6`), a refused connection (`exit=7`), a timeout (`exit=28`) or plain HTTP on 443, so on its own it does not show a certificate failure. Exposed cookie: `Set-Cookie` omits one of Secure, HttpOnly or SameSite; fixed cookie: `Set-Cookie` includes all three, per the guide's cited PHP session runtime configuration (PHP 8.x) and Laravel 12.x `config/session.php` defaults entries. All five Verify Bash blocks passed `bash -n` and ShellCheck 0.11.0 with no output. Stubbed URL blocks printed `substitute the full HTTPS URL inside the quotes above; not probing` or `substitute the full HTTPS fixture URL inside the quotes above; not probing` for their placeholders; dummy HTTPS URLs reached `curl-stub`. With `bash -u`, empty and extra values and a missing `set --` line printed `substitute the full HTTPS URL inside the quotes above; not probing` or `substitute the full HTTPS fixture URL inside the quotes above; not probing`, `the set -- line needs exactly 1 value; not probing`, and `paste the whole block, including its set -- line; not probing`, respectively. Local marking review (October 2026, Bash 5.3.9, ShellCheck 0.11.0): the listener block passed `bash -n` and ShellCheck with empty stdout/stderr and status 0. Each Bash -u trial used scratch `ss`, `curl` and `grep` stubs; all had empty stderr and real process status 0. The bash -n, ShellCheck and stub runs recorded here covered all five Bash blocks in earlier forms, in which the listener, route, banner and body blocks left the subshell with status 0 after a guard refusal; no recorded run covered the later form that ended those four blocks with `) || echo "block exit $?"`, which kept status 0 when a block was pasted whole. The current form of all five blocks, which reports each block's result in its exit status under CONTRIBUTING.md rule 6, is covered by the repository gate suite, which runs bash -n and ShellCheck 0.11.0 over every block, and the listener block's form before its non-ASCII URL refusal is also covered by the stub runs recorded later in this paragraph. Exact stdout of the earlier form follows, with `\n` denoting each printed line feed; the earlier form printed no `block exit` line.  Placeholder: `ss-stub:-xlnp\nsubstitute the full HTTPS URL inside the quotes above; not probing\n` (no curl calls).  Empty value: `ss-stub:-xlnp\nsubstitute the full HTTPS URL inside the quotes above; not probing\n` (no curl calls).  Missing set line: `ss-stub:-xlnp\npaste the whole block, including its set -- line; not probing\n` (no curl calls).  Wrong marker: `ss-stub:-xlnp\npaste the whole block, including its set -- line; not probing\n` (no curl calls).  Extra value: `ss-stub:-xlnp\nthe set -- line needs exactly 1 value; not probing\n` (no curl calls).  Option-like value: `ss-stub:-xlnp\nuse a URL, not an option; not probing\n` (no curl calls).  Spaced URL: `ss-stub:-xlnp\nremove whitespace from the URL; not probing\n` (no curl calls).  The http:// URL: `ss-stub:-xlnp\nuse an https:// URL; not probing\n` (no curl calls).  Bare host: `ss-stub:-xlnp\nuse an https:// URL; not probing\n` (no curl calls).  Certificate with cookie present: `ss-stub:-xlnp\nhttp=000 exit=60 err=SSL certificate problem: unable to get local issuer certificate\nSet-Cookie: session=x; Secure; HttpOnly; SameSite=Lax\n`.  Certificate with cookie missing: `ss-stub:-xlnp\nhttp=000 exit=60 err=SSL certificate problem: unable to get local issuer certificate\n`.  DNS with cookie present: `ss-stub:-xlnp\nhttp=000 exit=6 err=Could not resolve host\nSet-Cookie: session=x; Secure; HttpOnly; SameSite=Lax\n`.  DNS with cookie missing: `ss-stub:-xlnp\nhttp=000 exit=6 err=Could not resolve host\n`.  Refusal with cookie present: `ss-stub:-xlnp\nhttp=000 exit=7 err=Failed to connect\nSet-Cookie: session=x; Secure; HttpOnly; SameSite=Lax\n`.  Refusal with cookie missing: `ss-stub:-xlnp\nhttp=000 exit=7 err=Failed to connect\n`.  Timeout with cookie present: `ss-stub:-xlnp\nhttp=000 exit=28 err=Operation timed out\nSet-Cookie: session=x; Secure; HttpOnly; SameSite=Lax\n`.  Timeout with cookie missing: `ss-stub:-xlnp\nhttp=000 exit=28 err=Operation timed out\n`.  Success with cookie present: `ss-stub:-xlnp\nHTTP/2 200\nhttp=200 exit=0 err=\nSet-Cookie: session=x; Secure; HttpOnly; SameSite=Lax\n`.  Success with cookie missing: `ss-stub:-xlnp\nHTTP/2 200\nhttp=200 exit=0 err=\n`.  Success with a trailing slash and cookie present: `ss-stub:-xlnp\nHTTP/2 200\nhttp=200 exit=0 err=\nSet-Cookie: session=x; Secure; HttpOnly; SameSite=Lax\n`. In each curl-stub trial, the two calls were to `https://example.test/base` and `https://example.test/base/login`; the trailing-slash trial used `https://example.test/base/` then `https://example.test/base/login`. No request reached a network. No live outcome was observed. Paste each guarded block whole. Substitute a full HTTPS URL inside the single quotes on its `set --` line; use a URL without a literal apostrophe or embedded credentials. Supply the application's base URL; the cookie request appends `/login`, and no output from it is inconclusive. The `exitcode` and `errormsg` write-out variables require curl 7.75.0 or later per the curl manual, exit codes 6, 7, 28 and 60 and the `exitcode` and `errormsg` write-out variables (added in curl 7.75.0) (checked October 2026) entry. Each block records every classified result and every failed command as it runs and exits once: 0 for a pass or a result it leaves unclassified, 1 for a finding, 2 for a guard refusal and 3 for a failed command or an inconclusive result, a finding outranking an inconclusive result. In the listener block a missing `ss` refuses only the listener part: the block prints `ss is not installed here; not listing sockets`, still runs the HTTPS and cookie requests, and exits 2 only when they found nothing and were not inconclusive. Stub runs (October 2026, Bash 5.3.9, scratch `ss` and `curl` stubs, no network, under an inherited `readonly` variable, `declare -i` variable and `set -e`) covered the listener block in an earlier form. That form's `block exit` line named the listener list, the HTTPS response headers and the Set-Cookie lines even when they were not printed, and called a Set-Cookie line without all three attributes unclassified. The listener block's current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes, and its form before its non-ASCII URL refusal by stub runs under the same conditions, which exited 0 with `ss` and both stubbed requests passing, 3 with `ss` failing, and 2 with `ss` missing. With `ss` missing, a stubbed certificate failure (`exit=60`) gave 1, a stubbed refused connection gave 3 and the unsubstituted placeholder gave 2; with `ss` passing, a lone `Set-Cookie: x=y` gave 1, and a session cookie carrying all three attributes beside a cookie carrying none gave 0. Unless a guard ends the block early, each block ends with a `block exit` line that gives its status and names the output it leaves for the reader to judge; the listener block's `ss` check and URL guard refuse only their own part, so that block still prints the line. That line names the listener list only when `ss` ran, and the HTTPS response headers and Set-Cookie lines only when the URL part sent its requests, and it says that the block classified only the first request's curl exit and whether at least one login Set-Cookie line carries all three attributes. In the listener block `exit=60` from the first request is a finding and any other nonzero exit is inconclusive; the cookie request is inconclusive when it fails or prints no `Set-Cookie` line, and a finding when no `Set-Cookie` line carries all of Secure, HttpOnly and SameSite.
 
 REASONED: protected-route comparison. A live PHP deployment stand-up opens a listener; the authoring host forbids that without an isolated network namespace, and none was available; no protected route or authorized session was available. Exposed: the same route returns protected content anonymously; fixed: it returns that content only to an authorized session and denies or redirects an anonymous request to login. Per the guide's cited Laravel 12.x Fortify and Laravel 12.x starter kits (Fortify, two-factor, rate limiting) entries. The route block passed `bash -n` and ShellCheck 0.11.0 with no output. Its scratch `bash` curl-stub run printed the placeholder guard; a dummy HTTPS URL reached `curl-stub`; `bash -u` empty, extra and missing-`set --` trials printed the substitute, exactly-one-value and paste-whole-block messages. The bash -n, ShellCheck and stub runs recorded here covered the route block in an earlier form, whose guard refusals left the subshell with status 0. Its current form exits 0 for a 401 or 403, 3 for a failed request or a status that is neither a denial nor a redirect, and 0 for a 2xx or a redirect, which it leaves for the reader to judge; that form is covered by the repository gate suite, which runs bash -n and ShellCheck 0.11.0 over every block. No route response was observed. For the protected-route check, confirm the same route returns the expected protected content to an authorized session. In an isolated exposed-state test, removing the authentication requirement must make that content accessible anonymously; restoring it must produce the documented denial or login redirect. A missing route or an unrelated error is not evidence of authentication.
 
@@ -23321,6 +23350,11 @@ REASONED: following block; FPM listener, HTTPS and cookie inspection. The guide 
     [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
     shift
     [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+    case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+      a) ;;
+      n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+      *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+    esac
     case "$1" in
       *REPLACE_WITH_*|"") echo "substitute the full HTTPS URL inside the quotes above; not probing"; exit 2 ;;
       -*) echo "use a URL, not an option; not probing"; exit 2 ;;
@@ -23379,6 +23413,11 @@ REASONED: following block; anonymous protected-route discrimination. The guide r
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute the full HTTPS URL inside the quotes above; not probing"; exit 2 ;;
   esac
@@ -23447,6 +23486,11 @@ REASONED: following block; PHP response-banner discrimination. The guide records
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute the full HTTPS fixture URL inside the quotes above; not probing"; exit 2 ;;
   esac
@@ -23483,6 +23527,11 @@ REASONED: following block; native PHP and Laravel error-disclosure discriminatio
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute the full HTTPS fixture URL inside the quotes above; not probing"; exit 2 ;;
   esac
@@ -23648,7 +23697,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-18",
   "documentation_checked": "2026-09",
-  "body_sha256": "9812dba159400a8acc1ecb3784df52d05d9ede4bccb185c6496887ef4047ccc2",
+  "body_sha256": "a125f4c36586aa1c3aa9d05e32d05b33f0583958802d3b44de56f8ecb5705fa9",
   "components": {
     "php8": {
       "name": "PHP native configuration",
@@ -27875,7 +27924,7 @@ At the time of writing, pgAudit 18.x targets PostgreSQL 18. Package and managed-
 
 REASONED: service-check scope from the authoring limitations recorded in this paragraph and the PostgreSQL and pgAudit documentation cited at each check below. This revision's service checks are **REASONED, not demonstrated**. The authoring environment has psql 18.6 and PostgreSQL server binaries, but is read-only and has no authorized writable test deployment. Neither Docker nor Podman was found on `PATH`. Missing binaries are not the reason for the service-test limitation. Earlier execution evidence is not recorded in this file; this does not establish whether a previous author ran the earlier probes.
 
-REASONED: the local checks recorded in this paragraph, partially re-run at marking time: both blocks passed bash -n (Bash 5.3.9) and ShellCheck 0.11.0, and 19 guard and argument cases ran with local command spies (13 rejected with their not-probing messages, and the valid values and every documented mode dispatched to the spy). The PostgreSQL configuration parse was re-run at marking time with the PostgreSQL 18.6 server binary installed outside PATH at /usr/lib/postgresql/18/bin: postgres -C returned all 14 values from the combined TLS, logging and preload fragments with exit 0, and an ssl=not_a_boolean control was rejected with exit 1 (parameter "ssl" requires a Boolean value); no server was started. Local checks performed: both shell blocks passed `bash -n` and ShellCheck. Unsubstituted blocks exited locally, and 22 guard/argument cases passed using explicit local command spies without contacting a service. The bash -n, ShellCheck, guard and argument runs recorded in this paragraph covered an earlier form of both blocks, whose refusals exited with status 1. In the current form of both blocks, refusals exit with status 2 and classified results exit 0, 1 or 3. The repository gate suite's bash -n and ShellCheck 0.11.0 checks passed on the listener block's current form and on an earlier form of the connection block, which had no `psql` guard, and the guard and argument cases recorded above were not repeated. The connection block's next form added a `command -v psql` guard, which refuses with status 2 and no psql call when psql is not installed; neither gate check was re-run on that form, and that guard was not run, until the current form added the `scram` classification described after the block. The current form's refusals include the connection block's refusal when `psql` is missing and the listener block's refusal when `ss` is missing, and stub runs of the listener block, with a stand-in `ss` present and passing, present and failing, and absent, exited 0, 3 and 2 under an inherited `readonly`, `declare -i` and `set -e`; no PostgreSQL server or real `ss` was involved. PostgreSQL 18.6 parsed and returned the 14 configuration values shown in the TLS, logging, and preload blocks using anonymous memory; an invalid Boolean control was rejected. This did not load certificates or pgAudit, parse HBA through a running server, or execute SQL. At drafting time, the connection block's current form, whose `scram` mode reports libpq's refusal of a non-SCRAM exchange as a finding, passed bash -n (Bash 5.3.9) and ShellCheck 0.11.0 with no output. The same 8 `scram`-mode stub cases ran on the current form and on the previous form, which already had the `psql` guard, with a stand-in `psql`, a stand-in CA file and no server. Stand-in refusals naming a cleartext password, a hashed password and an incomplete authentication exited 1, where the previous form exited 3. In both forms, a stand-in refusal naming SASL authentication and an unrelated failure exited 3, a stand-in success exited 0, and a missing `psql` and an unsubstituted block exited 2.
+REASONED: the local checks recorded in this paragraph, partially re-run at marking time: both blocks passed bash -n (Bash 5.3.9) and ShellCheck 0.11.0, and 19 guard and argument cases ran with local command spies (13 rejected with their not-probing messages, and the valid values and every documented mode dispatched to the spy). The PostgreSQL configuration parse was re-run at marking time with the PostgreSQL 18.6 server binary installed outside PATH at /usr/lib/postgresql/18/bin: postgres -C returned all 14 values from the combined TLS, logging and preload fragments with exit 0, and an ssl=not_a_boolean control was rejected with exit 1 (parameter "ssl" requires a Boolean value); no server was started. Local checks performed: both shell blocks passed `bash -n` and ShellCheck. Unsubstituted blocks exited locally, and 22 guard/argument cases passed using explicit local command spies without contacting a service. The bash -n, ShellCheck, guard and argument runs recorded in this paragraph covered an earlier form of both blocks, whose refusals exited with status 1. In the current form of both blocks, refusals exit with status 2 and classified results exit 0, 1 or 3. The repository gate suite's bash -n and ShellCheck 0.11.0 checks passed on the listener block's form before its non-ASCII refusal and on an earlier form of the connection block, which had no `psql` guard, and the guard and argument cases recorded above were not repeated. The connection block's next form added a `command -v psql` guard, which refuses with status 2 and no psql call when psql is not installed; neither gate check was re-run on that form, and that guard was not run, until the form before its non-ASCII refusal added the `scram` classification described after the block. The current form's refusals include the connection block's refusal when `psql` is missing and the listener block's refusal when `ss` is missing, and stub runs of the listener block, with a stand-in `ss` present and passing, present and failing, and absent, exited 0, 3 and 2 under an inherited `readonly`, `declare -i` and `set -e`; no PostgreSQL server or real `ss` was involved. PostgreSQL 18.6 parsed and returned the 14 configuration values shown in the TLS, logging, and preload blocks using anonymous memory; an invalid Boolean control was rejected. This did not load certificates or pgAudit, parse HBA through a running server, or execute SQL. At drafting time, the connection block's form before its non-ASCII refusal, whose `scram` mode reports libpq's refusal of a non-SCRAM exchange as a finding, passed bash -n (Bash 5.3.9) and ShellCheck 0.11.0 with no output. The same 8 `scram`-mode stub cases ran on that form and on the previous form, which already had the `psql` guard, with a stand-in `psql`, a stand-in CA file and no server. Stand-in refusals naming a cleartext password, a hashed password and an incomplete authentication exited 1, where the previous form exited 3. In both forms, a stand-in refusal naming SASL authentication and an unrelated failure exited 3, a stand-in success exited 0, and a missing `psql` and an unsubstituted block exited 2. Both blocks now first refuse an address that holds a non-ASCII character with 2 and a message asking for an ASCII IP address or the punycode (xn--) form; no stub run of that refusal is recorded here.
 
 REASONED: deployment-demonstration procedure per the cited PostgreSQL documentation; no isolated disposable deployment is available in the authoring environment, so this remains the required procedure rather than a recorded run. Demonstrate exposed configurations only in an isolated disposable deployment. Record the server/client versions, fixture, commands, output, and relevant server logs for both states. A DNS error, timeout, missing CA file, or unrelated authentication failure does not prove enforcement.
 
@@ -27893,6 +27942,12 @@ The fourth value selects `tls`, `wrong`, `scram`, `plaintext`, or an interactive
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 4 ] || { echo "supply host, CA file, role and mode; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the address holds a non-ASCII character: give an ASCII IP address or the host's punycode (xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the CA file path, value 2, which must be a readable local file without whitespace, quotes or backslashes and goes only into the sslrootcert keyword of the psql connection string, never into its host keyword
   case "$2" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"") echo "substitute every placeholder; not probing"; exit 2 ;;
   esac
@@ -27900,6 +27955,7 @@ The fourth value selects `tls`, `wrong`, `scram`, `plaintext`, or an interactive
     *"'"*) echo "use a CA path without whitespace, quotes or backslashes; not probing"; exit 2 ;;
     *[[:space:]]*|*\\*) echo "use a CA path without whitespace, quotes or backslashes; not probing"; exit 2 ;;
   esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the role name, value 3, which its own case allows only as ASCII letters, digits and underscores and which goes only into the user keyword of the psql connection string
   case "$3" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|""|*[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_]*) echo "supply a simple role name; not probing"; exit 2 ;;
   esac
@@ -27995,6 +28051,11 @@ Run on the database host, substituting the intended bind address. Inspect every 
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "supply the expected bind address; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the address holds a non-ASCII character: give an ASCII IP address or the host's punycode (xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"") echo "substitute every placeholder; not probing"; exit 2 ;;
     *)
@@ -28443,7 +28504,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "96d41b65691dad05ee156a0a3adb8f0ca771ecb3d39fb83eb896656d51c16e62",
+  "body_sha256": "dc9fd25bd9f4d395aebb3f8a2db8e622e1dfa69384fb617ca74a5edcbb4af173",
   "components": {
     "init": {
       "name": "PostgreSQL initdb source",
@@ -52593,6 +52654,7 @@ Use a valid virtual key whose `allowed_routes` includes `/v1/models`. Substitute
     [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
     shift
     [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+    # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the virtual key, value 1, sent only in an Authorization header that curl reads on stdin (-H @-) to the fixed http://127.0.0.1:4000 URL, never in a URL
     case "$1" in
       *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|""|*[[:cntrl:]]*) echo "substitute the virtual key on the set -- line above; not probing"; exit 2 ;;
       *)
@@ -52677,6 +52739,27 @@ Use `http://127.0.0.1:4000/...` on the backend host, or your actual HTTPS endpoi
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 4 ] || { echo "provide endpoint, method, header file and JSON file; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the HTTP method, value 2, which the request case accepts only as POST or GET
+  case "$2" in
+    *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|*'||'*|*[[:cntrl:]]*)
+      echo "substitute every placeholder inside the quotes; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the header file path, value 3, which must be a readable local file and goes only to curl as -H @file, never in a URL
+  case "$3" in
+    *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|*'||'*|*[[:cntrl:]]*)
+      echo "substitute every placeholder inside the quotes; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the JSON file path, value 4, which must be a readable local file and goes only to curl as --data-binary @file, never in a URL
+  case "$4" in
+    *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|*'||'*|*[[:cntrl:]]*)
+      echo "substitute every placeholder inside the quotes; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this case checks all four values joined; the endpoint URL, value 1, passes the non-ASCII guard above, the method, value 2, must be POST or GET, and the header and JSON files, values 3 and 4, must be readable local files
   case "|$1|$2|$3|$4|" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|*'||'*|*[[:cntrl:]]*)
       echo "substitute every placeholder inside the quotes; not probing"; exit 2 ;;
@@ -52890,7 +52973,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "5bd7c54e81329c1e7c542dd0eedf5ebf166741bf8425ff6d9f26d4cc5175cff8",
+  "body_sha256": "1fbbde987653ba2f3090beb1d4143b2b4d6b9b409b8ccf83cabc97be8ddea670",
   "components": {
     "sso": {
       "name": "LiteLLM SSO allowance",
@@ -54371,6 +54454,11 @@ Consider `launch(run_history=False)`. In 6.31.0 its default is `None`, resolving
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "provide exactly one base URL; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   command -v curl >/dev/null || { echo "curl is not installed here; not probing"; exit 2; }
   case "$1" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|""|*[[:cntrl:]]*)
@@ -54438,6 +54526,27 @@ Consider `launch(run_history=False)`. In 6.31.0 its default is `None`, resolving
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 4 ] || { echo "provide endpoint, method, header file and body file; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the HTTP method, value 2, which the request case accepts only as GET, POST or LOGIN
+  case "$2" in
+    *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|*'||'*|*[[:cntrl:]]*)
+      echo "substitute every placeholder inside the quotes; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the header file path, value 3, which must be a readable local file and goes only to curl as -H @file, never in a URL
+  case "$3" in
+    *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|*'||'*|*[[:cntrl:]]*)
+      echo "substitute every placeholder inside the quotes; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the body file path, value 4, which must be a readable local file and goes only to curl as --data-binary @file, never in a URL
+  case "$4" in
+    *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|*'||'*|*[[:cntrl:]]*)
+      echo "substitute every placeholder inside the quotes; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this case checks all four values joined; the endpoint URL, value 1, passes the non-ASCII guard above, the method, value 2, must be GET, POST or LOGIN, and the header and body files, values 3 and 4, must be readable local files
   case "|$1|$2|$3|$4|" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|*'||'*|*[[:cntrl:]]*)
       echo "substitute every placeholder inside the quotes; not probing"; exit 2 ;;
@@ -54624,7 +54733,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-07",
   "documentation_checked": "2026-09",
-  "body_sha256": "031ccf8ebbdb1c6c12ddd1595c0f331cbd043c30c12e8f5173bd51fe41a3c3be",
+  "body_sha256": "3c32f824920ddd717807b162cbdcea61ba5b92fbaac9a4932b1c172b3aa0658a",
   "components": {
     "gradio": {
       "name": "Gradio",
@@ -56338,6 +56447,21 @@ REASONED: following block; listener inventory and direct-origin reachability, pe
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo 'paste the whole block; not probing'; exit 2; }
   shift
   [ "$#" -eq 3 ] || { echo 'exactly three values are required; not probing'; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  case "$(LC_ALL=C; case "$2" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the address holds a non-ASCII character: give an ASCII IP address or the host's punycode (xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the published TCP port, value 3, which the case below the joined check accepts only as digits; it goes only into the port field of --connect-to
+  case "$3" in
+    *REPLACE_WITH_*) echo 'substitute all values inside the quotes; not probing'; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this case checks all three values joined; the origin URL, value 1, and the public IP, value 2, pass the non-ASCII guards above, and the port, value 3, must be digits only
   case "$1|$2|$3" in
     *REPLACE_WITH_*) echo 'substitute all values inside the quotes; not probing'; exit 2 ;;
   esac
@@ -56387,6 +56511,11 @@ REASONED: following block; listener inventory and direct-origin reachability, pe
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo 'paste the whole block, including its set -- line; not probing'; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo 'the set -- line needs exactly 1 value; not probing'; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     ''|*REPLACE_WITH_*) echo 'substitute the editor URL; not probing'; exit 2 ;;
     https://*) ;;
@@ -56404,6 +56533,7 @@ REASONED: following block; listener inventory and direct-origin reachability, pe
   IFS= read -r -s -p 'Cookie value (name=value; name=value), then Enter: ' code_server_cookie < /dev/tty ||
     { printf '\n'; echo 'cookie input failed; not probing'; exit 3; }
   printf '\n'
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the session cookie, read at the hidden prompt and sent only in a Cookie header that curl reads on stdin (--header @-), never in a URL
   case "$code_server_cookie" in
     ''|*REPLACE_WITH_*|*[[:cntrl:]]*) echo 'a valid session cookie is required; not probing'; exit 2 ;;
   esac
@@ -56493,7 +56623,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-07",
   "documentation_checked": "2026-11",
-  "body_sha256": "a1835d6ff4a8607f5ebceb9773e8ca77095b9e12cb56a73f41411b09da8b8124",
+  "body_sha256": "1f493a82f578e8b448e253c9654c819c4722221e97c7571557c548d513a5c457",
   "components": {
     "server": {
       "name": "code-server",
@@ -66291,7 +66421,7 @@ must reach Phoenix over loopback in Phoenix's own network namespace or over TLS 
 
 ## Verify
 
-REASONED: following block; the listener inventory, with the Langfuse checks and the Collector OTLP/HTTP probe in the two blocks after it, each marked in its own first line, per the guide's cited OpenTelemetry Collector releases v0.161.0 shipped configs, Langfuse public API authentication and OpenTelemetry Collector Contrib basicauthextension entries. No Langfuse, Phoenix, Helicone or Collector deployment and no isolated network namespace were available. During marking review (October 2026) an earlier form, which held all three checks in one block, passed bash -n under bash 5.3.9 and ran with stub curl and ss and no network. With the placeholders it printed the substitute-the-public-key refusal, a tab in the secret key drew the secret-key refusal, dummy keys reached curl only on stdin as an escaped user line, and the OTLP JSON body parsed as an empty resourceSpans list. That review covered the Langfuse checks before they took the Langfuse host on guarded `set --` lines that refuse example.com, example.net, example.org and their subdomains, and the Collector probe while it targeted a fixed illustrative host. The repository gate suite's bash -n and ShellCheck 0.11.0 passes over every block cover the current forms of the three blocks. Stub runs on 2026-10-31 with Bash 5.3.9, stub curl and ss and no network ran the guards and every exit status, on the inventory's current form and on the earlier form of the Langfuse and Collector blocks, which lowercased the host with `tr` before refusing reserved names. Those two blocks now refuse a reserved name under bash's `nocasematch` option instead of through `tr`, and each of their host parts refuses with 2, saying the block needs bash, when `shopt` fails, as it does in dash. That current form is covered by curl-stub runs on 2026-11-01 with no network. In bash, each host part refused example.com, example.net, example.org and their subdomains in lower, upper and mixed case with 2 and no curl call, also with `tr` absent from PATH or failing and under an inherited `nocasematch`, `readonly`, `declare -i` or `set -e`, and a host name outside the reserved names reached its probe. Under dash, stub runs of the current form refused every host name in each host part with 2 and the bash message before its probe, and both blocks exited 2. The inventory's command, run without sudo on the review host as ss -tlnp (iproute2 6.19.0), showed none of ports 3000, 6006, 4317 and 4318 listening, with an empty process column, so it tested no target. Without credentials, expect 401 from Langfuse and 401 or 403 from the Collector, and with them 200 or a 2xx; an anonymous 2xx is the exposed state. The Langfuse and Collector blocks exit 1 for an anonymous 2xx; the Langfuse block exits 3 for any other anonymous answer than 401 or a keyed answer other than a 2xx, and the Collector block exits 0 for 401 or 403 and 3 for any other answer. Each block exits 2 when a guard refuses and 3 when a command it attempts fails, and its last line names what it leaves for you to judge. The listener inventory refuses with status 2 when `ss` is not installed, and an `ss` that runs and fails gives 3. Collector live checks remain **REASONED**: the authoring host forbids opening listeners without an
+REASONED: following block; the listener inventory, with the Langfuse checks and the Collector OTLP/HTTP probe in the two blocks after it, each marked in its own first line, per the guide's cited OpenTelemetry Collector releases v0.161.0 shipped configs, Langfuse public API authentication and OpenTelemetry Collector Contrib basicauthextension entries. No Langfuse, Phoenix, Helicone or Collector deployment and no isolated network namespace were available. During marking review (October 2026) an earlier form, which held all three checks in one block, passed bash -n under bash 5.3.9 and ran with stub curl and ss and no network. With the placeholders it printed the substitute-the-public-key refusal, a tab in the secret key drew the secret-key refusal, dummy keys reached curl only on stdin as an escaped user line, and the OTLP JSON body parsed as an empty resourceSpans list. That review covered the Langfuse checks before they took the Langfuse host on guarded `set --` lines that refuse example.com, example.net, example.org and their subdomains, and the Collector probe while it targeted a fixed illustrative host. The repository gate suite's bash -n and ShellCheck 0.11.0 passes over every block cover the current forms of the three blocks. Stub runs on 2026-10-31 with Bash 5.3.9, stub curl and ss and no network ran the guards and every exit status, on the inventory's current form and on the earlier form of the Langfuse and Collector blocks, which lowercased the host with `tr` before refusing reserved names. Those two blocks now refuse a reserved name under bash's `nocasematch` option instead of through `tr`, and each of their host parts refuses with 2, saying the block needs bash, when `shopt` fails, as it does in dash. That current form is covered by curl-stub runs on 2026-11-01 with no network. In bash, each host part refused example.com, example.net, example.org and their subdomains in lower, upper and mixed case with 2 and no curl call, also with `tr` absent from PATH or failing and under an inherited `nocasematch`, `readonly`, `declare -i` or `set -e`, and a host name outside the reserved names reached its probe. Under dash, stub runs of that form refused every host name in each host part with 2 and the bash message before its probe, and both blocks exited 2. Each host part now first refuses a non-ASCII host name with 2 and a message asking for its xn-- form, in bash and dash alike. The inventory's command, run without sudo on the review host as ss -tlnp (iproute2 6.19.0), showed none of ports 3000, 6006, 4317 and 4318 listening, with an empty process column, so it tested no target. Without credentials, expect 401 from Langfuse and 401 or 403 from the Collector, and with them 200 or a 2xx; an anonymous 2xx is the exposed state. The Langfuse and Collector blocks exit 1 for an anonymous 2xx; the Langfuse block exits 3 for any other anonymous answer than 401 or a keyed answer other than a 2xx, and the Collector block exits 0 for 401 or 403 and 3 for any other answer. Each block exits 2 when a guard refuses and 3 when a command it attempts fails, and its last line names what it leaves for you to judge. The listener inventory refuses with status 2 when `ss` is not installed, and an `ss` that runs and fails gives 3. Collector live checks remain **REASONED**: the authoring host forbids opening listeners without an
 isolated network namespace, and has none. Expected outcomes follow the cited pinned Collector configuration. Inspect the
 effective config and inventory TCP and UDP sockets in the Collector's network namespace, together
 with container publications and firewall rules. With the shipped config, expect the nine wildcard
@@ -66330,6 +66460,11 @@ alone does not prove authentication. No exposed-versus-fixed Collector run was p
     [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
     shift
     [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+    case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+      a) ;;
+      n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+      *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+    esac
     case "$1" in
       ""|*REPLACE_WITH_*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute your public host name (no scheme, user name, port, path, query, fragment, percent sign or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
     esac
@@ -66360,6 +66495,11 @@ alone does not prove authentication. No exposed-versus-fixed Collector run was p
     [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
     shift
     [ "$#" -eq 3 ] || { echo "the set -- line needs exactly 3 values; not probing"; exit 2; }
+    case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+      a) ;;
+      n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+      *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+    esac
     case "$1" in
       ""|*REPLACE_WITH_*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute your public host name (no scheme, user name, port, path, query, fragment, percent sign or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
     esac
@@ -66368,7 +66508,9 @@ alone does not prove authentication. No exposed-versus-fixed Collector run was p
       example.com|example.net|example.org|*.example.com|*.example.net|*.example.org) echo "example.com, example.net, example.org and their subdomains are not your deployment: substitute your own host name on the set -- line above; not probing"; exit 2 ;;
     esac
     shopt -u nocasematch   # every match below compares letter case exactly again
+    # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the project public key, value 2, sent only in the user option of the config that curl reads on stdin (--config -), with backslashes and double quotes escaped, never in a URL
     case "$2" in *REPLACE_WITH_*|""|*[[:cntrl:]]*) echo "substitute the public key on the set -- line above; not probing"; exit 2 ;; esac
+    # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the project secret key, value 3, sent only in the user option of the config that curl reads on stdin (--config -), with backslashes and double quotes escaped, never in a URL
     case "$3" in *REPLACE_WITH_*|""|*[[:cntrl:]]*) echo "substitute the secret key on the set -- line above; not probing"; exit 2 ;; esac
     set -- "$1" "${2//\\/\\\\}" "${3//\\/\\\\}"
     set -- "$1" "${2//\"/\\\"}" "${3//\"/\\\"}"
@@ -66425,6 +66567,11 @@ alone does not prove authentication. No exposed-versus-fixed Collector run was p
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     ""|*REPLACE_WITH_*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute the Collector's host name (no scheme, user name, port, path, query, fragment, percent sign or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -66470,6 +66617,11 @@ anonymously (the probe prints the `exitcode` and `errormsg` write-out variables,
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute the host on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -66734,7 +66886,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-04",
   "documentation_checked": "2026-09",
-  "body_sha256": "a963eae348f96d30654b8f4c826c4dea252de0a7f37dd4c8d4ee301d85f79f56",
+  "body_sha256": "75c07402fa7ce8837c203500451646cc628a92cbec06e41d20dea9cc7b1e0eac",
   "components": {
     "langfuse": {
       "name": "Langfuse documentation",
@@ -69604,6 +69756,11 @@ should not have access. The block refuses to run until you substitute the addres
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the address holds a non-ASCII character: give an ASCII IP address or the host's punycode (xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute the service address on the set -- line above; not probing"; exit 2 ;;
     *) set +e                  # errexit off here, so each result below is recorded instead of ending the block
@@ -69653,9 +69810,16 @@ from your own account's view of the process.
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 3 ] || { echo "the set -- line needs exactly 3 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in *REPLACE_WITH_*|""|*[[:cntrl:]]*) echo "substitute the URL (https://...) on the set -- line above; not probing"; exit 2 ;; esac
   case "$1" in https://*) ;; *) echo "use an https:// URL: basic auth over plain HTTP sends the password in cleartext; not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the user name, value 2, which its own case refuses with a colon or a control character and which reaches curl only on stdin, in the escaped user line of --config -, never in a URL
   case "$2" in *REPLACE_WITH_*|""|*[[:cntrl:]]*|*:*) echo "substitute the user (no colon) on the set -- line above; not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the password, value 3, which its own case refuses with a control character and which reaches curl only on stdin, in the escaped user line of --config -, never in a URL or argv
   case "$3" in *REPLACE_WITH_*|""|*[[:cntrl:]]*) echo "substitute the password on the set -- line above; not probing"; exit 2 ;; esac
   set -- "$1" "${2//\\/\\\\}" "${3//\\/\\\\}"
   set -- "$1" "${2//\"/\\\"}" "${3//\"/\\\"}" 0   # the 4th value is the block's status so far: 1 (a finding) outranks 3 (inconclusive), which outranks 0
@@ -70275,7 +70439,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-20",
   "documentation_checked": "2026-09",
-  "body_sha256": "80c31dc4b6e2b57b13b6aea90c1fa9cff342e9c5c4ab03bb107f730780d6145c",
+  "body_sha256": "afc09050c92a3aa978d98a119a66b600ed83a654e7833254c0451d5ef20ca56e",
   "components": {
     "node": {
       "name": "node_exporter",
@@ -74070,6 +74234,11 @@ REASONED: following block; planted-file denial, directory listing and ACME/looka
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo "the set -- line needs exactly 2 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     ""|*REPLACE_WITH_*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute your public host name (no scheme, user name, port, path, query, fragment, percent sign or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -74078,6 +74247,7 @@ REASONED: following block; planted-file denial, directory listing and ACME/looka
     example.com|example.net|example.org|*.example.com|*.example.net|*.example.org) echo "example.com, example.net, example.org and their subdomains are not your deployment: substitute your own host name on the set -- line above; not probing"; exit 2 ;;
   esac
   shopt -u nocasematch   # every match below compares letter case exactly again
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the document root, value 2, an absolute local path that its own case checks and that goes only to sudo mktemp, tee, chmod, test and rm on this host, never in a URL; each probe URL takes only the planted file's name, which mktemp builds from the block's fixed ASCII template
   case "$2" in
     ""|*REPLACE_WITH_*|[!/]*|*[[:cntrl:]]*) echo "substitute this host's document root, an absolute path, inside the quotes on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -74230,9 +74400,9 @@ REASONED: following block; planted-file denial, directory listing and ACME/looka
 # existed, so nothing was scanned, and 0 otherwise.
 ```
 
-REASONED: preceding block; client-bundle scan, per the guide's cited Next.js environment variables and GNU grep 3.12 exit status and error handling, with the dotfile/backup denial, listing and ACME/lookalike checks of the block above it, per the cited nginx core module, nginx access module, Apache core Options, Caddy matchers and RFC 8555 section 8.3 HTTP-01 validation. No web-server deployment is available and local listeners are denied. bash -n and ShellCheck 0.11.0 exited 0 without diagnostics; the block with a scratch document root and curl stub exited 0, printed eight STUB curl lines and removed its planted files. Those runs covered the planted-file checks and the bundle scan as one block, before its host guard was added, and were not repeated on the guarded block. That earlier form ended its result arms with status 0. Those runs were not repeated on the form after the guarded block either, in which an inconclusive step or a failed removal exits 3 after its cleanup is attempted and a bundle match exits 1. On the form in which the two checks became separate blocks, the planted-file block takes its document root on its `set --` line and exits 1 on a finding, and both keep their values in positional parameters, bash -n in Bash 5.3.9 exited 0 and stub runs without network access checked its exit statuses. `tools/run_all_checks.sh` ran ShellCheck 0.11.0 over that form with no findings; no server run is recorded, and no demonstration was re-run. For the planted-file block, those runs covered the form whose reserved-name check lowercased the host with `tr`. Its current form, which matches reserved names in any letter case through bash's `nocasematch` option, is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by November 2026 stub runs under bash 5.3.9 with curl stubbed, sudo replaced by a pass-through, a scratch document root and no network. In those runs eight reserved names in lower, upper and mixed case, bare and as subdomains, each exited 2 with the reserved-name message before any plant or request; two reserved names in upper or mixed case also did with `tr` absent from PATH, and under an inherited `nocasematch`, readonly and `declare -i` variables, or `set -e`, and a host outside those names reached the plants and requests. Under dash, which lacks bash's `shopt`, stub runs of the current form refused reserved and other host names alike with status 2 and its message that the block needs bash, before any plant or request. Real grep returned 1 silently for clean input, 0 with a matching fixture line and 2 with No such file or directory for missing input. Exposed servers disclose planted content or listings; fixed servers deny them, still serve challenge tokens and keep secrets out of bundles. HTTP outcomes remain unobserved. Any backup path known to have existed on the server should also return 403 or 404, without the file contents, at the deployed URL.
+REASONED: preceding block; client-bundle scan, per the guide's cited Next.js environment variables and GNU grep 3.12 exit status and error handling, with the dotfile/backup denial, listing and ACME/lookalike checks of the block above it, per the cited nginx core module, nginx access module, Apache core Options, Caddy matchers and RFC 8555 section 8.3 HTTP-01 validation. No web-server deployment is available and local listeners are denied. bash -n and ShellCheck 0.11.0 exited 0 without diagnostics; the block with a scratch document root and curl stub exited 0, printed eight STUB curl lines and removed its planted files. Those runs covered the planted-file checks and the bundle scan as one block, before its host guard was added, and were not repeated on the guarded block. That earlier form ended its result arms with status 0. Those runs were not repeated on the form after the guarded block either, in which an inconclusive step or a failed removal exits 3 after its cleanup is attempted and a bundle match exits 1. On the form in which the two checks became separate blocks, the planted-file block takes its document root on its `set --` line and exits 1 on a finding, and both keep their values in positional parameters, bash -n in Bash 5.3.9 exited 0 and stub runs without network access checked its exit statuses. `tools/run_all_checks.sh` ran ShellCheck 0.11.0 over that form with no findings; no server run is recorded, and no demonstration was re-run. For the planted-file block, those runs covered the form whose reserved-name check lowercased the host with `tr`. The form after that, which matches reserved names in any letter case through bash's `nocasematch` option and has no non-ASCII refusal, was covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by November 2026 stub runs under bash 5.3.9 with curl stubbed, sudo replaced by a pass-through, a scratch document root and no network. In those runs eight reserved names in lower, upper and mixed case, bare and as subdomains, each exited 2 with the reserved-name message before any plant or request; two reserved names in upper or mixed case also did with `tr` absent from PATH, and under an inherited `nocasematch`, readonly and `declare -i` variables, or `set -e`, and a host outside those names reached the plants and requests. Under dash, which lacks bash's `shopt`, stub runs of that form refused reserved and other host names alike with status 2 and its message that the block needs bash, before any plant or request. Its current form first refuses a host name that holds a non-ASCII character with status 2 and a message asking for its xn-- form, in bash and dash alike, and is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes; no stub run of it is recorded here. Real grep returned 1 silently for clean input, 0 with a matching fixture line and 2 with No such file or directory for missing input. Exposed servers disclose planted content or listings; fixed servers deny them, still serve challenge tokens and keep secrets out of bundles. HTTP outcomes remain unobserved. Any backup path known to have existed on the server should also return 403 or 404, without the file contents, at the deployed URL.
 
-REASONED: following block; suffix and dotfile denial, per the guide's cited GNU coreutils mktemp, nginx access module, Apache mod_authz_core and Caddy matchers. No web-server deployment is available and local listeners are denied. bash -n and ShellCheck 0.11.0 exited 0 without diagnostics. With a scratch document root and curl stub the block exited 0, printed nine STUB curl lines and removed the plants; independent fixtures confirmed all nine suffix/dotfile cases held PLANTED-SECRET at mode 0644. Those runs covered the block before its host guard was added and were not repeated on the guarded block. That earlier form ended its inconclusive arms with status 0. Those runs were not repeated on the form after the guarded block either, which exits 3 after attempting its cleanup when a plant or curl transfer was inconclusive or a removal failed. On the form after that, which also exits 1 when a probe returns PLANTED-SECRET, takes the document root on its `set --` line and keeps its values in positional parameters, bash -n in Bash 5.3.9 exited 0 and stub runs without network access checked its exit statuses. `tools/run_all_checks.sh` ran ShellCheck 0.11.0 over that form with no findings; no server run is recorded, and no demonstration was re-run. Those runs covered that form while its reserved-name check lowercased the host with `tr`. The current form, which matches reserved names in any letter case through bash's `nocasematch` option, is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by November 2026 stub runs under bash 5.3.9 with curl stubbed, sudo replaced by a pass-through, a scratch document root and no network. In those runs eight reserved names in lower, upper and mixed case, bare and as subdomains, each exited 2 with the reserved-name message before any plant or request; two reserved names in upper or mixed case also did with `tr` absent from PATH, and under an inherited `nocasematch`, readonly and `declare -i` variables, or `set -e`, and a host outside those names reached the plants and requests. Under dash, which lacks bash's `shopt`, stub runs of the current form refused reserved and other host names alike with status 2 and its message that the block needs bash, before any plant or request. Live exposed 200 responses with that body and fixed 403/404 responses without it remain unobserved. Also plant a readable file for each suffix and a generic dotfile, so the added classes are tested
+REASONED: following block; suffix and dotfile denial, per the guide's cited GNU coreutils mktemp, nginx access module, Apache mod_authz_core and Caddy matchers. No web-server deployment is available and local listeners are denied. bash -n and ShellCheck 0.11.0 exited 0 without diagnostics. With a scratch document root and curl stub the block exited 0, printed nine STUB curl lines and removed the plants; independent fixtures confirmed all nine suffix/dotfile cases held PLANTED-SECRET at mode 0644. Those runs covered the block before its host guard was added and were not repeated on the guarded block. That earlier form ended its inconclusive arms with status 0. Those runs were not repeated on the form after the guarded block either, which exits 3 after attempting its cleanup when a plant or curl transfer was inconclusive or a removal failed. On the form after that, which also exits 1 when a probe returns PLANTED-SECRET, takes the document root on its `set --` line and keeps its values in positional parameters, bash -n in Bash 5.3.9 exited 0 and stub runs without network access checked its exit statuses. `tools/run_all_checks.sh` ran ShellCheck 0.11.0 over that form with no findings; no server run is recorded, and no demonstration was re-run. Those runs covered that form while its reserved-name check lowercased the host with `tr`. The form after that, which matches reserved names in any letter case through bash's `nocasematch` option and has no non-ASCII refusal, was covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by November 2026 stub runs under bash 5.3.9 with curl stubbed, sudo replaced by a pass-through, a scratch document root and no network. In those runs eight reserved names in lower, upper and mixed case, bare and as subdomains, each exited 2 with the reserved-name message before any plant or request; two reserved names in upper or mixed case also did with `tr` absent from PATH, and under an inherited `nocasematch`, readonly and `declare -i` variables, or `set -e`, and a host outside those names reached the plants and requests. Under dash, which lacks bash's `shopt`, stub runs of that form refused reserved and other host names alike with status 2 and its message that the block needs bash, before any plant or request. The current form first refuses a host name that holds a non-ASCII character with status 2 and a message asking for its xn-- form, in bash and dash alike, and is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes; no stub run of it is recorded here. Live exposed 200 responses with that body and fixed 403/404 responses without it remain unobserved. Also plant a readable file for each suffix and a generic dotfile, so the added classes are tested
 against real content. Use GNU `mktemp`, and put this host's served host name and its document root on
 the block's `set --` line. On an isolated test host, run before and after enabling the
 deny rules: the exposed static server should return 200 with `PLANTED-SECRET`; the fixed server must
@@ -74247,15 +74417,21 @@ return 403 or 404 without that body. A failed plant or curl transfer is inconclu
 # forms, which exit 3 after attempting their cleanup when a step is inconclusive or a removal fails,
 # were not re-checked, except that bash -n, stub runs and the ShellCheck 0.11.0 run in
 # tools/run_all_checks.sh, which had no findings, checked the one that also exits 1 on PLANTED-SECRET
-# while its host check lowercased with tr. This one, matching reserved names through nocasematch and
-# refusing with status 2 outside bash, is covered by that suite's bash -n and ShellCheck 0.11.0 passes
-# and by later stub runs.
+# while its host check lowercased with tr. The form after that, matching reserved names through
+# nocasematch and refusing with status 2 outside bash, was covered by that suite's bash -n and
+# ShellCheck 0.11.0 passes and by later stub runs. This one first refuses a non-ASCII host name
+# with status 2 and is covered by that suite's passes; no stub run of it is recorded here.
 (                                       # a subshell, so your own script arguments are untouched
   set +e                                # errexit off here, so a plant that ends nonzero is folded into the status below instead of ending the block
   set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_YOUR_HOST' 'REPLACE_WITH_YOUR_DOCUMENT_ROOT'   # this host's served host name, no scheme, user name, port, path, query, fragment, percent sign or trailing dot, then its document root as an absolute path: replace inside the quotes, keeping them
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo "the set -- line needs exactly 2 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     ""|*REPLACE_WITH_*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute your public host name (no scheme, user name, port, path, query, fragment, percent sign or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -74264,6 +74440,7 @@ return 403 or 404 without that body. A failed plant or curl transfer is inconclu
     example.com|example.net|example.org|*.example.com|*.example.net|*.example.org) echo "example.com, example.net, example.org and their subdomains are not your deployment: substitute your own host name on the set -- line above; not probing"; exit 2 ;;
   esac
   shopt -u nocasematch   # every match below compares letter case exactly again
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the document root, value 2, an absolute local path that its own case checks and that goes only to sudo mktemp, tee, chmod and rm on this host, never in a URL; each probe URL takes only the planted file's name, which mktemp builds from the block's fixed ASCII template and suffixes
   case "$2" in
     ""|*REPLACE_WITH_*|[!/]*|*[[:cntrl:]]*) echo "substitute this host's document root, an absolute path, inside the quotes on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -74401,7 +74578,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-18",
   "documentation_checked": "2026-09",
-  "body_sha256": "d986fd30ab3dd83def744dac305fb33c33ab6dd8d312f321793331a3afe12ed6",
+  "body_sha256": "bc470c4416464b022ab515808727a057f8329dcdc35fdcc28af26e7f1cbbb9ae",
   "components": {
     "nginx": {
       "name": "nginx documentation",
@@ -75230,7 +75407,7 @@ BIMI is optional display metadata that shows a brand logo in supporting clients;
 
 ## Verify
 
-REASONED: following block; DNS publication, submission TLS and plaintext AUTH refusal, per the guide's cited BIND 9.18.39 dig manual, BIND v9.20.24 `dig` manual and source, OpenSSL 3.0 s_client, RFC 8314: Cleartext Considered Obsolete and RFC 8997 section 3. No controlled DNS zone or SMTP endpoint is available, and local listeners are denied. bash -n and ShellCheck 0.11.0 exited 0 without diagnostics on the block before its name guard and its whole-block exit status were added; openssl s_client -help exited 0 and listed -starttls, -verify_hostname, -verify_return_error and -min_protocol. The form before this change, with the name guard and the whole-block exit status, lowercased the three names with `tr` before refusing a reserved one; the gate suite's bash -n and ShellCheck 0.11.0 passes covered it, and no stub run of it is recorded. The next form refused a reserved name under bash's `nocasematch` option instead of through `tr`, and refused with 2, saying the block needs bash, when `shopt` fails, as it does in dash. It was covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by dig and openssl stub runs on 2026-11-01 with no network. In bash, the block refused `example.com`, `EXAMPLE.NET`, `App.Example.COM`, `api.EXAMPLE.org` and seven other reserved spellings as the mail domain, the bounce domain or the submission host with 2 and no dig or openssl call, also with `tr` absent from PATH or failing and under an inherited `nocasematch`, `readonly`, `declare -i` or `set -e`. Names outside the reserved names reached all seven lookups and both TLS probes, and under dash the block refused every set of names with 2 and the bash message before any lookup. The current form keeps those guards and reads each lookup's reply instead of `dig`'s exit status alone, because `dig`'s manual gives exit 0 for any DNS response received, NXDOMAIN included, and none of its nonzero statuses is for a SERVFAIL reply. It also refuses a mail domain or bounce domain that starts with `+`, and a DKIM selector that starts with `+`, `@` or `%`, which `dig` would read as a query option, a server or the end of its arguments. The current form, before its backslash refusal and its reworded NXDOMAIN message, passed bash -n and ShellCheck 0.11.0. On 2026-11-12, from 07:22:56Z to 07:22:58Z UTC, an earlier form that differed from it only in comment text ran in bash with real `dig` 9.20.24 through the host's local stub resolver, with `openssl` stubbed so that no TLS connection was made: `gmail.com` with selector `20230601` exited 0, with NOERROR and answers for six lookups, NOERROR/NODATA for the DKIM CNAME and NXDOMAIN for BIMI; `ns1.google.com` as the mail and bounce domain exited 0, with NOERROR/NODATA and NXDOMAIN lines; a nonexistent mail domain under `gmail.com` exited 3, whether the bounce domain existed or not; `dnssec-failed.org` exited 3 with eight SERVFAIL replies, each with `dig` exit 0; and `gmail.com` with selector `ixfr=1` exited 3, `dig` printing "Couldn't parse serial number" and exiting 1 for both DKIM lookups. Stub replies gave 3 for no `ra`, upper-case `RA`, two headers, a `TYPE16` line, a lower-case status, REFUSED and `dig` exit 9, and the guards refused a leading `+` mail or bounce domain and a selector starting with `+`, `@` or `%` with 2 and no `dig` call. On 2026-11-12, from 08:15:52Z to 08:15:54Z UTC, a form that differed from the current one, before those two changes, only by one comment clause, removed since, reran a reduced set in bash with real `dig` 9.20.24 through the same resolver and `openssl` stubbed: `gmail.com` with selector `20230601` exited 0, and `dnssec-failed.org` exited 3 with eight SERVFAIL replies, each with `dig` exit 0. In that rerun, the guards refused the mail domain `+short`, the bounce domain `+domain=` and the selectors `@8.8.8.8`, `%x` and `+short` with 2 and no `dig` call. The current form also refuses a backslash in the mail domain, the bounce domain and the submission host, so an escape such as `exampl\101.com` cannot pass the reserved-name guard, and its NXDOMAIN message for a lookup other than MAIL or SPF no longer says that the name has no record when the reply also printed one; no run of the current form with these two changes is recorded. Each lookup runs `dig -r +noall +comments +answer NAME. TYPE`: with `-r`, `dig` reads no options from `~/.digrc`, so no `+search` set there applies, and `dig`'s manual says the search list is not used by default. The first lookup is `TXT` at the mail domain itself, read only for whether that name exists: the mail domain need not publish TXT, so a NOERROR reply there, with records or none, leaves the status unchanged, and the block does not classify those records. A NOERROR reply with records, a NOERROR reply with none (NODATA) and an NXDOMAIN reply each print what was seen and leave the status unchanged, because a record that is not published, such as BIMI, is a state for you to judge, not a failed lookup. NXDOMAIN at the mail domain or at the bounce domain exits 3 instead: a domain that does not exist has no records to read, and may mean a wrong name on the `set --` line; without the mail-domain lookup, a mail domain that does not exist would leave only NXDOMAIN lines under it and the block at 0. SERVFAIL, any other status, more than one reply header, no header or flags line, a reply without the `ra` flag (recursion available), an answer line in a form the block does not read, a nonzero `dig` exit and no reply (exit 9) are inconclusive (3). Published records should match the configured policies; exposed submission accepts plaintext AUTH, while fixed submission refuses it and supports validated TLS before authorized AUTH. These live outcomes remain unobserved. Every probe below is reasoned, not demonstrated: the authoring environment has no DNS control, no SMTP endpoint, and no container runtime, so the outcomes are derived from the cited RFCs rather than observed. For the submission probes, a transport failure or a TLS error is inconclusive, never the fixed state. The DNS/TLS inspection, and the message alignment and relay discrimination checks at the end of this paragraph, also follow the guide's cited RFC 9989, RFC 8601 and RFC 2505, with RFC 8314. The four RFCs are RFC 8314: Cleartext Considered Obsolete, RFC 9989: Domain-based Message Authentication, Reporting, and Conformance (DMARC), RFC 8601: Message Header Field for Indicating Message Authentication Status and RFC 2505: Anti-Spam Recommendations for SMTP MTAs. No controlled sender or recipient is available either. Live outcomes remain unobserved: exposed submission accepts plaintext AUTH or unauthorized relay and lacks aligned enforcement; fixed submission validates TLS, shows receiver-trusted alignment and enforcing policy, rejects external relay with 5xx and preserves authorized submission and local delivery. After running the block, prove alignment by sending one benign message to a controlled recipient and reading the receiving system's trusted `Authentication-Results` header (RFC 8601), never a header the message itself supplied: require a passing, aligned SPF or DKIM result. Confirm the enforcement target is really `p=reject` with subdomain coverage and no testing or legacy sampling. Test open-relay rejection only in an operator-controlled environment (an external `MAIL FROM` and a non-local `RCPT TO` should draw a 5xx), and compare it against an authorized submission and ordinary local delivery. These checks inspect DNS, TLS, and message authentication, not an application listener; their expected exposed and fixed outcomes are REASONED from the cited RFCs.
+REASONED: following block; DNS publication, submission TLS and plaintext AUTH refusal, per the guide's cited BIND 9.18.39 dig manual, BIND v9.20.24 `dig` manual and source, OpenSSL 3.0 s_client, RFC 8314: Cleartext Considered Obsolete and RFC 8997 section 3. No controlled DNS zone or SMTP endpoint is available, and local listeners are denied. bash -n and ShellCheck 0.11.0 exited 0 without diagnostics on the block before its name guard and its whole-block exit status were added; openssl s_client -help exited 0 and listed -starttls, -verify_hostname, -verify_return_error and -min_protocol. The form before this change, with the name guard and the whole-block exit status, lowercased the three names with `tr` before refusing a reserved one; the gate suite's bash -n and ShellCheck 0.11.0 passes covered it, and no stub run of it is recorded. The next form refused a reserved name under bash's `nocasematch` option instead of through `tr`, and refused with 2, saying the block needs bash, when `shopt` fails, as it does in dash. It was covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by dig and openssl stub runs on 2026-11-01 with no network. In bash, the block refused `example.com`, `EXAMPLE.NET`, `App.Example.COM`, `api.EXAMPLE.org` and seven other reserved spellings as the mail domain, the bounce domain or the submission host with 2 and no dig or openssl call, also with `tr` absent from PATH or failing and under an inherited `nocasematch`, `readonly`, `declare -i` or `set -e`. Names outside the reserved names reached all seven lookups and both TLS probes, and under dash the block refused every set of names with 2 and the bash message before any lookup. The current form keeps those guards and reads each lookup's reply instead of `dig`'s exit status alone, because `dig`'s manual gives exit 0 for any DNS response received, NXDOMAIN included, and none of its nonzero statuses is for a SERVFAIL reply. It also refuses a mail domain or bounce domain that starts with `+`, and a DKIM selector that starts with `+`, `@` or `%`, which `dig` would read as a query option, a server or the end of its arguments. The current form, before its non-ASCII refusals, its backslash refusal and its reworded NXDOMAIN message, passed bash -n and ShellCheck 0.11.0. On 2026-11-12, from 07:22:56Z to 07:22:58Z UTC, an earlier form that differed from it only in comment text ran in bash with real `dig` 9.20.24 through the host's local stub resolver, with `openssl` stubbed so that no TLS connection was made: `gmail.com` with selector `20230601` exited 0, with NOERROR and answers for six lookups, NOERROR/NODATA for the DKIM CNAME and NXDOMAIN for BIMI; `ns1.google.com` as the mail and bounce domain exited 0, with NOERROR/NODATA and NXDOMAIN lines; a nonexistent mail domain under `gmail.com` exited 3, whether the bounce domain existed or not; `dnssec-failed.org` exited 3 with eight SERVFAIL replies, each with `dig` exit 0; and `gmail.com` with selector `ixfr=1` exited 3, `dig` printing "Couldn't parse serial number" and exiting 1 for both DKIM lookups. Stub replies gave 3 for no `ra`, upper-case `RA`, two headers, a `TYPE16` line, a lower-case status, REFUSED and `dig` exit 9, and the guards refused a leading `+` mail or bounce domain and a selector starting with `+`, `@` or `%` with 2 and no `dig` call. On 2026-11-12, from 08:15:52Z to 08:15:54Z UTC, a form that differed from the current one, before those three changes, only by one comment clause, removed since, reran a reduced set in bash with real `dig` 9.20.24 through the same resolver and `openssl` stubbed: `gmail.com` with selector `20230601` exited 0, and `dnssec-failed.org` exited 3 with eight SERVFAIL replies, each with `dig` exit 0. In that rerun, the guards refused the mail domain `+short`, the bounce domain `+domain=` and the selectors `@8.8.8.8`, `%x` and `+short` with 2 and no `dig` call. The current form also refuses a backslash in the mail domain, the bounce domain and the submission host, so an escape such as `exampl\101.com` cannot pass the reserved-name guard, and its NXDOMAIN message for a lookup other than MAIL or SPF no longer says that the name has no record when the reply also printed one. Before any lookup or probe it also refuses a mail domain, bounce domain, DKIM selector or submission host that holds a non-ASCII character, with 2 and a message asking for its xn-- form. No run of the current form with these three changes is recorded. Each lookup runs `dig -r +noall +comments +answer NAME. TYPE`: with `-r`, `dig` reads no options from `~/.digrc`, so no `+search` set there applies, and `dig`'s manual says the search list is not used by default. The first lookup is `TXT` at the mail domain itself, read only for whether that name exists: the mail domain need not publish TXT, so a NOERROR reply there, with records or none, leaves the status unchanged, and the block does not classify those records. A NOERROR reply with records, a NOERROR reply with none (NODATA) and an NXDOMAIN reply each print what was seen and leave the status unchanged, because a record that is not published, such as BIMI, is a state for you to judge, not a failed lookup. NXDOMAIN at the mail domain or at the bounce domain exits 3 instead: a domain that does not exist has no records to read, and may mean a wrong name on the `set --` line; without the mail-domain lookup, a mail domain that does not exist would leave only NXDOMAIN lines under it and the block at 0. SERVFAIL, any other status, more than one reply header, no header or flags line, a reply without the `ra` flag (recursion available), an answer line in a form the block does not read, a nonzero `dig` exit and no reply (exit 9) are inconclusive (3). Published records should match the configured policies; exposed submission accepts plaintext AUTH, while fixed submission refuses it and supports validated TLS before authorized AUTH. These live outcomes remain unobserved. Every probe below is reasoned, not demonstrated: the authoring environment has no DNS control, no SMTP endpoint, and no container runtime, so the outcomes are derived from the cited RFCs rather than observed. For the submission probes, a transport failure or a TLS error is inconclusive, never the fixed state. The DNS/TLS inspection, and the message alignment and relay discrimination checks at the end of this paragraph, also follow the guide's cited RFC 9989, RFC 8601 and RFC 2505, with RFC 8314. The four RFCs are RFC 8314: Cleartext Considered Obsolete, RFC 9989: Domain-based Message Authentication, Reporting, and Conformance (DMARC), RFC 8601: Message Header Field for Indicating Message Authentication Status and RFC 2505: Anti-Spam Recommendations for SMTP MTAs. No controlled sender or recipient is available either. Live outcomes remain unobserved: exposed submission accepts plaintext AUTH or unauthorized relay and lacks aligned enforcement; fixed submission validates TLS, shows receiver-trusted alignment and enforcing policy, rejects external relay with 5xx and preserves authorized submission and local delivery. After running the block, prove alignment by sending one benign message to a controlled recipient and reading the receiving system's trusted `Authentication-Results` header (RFC 8601), never a header the message itself supplied: require a passing, aligned SPF or DKIM result. Confirm the enforcement target is really `p=reject` with subdomain coverage and no testing or legacy sampling. Test open-relay rejection only in an operator-controlled environment (an external `MAIL FROM` and a non-local `RCPT TO` should draw a 5xx), and compare it against an authorized submission and ordinary local delivery. These checks inspect DNS, TLS, and message authentication, not an application listener; their expected exposed and fixed outcomes are REASONED from the cited RFCs.
 
 ```bash
 # Inspect the published records. Substitute your own names inside the quotes on the set -- line below,
@@ -75244,6 +75421,26 @@ REASONED: following block; DNS publication, submission TLS and plaintext AUTH re
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 4 ] || { echo "the set -- line needs exactly 4 values: mail domain, bounce domain, DKIM selector and submission host; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  case "$(LC_ALL=C; case "$2" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  case "$(LC_ALL=C; case "$3" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the DKIM selector holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  case "$(LC_ALL=C; case "$4" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     ""|*REPLACE_WITH_*|-*|+*|*/*|*:*|*.|*[@?%]*|*'#'*|*\\*|*[[:space:][:cntrl:]]*) echo "substitute your mail domain (no scheme, user name, port, path, query, fragment, percent sign, backslash or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -75449,7 +75646,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-05",
   "documentation_checked": "2026-09",
-  "body_sha256": "34c306e5b12a304f567c7e8591631766a60c5eba525e066a8faad51fc0664724",
+  "body_sha256": "d08d36a6ff536230ddde0dd8585f8707dc7db3a3d6ac1d3006967cc5dec3dea1",
   "components": {
     "spf": {
       "name": "SPF",
