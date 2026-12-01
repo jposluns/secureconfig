@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-01
 
+- `java.md` now records Spring Security HSTS at 6.5.11 for the Spring Boot 3.5 line and 7.1.2 for the 4.1 line, replacing the 6.5 basis. Its HSTS, redirect and TLS Verify claims cite each release's pinned `HstsHeaderWriter`, `http.adoc` and `HttpsRedirectConfigurer` sources. The body quotes their shared default-expiry sentence and marks the 6.5 minimum for `redirectToHttps` as inference (#1516)
 - vault.md, minio.md, ai-infra-services.md and self-hosted-ci-runners.md: Verify blocks now refuse a non-ASCII host, URL or bucket name with exit 2 before probing. A host must be given in its ASCII (`xn--`) form. Paths, ports, IDs, keys and other values that are not hosts carry C5 waivers instead (#1515)
 - `ruby.md` and `php.md` snippets now carry notes naming the gem, Composer package or PHP extension each uses and its `require` or `use` lines. Install lines appear only where a cited page shows one: Puma, Sidekiq and Devise. Rails, Laravel and the PHP curl extension get none, and Sources cite each page used (#1514)
 

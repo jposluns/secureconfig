@@ -41,7 +41,7 @@ headless-cms-instant-api.md	C	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	9ce3ff0e800505
 host.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	a7f077c7676a934ec70793b3c4e55447c5ac56d5a0ce9aae9c200ee832808c09	2026-11-10	tool	current
 identity-providers.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	ea82a301fe879fd4b0e46aaebfd95e57557d801853c551189f4ea3d471467f9c	2026-11-10	tool	current
 image-gen-uis.md	C	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	93e238f067fe3aba987e3b680a1d2bc708a4b1ddc06cd83e028032d5df3e52d2	2026-11-10	tool	current
-java.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	9dceaf8fe70e847d6b3906d0069910583af17ff5039bd49348c0531ff53dd2c1	2026-11-10	tool	current
+java.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	e1bdf5c1351f8a06528d676690b97c415af2e0ec69b63b5b3cd571e56a342891	2026-11-10	tool	current
 jupyter.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	8dd72f90ca09a18fb555681a31732dddaad6b489dc724d4016c4c516c85fc683	2026-11-10	tool	current
 kafka.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	c2a8c5462b7f5b81bca735920f6ca7a67621502ebfb9a846a48437efdcef0085	2026-11-10	tool	current
 kubernetes.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	f0096e3cfc3ffd2f5e71aaa27cb80b8a5979fef6c83d14a465b1e75aa70b4fb1	2026-11-10	tool	current
