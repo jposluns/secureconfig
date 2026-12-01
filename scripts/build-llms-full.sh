@@ -202,7 +202,7 @@ MUTATIONS = [
     f"[x]: {REPO}/blob/main/nope-missing.md",
     f'<a href="{REPO}/blob/main/nope-missing.md">x</a>',
     '<a href="HTTP://GitHub.com/jposluns/secureconfig/blob/main/nope-missing.md">x</a>',
-    # Other spellings of a link into this repository (TODO row TP:413).
+    # Other spellings of a link into this repository, such as other names for main or the raw host.
     f"[x]({REPO}/blob/HEAD/nope-missing.md)",
     f"[x]({REPO}/blob/refs/heads/main/nope-missing.md)",
     f"[x]({REPO}/tree/REFS/Heads/Main/mfa.md/)",
@@ -252,7 +252,7 @@ MUTATIONS = [
     "[x](https://github.com/jposluns/secureconfig/blob/main\\nope-missing.md)",
     f"[x]({REPO}/edit/main/nope-missing.md)",
     f"[x]({REPO}/blob/heads/main/nope-missing.md)",
-    # An empty owner or repository, a file path ending in a slash and an untracked path (TP:418).
+    # An empty owner or repository, a file path ending in a slash and an untracked path.
     # A checkout's .git is a file or a directory and git never tracks it.
     "[x](https://github.com//jposluns/secureconfig/blob/main/nope-missing.md)",
     "[x](https://github.com/jposluns//secureconfig/blob/main/nope-missing.md)",
