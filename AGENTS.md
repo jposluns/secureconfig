@@ -88,7 +88,7 @@ network exposure for services that AI-assisted projects commonly run. Everything
 Apache License 2.0 (versions before 1.0.1341 stay CC0 1.0), including the AIQT Guardrails material
 listed in `.aiqt/PIN`, which keeps its own `.aiqt/NOTICE`. From template 1.15.0 the site template's
 copied files are Copyright 2026 Jeff Posluns and under the same Apache License 2.0 (template versions
-1.13.0 and earlier stay CC0 1.0), with 3 exceptions, which `NOTICE` records. The template's 4 fonts,
+1.13.0 and earlier stay CC0 1.0), with 3 exceptions, which `NOTICE.md` records. The template's 4 fonts,
 under `site/assets/baseline/fonts/`, and the card builder's Inter fonts, under `.baseline/card-fonts/`
 (not served), are under the SIL OFL 1.1, and the template's GitHub, LinkedIn and ORCID marks, under
 `site/assets/baseline/marks/`, are their owners' trademarks. The project names the template's logos
@@ -119,7 +119,7 @@ Markdown, YAML such as `action.yml`, unknown types and files without a suffix) r
 suite. So does any other changed path: every guide,
 `README.md`, `controls-reference.md`, `plugin/`, every file under `tools/`, `scripts/`,
 `.baseline/`, `.aiqt/` and `.github/`, any requirements file, `CLAUDE.md`, `AGENTS.md`,
-`CONTRIBUTING.md`, `SECURITY.md`, `NOTICE`, `LICENSE`, `VERSION` and any path the map does not
+`CONTRIBUTING.md`, `SECURITY.md`, `NOTICE.md`, `LICENSE`, `VERSION` and any path the map does not
 name; so does an empty change. The whole suite also runs weekly and on demand
 (`workflow_dispatch`), not on a push to `main`, and a release requires a successful
 `workflow_dispatch` run of it on the target, so a release targets the merge of #1194 or a

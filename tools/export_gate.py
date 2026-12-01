@@ -77,7 +77,7 @@ THE CHECKS. Every one fails closed.
                    O_NONBLOCK: a symbolic link, FIFO, socket or device at a compared path
                    refuses at once rather than hanging the gate.
   G7 completeness  Every file a required line matches is present and non-empty, and README.md,
-                   LICENSE, NOTICE, VERSION and CHANGELOG.md are staged. Every counted guide of
+                   LICENSE, NOTICE.md, VERSION and CHANGELOG.md are staged. Every counted guide of
                    the input tree (the staged tree in public-only mode) has a root copy and a
                    plugin reference copy. When archives are staged under site/downloads/, each
                    one's SHA-256 is listed in releases/SHA256SUMS, and every latest rule of
@@ -243,7 +243,7 @@ CHECKS = (
 PUBLIC_ONLY_CHECKS = ("G1", "G2", "G3", "G5", "G7")
 
 # The files section 3 of the fleet spec names; each must be staged and non-empty.
-NAMED_REQUIRED = ("README.md", "LICENSE", "NOTICE", "VERSION", "CHANGELOG.md")
+NAMED_REQUIRED = ("README.md", "LICENSE", "NOTICE.md", "VERSION", "CHANGELOG.md")
 REFERENCES = "plugin/skills/secureconfig/references"
 
 # The modes a staged file may carry: 0644, or 0755 where the input's same path is 0755.

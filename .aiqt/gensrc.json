@@ -224,7 +224,7 @@
         "scripts/build-plugin.sh",
         "VERSION",
         "LICENSE",
-        "NOTICE",
+        "NOTICE.md",
         "search-engines.md",
         "secrets.md",
         "vault.md",

@@ -146,7 +146,8 @@ from check_shell_blocks import SKIP_DIRS, blocks_of  # noqa: E402  one definitio
 # not_a_guide() in tools/run_all_checks.sh names, less CONTRIBUTING.md, whose example blocks are
 # the shapes new guides are built from, and controls-reference.md, which site/llms.txt lists.
 NOT_A_GUIDE = frozenset(("CLAUDE.md", "AGENTS.md", "CHANGELOG.md", "README.sources.md", "TODO.md",
-                         "DONE.md", "DECISIONS.md", "PENDING-DECISIONS.md", "SECURITY.md"))
+                         "DONE.md", "DECISIONS.md", "PENDING-DECISIONS.md", "SECURITY.md",
+                         "NOTICE.md"))
 # The waivers live here, one `<guide> TAB sha256:<span digest> TAB sha256:<block digest> TAB <reason>` per line.
 ALLOWLIST = "bracket_ranges_allow.txt"
 # The retired in-block waiver marker. A guide line holding one is a finding, wherever it sits:

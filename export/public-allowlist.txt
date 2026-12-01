@@ -135,17 +135,17 @@ copy	workflow-orchestrators.md	required
 # Root files the export generates for the public repository.
 render	VERSION	required
 render	CHANGELOG.md	required
-render	NOTICE	required
+render	NOTICE.md	required
 render	CONTRIBUTING.md	required
 render	.gitattributes	required
 
 # The plugin, built from the guides.
 render	plugin/plugin.json	required
 render	plugin/LICENSE	required
-render	plugin/NOTICE	required
+render	plugin/NOTICE.md	required
 render	plugin/skills/secureconfig/SKILL.md	required
 render	plugin/skills/secureconfig/LICENSE	required
-render	plugin/skills/secureconfig/NOTICE	required
+render	plugin/skills/secureconfig/NOTICE.md	required
 render	plugin/skills/secureconfig/references/*.md	required
 render	plugin/skills/secureconfig/references/MANIFEST.sha256	required
 render	plugin/skills/secureconfig/scripts/check-updates.py	required
