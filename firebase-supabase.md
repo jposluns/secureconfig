@@ -656,10 +656,16 @@ REASONED: following block; ordinary-user profiles and MFA comparisons; a local S
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo "the set -- line needs exactly 2 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"")
       echo "substitute the request URL; not probing"; exit 2 ;;
     https://*)
+      # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the protected headers file, value 2, a local file path that its own case checks for placeholders, angle brackets, example.com and emptiness and that goes only to a -r test and to curl's stdin for --header @-, never in a host name or URL
       case "$2" in
         *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"")
           echo "substitute the protected headers file; not probing"; exit 2 ;;
@@ -854,6 +860,7 @@ REASONED: following block; credential-candidate review. No deployed client bundl
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not scanning"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not scanning"; exit 2; }
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the client bundle directory, value 1, a local directory path that its own case checks for placeholders, angle brackets, example.com and emptiness and that goes only to grep -r after --, never in a host name or URL
   case "$1" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|"")
       echo "substitute the client bundle directory; not scanning"; exit 2 ;;
@@ -1077,7 +1084,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-19",
   "documentation_checked": "2026-09",
-  "body_sha256": "be9b0fbebde497b68f19c476b05c9fb00f73296a9afcbe2a56a427ad3258c80d",
+  "body_sha256": "829972f50c48a36908b463707a4cba9b9689ddfbd1fddbdc8b6313acf0a46439",
   "components": {
     "firebase": {
       "name": "Firebase documentation",

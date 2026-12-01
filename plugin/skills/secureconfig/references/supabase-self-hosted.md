@@ -155,8 +155,15 @@ REASONED: following block; the canary function comparison follows the cited envi
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 3 ] || { echo "the set -- line needs exactly 3 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in *REPLACE_WITH_*|"") echo "substitute the base URL (https://your-proxy, or http://127.0.0.1:8000 for a private-origin check); not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: value 2, the function name, which its own case checks for a placeholder or an empty value; it goes only into the request path after the base URL and a literal /functions/v1/, never in a host name
   case "$2" in *REPLACE_WITH_*|*FUNCTION_NAME*|"") echo "substitute a function name; not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: value 3, the legacy anon JWT, which its own cases check for a placeholder, an empty value and control characters; it reaches curl only on stdin as the Authorization header, never in a host name or URL
   case "$3" in *REPLACE_WITH_*|"") echo "substitute a current legacy anon JWT; not probing"; exit 2 ;; esac
   case "$3" in *[[:cntrl:]]*) echo "the anon JWT must be one line with no control characters; not probing"; exit 2 ;; esac
   command -v curl >/dev/null || { echo "curl is not installed here; not probing"; exit 2; }
@@ -295,7 +302,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "ce36ebd3a9bd59b8e0c8394df7b62d1122c001ee2ae2d4b129a70d700f817eb2",
+  "body_sha256": "ac23e80c172960efc2b7f2879e42c8c2a7cc12ef559efd6acddc8489f5123adc",
   "components": {
     "docs": {
       "name": "Supabase documentation",
