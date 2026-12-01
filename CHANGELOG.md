@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-01
 
+- realtime-webhooks.md, realtime-voice-infra.md, gpu-clouds.md, rabbitmq.md and vector-databases.md: Verify blocks now refuse a non-ASCII host, URL, address or origin with exit 2 before probing. A host must be given in its ASCII (`xn--`) form. Paths, ports, tokens, secrets, user names and other values that are not hosts carry C5 waivers, and the vector-databases.md port must be digits (#1520)
 - Comments, a docstring and test-case labels in `tools/check_prose_conventions.py` and `tools/test_convention_gates.py` no longer cite a private backlog id. No pattern, test input, expected result or behaviour changes. (#1519)
 - low-code-builders.md, ollama.md, cloudflare.md and mcp-servers.md: Verify blocks now refuse a non-ASCII host, URL, address or origin with exit 2 before probing. A host must be given in its ASCII (`xn--`) form. File paths, container and unit names, client credentials and other values that are not hosts carry C5 waivers instead (#1518)
 - `python.md`: the Gunicorn, Uvicorn and Django snippets now give each project's install line from its own page at a pinned release. Each note also cites the release's PyPI entry, and Sources list every page cited. The Uvicorn note says its `main:app` names an `app` attribute in a `main` module, the format Uvicorn's settings page gives (#1517)

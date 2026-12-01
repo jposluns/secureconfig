@@ -26330,6 +26330,7 @@ REASONED: following block; this guide's test design compares anonymous and valid
     [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
     shift
     [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+    # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the Jupyter token, value 1, sent only as an Authorization header on curl's stdin
     case "$1" in *REPLACE_WITH_*|""|*[[:cntrl:]]*) echo "substitute the Jupyter token on the set -- line above; not probing"; exit 2 ;; esac
     set -- "$1" 0                       # the 2nd value is this part's status so far, ranked as above
     set -- "$1" "$2" "$(if curl -q -g -sS -o /dev/null -w 'jupyter no-token=%{http_code} exit=%{exitcode}\n' --noproxy '*' \
@@ -26376,7 +26377,13 @@ REASONED: following block; this guide's test design compares anonymous and valid
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo "the set -- line needs exactly 2 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in *REPLACE_WITH_*|"") echo "substitute the URL on the set -- line above; not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the bearer token, value 2, sent only as an Authorization header on curl's stdin
   case "$2" in *REPLACE_WITH_*|""|*[[:cntrl:]]*) echo "substitute the token on the set -- line above; not probing"; exit 2 ;; esac
   set -- "$1" "$2" 0                    # the 3rd value is the block's status: 3 once a request fails, otherwise 0
   curl -q -g -sS -o /dev/null -w 'no-cred=%{http_code} exit=%{exitcode}\n' --noproxy '*' --connect-timeout 5 --max-time 10 "$1" ||
@@ -26400,9 +26407,24 @@ REASONED: following block; this guide's test design for the Vast.ai portal's pat
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 5 ] || { echo "the set -- line needs exactly 5 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host:port holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   [ -n "$1" ] && [ -n "$2" ] && [ -n "$3" ] && [ -n "$4" ] && [ -n "$5" ] || { echo "all five values are required; not probing"; exit 2; }
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the exempt path, value 2, which must start with / and follows the host:port in the probe URL
+  case "$2" in *REPLACE_WITH_*|*[[:cntrl:]]*) echo "substitute inside the quotes on the set -- line above; not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the private path, value 3, which must start with / and follows the host:port in the probe URL
+  case "$3" in *REPLACE_WITH_*|*[[:cntrl:]]*) echo "substitute inside the quotes on the set -- line above; not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the non-secret body marker, value 4, only matched against the response body
+  case "$4" in *REPLACE_WITH_*|*[[:cntrl:]]*) echo "substitute inside the quotes on the set -- line above; not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the portal challenge header line, value 5, only matched against the response headers
+  case "$5" in *REPLACE_WITH_*|*[[:cntrl:]]*) echo "substitute inside the quotes on the set -- line above; not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this case checks all five values joined; the one host:port, value 1, passes the non-ASCII guard above, and the two paths, the body marker and the portal header line, values 2 to 5, are waived above
   case "$1$2$3$4$5" in *REPLACE_WITH_*|*[[:cntrl:]]*) echo "substitute inside the quotes on the set -- line above; not probing"; exit 2 ;; esac
-  case "$2:$3" in /*:/*) ;; *) echo "both paths must start with /; not probing"; exit 2 ;; esac
+  case "$2" in /*) ;; *) echo "both paths must start with /; not probing"; exit 2 ;; esac
+  case "$3" in /*) ;; *) echo "both paths must start with /; not probing"; exit 2 ;; esac
   portal_probe() (
     # Positional values: host:port, path, private body marker, distinct portal header, then which probe this is (resolver, exempt or private).
     set -- "$@" "$(curl -q -g -sS -i -w '\nhttp=%{http_code} exit=%{exitcode} err=%{errormsg}\n' --noproxy '*' \
@@ -26606,7 +26628,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-21",
   "documentation_checked": "2026-09",
-  "body_sha256": "44ad88e9034cde4d97cb65502a888a21da8e6a66bf366fbf78e868488e7f93c9",
+  "body_sha256": "0cd83dfdcfee5abf19b03cebf636fa808de9e77694c68f8e0ddfab244718b1a6",
   "components": {
     "runpod": {
       "name": "RunPod documentation",
@@ -36528,6 +36550,11 @@ From an external non-peer host, target the broker's public address:
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "need exactly 1 public address; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the address holds a non-ASCII character: give an ASCII IP address or the host's punycode (xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute the public address; not probing"; exit 2 ;;
   esac
@@ -36557,6 +36584,11 @@ From hosts allowed by the corresponding firewall rules, target the private addre
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "need exactly 1 private address; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the address holds a non-ASCII character: give an ASCII IP address or the host's punycode (xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute the private address; not probing"; exit 2 ;;
   esac
@@ -36588,6 +36620,11 @@ From an allowed CLI host with its owner-only matching cookie file, also require 
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "need exactly 1 node name; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   command -v sudo >/dev/null || { echo "sudo is not installed here; not probing"; exit 2; }
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute the broker node name; not probing"; exit 2 ;;
@@ -36628,6 +36665,11 @@ For removed plaintext AMQP, first demonstrate a connection to its old listener i
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "need exactly 1 hostname; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   command -v curl >/dev/null || { echo "curl is not installed here; not probing"; exit 2; }
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute the management hostname; not probing"; exit 2 ;;
@@ -36670,6 +36712,11 @@ An exposed management listener can still require authentication: external reacha
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "need exactly 1 hostname; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   command -v sleep >/dev/null || { echo "sleep is not installed here; not probing"; exit 2; }
   command -v openssl >/dev/null || { echo "openssl is not installed here; not probing"; exit 2; }
   case "$1" in
@@ -36713,10 +36760,16 @@ The positive control declares, binds, publishes, and retrieves a message as `app
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo "need hostname and existing ungranted vhost; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   command -v python3 >/dev/null || { echo "python3 is not installed here; not probing"; exit 2; }
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute the AMQP hostname; not probing"; exit 2 ;;
     *)
+      # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the existing ungranted RabbitMQ vhost, a broker-side namespace name that Pika sends as virtual_host on the connection to the hostname; it is never resolved or connected to
       case "$2" in
         *REPLACE_WITH_*|"") echo "substitute the ungranted vhost; not probing"; exit 2 ;;
         *)
@@ -37113,7 +37166,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-07",
   "documentation_checked": "2026-09",
-  "body_sha256": "7ab755f21e36fc9de4109643a024bc039046f979792d74bde286f8c23e68801f",
+  "body_sha256": "d1e84f416f3ce7535a061f969f1976a51cc0fd267f3a01f75af9e0b321f46a6d",
   "components": {
     "source": {
       "name": "RabbitMQ source",
@@ -56813,7 +56866,18 @@ REASONED: following block; listener inventory, including container namespaces an
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 3 ] || { echo "the set -- line needs exactly 3 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the address holds a non-ASCII character: give an ASCII IP address or the host's punycode (xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   if [ -z "$1" ] || [ -z "$2" ]; then echo "substitute the values on the set -- line above; not probing"; exit 2; fi
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the TCP port, value 2, which must be digits only
+  case "$2" in
+    *REPLACE_WITH_*|*[[:cntrl:]]*) echo "substitute the values on the set -- line above; not probing"; exit 2 ;;
+    *[!0123456789]*) echo "the port must be digits only; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this case checks both values joined; the one address, value 1, passes the non-ASCII guard above, and the port, value 2, must be digits only
   case "$1:$2" in
     *REPLACE_WITH_*|*[[:cntrl:]]*) echo "substitute the values on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -56868,7 +56932,15 @@ REASONED: following block; frontend key comparison, and this paragraph's combine
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo "the set -- line needs exactly 2 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   if [ -z "$1" ] || [ -z "$2" ]; then echo "substitute the values on the set -- line above; not probing"; exit 2; fi
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the API key, value 2, sent only as the api-key request header value on curl's stdin
+  case "$2" in *REPLACE_WITH_*|*[[:cntrl:]]*) echo "substitute the values on the set -- line above; not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this case checks both values joined; the one host name, value 1, passes the non-ASCII guard above, and the API key, value 2, is sent only as a request header value
   case "$1:$2" in
     *REPLACE_WITH_*|*[[:cntrl:]]*) echo "substitute the values on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -56911,6 +56983,11 @@ REASONED: following block; the Weaviate and Chroma fronted checks, of which the 
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo "the set -- line needs exactly 2 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     ""|*REPLACE_WITH_*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute your public host name (no scheme, user name, port, path, query, fragment, percent sign or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -56919,6 +56996,7 @@ REASONED: following block; the Weaviate and Chroma fronted checks, of which the 
     example.com|example.net|example.org|*.example.com|*.example.net|*.example.org) echo "example.com, example.net, example.org and their subdomains are not your deployment: substitute your own host name on the set -- line above; not probing"; exit 2 ;;
   esac
   shopt -u nocasematch   # every match below compares letter case exactly again
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the path of a local file holding an Authorization header line, checked with -r and given to curl as -H @file
   case "$2" in
     ""|*REPLACE_WITH_*|*[[:cntrl:]]*) echo "substitute the path of the file holding your Authorization header line inside the quotes on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -56958,6 +57036,11 @@ REASONED: following block; the Weaviate and Chroma fronted checks, of which the 
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     ""|*REPLACE_WITH_*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute your public host name (no scheme, user name, port, path, query, fragment, percent sign or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -57195,7 +57278,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-04",
   "documentation_checked": "2026-10",
-  "body_sha256": "ec067a3fd40ceacd5f4ea4af36b280451151f172fda4bccba741a2d5e4e068e3",
+  "body_sha256": "ad173a3524f8475e5920010f8598fd879b0a268f3176f9606758775a695e82d0",
   "components": {
     "q": {
       "name": "Qdrant source",
@@ -62257,6 +62340,11 @@ REASONED: following block; listener inventory and interpretation, per the guide'
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute the LiveKit base URL on the set -- line above; not probing"; exit 2 ;;
     http://*|https://*) : ;;
@@ -62300,6 +62388,19 @@ REASONED: following block; anonymous and credentialed `turnutils_uclient -v -e` 
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 3 ] || { echo "the set -- line needs exactly 3 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$2" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the address holds a non-ASCII character: give an ASCII IP address or the host's punycode (xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  case "$(LC_ALL=C; case "$3" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the TURN test user name, value 1, which turnutils_uclient takes as a separate -u argument
+  case "$1" in *REPLACE_WITH_*) echo "substitute the test user, peer and TURN host on the set -- line above (no empty value, none starting with -); not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this case checks all three values joined; the peer address, value 2, and the TURN host, value 3, pass the non-ASCII guards above, and the test user name, value 1, is waived above
   case "|$1|$2|$3|" in
     *REPLACE_WITH_*|*'||'*|*'|-'*|*[[:cntrl:]]*)
       echo "substitute the test user, peer and TURN host on the set -- line above (no empty value, none starting with -); not probing"; exit 2 ;;
@@ -62313,6 +62414,7 @@ REASONED: following block; anonymous and credentialed `turnutils_uclient -v -e` 
   IFS= read -r -s -p 'Throwaway test password (input hidden; it WILL be in argv while the next command runs): ' pw < /dev/tty ||
     { echo 'password input failed; not probing'; exit 3; }
   printf '\n'
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the throwaway TURN password, read at a hidden prompt and passed only as turnutils_uclient's -w credential
   case "$pw" in
     ""|*REPLACE_WITH_*|*[[:cntrl:]]*) echo 'empty password, placeholder or control character; not probing'; exit 2 ;;
   esac
@@ -62334,6 +62436,7 @@ REASONED: following block; LiveKit credential resolution and storage, token mint
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not minting"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not minting"; exit 2; }
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the LiveKit API key, passed to lk only as the LIVEKIT_API_KEY environment value
   case "$1" in
     *REPLACE_WITH_*|""|*[[:cntrl:]]*) echo "substitute the old or the new API key on the set -- line above; not minting"; exit 2 ;;
   esac
@@ -62344,6 +62447,7 @@ REASONED: following block; LiveKit credential resolution and storage, token mint
   IFS= read -r -s -p 'API secret for that key (input hidden): ' sec < /dev/tty ||
     { echo 'secret input failed; not minting'; exit 3; }
   printf '\n'
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the LiveKit API secret, read at a hidden prompt and passed to lk only as the LIVEKIT_API_SECRET environment value, the token signing key
   case "$sec" in
     ""|*REPLACE_WITH_*|*[[:cntrl:]]*) echo 'empty secret, placeholder or control character; not minting'; exit 2 ;;
   esac
@@ -62363,6 +62467,11 @@ REASONED: following block; fatal hostname and CA verification with `openssl s_cl
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     ""|*REPLACE_WITH_*|-*|+*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute the TURN server's host name (no scheme, user name, port, path, query, fragment, percent sign, leading hyphen, leading plus sign or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
   esac
@@ -62526,7 +62635,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-12",
   "documentation_checked": "2026-09",
-  "body_sha256": "f65e69220dca391a9b37e63a3abe56505a0542b86715f068b4328ff9e2174e8c",
+  "body_sha256": "f48c721ca7f582f5c733f0a4f681cb7835664746473f30e34fd2f7dcdb9238d1",
   "components": {
     "livekit": {
       "name": "LiveKit",
@@ -74210,6 +74319,17 @@ REASONED: following block; the cookie-and-Origin WebSocket handshake pair and th
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo 'paste the whole block'; exit 2; }
   shift
   [ "$#" -eq 3 ] || { echo 'expected endpoint, allowed Origin, and ws or sse'; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  case "$(LC_ALL=C; case "$2" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the origin holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this case checks both values joined; the endpoint URL, value 1, and the allowed Origin, value 2, pass the non-ASCII guards above
   case "$1|$2" in
     *REPLACE_WITH_*|*example.com*|*example.net*|*example.org*) echo 'replace placeholders'; exit 2 ;;
   esac
@@ -74223,6 +74343,7 @@ REASONED: following block; the cookie-and-Origin WebSocket handshake pair and th
   printf 'Cookie header value (input hidden): '
   IFS= read -r -s AUDIT_COOKIE || { printf '\n'; echo 'no secret read'; exit 3; }
   printf '\n'
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the session Cookie header value, read at the hidden prompt and sent only as the Cookie header on curl stdin
   case "$AUDIT_COOKIE" in
     ''|*REPLACE_WITH_*|*[[:cntrl:]]*) echo 'empty secret, placeholder or control character'; exit 2 ;;
   esac
@@ -74273,6 +74394,16 @@ REASONED: following block; signature, replay and timestamp expectations follow t
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo 'paste the whole block'; exit 2; }
   shift
   [ "$#" -eq 3 ] || { echo 'expected URL, raw-body file, and github or stripe'; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the raw-body file, value 2, a local path that Python and curl read as the request body
+  case "$2" in
+    *REPLACE_WITH_*) echo 'replace placeholders'; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this case checks both values joined; the webhook URL, value 1, passes the non-ASCII guard above, and the raw-body file, value 2, is a local path, waived on its own case above
   case "$1|$2" in
     *REPLACE_WITH_*|*example.com*|*example.net*|*example.org*) echo 'replace placeholders'; exit 2 ;;
   esac
@@ -74288,6 +74419,7 @@ REASONED: following block; signature, replay and timestamp expectations follow t
   printf 'Webhook endpoint secret (input hidden): '
   IFS= read -r -s AUDIT_WEBHOOK_SECRET || { printf '\n'; echo 'no secret read'; exit 3; }
   printf '\n'
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the webhook endpoint secret, read at the hidden prompt and passed to Python on file descriptor 3 only as the HMAC-SHA256 key
   case "$AUDIT_WEBHOOK_SECRET" in
     ''|*REPLACE_WITH_*|*[[:cntrl:]]*) echo 'empty secret, placeholder or control character'; exit 2 ;;
   esac
@@ -74345,6 +74477,17 @@ REASONED: following block; origin reachability follows the cited curl documentat
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo 'paste the whole block'; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo 'expected URL and connect-to mapping'; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  case "$(LC_ALL=C; case "$2" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the address holds a non-ASCII character: give an ASCII IP address or the host's punycode (xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this case checks both values joined; the origin URL, value 1, and the connect-to mapping, value 2, pass the non-ASCII guards above
   case "$1|$2" in
     *REPLACE_WITH_*|*example.com*|*example.net*|*example.org*) echo 'replace placeholders'; exit 2 ;;
   esac
@@ -74474,7 +74617,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-17",
   "documentation_checked": "2026-09",
-  "body_sha256": "0f12ab65dcefe12b18bdde052d355bcbc7a836838d1772f6ed17243c779a3297",
+  "body_sha256": "cae106db8d8b13408df4da90e8e3e960da4bccb471bb569faf6cd6396399b23f",
   "components": {
     "websocket": {
       "name": "WebSocket protocol",

@@ -244,6 +244,11 @@ From an external non-peer host, target the broker's public address:
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "need exactly 1 public address; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the address holds a non-ASCII character: give an ASCII IP address or the host's punycode (xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute the public address; not probing"; exit 2 ;;
   esac
@@ -273,6 +278,11 @@ From hosts allowed by the corresponding firewall rules, target the private addre
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "need exactly 1 private address; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the address holds a non-ASCII character: give an ASCII IP address or the host's punycode (xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute the private address; not probing"; exit 2 ;;
   esac
@@ -304,6 +314,11 @@ From an allowed CLI host with its owner-only matching cookie file, also require 
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "need exactly 1 node name; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   command -v sudo >/dev/null || { echo "sudo is not installed here; not probing"; exit 2; }
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute the broker node name; not probing"; exit 2 ;;
@@ -344,6 +359,11 @@ For removed plaintext AMQP, first demonstrate a connection to its old listener i
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "need exactly 1 hostname; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   command -v curl >/dev/null || { echo "curl is not installed here; not probing"; exit 2; }
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute the management hostname; not probing"; exit 2 ;;
@@ -386,6 +406,11 @@ An exposed management listener can still require authentication: external reacha
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "need exactly 1 hostname; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   command -v sleep >/dev/null || { echo "sleep is not installed here; not probing"; exit 2; }
   command -v openssl >/dev/null || { echo "openssl is not installed here; not probing"; exit 2; }
   case "$1" in
@@ -429,10 +454,16 @@ The positive control declares, binds, publishes, and retrieves a message as `app
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo "need hostname and existing ungranted vhost; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   command -v python3 >/dev/null || { echo "python3 is not installed here; not probing"; exit 2; }
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute the AMQP hostname; not probing"; exit 2 ;;
     *)
+      # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the existing ungranted RabbitMQ vhost, a broker-side namespace name that Pika sends as virtual_host on the connection to the hostname; it is never resolved or connected to
       case "$2" in
         *REPLACE_WITH_*|"") echo "substitute the ungranted vhost; not probing"; exit 2 ;;
         *)
@@ -829,7 +860,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-07",
   "documentation_checked": "2026-09",
-  "body_sha256": "7ab755f21e36fc9de4109643a024bc039046f979792d74bde286f8c23e68801f",
+  "body_sha256": "d1e84f416f3ce7535a061f969f1976a51cc0fd267f3a01f75af9e0b321f46a6d",
   "components": {
     "source": {
       "name": "RabbitMQ source",
