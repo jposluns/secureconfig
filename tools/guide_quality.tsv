@@ -19,14 +19,14 @@ container-hardening.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	3c3a2b0513e478f19b2
 cors.md	X	P	?	?	?	P	?	?	?	?	?	SOLID	f099c56a2c92f79bb0ad5225f41fd45fbda68accdc38bfc80e594f190669cf82	2026-11-10	tool	current
 deployment-lifecycle.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	610b671b20a20111992b9847b80aca765c4e847643c785781e2836c058c9e62a	2026-11-10	tool	current
 devops-uis.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	bd8ce60e9e14eb2a4291cc21dace861c8c427ce559c6eb2e7b1ab403b5ef43ca	2026-11-10	tool	current
-docker.md	S	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	af133f0ddcd7cb55bfd7a132d15675924f540c7642b9ba7415a028c0de3efa72	2026-11-10	tool	current
+docker.md	S	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	4bef5c73f7f3dae6cf110ec9493b2450581e02e1d5a4dd2b6700e0a802fee8bc	2026-11-10	tool	current
 dotnet.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	c930e37f59cd3a93bd030ca0b742da9e2f2da85c121347f3a40b3fa214ee9a20	2026-11-10	tool	current
 egress-metadata.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	5d773ee1d201651cec138b8c3cf4e43e506a30d4de5b0cf587554f02d2c185aa	2026-11-10	tool	current
 elasticsearch.md	C	P	?	?	?	P	?	?	PARTIAL(G1) ?(G2,G3)	?	?	SOLID	0de3c419a58a7cf706c57a4122c7253bca932fc198ca5d909792284c538075d1	2026-11-10	tool	current
 exposure-index.md	K	PARTIAL(M1)	n/a	?	n/a	n/a	n/a	?	?	n/a	?	SOLID	0260ee274d55d0bcbe466dc539cd91ae9e19ccafe48239103f0eac6c0646b903	2026-11-10	tool	current
 firebase-supabase.md	C	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	829972f50c48a36908b463707a4cba9b9689ddfbd1fddbdc8b6313acf0a46439	2026-11-10	tool	current
 forgejo.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	dabf15e095e48cf342c12f733f5912da590cd1d2bf39f0b31859600ddcdc7a02	2026-11-10	tool	current
-free-certificates.md	X	P	PARTIAL(A2,A4)	PARTIAL(B2,B3) ?(B1)	PARTIAL(C2,C4) ?(C3)	?(D2)	PARTIAL(E1,E2)	PARTIAL(F2) ?(F1)	PARTIAL(G2,G3) ?(G1)	P	?	SOLID	f5a966eb22e0aef5bd5e4908c17250771efde52e3d350f179489cbba535db8c9	2026-11-25	claude+agy-reconciled	current
+free-certificates.md	X	P	PARTIAL(A2,A4)	PARTIAL(B2,B3) ?(B1)	PARTIAL(C2,C4) ?(C3)	?(D2)	PARTIAL(E1,E2)	PARTIAL(F2) ?(F1)	PARTIAL(G2,G3) ?(G1)	P	?	SOLID	8c12f98f1ec5b4d48446576421e70414477ae742f4748395acd7389138c4ef63	2026-11-25	claude+agy-reconciled	current
 frontend-frameworks.md	C	P	PARTIAL(A1,A3,A4)	PARTIAL(B3,B4) ?(B1)	PARTIAL(C1,C4)	PARTIAL(D1) ?(D2)	PARTIAL(E1,E2)	PARTIAL(F2) ?(F1)	PARTIAL(G2) ?(G1)	PARTIAL(H2)	?	SOLID	b93fb2108c16c537a25a6c53c09f4b9f41753345f60df1d0ca8b585e08e261b2	2026-11-25	claude+agy-reconciled	current
 fronting-auth.md	X	P	?	?	?	P	?	?	?	?	?	SOLID	805c83e1cd4ada076c57d0b028e447c5e71db5288ca4ecef9d3cf2861913a880	2026-11-10	tool	current
 gitlab.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	2cc4860df92aa119a357b97bb3264ba9a487180b8da9248f99d7f61e0a19f3ee	2026-11-10	tool	current
@@ -35,7 +35,7 @@ go.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	3deec075d51a47fd2130c621b199cded0c9c
 gpu-clouds.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	0cd83dfdcfee5abf19b03cebf636fa808de9e77694c68f8e0ddfab244718b1a6	2026-11-10	tool	current
 gradio.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	3c32f824920ddd717807b162cbdcea61ba5b92fbaac9a4932b1c172b3aa0658a	2026-11-10	tool	current
 haproxy.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	c8615ea5062e6773fe976246c3d043dc1eadf0665f3faebf8101224c32766cac	2026-11-10	tool	current
-headers.md	X	P	?	?	?	P	?	?	?	?	?	SOLID	e3d7944090942e70d4c7740c1fa4d5ea57b7a4abb9d9cb863a1d552faa77bec4	2026-11-10	tool	current
+headers.md	X	P	?	?	?	P	?	?	?	?	?	SOLID	2c379502ae9648b7672c989a3f0ba8fac03d13ada958d151d40f2d572ee54280	2026-11-10	tool	current
 headless-browser-services.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	c46a6f5e83b66f23c9e86aa59c64073fd81b73065731b4b643fb0fa4ba886c85	2026-11-10	tool	current
 headless-cms-instant-api.md	C	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	07aa858c7682b198c268eae66c318ab244e33aa2543f5612c35988c5a31bd598	2026-11-10	tool	current
 host.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	990b7efb9f5dfca7dceeeb3232d0f7130d5cefc24f1e771cf80c80cc4f637b79	2026-11-10	tool	current
@@ -55,7 +55,7 @@ mcp-servers.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	19075398d7ce0eabfc2a0a19f730878a20d9c
 memcached.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	d5a331c02ae4390f1b1cfa6da9b4fc0f365189690b2fe85e2eab2a029d224ac1	2026-11-10	tool	current
 mfa.md	X	PARTIAL(M1)	?	?	?	n/a	?	?	?	?	?	SOLID	9f18cf389b2cb6ea64854d8320047a831ee77eb8bfe15ce007cd69eda76e9352	2026-11-10	tool	current
 minio.md	S	P	?	?	?	P	?	PARTIAL(F1)	PARTIAL(G1)	?	?	SOLID	6597f9925b8fb337ccdce72a06aab2b3a9e7a5c840192e9f35a5bff0d342a8c9	2026-11-10	tool	current
-mlflow.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	103833c5a5d886f281cd2101c307d1465e06447ba1dc7ea8f27550481a7f5852	2026-11-10	tool	current
+mlflow.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	3a925c912588e1eec5da51f744c2cbf490126cefc2dfde7d277c0fa26feeb6e6	2026-11-10	tool	current
 model-servers.md	C	P	?	?	?	P	?	?	PARTIAL(G1) ?(G2,G3)	?	?	SOLID	91d47d2fecd2918034ed8c68defb8ca3b0628500e3f2bb1fb5e83fa24c354f7b	2026-11-10	tool	current
 mongodb.md	S	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	5937d56d6bdb0922c442b50c722c6f6f868c9e4d96d443df18ca059d1ef51810	2026-11-10	tool	current
 mosquitto.md	S	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	ddc7973aab61b545d5171dfbf85bd7be41763e3d16601565ec546449dc10f7ff	2026-11-10	tool	current

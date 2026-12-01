@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Let's Encrypt documentation (no recorded version), Certbot reconfigure minimum 2.3.0, acme.sh 3.1.7, Certbot user guide and source v2.3.0, Certbot Cloudflare DNS plugin v2.3.0, Caddy automatic HTTPS v2.11.4, certmagic ACME implementation v0.25.3, and Traefik ACME documentation v3.5, plus 7 more recorded bases; 2 further sources carry no recorded version. Metadata reviewed 2026-11-25; documentation checked September 2026. The guide records 38 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against Let's Encrypt documentation (no recorded version), Certbot reconfigure minimum 2.3.0, acme.sh 3.1.7, Certbot user guide and source v2.3.0, Certbot Cloudflare DNS plugin v2.3.0, Caddy automatic HTTPS v2.11.9, certmagic ACME implementation v0.25.6, and Traefik ACME documentation v3.5, plus 7 more recorded bases; 2 further sources carry no recorded version. Metadata reviewed 2026-12-01; documentation checked September 2026. The guide records 38 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -355,17 +355,17 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - BIND v9.20.24 `dig` `+short` prints every answer record, aliases included (checked November 2026): https://gitlab.isc.org/isc-projects/bind9/-/blob/v9.20.24/bin/dig/dig.c#L586-L630
 - BIND v9.20.24 CAA text form prints the value as a quoted string (checked November 2026): https://gitlab.isc.org/isc-projects/bind9/-/blob/v9.20.24/lib/dns/rdata/generic/caa_257.c#L331-L362
 - BIND v9.20.24 quoted-string text form escapes a byte below 0x20 or from 0x7f as a backslash and three decimal digits, and a double quote or backslash with a backslash (checked November 2026): https://gitlab.isc.org/isc-projects/bind9/-/blob/v9.20.24/lib/dns/rdata.c#L1886-L1944
-- Caddy v2.11.4 automatic certificate acquisition and renewal (checked October 2026): https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddyhttp/autohttps.go#L62-L63
-- Caddy v2.11.4 ACME TLS-ALPN challenge settings (checked October 2026): https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddytls/acmeissuer.go#L280-L296
-- Caddy v2.11.4 builds its ACME issuer template at provisioning (checked October 2026): https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddytls/acmeissuer.go#L245-L249
-- Caddy v2.11.4 passes its ACME issuer template to certmagic (checked October 2026): https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddytls/acmeissuer.go#L321-L328
-- Caddy v2.11.4 pins certmagic v0.25.3 (checked October 2026): https://github.com/caddyserver/caddy/blob/v2.11.4/go.mod#L12-L12
-- certmagic v0.25.3 TLS-ALPN-01 solver selection (checked October 2026): https://github.com/caddyserver/certmagic/blob/v0.25.3/acmeclient.go#L188-L226
-- certmagic v0.25.3 TLS-ALPN challenge listener port (checked October 2026): https://github.com/caddyserver/certmagic/blob/v0.25.3/acmeclient.go#L304-L313
-- certmagic v0.25.3 alternate TLS-ALPN port forwarding (checked October 2026): https://github.com/caddyserver/certmagic/blob/v0.25.3/acmeissuer.go#L116-L120
-- certmagic v0.25.3 issuer defaults for the DNS-01 solver and TLS-ALPN setting (checked October 2026): https://github.com/caddyserver/certmagic/blob/v0.25.3/acmeissuer.go#L222-L236
-- certmagic v0.25.3 TLS-ALPN challenge port 443 (checked October 2026): https://github.com/caddyserver/certmagic/blob/v0.25.3/certmagic.go#L473-L475
-- certmagic v0.25.3 `DefaultACME` values (checked October 2026): https://github.com/caddyserver/certmagic/blob/v0.25.3/acmeissuer.go#L647-L654
+- Caddy v2.11.9 automatic certificate acquisition and renewal (checked December 2026): https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddyhttp/autohttps.go#L62-L63
+- Caddy v2.11.9 ACME TLS-ALPN challenge settings (checked December 2026): https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddytls/acmeissuer.go#L284-L300
+- Caddy v2.11.9 builds its ACME issuer template at provisioning (checked December 2026): https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddytls/acmeissuer.go#L246-L250
+- Caddy v2.11.9 passes its ACME issuer template to certmagic (checked December 2026): https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddytls/acmeissuer.go#L325-L332
+- Caddy v2.11.9 pins certmagic v0.25.6 (checked December 2026): https://github.com/caddyserver/caddy/blob/v2.11.9/go.mod#L13-L13
+- certmagic v0.25.6 TLS-ALPN-01 solver selection (checked December 2026): https://github.com/caddyserver/certmagic/blob/v0.25.6/acmeclient.go#L188-L226
+- certmagic v0.25.6 TLS-ALPN challenge listener port (checked December 2026): https://github.com/caddyserver/certmagic/blob/v0.25.6/acmeclient.go#L304-L313
+- certmagic v0.25.6 alternate TLS-ALPN port forwarding (checked December 2026): https://github.com/caddyserver/certmagic/blob/v0.25.6/acmeissuer.go#L116-L120
+- certmagic v0.25.6 issuer defaults for the DNS-01 solver and TLS-ALPN setting (checked December 2026): https://github.com/caddyserver/certmagic/blob/v0.25.6/acmeissuer.go#L222-L236
+- certmagic v0.25.6 TLS-ALPN challenge port 443 (checked December 2026): https://github.com/caddyserver/certmagic/blob/v0.25.6/certmagic.go#L473-L475
+- certmagic v0.25.6 `DefaultACME` values (checked December 2026): https://github.com/caddyserver/certmagic/blob/v0.25.6/acmeissuer.go#L647-L654
 - Traefik v3.5 ACME renewal and challenges (checked October 2026): https://doc.traefik.io/traefik/v3.5/reference/install-configuration/tls/certificate-resolvers/acme/
 - OpenSSL 3.0 `s_client` connection and certificate verification (checked October 2026): https://docs.openssl.org/3.0/man1/openssl-s_client/
 - OpenSSL 3.0 `x509` issuer and validity dates (checked October 2026): https://docs.openssl.org/3.0/man1/openssl-x509/
@@ -427,8 +427,8 @@ Components (recorded basis):
 - acme: acme.sh (3.1.7)
 - certbot-v230: Certbot user guide and source (v2.3.0)
 - certbot-dns-cloudflare-v230: Certbot Cloudflare DNS plugin (v2.3.0)
-- caddy: Caddy automatic HTTPS (v2.11.4)
-- certmagic: certmagic ACME implementation (v0.25.3)
+- caddy: Caddy automatic HTTPS (v2.11.9)
+- certmagic: certmagic ACME implementation (v0.25.6)
 - traefik: Traefik ACME documentation (v3.5)
 - cloudflare-origin-ca: Cloudflare Origin CA documentation (checked October 2026)
 - openssl-cli: OpenSSL certificate commands (3.0)
@@ -482,9 +482,9 @@ Claims (full source mapping in the JSON block below):
 ````json
 {
   "schema": 1,
-  "checked": "2026-11-25",
+  "checked": "2026-12-01",
   "documentation_checked": "2026-09",
-  "body_sha256": "f5a966eb22e0aef5bd5e4908c17250771efde52e3d350f179489cbba535db8c9",
+  "body_sha256": "8c12f98f1ec5b4d48446576421e70414477ae742f4748395acd7389138c4ef63",
   "components": {
     "le": {
       "name": "Let's Encrypt documentation",
@@ -569,25 +569,25 @@ Claims (full source mapping in the JSON block below):
     },
     "caddy": {
       "name": "Caddy automatic HTTPS",
-      "basis": "v2.11.4",
+      "basis": "v2.11.9",
       "sources": {
-        "s9683cb8d689f": "https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddyhttp/autohttps.go#L62-L63",
-        "s409f9221aec2": "https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddytls/acmeissuer.go#L280-L296",
-        "s80dbf0751153": "https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddytls/acmeissuer.go#L245-L249",
-        "s5216789c9341": "https://github.com/caddyserver/caddy/blob/v2.11.4/modules/caddytls/acmeissuer.go#L321-L328"
+        "s91380a4cf03d": "https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddyhttp/autohttps.go#L62-L63",
+        "s6030d05de09b": "https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddytls/acmeissuer.go#L284-L300",
+        "sa9382e853a50": "https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddytls/acmeissuer.go#L246-L250",
+        "sce1305863b31": "https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddytls/acmeissuer.go#L325-L332"
       }
     },
     "certmagic": {
       "name": "certmagic ACME implementation",
-      "basis": "v0.25.3",
+      "basis": "v0.25.6",
       "sources": {
-        "s61e3cba719df": "https://github.com/caddyserver/caddy/blob/v2.11.4/go.mod#L12-L12",
-        "s8782e006523b": "https://github.com/caddyserver/certmagic/blob/v0.25.3/acmeclient.go#L188-L226",
-        "s465c4ddcc92f": "https://github.com/caddyserver/certmagic/blob/v0.25.3/acmeclient.go#L304-L313",
-        "sc1e2ddefe5ed": "https://github.com/caddyserver/certmagic/blob/v0.25.3/acmeissuer.go#L116-L120",
-        "sd423f53faa1a": "https://github.com/caddyserver/certmagic/blob/v0.25.3/acmeissuer.go#L222-L236",
-        "sf2fbc79f6542": "https://github.com/caddyserver/certmagic/blob/v0.25.3/certmagic.go#L473-L475",
-        "s1c3236df58b9": "https://github.com/caddyserver/certmagic/blob/v0.25.3/acmeissuer.go#L647-L654"
+        "sf3e999ef7371": "https://github.com/caddyserver/caddy/blob/v2.11.9/go.mod#L13-L13",
+        "s7505f2b8da0b": "https://github.com/caddyserver/certmagic/blob/v0.25.6/acmeclient.go#L188-L226",
+        "s1db66abdcaad": "https://github.com/caddyserver/certmagic/blob/v0.25.6/acmeclient.go#L304-L313",
+        "s5e54c41f3272": "https://github.com/caddyserver/certmagic/blob/v0.25.6/acmeissuer.go#L116-L120",
+        "s4e14d06ca06d": "https://github.com/caddyserver/certmagic/blob/v0.25.6/acmeissuer.go#L222-L236",
+        "s5c569606e871": "https://github.com/caddyserver/certmagic/blob/v0.25.6/certmagic.go#L473-L475",
+        "sbd6600a3bab9": "https://github.com/caddyserver/certmagic/blob/v0.25.6/acmeissuer.go#L647-L654"
       }
     },
     "traefik": {
@@ -675,7 +675,7 @@ Claims (full source mapping in the JSON block below):
   "claims": {
     "public-trust": {"text": "ACME CAs such as Let's Encrypt and ZeroSSL issue free publicly trusted certificates; this guide advises preferring them for public DNS names, including private hosts using DNS-01.", "components": ["le", "zerossl"], "sources": ["le:s9ff2d787c618", "zerossl:s0504194a1b2c"], "status": "REASONED"},
     "http-challenge": {"text": "HTTP-01 needs a public A/AAAA or CNAME pointing to the server and inbound internet access to port 80.", "components": ["le"], "sources": ["le:s9ff2d787c618"], "status": "REASONED"},
-    "alpn-challenge": {"text": "TLS-ALPN-01 needs a public DNS record and inbound port 443; Caddy's ACME issuer enables the TLS-ALPN-01 solver when DNS-01 is not configured and TLS-ALPN-01 is not disabled, and can use an alternate local port if port 443 forwards to it; Traefik also uses TLS-ALPN-01.", "components": ["le", "caddy", "certmagic", "traefik"], "sources": ["le:s9ff2d787c618", "caddy:s409f9221aec2", "caddy:s80dbf0751153", "caddy:s5216789c9341", "certmagic:s61e3cba719df", "certmagic:s8782e006523b", "certmagic:s465c4ddcc92f", "certmagic:sc1e2ddefe5ed", "certmagic:sd423f53faa1a", "certmagic:sf2fbc79f6542", "certmagic:s1c3236df58b9", "traefik:s418a6b1ad09b"], "status": "REASONED"},
+    "alpn-challenge": {"text": "TLS-ALPN-01 needs a public DNS record and inbound port 443; Caddy's ACME issuer enables the TLS-ALPN-01 solver when DNS-01 is not configured and TLS-ALPN-01 is not disabled, and can use an alternate local port if port 443 forwards to it; Traefik also uses TLS-ALPN-01.", "components": ["le", "caddy", "certmagic", "traefik"], "sources": ["le:s9ff2d787c618", "caddy:s6030d05de09b", "caddy:sa9382e853a50", "caddy:sce1305863b31", "certmagic:sf3e999ef7371", "certmagic:s7505f2b8da0b", "certmagic:s1db66abdcaad", "certmagic:s5e54c41f3272", "certmagic:s4e14d06ca06d", "certmagic:s5c569606e871", "certmagic:sbd6600a3bab9", "traefik:s418a6b1ad09b"], "status": "REASONED"},
     "dns-challenge": {"text": "DNS-01 needs control of the challenge TXT record, no public address record or inbound port, and supports wildcards. Automated issuance and renewal need an automated way to update TXT records, and this guide advises a provider DNS plugin and scoped API credentials, while Certbot also supports manual DNS-01 and an authentication hook for automatic renewal.", "components": ["le", "certbot", "certbot-v230"], "sources": ["le:s9ff2d787c618", "certbot:s7b60a00cadf3", "certbot:s875be163b4c1", "certbot-v230:s55ec19f37395", "certbot-v230:s5bf4ff9fbe76"], "status": "REASONED"},
     "certbot-install": {"text": "Guide advice: install Certbot and nginx/Apache plugins from the distribution, or the classic snap with /usr/bin/certbot pointing to /snap/bin/certbot.", "components": ["certbot"], "sources": ["certbot:s44faaf4eb7d7"], "status": "REASONED"},
     "server-plugins": {"text": "certbot --nginx or --apache issues and installs certificates for the supplied domain names when the server is supported.", "components": ["certbot"], "sources": ["certbot:s44faaf4eb7d7"], "status": "REASONED"},
@@ -697,7 +697,7 @@ Claims (full source mapping in the JSON block below):
     "acme-default": {"text": "acme.sh 3.1.7 lists ZeroSSL as its default CA.", "components": ["acme"], "sources": ["acme:s30c55ec3e30b"], "status": "REASONED"},
     "acme-install": {"text": "acme.sh is a shell ACME client supporting many DNS providers; the guide recommends installation from a repository release instead of piping a download into a shell, and gives no acme.sh walk-through because it has no verified acme.sh command.", "components": ["acme"], "sources": ["acme:s1a766f6ce9c9"], "status": "REASONED"},
     "acme-eab-storage": {"text": "acme.sh 3.1.7 saves EAB credentials given at registration as CA_EAB_KEY_ID and CA_EAB_HMAC_KEY in its CA configuration file, which it creates with mode 600 when the file does not exist.", "components": ["acme"], "sources": ["acme:sef7cd897299d", "acme:s9e548be3349d", "acme:s792201671284", "acme:s40949c7c89ce"], "status": "REASONED"},
-    "server-automation": {"text": "This guide advises Caddy or Traefik for built-in issuance and renewal without an external client; it assesses them as the lowest-effort correct option for new deployments.", "components": ["le", "caddy", "traefik"], "sources": ["le:s9ff2d787c618", "caddy:s9683cb8d689f", "traefik:s418a6b1ad09b"], "status": "REASONED"},
+    "server-automation": {"text": "This guide advises Caddy or Traefik for built-in issuance and renewal without an external client; it assesses them as the lowest-effort correct option for new deployments.", "components": ["le", "caddy", "traefik"], "sources": ["le:s9ff2d787c618", "caddy:s91380a4cf03d", "traefik:s418a6b1ad09b"], "status": "REASONED"},
     "origin-certificates": {"text": "At the guide's October 2026 check, Cloudflare listed Origin CA certificates on its Free plan, which can change; it says they only encrypt traffic between Cloudflare and the origin, and that visitors may see untrusted certificate errors when Cloudflare is paused or proxying is disabled. This guide restricts their use to origins that receive traffic only through Cloudflare-proxied records.", "components": ["le", "cloudflare-origin-ca"], "sources": ["le:s9ff2d787c618", "cloudflare-origin-ca:s1e15de5c9f36"], "status": "REASONED"},
     "verify-inventory": {"text": "certbot certificates lists issued certificates and their expiry dates.", "components": ["certbot"], "sources": ["certbot:s44faaf4eb7d7"], "status": "REASONED", "verify": [1]},
     "verify-https": {"text": "Use the deployment's public hostname rather than example.com; curl HTTPS should succeed without -k.", "components": ["le", "curl-source"], "sources": ["le:s9ff2d787c618", "curl-source:s76f69702c9d5", "curl-source:s60820cd231e1"], "status": "REASONED", "verify": [1]},
