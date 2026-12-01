@@ -203,7 +203,8 @@ REASONED: following block; this guide's test design for the Vast.ai portal's pat
   case "$5" in *REPLACE_WITH_*|*[[:cntrl:]]*) echo "substitute inside the quotes on the set -- line above; not probing"; exit 2 ;; esac
   # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this case checks all five values joined; the one host:port, value 1, passes the non-ASCII guard above, and the two paths, the body marker and the portal header line, values 2 to 5, are waived above
   case "$1$2$3$4$5" in *REPLACE_WITH_*|*[[:cntrl:]]*) echo "substitute inside the quotes on the set -- line above; not probing"; exit 2 ;; esac
-  case "$2:$3" in /*:/*) ;; *) echo "both paths must start with /; not probing"; exit 2 ;; esac
+  case "$2" in /*) ;; *) echo "both paths must start with /; not probing"; exit 2 ;; esac
+  case "$3" in /*) ;; *) echo "both paths must start with /; not probing"; exit 2 ;; esac
   portal_probe() (
     # Positional values: host:port, path, private body marker, distinct portal header, then which probe this is (resolver, exempt or private).
     set -- "$@" "$(curl -q -g -sS -i -w '\nhttp=%{http_code} exit=%{exitcode} err=%{errormsg}\n' --noproxy '*' \
@@ -407,7 +408,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-21",
   "documentation_checked": "2026-09",
-  "body_sha256": "f22059da7f4061490e1fb4f80e30d7a8f33c5b65ef7e4c63185da63354adf2d9",
+  "body_sha256": "0cd83dfdcfee5abf19b03cebf636fa808de9e77694c68f8e0ddfab244718b1a6",
   "components": {
     "runpod": {
       "name": "RunPod documentation",

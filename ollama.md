@@ -542,6 +542,11 @@ Expected behavior follows C1's [Docker publication reference](https://docs.docke
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not inspecting"; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo "supply unit and container name or NONE"; exit 2; }
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the systemd unit name, value 1, given to systemctl cat and systemctl show
+  case "$1" in *REPLACE_WITH_*) echo "replace both values; not inspecting"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the container name or NONE, value 2, given to docker inspect
+  case "$2" in *REPLACE_WITH_*) echo "replace both values; not inspecting"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this case checks both values joined; neither is a host: value 1 is the systemd unit and value 2 the container name
   case "$1|$2" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|'|'*|*'|'|*'||'*|*[[:space:]]*)
       echo "replace both values; not inspecting"; exit 2 ;;
@@ -584,6 +589,7 @@ REASONED: following block; C5's systemd sandbox, from the [systemd v257 `systemd
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not analysing"; exit 2; }
   shift
   [ "$#" -eq 2 ] || { echo "the set -- line needs exactly 2 values; not analysing"; exit 2; }
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the systemd unit name, value 1, given to systemd-analyze security and limited to letters, digits and @._-
   case "$1" in
     ''|-*|*REPLACE_WITH_*|*[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789@._-]*)
       echo "the first value must be a unit name such as ollama.service; not analysing"; exit 2 ;;
@@ -613,6 +619,11 @@ No deployed target or disallowed external observer is available. Use the actual 
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "supply exactly one address; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the address holds a non-ASCII character: give an ASCII IP address or the host's punycode (xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
   case "$1" in
     *REPLACE_WITH_*|*YOUR_PUBLIC_IP*|*'<'*|*'>'*|*example.com*|""|*@*|*/*|*\?*|*\#*|*[[:space:]]*|203.0.113.*|198.51.100.*|192.0.2.*|*2001:db8*)
       echo "supply the real deployment address; not probing"; exit 2 ;;
@@ -692,6 +703,20 @@ The following reusable probe reads the client configuration on stdin, keeping cr
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 5 ] || { echo "supply URL, method, body file, client config, and content type"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the HTTP method, value 2, limited to GET, HEAD, OPTIONS, POST or DELETE and passed to curl with --request
+  case "$2" in *REPLACE_WITH_*) echo "replace every value; not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the local body file path, value 3, read with -r and sent with --data-binary
+  case "$3" in *REPLACE_WITH_*) echo "replace every value; not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the local client configuration file path, value 4, read with -r and given to curl on stdin
+  case "$4" in *REPLACE_WITH_*) echo "replace every value; not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the content type, value 5, limited to application/json or application/octet-stream and sent as a header
+  case "$5" in *REPLACE_WITH_*) echo "replace every value; not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this case checks all five values joined; the one URL, value 1, passes the non-ASCII guard above
   case "$1|$2|$3|$4|$5" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|'|'*|*'|'|*'||'*|*[[:cntrl:]]*)
       echo "replace every value; not probing"; exit 2 ;;
@@ -812,6 +837,16 @@ No inference runtime, loaded models, capacity fixture, or GPU is available. The 
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block; not probing"; exit 2; }
   shift
   [ "$#" -eq 3 ] || { echo "supply URL, body file, and client config"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the URL holds a non-ASCII character: give its host's ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the local chat body file path, value 2, read with -r and sent with --data-binary
+  case "$2" in *REPLACE_WITH_*) echo "replace every value; not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the local client configuration file path, value 3, read with -r and given to each curl on stdin
+  case "$3" in *REPLACE_WITH_*) echo "replace every value; not probing"; exit 2 ;; esac
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: this case checks three values joined; the one URL, value 1, passes the non-ASCII guard above
   case "$1|$2|$3" in
     *REPLACE_WITH_*|*'<'*|*'>'*|*example.com*|'|'*|*'|'|*'||'*|*[[:cntrl:]]*)
       echo "replace every value; not probing"; exit 2 ;;
@@ -1348,7 +1383,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-06",
   "documentation_checked": "2026-09",
-  "body_sha256": "007abcf8c3bd188ad60f5564ce0e5dc652e7310525165bb8f6ee56c6faccadb8",
+  "body_sha256": "b186f883c59b17b2a808b17a3693c12bbbc8ce0d9b04ec5853e4ddf6b1a0e647",
   "components": {
     "ollama": {
       "name": "Ollama",
