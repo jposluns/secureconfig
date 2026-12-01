@@ -24,9 +24,9 @@ deployment-lifecycle.md	registration	563
 deployment-lifecycle.md	reverify	786
 deployment-lifecycle.md	tcp-scan	598
 docker.md	alternate-entry	677
-docker.md	auth	615
+docker.md	auth	611
 docker.md	secrets	411
-docker.md	verify-auth	912
+docker.md	verify-auth	908
 docker.md	verify-firewalld-reload	448
 docker.md	workload	421
 egress-metadata.md	cloud-egress	501
