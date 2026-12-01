@@ -13449,7 +13449,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Traefik v3 documentation v3.7, Traefik ACME storage source v3.7.17, Traefik BasicAuth source v3.7.17, Apache httpd htpasswd source 2.4.69, and curl write-out minimum 7.75.0; 2 further sources are pinned to a commit and 4 carry no recorded version. Metadata reviewed 2026-11-08; documentation checked September 2026. The guide records 31 claims: 1 demonstrated by a check that ran; 30 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
+Written against Traefik v3 documentation v3.7, Traefik ACME storage source v3.7.20, Traefik BasicAuth source v3.7.20, Apache httpd htpasswd source 2.4.69, and curl write-out minimum 7.75.0; 2 further sources are pinned to a commit and 4 carry no recorded version. Metadata reviewed 2026-12-01; documentation checked September 2026. The guide records 31 claims: 1 demonstrated by a check that ran; 30 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -13546,7 +13546,7 @@ http:
 
 Load that dynamic file with `providers.file.directory` (or `providers.file.filename`) in the static config, and when a Docker-labelled router references a file-defined middleware, qualify it as `app-auth@file`. basicAuth is single-factor. For human-facing sites, add MFA with the `forwardAuth` middleware pointed at [Authelia](https://www.authelia.com/) or [oauth2-proxy](https://github.com/oauth2-proxy/oauth2-proxy), or front the site with Cloudflare Access and require MFA in its governing Access setting (policy over application over organization); options in [mfa.md](https://github.com/jposluns/secureconfig/blob/main/mfa.md).
 
-Run Traefik v3.7.10 or later, or v3.6.25 or later on the 3.6 line. Advisory GHSA-6765-c87h-8mrf, rated low, reports that in Traefik v3.6.11 to v3.6.24 and v3.7.0 to v3.7.9 the BasicAuth singleflight key that deduplicates password checks could collide across different credential pairs, so a request could be authenticated as a different user than its own credentials; it is fixed in v3.6.25 and v3.7.10. This guide's prior v3.5.0 basis and the current v3.7.17 are outside that affected range. Traefik v3.7.17 keys the check on the user and the password, refuses to create a BasicAuth middleware with no users, and checks an unknown user's password against one of the configured hashes, which its source says resists timing attacks only when every configured hash uses the same algorithm.
+Run Traefik v3.7.10 or later, or v3.6.25 or later on the 3.6 line. Advisory GHSA-6765-c87h-8mrf, rated low, reports that in Traefik v3.6.11 to v3.6.24 and v3.7.0 to v3.7.9 the BasicAuth singleflight key that deduplicates password checks could collide across different credential pairs, so a request could be authenticated as a different user than its own credentials; it is fixed in v3.6.25 and v3.7.10. This guide's prior v3.5.0 basis and the current v3.7.20 are outside that affected range. Traefik v3.7.20 keys the check on the user and the password, refuses to create a BasicAuth middleware with no users, and checks an unknown user's password against one of the configured hashes, which its source says resists timing attacks only when every configured hash uses the same algorithm. Traefik v3.7.20 also rejects any password longer than 1024 bytes without checking it against a hash, whether or not the user exists.
 
 ## 4. Bound the expensive endpoints
 
@@ -13566,7 +13566,7 @@ Three middlewares, attached to the router alongside the auth middleware from sec
       - traefik.http.routers.app.middlewares=app-rate,app-inflight,app-auth,app-body
 ```
 
-Order matters here. `app-rate` and `app-inflight` come before `app-auth` so they bound failed-login attempts: Traefik v3.7.17 BasicAuth returns on failed credentials without calling its next handler, so a limiter placed after auth cannot count a rejected attempt. `buffering` reads the request into memory or disk before forwarding it, so it must
+Order matters here. `app-rate` and `app-inflight` come before `app-auth` so they bound failed-login attempts: Traefik v3.7.20 BasicAuth returns on failed credentials without calling its next handler, so a limiter placed after auth cannot count a rejected attempt. `buffering` reads the request into memory or disk before forwarding it, so it must
 come after the admission controls; placed first, an accepted upload consumes the buffer before
 `ratelimit` or `inflightreq` has considered it. `maxRequestBodyBytes` sets the largest body accepted;
 `memRequestBodyBytes`, which defaults to 1048576, is the separate threshold at which buffering moves
@@ -13689,7 +13689,7 @@ than the client, so set it explicitly if you want a per-client cap.
     set -o pipefail                     # the pipeline's status is its last failing command's, so a failed request inside xargs is not hidden by uniq
     seq 1 40 | xargs -P 40 -I{} curl -q -g -s -o /dev/null -w '%{http_code}\n' "https://$1/" | sort | uniq -c
                                          # No credentials here: app-rate and app-inflight run BEFORE app-auth in the
-                                         # middleware chain (section 4); Traefik v3.7.17 BasicAuth does not call its
+                                         # middleware chain (section 4); Traefik v3.7.20 BasicAuth does not call its
                                          # next handler on failure, so an unauthenticated flood is counted by the
                                          # limiter, keyed on the client source. A 429 appeared. That is all this shows.
                                          # inflightreq also returns
@@ -13834,15 +13834,16 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - RateLimit middleware (`average`, `burst`, `period`): https://doc.traefik.io/traefik/middlewares/http/ratelimit/
 - Traefik v3.7 entry-point HTTPS redirection (checked November 2026): https://doc.traefik.io/traefik/v3.7/reference/install-configuration/entrypoints/
 - Traefik v3.7 ACME renewal, challenges and certificate storage (checked November 2026): https://doc.traefik.io/traefik/v3.7/reference/install-configuration/tls/certificate-resolvers/acme/
-- Traefik v3.7.17 ACME storage file creation with mode 600 (checked November 2026): https://github.com/traefik/traefik/blob/v3.7.17/pkg/provider/acme/local_store.go#L172
+- Traefik v3.7.20 ACME storage file creation with mode 600 (checked December 2026): https://github.com/traefik/traefik/blob/v3.7.20/pkg/provider/acme/local_store.go#L172
 - Traefik v3.7 minimum TLS version (checked November 2026): https://doc.traefik.io/traefik/v3.7/reference/routing-configuration/http/tls/tls-options/
 - Traefik v3.7 file-provider configuration (checked November 2026): https://doc.traefik.io/traefik/v3.7/reference/install-configuration/providers/others/file/
 - Traefik v3.7 BasicAuth and Compose dollar-sign escaping (checked November 2026): https://doc.traefik.io/traefik/v3.7/reference/routing-configuration/http/middlewares/basicauth/
 - Traefik v3.7 ForwardAuth delegation (checked November 2026): https://doc.traefik.io/traefik/v3.7/reference/routing-configuration/http/middlewares/forwardauth/
-- Traefik v3.7.17 BasicAuth failure and next-handler path (checked November 2026): https://github.com/traefik/traefik/blob/v3.7.17/pkg/middlewares/auth/basic_auth.go#L82-L119
-- Traefik v3.7.17 BasicAuth refusal of an empty users list and choice of a configured hash for unknown users (checked November 2026): https://github.com/traefik/traefik/blob/v3.7.17/pkg/middlewares/auth/basic_auth.go#L48-L55
-- Traefik v3.7.17 BasicAuth unknown-user hash check and user-and-password singleflight key (checked November 2026): https://github.com/traefik/traefik/blob/v3.7.17/pkg/middlewares/auth/basic_auth.go#L122-L143
-- Traefik security advisory GHSA-6765-c87h-8mrf (severity low; affects v3.6.11 to v3.6.24 and v3.7.0 to v3.7.9, fixed in v3.6.25 and v3.7.10), cited in the comment above `singleflightKey` in the v3.7.17 BasicAuth source (checked November 2026): https://github.com/traefik/traefik/security/advisories/GHSA-6765-c87h-8mrf
+- Traefik v3.7.20 BasicAuth failure and next-handler path (checked December 2026): https://github.com/traefik/traefik/blob/v3.7.20/pkg/middlewares/auth/basic_auth.go#L83-L120
+- Traefik v3.7.20 BasicAuth refusal of an empty users list and choice of a configured hash for unknown users (checked December 2026): https://github.com/traefik/traefik/blob/v3.7.20/pkg/middlewares/auth/basic_auth.go#L49-L56
+- Traefik v3.7.20 BasicAuth unknown-user hash check and user-and-password singleflight key (checked December 2026): https://github.com/traefik/traefik/blob/v3.7.20/pkg/middlewares/auth/basic_auth.go#L123-L144
+- Traefik v3.7.20 BasicAuth 1024-byte password limit (checked December 2026): https://github.com/traefik/traefik/blob/v3.7.20/pkg/middlewares/auth/basic_auth.go#L24
+- Traefik security advisory GHSA-6765-c87h-8mrf (severity low; affects v3.6.11 to v3.6.24 and v3.7.0 to v3.7.9, fixed in v3.6.25 and v3.7.10), cited in the comment above `singleflightKey` in the v3.7.20 BasicAuth source (checked November 2026): https://github.com/traefik/traefik/security/advisories/GHSA-6765-c87h-8mrf
 - Apache httpd 2.4.69 htpasswd bcrypt default cost (checked October 2026): https://github.com/apache/httpd/blob/2.4.69/support/passwd_common.h#L45
 - Apache httpd 2.4.69 htpasswd default cost applied (checked October 2026): https://github.com/apache/httpd/blob/2.4.69/support/passwd_common.c#L292-L295
 - Apache httpd 2.4.69 htpasswd `-C` cost option (checked October 2026): https://github.com/apache/httpd/blob/2.4.69/support/passwd_common.c#L373-L382
@@ -13866,8 +13867,8 @@ DEMONSTRATED refers to historical evidence in this guide; REASONED records sourc
 Components (recorded basis):
 
 - traefik-v3: Traefik v3 documentation (v3.7)
-- traefik-source: Traefik ACME storage source (v3.7.17)
-- traefik-basicauth-source: Traefik BasicAuth source (v3.7.17)
+- traefik-source: Traefik ACME storage source (v3.7.20)
+- traefik-basicauth-source: Traefik BasicAuth source (v3.7.20)
 - traefik-docs: Traefik documentation (rolling) (unknown)
 - docker: Traefik Docker provider (unknown)
 - swarm: Traefik Swarm provider (unknown)
@@ -13892,12 +13893,12 @@ Claims (full source mapping in the JSON block below):
 - compose-hash (REASONED; traefik-docs, traefik-v3): Double each dollar sign in Compose hash labels; file-provider hashes need no such escaping.
 - file-provider (REASONED; traefik-docs, traefik-v3): Load dynamic files with providers.file.directory/filename and reference their middleware from Docker as app-auth@file.
 - mfa (REASONED; traefik-docs, traefik-v3, cloudflare-source): Basic is single-factor; use forwardAuth with Authelia/oauth2-proxy or front the site with Cloudflare Access and require MFA in its governing Access setting (policy over application over organization).
-- basicauth-advisory (REASONED; traefik-basicauth-source): GHSA-6765-c87h-8mrf (low): in Traefik v3.6.11-v3.6.24 and v3.7.0-v3.7.9 a colliding BasicAuth singleflight key could authenticate a request as another user; v3.6.25 and v3.7.10 fix it by keying on user plus password. v3.7.17 also refuses a middleware with no users and checks unknown users against a configured hash. Run v3.7.10+ (v3.6.25+ on 3.6); v3.5.0/v3.7.17 are outside the affected range.
+- basicauth-advisory (REASONED; traefik-basicauth-source): GHSA-6765-c87h-8mrf (low): in Traefik v3.6.11-v3.6.24 and v3.7.0-v3.7.9 a colliding BasicAuth singleflight key could authenticate a request as another user; v3.6.25 and v3.7.10 key on user plus password. v3.7.20 refuses a middleware with no users, checks unknown users against a configured hash, and rejects passwords over 1024 bytes. Run v3.7.10+ (v3.6.25+ on 3.6); v3.5.0/v3.7.20 are unaffected.
 - body-limit (REASONED; middleware): Guide advice: attach buffering.maxRequestBodyBytes=10485760 alongside existing auth/routing labels. It bounds accepted body size.
 - buffer-storage (REASONED; middleware): memRequestBodyBytes defaults to 1048576 and controls the memory-to-disk threshold independently of maximum accepted body size.
 - rate-limit (REASONED; middleware): average=10 and burst=20 configure a rate cap, per source by default.
 - inflight (REASONED; middleware): inflightreq.amount=10 bounds concurrent requests; sourceCriterion defaults to request host rather than client, so configure a per-client cap explicitly.
-- middleware-order (REASONED; traefik-docs, middleware, traefik-basicauth-source): Rate/inflight precede auth to count rejected logins: Traefik v3.7.17 BasicAuth returns on failure without calling the next handler; buffering follows admission controls to avoid buffering rejected uploads.
+- middleware-order (REASONED; traefik-docs, middleware, traefik-basicauth-source): Rate/inflight precede auth to count rejected logins: Traefik v3.7.20 BasicAuth returns on failure without calling the next handler; buffering follows admission controls to avoid buffering rejected uploads.
 - dashboard (REASONED; traefik-docs): Guide advice: keep api.insecure and unprotected api@internal routers off public entry points or protect the dashboard with auth.
 - swarm (REASONED; swarm): Standalone Docker guidance does not cover Swarm; v3 uses providers.swarm and its separate exposedByDefault also defaults true.
 - verify-redirect (REASONED; traefik-docs): Guide advice: HTTP should redirect to HTTPS.
@@ -13914,9 +13915,9 @@ Claims (full source mapping in the JSON block below):
 ````json
 {
   "schema": 1,
-  "checked": "2026-11-08",
+  "checked": "2026-12-01",
   "documentation_checked": "2026-09",
-  "body_sha256": "e3458a6f29b62d53580efd232d27e8504a6a551987dde58246165f1724f2ad36",
+  "body_sha256": "0dcc8ae04372d1e7b7b77a12fd2636bfb8c80e5157972cc117d9af14caf53a7b",
   "components": {
     "traefik-v3": {
       "name": "Traefik v3 documentation",
@@ -13932,18 +13933,19 @@ Claims (full source mapping in the JSON block below):
     },
     "traefik-source": {
       "name": "Traefik ACME storage source",
-      "basis": "v3.7.17",
+      "basis": "v3.7.20",
       "sources": {
-        "s6ac13e6baddc": "https://github.com/traefik/traefik/blob/v3.7.17/pkg/provider/acme/local_store.go#L172"
+        "s61e2d488f5b8": "https://github.com/traefik/traefik/blob/v3.7.20/pkg/provider/acme/local_store.go#L172"
       }
     },
     "traefik-basicauth-source": {
       "name": "Traefik BasicAuth source",
-      "basis": "v3.7.17",
+      "basis": "v3.7.20",
       "sources": {
-        "s47f86b3ccaea": "https://github.com/traefik/traefik/blob/v3.7.17/pkg/middlewares/auth/basic_auth.go#L82-L119",
-        "sa3b8ca37a702": "https://github.com/traefik/traefik/blob/v3.7.17/pkg/middlewares/auth/basic_auth.go#L48-L55",
-        "sd275dbbf08d8": "https://github.com/traefik/traefik/blob/v3.7.17/pkg/middlewares/auth/basic_auth.go#L122-L143",
+        "s684ef3ac5161": "https://github.com/traefik/traefik/blob/v3.7.20/pkg/middlewares/auth/basic_auth.go#L83-L120",
+        "sc3be4fb6da31": "https://github.com/traefik/traefik/blob/v3.7.20/pkg/middlewares/auth/basic_auth.go#L49-L56",
+        "sef0107c7b71c": "https://github.com/traefik/traefik/blob/v3.7.20/pkg/middlewares/auth/basic_auth.go#L123-L144",
+        "sd23db048f8aa": "https://github.com/traefik/traefik/blob/v3.7.20/pkg/middlewares/auth/basic_auth.go#L24",
         "s08f357bbcbd2": "https://github.com/traefik/traefik/security/advisories/GHSA-6765-c87h-8mrf"
       }
     },
@@ -14011,7 +14013,7 @@ Claims (full source mapping in the JSON block below):
   },
   "claims": {
     "entrypoints": {"text": "For Traefik v2/v3, web :80 redirects to HTTPS websecure :443 and an ACME resolver obtains/renews certificates.", "components": ["traefik-docs", "traefik-v3"], "sources": ["traefik-docs:scbc0f2135c78", "traefik-v3:s0b6ac3975f40", "traefik-v3:se6cd04436adc"], "status": "REASONED"},
-    "acme-storage": {"text": "Guide advice: persist acme.json across restarts with mode 600 to retain certificates and avoid repeated issuance/rate limits.", "components": ["traefik-docs", "traefik-v3", "traefik-source"], "sources": ["traefik-docs:scbc0f2135c78", "traefik-v3:se6cd04436adc", "traefik-source:s6ac13e6baddc"], "status": "REASONED"},
+    "acme-storage": {"text": "Guide advice: persist acme.json across restarts with mode 600 to retain certificates and avoid repeated issuance/rate limits.", "components": ["traefik-docs", "traefik-v3", "traefik-source"], "sources": ["traefik-docs:scbc0f2135c78", "traefik-v3:se6cd04436adc", "traefik-source:s61e2d488f5b8"], "status": "REASONED"},
     "acme-challenges": {"text": "TLS-ALPN requires inbound 443; HTTP-01 uses 80, while DNS supports wildcards without inbound ports.", "components": ["traefik-docs", "traefik-v3"], "sources": ["traefik-docs:scbc0f2135c78", "traefik-v3:se6cd04436adc"], "status": "REASONED"},
     "docker-default": {"text": "Docker discovery defaults exposedByDefault to true. Guide advice: set false and opt each intended container in with traefik.enable=true.", "components": ["docker"], "sources": ["docker:se23fe4fe79fa"], "status": "REASONED"},
     "docker-scope": {"text": "Discovery is daemon-wide, not Compose-project scoped; eligible unlabelled containers get routers unless excluded. Missing usable ports skip service creation.", "components": ["docker"], "sources": ["docker:se23fe4fe79fa"], "status": "REASONED"},
@@ -14023,19 +14025,19 @@ Claims (full source mapping in the JSON block below):
     "compose-hash": {"text": "Double each dollar sign in Compose hash labels; file-provider hashes need no such escaping.", "components": ["traefik-docs", "traefik-v3"], "sources": ["traefik-docs:scbc0f2135c78", "traefik-v3:s8bce7ead3813"], "status": "REASONED"},
     "file-provider": {"text": "Load dynamic files with providers.file.directory/filename and reference their middleware from Docker as app-auth@file.", "components": ["traefik-docs", "traefik-v3"], "sources": ["traefik-docs:scbc0f2135c78", "traefik-v3:s67a26fc82498"], "status": "REASONED"},
     "mfa": {"text": "Basic is single-factor; use forwardAuth with Authelia/oauth2-proxy or front the site with Cloudflare Access and require MFA in its governing Access setting (policy over application over organization).", "components": ["traefik-docs", "traefik-v3", "cloudflare-source"], "sources": ["traefik-docs:scbc0f2135c78", "traefik-v3:s8a5b3bd688d0", "cloudflare-source:sdcac732541da"], "status": "REASONED"},
-    "basicauth-advisory": {"text": "GHSA-6765-c87h-8mrf (low): in Traefik v3.6.11-v3.6.24 and v3.7.0-v3.7.9 a colliding BasicAuth singleflight key could authenticate a request as another user; v3.6.25 and v3.7.10 fix it by keying on user plus password. v3.7.17 also refuses a middleware with no users and checks unknown users against a configured hash. Run v3.7.10+ (v3.6.25+ on 3.6); v3.5.0/v3.7.17 are outside the affected range.", "components": ["traefik-basicauth-source"], "sources": ["traefik-basicauth-source:sd275dbbf08d8", "traefik-basicauth-source:sa3b8ca37a702", "traefik-basicauth-source:s08f357bbcbd2"], "status": "REASONED"},
+    "basicauth-advisory": {"text": "GHSA-6765-c87h-8mrf (low): in Traefik v3.6.11-v3.6.24 and v3.7.0-v3.7.9 a colliding BasicAuth singleflight key could authenticate a request as another user; v3.6.25 and v3.7.10 key on user plus password. v3.7.20 refuses a middleware with no users, checks unknown users against a configured hash, and rejects passwords over 1024 bytes. Run v3.7.10+ (v3.6.25+ on 3.6); v3.5.0/v3.7.20 are unaffected.", "components": ["traefik-basicauth-source"], "sources": ["traefik-basicauth-source:sef0107c7b71c", "traefik-basicauth-source:sc3be4fb6da31", "traefik-basicauth-source:s684ef3ac5161", "traefik-basicauth-source:sd23db048f8aa", "traefik-basicauth-source:s08f357bbcbd2"], "status": "REASONED"},
     "body-limit": {"text": "Guide advice: attach buffering.maxRequestBodyBytes=10485760 alongside existing auth/routing labels. It bounds accepted body size.", "components": ["middleware"], "sources": ["middleware:sd987195d64dd"], "status": "REASONED"},
     "buffer-storage": {"text": "memRequestBodyBytes defaults to 1048576 and controls the memory-to-disk threshold independently of maximum accepted body size.", "components": ["middleware"], "sources": ["middleware:sd987195d64dd"], "status": "REASONED"},
     "rate-limit": {"text": "average=10 and burst=20 configure a rate cap, per source by default.", "components": ["middleware"], "sources": ["middleware:scf1b1e35ef5d"], "status": "REASONED"},
     "inflight": {"text": "inflightreq.amount=10 bounds concurrent requests; sourceCriterion defaults to request host rather than client, so configure a per-client cap explicitly.", "components": ["middleware"], "sources": ["middleware:sd20dcba7ebca"], "status": "REASONED"},
-    "middleware-order": {"text": "Rate/inflight precede auth to count rejected logins: Traefik v3.7.17 BasicAuth returns on failure without calling the next handler; buffering follows admission controls to avoid buffering rejected uploads.", "components": ["traefik-docs", "middleware", "traefik-basicauth-source"], "sources": ["traefik-docs:scbc0f2135c78", "middleware:sd987195d64dd", "middleware:scf1b1e35ef5d", "middleware:sd20dcba7ebca", "traefik-basicauth-source:s47f86b3ccaea"], "status": "REASONED"},
+    "middleware-order": {"text": "Rate/inflight precede auth to count rejected logins: Traefik v3.7.20 BasicAuth returns on failure without calling the next handler; buffering follows admission controls to avoid buffering rejected uploads.", "components": ["traefik-docs", "middleware", "traefik-basicauth-source"], "sources": ["traefik-docs:scbc0f2135c78", "middleware:sd987195d64dd", "middleware:scf1b1e35ef5d", "middleware:sd20dcba7ebca", "traefik-basicauth-source:s684ef3ac5161"], "status": "REASONED"},
     "dashboard": {"text": "Guide advice: keep api.insecure and unprotected api@internal routers off public entry points or protect the dashboard with auth.", "components": ["traefik-docs"], "sources": ["traefik-docs:scbc0f2135c78"], "status": "REASONED"},
     "swarm": {"text": "Standalone Docker guidance does not cover Swarm; v3 uses providers.swarm and its separate exposedByDefault also defaults true.", "components": ["swarm"], "sources": ["swarm:s256d46f3f558"], "status": "REASONED"},
     "verify-redirect": {"text": "Guide advice: HTTP should redirect to HTTPS.", "components": ["traefik-docs"], "sources": ["traefik-docs:scbc0f2135c78"], "status": "REASONED", "verify": [1]},
     "verify-auth": {"text": "Unauthenticated HTTPS should return 401 once auth is attached.", "components": ["traefik-docs"], "sources": ["traefik-docs:scbc0f2135c78"], "status": "REASONED", "verify": [1]},
     "verify-size": {"text": "Authenticated 1M must reach the app and 11M return 413; 401/000 invalidate the control. Remove app-body in isolation to rule out backend refusal.", "components": ["middleware", "traefik-docs"], "sources": ["middleware:sd987195d64dd", "traefik-docs:scbc0f2135c78"], "status": "REASONED", "verify": [1]},
     "observed-429": {"text": "The guide records only a 429 response; no limiter attribution or exposed/fixed demonstration is established; recorded on an earlier form of the flood probe, before it took a guarded host and ran inside the first block's single subshell.", "components": ["middleware"], "sources": ["middleware:scf1b1e35ef5d", "middleware:sd20dcba7ebca"], "status": "DEMONSTRATED", "evidence": "A 429 appeared. That is all this shows."},
-    "verify-rate": {"text": "Concurrent unauthenticated probes can reach pre-auth limiters; 429 alone cannot distinguish rate, inflight or upstream refusal. Compare each limiter alone against both disabled.", "components": ["middleware", "traefik-basicauth-source"], "sources": ["middleware:scf1b1e35ef5d", "middleware:sd20dcba7ebca", "traefik-basicauth-source:s47f86b3ccaea"], "status": "REASONED", "verify": [1]},
+    "verify-rate": {"text": "Concurrent unauthenticated probes can reach pre-auth limiters; 429 alone cannot distinguish rate, inflight or upstream refusal. Compare each limiter alone against both disabled.", "components": ["middleware", "traefik-basicauth-source"], "sources": ["middleware:scf1b1e35ef5d", "middleware:sd20dcba7ebca", "traefik-basicauth-source:s684ef3ac5161"], "status": "REASONED", "verify": [1]},
     "verify-isolation": {"text": "Compose ps covers one project; ss misses NAT-only publication without a userland proxy. Neither finds unintended routes through Traefik.", "components": ["docker"], "sources": ["docker:se23fe4fe79fa"], "status": "REASONED", "verify": [1]},
     "verify-acme": {"text": "Guide advice: inspect ACME startup errors. Failed issuance can leave a self-signed TRAEFIK DEFAULT CERT.", "components": ["traefik-docs"], "sources": ["traefik-docs:scbc0f2135c78"], "status": "REASONED", "verify": [1]},
     "canary-route": {"text": "On a disposable deployment, unlabelled traefik/whoami has one HTTP port; use its generated Host rule and plain HTTP even on :443 because the generated router requests no TLS.", "components": ["docker", "traefik-docs"], "sources": ["docker:se23fe4fe79fa", "traefik-docs:scbc0f2135c78"], "status": "REASONED", "verify": [2]},
@@ -15558,11 +15560,11 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - nginx release-1.26.3 missing basic-auth credentials (checked October 2026): https://github.com/nginx/nginx/blob/release-1.26.3/src/http/modules/ngx_http_auth_basic_module.c#L122-L129
 - nginx release-1.26.3 basic-auth 401 challenge (checked October 2026): https://github.com/nginx/nginx/blob/release-1.26.3/src/http/modules/ngx_http_auth_basic_module.c#L317-L348
 - nginx release-1.26.3 auth_request status handling (checked October 2026): https://github.com/nginx/nginx/blob/release-1.26.3/src/http/modules/ngx_http_auth_request_module.c#L135-L182
-- Traefik v3.7.17 basicAuth failure path (checked December 2026): https://github.com/traefik/traefik/blob/v3.7.17/pkg/middlewares/auth/basic_auth.go#L82-L119
-- Traefik v3.7.17 forwardAuth keeps the auth service redirect (checked December 2026): https://github.com/traefik/traefik/blob/v3.7.17/pkg/middlewares/auth/forward.go#L108-L114
-- Traefik v3.7.17 forwardAuth rejection status passthrough (checked December 2026): https://github.com/traefik/traefik/blob/v3.7.17/pkg/middlewares/auth/forward.go#L298-L327
-- Traefik v3.7.17 forwardAuth 302 to a configured sign-in URL for an auth service 401 (checked December 2026): https://github.com/traefik/traefik/blob/v3.7.17/pkg/middlewares/auth/forward.go#L289-L296
-- Traefik v3.7.17 forwardAuth 401 for an auth response body over a set maxResponseBodySize (checked December 2026): https://github.com/traefik/traefik/blob/v3.7.17/pkg/middlewares/auth/forward.go#L258-L266, https://github.com/traefik/traefik/blob/v3.7.17/pkg/middlewares/auth/forward.go#L426-L443
+- Traefik v3.7.20 basicAuth failure path (checked December 2026): https://github.com/traefik/traefik/blob/v3.7.20/pkg/middlewares/auth/basic_auth.go#L83-L120
+- Traefik v3.7.20 forwardAuth keeps the auth service redirect (checked December 2026): https://github.com/traefik/traefik/blob/v3.7.20/pkg/middlewares/auth/forward.go#L108-L114
+- Traefik v3.7.20 forwardAuth rejection status passthrough (checked December 2026): https://github.com/traefik/traefik/blob/v3.7.20/pkg/middlewares/auth/forward.go#L298-L327
+- Traefik v3.7.20 forwardAuth 302 to a configured sign-in URL for an auth service 401 (checked December 2026): https://github.com/traefik/traefik/blob/v3.7.20/pkg/middlewares/auth/forward.go#L289-L296
+- Traefik v3.7.20 forwardAuth 401 for an auth response body over a set maxResponseBodySize (checked December 2026): https://github.com/traefik/traefik/blob/v3.7.20/pkg/middlewares/auth/forward.go#L258-L266, https://github.com/traefik/traefik/blob/v3.7.20/pkg/middlewares/auth/forward.go#L426-L443
 - Cloudflare Access MFA policy enforcement (checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/policies/mfa-requirements.mdx#L17-L85
 - Cloudflare Access self-hosted application protection (checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app.mdx#L40-L54
 - Authelia v4.39.28 supported proxy integration (checked October 2026): https://github.com/authelia/authelia/blob/v4.39.28/docs/content/integration/proxies/support.md#L24-L32
@@ -15611,7 +15613,7 @@ Components (recorded basis):
 - caddy-image: Caddy image (fba2853501d36e8a72f946ac8cb7ff64d07e48f2)
 - caddy: Caddy (v2.11.9)
 - nginx-auth: nginx authentication source (release-1.26.3)
-- traefik-auth: Traefik authentication source (v3.7.17)
+- traefik-auth: Traefik authentication source (v3.7.20)
 - cloudflare-access: Cloudflare Access documentation (c896795b8e8bab68d05ae78d64c9cbcda1fdb104)
 - authelia-proxy: Authelia proxy integration (v4.39.28)
 - aws-firewall: AWS security group rules (unknown)
@@ -15657,7 +15659,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-12-01",
   "documentation_checked": "2026-09",
-  "body_sha256": "4bef5c73f7f3dae6cf110ec9493b2450581e02e1d5a4dd2b6700e0a802fee8bc",
+  "body_sha256": "3a1cf761ec2f47b93dc2b0c3d5c017c3b85cdaf3a79b26ca95efd166df09db56",
   "components": {
     "boundary": {
       "name": "Docker Engine minimum boundary",
@@ -15812,14 +15814,14 @@ Claims (full source mapping in the JSON block below):
     },
     "traefik-auth": {
       "name": "Traefik authentication source",
-      "basis": "v3.7.17",
+      "basis": "v3.7.20",
       "sources": {
-        "s47f86b3ccaea": "https://github.com/traefik/traefik/blob/v3.7.17/pkg/middlewares/auth/basic_auth.go#L82-L119",
-        "sa53c96ea93cd": "https://github.com/traefik/traefik/blob/v3.7.17/pkg/middlewares/auth/forward.go#L108-L114",
-        "s83036707d384": "https://github.com/traefik/traefik/blob/v3.7.17/pkg/middlewares/auth/forward.go#L298-L327",
-        "s7890faa72136": "https://github.com/traefik/traefik/blob/v3.7.17/pkg/middlewares/auth/forward.go#L289-L296",
-        "s7220cc64c07b": "https://github.com/traefik/traefik/blob/v3.7.17/pkg/middlewares/auth/forward.go#L258-L266",
-        "s8ce0d4bbe3aa": "https://github.com/traefik/traefik/blob/v3.7.17/pkg/middlewares/auth/forward.go#L426-L443"
+        "s684ef3ac5161": "https://github.com/traefik/traefik/blob/v3.7.20/pkg/middlewares/auth/basic_auth.go#L83-L120",
+        "s528b4c28a21b": "https://github.com/traefik/traefik/blob/v3.7.20/pkg/middlewares/auth/forward.go#L108-L114",
+        "sacfec2c20a7e": "https://github.com/traefik/traefik/blob/v3.7.20/pkg/middlewares/auth/forward.go#L298-L327",
+        "s61ccd1c46194": "https://github.com/traefik/traefik/blob/v3.7.20/pkg/middlewares/auth/forward.go#L289-L296",
+        "s246f87927357": "https://github.com/traefik/traefik/blob/v3.7.20/pkg/middlewares/auth/forward.go#L258-L266",
+        "sfcabecc0f508": "https://github.com/traefik/traefik/blob/v3.7.20/pkg/middlewares/auth/forward.go#L426-L443"
       }
     },
     "cloudflare-access": {
@@ -15908,14 +15910,14 @@ Claims (full source mapping in the JSON block below):
     "persistence": {"text": "As this guide's advice, persist only DOCKER-USER rules after Docker startup, avoiding blanket dynamic-chain saves. Moby identifies docker.service and systemd documents After= ordering; as this guide's assessment, rule non-persistence, the boot-time gap, what iptables-persistent captures and its potential to break container networking have no direct source here.", "components": ["engine", "engine-pinned", "moby-unit", "systemd-unit"], "sources": ["engine:s351180c6678f", "engine:s2fecb6db5480", "engine-pinned:sc244607b20e4", "engine-pinned:s024cfadb4bb8", "moby-unit:s6aa0d2fb34cf", "systemd-unit:s71dce3a476cd"], "status": "REASONED"},
     "tls": {"text": "Example caddy:2 publishes 80:80 and 443:443, mounts Caddyfile read-only and persists data/config, proxying app:3000 with automatic certificates.", "components": ["compose", "caddy-image", "caddy"], "sources": ["compose:sae565a19136c", "caddy-image:sbbb7746f7545", "caddy-image:sb126b380b9cf", "caddy-image:seea3a2adc92a", "caddy:s6a658f442c21", "caddy:s0759ec63fe38"], "status": "REASONED"},
     "alternate-entry": {"text": "As this guide's advice, hosts with no inbound ports and a domain they can put on Cloudflare use a cloudflared container, while hosts with no domain at all use Tailscale or internal self-signed TLS. Cloudflare documents a tunnel daemon that needs no firewall openings, a container image, an HTTPS origin service URL and a domain prerequisite; Docker documents Compose service-name lookup. The http://app:3000 origin target on a shared Compose network is this guide's inference, not shown literally by the cited Cloudflare lines. The tunnel-token setup is not shown here; the Tailscale and OpenSSL references are rolling, and the self-signed fallback remains this guide's advice.", "components": ["compose", "cloudflared-image", "cloudflare-tunnel", "compose-pinned", "tailscale-entry", "self-signed-entry"], "sources": ["compose:sae565a19136c", "cloudflared-image:se79f4a693e7a", "cloudflared-image:s8b0cac0c9e3c", "cloudflared-image:s5c722efb03b3", "cloudflare-tunnel:s253af0f0386c", "cloudflare-tunnel:sbd8e87e6c172", "compose-pinned:seb7ab83ee20e", "tailscale-entry:s5b9a9b15ae80", "tailscale-entry:s43c0c1d7112d", "self-signed-entry:s211b1e6e4aa4"], "status": "REASONED"},
-    "auth": {"text": "As this guide's assessment, proxy auth and human MFA supplement application login. Caddy and nginx basic auth reject missing credentials; nginx auth_request returns 401/403; Traefik basicAuth calls RequireAuth; forwardAuth passes through non-2xx except a sign-in URL's 302 for 401 or a response limit's 401. Cloudflare Access can require MFA; Authelia can sit behind the proxy. Require MFA in the governing policy or portal; as this guide's assessment, basic auth alone is single-factor. These lines do not establish Caddy forward_auth rejection, exact Traefik basicAuth or anonymous Cloudflare Access statuses.", "components": ["compose", "caddy", "nginx-auth", "traefik-auth", "cloudflare-access", "authelia-proxy"], "sources": ["compose:sae565a19136c", "caddy:s304f78c9dab1", "caddy:s2b45e0b3bdd6", "caddy:se17ed4755fe4", "nginx-auth:s44cecab17a23", "nginx-auth:s91b029555086", "nginx-auth:s3df6e64cd6a3", "traefik-auth:s47f86b3ccaea", "traefik-auth:sa53c96ea93cd", "traefik-auth:s83036707d384", "traefik-auth:s7890faa72136", "traefik-auth:s7220cc64c07b", "traefik-auth:s8ce0d4bbe3aa", "cloudflare-access:s6f6104362214", "cloudflare-access:s7cafe1b17afd", "authelia-proxy:s5ca02c783843"], "status": "REASONED"},
+    "auth": {"text": "As this guide's assessment, proxy auth and human MFA supplement application login. Caddy and nginx basic auth reject missing credentials; nginx auth_request returns 401/403; Traefik basicAuth calls RequireAuth; forwardAuth passes through non-2xx except a sign-in URL's 302 for 401 or a response limit's 401. Cloudflare Access can require MFA; Authelia can sit behind the proxy. Require MFA in the governing policy or portal; as this guide's assessment, basic auth alone is single-factor. These lines do not establish Caddy forward_auth rejection, exact Traefik basicAuth or anonymous Cloudflare Access statuses.", "components": ["compose", "caddy", "nginx-auth", "traefik-auth", "cloudflare-access", "authelia-proxy"], "sources": ["compose:sae565a19136c", "caddy:s304f78c9dab1", "caddy:s2b45e0b3bdd6", "caddy:se17ed4755fe4", "nginx-auth:s44cecab17a23", "nginx-auth:s91b029555086", "nginx-auth:s3df6e64cd6a3", "traefik-auth:s684ef3ac5161", "traefik-auth:s528b4c28a21b", "traefik-auth:sacfec2c20a7e", "traefik-auth:s61ccd1c46194", "traefik-auth:s246f87927357", "traefik-auth:sfcabecc0f508", "cloudflare-access:s6f6104362214", "cloudflare-access:s7cafe1b17afd", "authelia-proxy:s5ca02c783843"], "status": "REASONED"},
     "secrets": {"text": "Use runtime env files (guide advice; weaker: guide assessment), Compose secrets (Linux only) or Swarm secrets (swarm services only). Guide advice: keep .env in .gitignore (untracked files only); untrack if tracked. No Dockerfile ENV/ARG secrets; use temporary build secret mounts. Guide assessment: never bake/copy/print secrets into images; history source does not establish that every argument value is shown.", "components": ["compose", "docker-build", "docker-secrets", "git-ignore"], "sources": ["compose:sae565a19136c", "docker-build:sd8afa286c173", "docker-build:s07e00829f121", "docker-build:s6283b172a5c6", "docker-secrets:s81d857265c7c", "docker-secrets:sd9dc0a9c4c0d", "docker-secrets:sb9dd4c26439c", "docker-secrets:sb412f7379ceb", "docker-secrets:s65e97e494341", "docker-secrets:s04a382307f48", "docker-secrets:s05ba8904bab4", "docker-secrets:s9c3b613c7e5a", "git-ignore:s5f377f0fdbd8"], "status": "REASONED"},
     "env-git": {"text": "As this guide's advice, keep `.env` in `.gitignore` and untrack it if already tracked; Git ignores matching untracked files but not tracked files, and `git rm --cached` removes paths only from the index, leaving working tree files alone. As this guide's advice, rotate any secret ever committed; as this guide's reasoning, untracking does not remove it from earlier commits.", "components": ["git-ignore"], "sources": ["git-ignore:s5f377f0fdbd8", "git-ignore:sa05912acacd1"], "status": "REASONED"},
     "workload": {"text": "Guide advice: use non-root Dockerfile USER, drop capabilities, use no-new-privileges and a read-only root filesystem, never mount Docker's socket. Docker documents option names, that only trusted users should control the daemon and that Unix permissions can limit socket access; guide assessments: with non-root USER a compromised app is not container root; linked guide's hardening effects, mounted-socket path included.", "components": ["compose", "docker-workload"], "sources": ["compose:sae565a19136c", "docker-workload:s2fa3b3cd70e6", "docker-workload:s8000f273883e", "docker-workload:sb94d21792cd4", "docker-workload:s28ce092b2589", "docker-workload:s738280652c95", "docker-workload:secebea1a69ab"], "status": "REASONED"},
     "database": {"text": "Database TLS and authentication remain necessary for connections from outside the Compose network; database vendor sources are in linked guides.", "components": ["compose"], "sources": ["compose:sae565a19136c"], "status": "REASONED"},
     "verify-publish": {"text": "Compose ps is project-scoped; inventory every host container and TCP/UDP socket, including IPv6. Socket visibility alone does not prove reachability.", "components": ["compose", "engine"], "sources": ["compose:sae565a19136c", "engine:s1e53417c513d"], "status": "REASONED", "verify": [1]},
     "verify-redirect": {"text": "Verify that HTTP redirects to HTTPS: Caddy v2.11.9 configures an automatic HTTPS redirect; as this guide's configuration-dependent expectation, nginx and Traefik require a configured redirect. This is an expectation, not an observed deployment result.", "components": ["compose", "caddy"], "sources": ["compose:sae565a19136c", "caddy:sc85f9bf48f33", "caddy:s1fdd4c0b5054"], "status": "REASONED", "verify": [1]},
-    "verify-auth": {"text": "Verify unauthenticated HTTPS /api rejection with printed status and redirect location; the probe fails on any 2xx. A 3xx passes only for the gate's own login portal, never the app's login; verify authorized success separately. Caddy basic auth and nginx auth_basic expect 401; Caddy forward_auth admits auth-service 2xx; the cited lines do not establish its rejection status. nginx auth_request returns 401/403; the cited Authelia nginx config turns 401 into a portal 302. Traefik forwardAuth passes through a rejecting auth service's status, including a login redirect, except a sign-in URL's 302 for 401 or a response limit's 401; Traefik basicAuth's 401 is this guide's expectation because the cited code calls RequireAuth, whose response these lines do not show. Cloudflare Access's anonymous 302 login redirect is this guide's assessment per cloudflare.md, not established by the cited Cloudflare lines.", "components": ["compose", "caddy", "nginx-auth", "traefik-auth", "authelia-proxy", "cloudflare-access"], "sources": ["compose:sae565a19136c", "caddy:s304f78c9dab1", "caddy:s2b45e0b3bdd6", "caddy:se17ed4755fe4", "nginx-auth:s44cecab17a23", "nginx-auth:s91b029555086", "nginx-auth:s3df6e64cd6a3", "traefik-auth:s47f86b3ccaea", "traefik-auth:sa53c96ea93cd", "traefik-auth:s83036707d384", "traefik-auth:s7890faa72136", "traefik-auth:s7220cc64c07b", "traefik-auth:s8ce0d4bbe3aa", "authelia-proxy:s31a83fce2b6e", "cloudflare-access:s7cafe1b17afd"], "status": "REASONED", "verify": [1]},
+    "verify-auth": {"text": "Verify unauthenticated HTTPS /api rejection with printed status and redirect location; the probe fails on any 2xx. A 3xx passes only for the gate's own login portal, never the app's login; verify authorized success separately. Caddy basic auth and nginx auth_basic expect 401; Caddy forward_auth admits auth-service 2xx; the cited lines do not establish its rejection status. nginx auth_request returns 401/403; the cited Authelia nginx config turns 401 into a portal 302. Traefik forwardAuth passes through a rejecting auth service's status, including a login redirect, except a sign-in URL's 302 for 401 or a response limit's 401; Traefik basicAuth's 401 is this guide's expectation because the cited code calls RequireAuth, whose response these lines do not show. Cloudflare Access's anonymous 302 login redirect is this guide's assessment per cloudflare.md, not established by the cited Cloudflare lines.", "components": ["compose", "caddy", "nginx-auth", "traefik-auth", "authelia-proxy", "cloudflare-access"], "sources": ["compose:sae565a19136c", "caddy:s304f78c9dab1", "caddy:s2b45e0b3bdd6", "caddy:se17ed4755fe4", "nginx-auth:s44cecab17a23", "nginx-auth:s91b029555086", "nginx-auth:s3df6e64cd6a3", "traefik-auth:s684ef3ac5161", "traefik-auth:s528b4c28a21b", "traefik-auth:sacfec2c20a7e", "traefik-auth:s61ccd1c46194", "traefik-auth:s246f87927357", "traefik-auth:sfcabecc0f508", "authelia-proxy:s31a83fce2b6e", "cloudflare-access:s7cafe1b17afd"], "status": "REASONED", "verify": [1]},
     "verify-isolation": {"text": "Guide advice: probe each restricted host address and publication from allowed/disallowed sources in both families; backend isolation must coexist with proxy reachability.", "components": ["engine"], "sources": ["engine:s351180c6678f", "engine:s2fecb6db5480", "engine:s1e53417c513d"], "status": "REASONED", "verify": [1]},
     "firewalld-reload": {"text": "Engine 28.2.x and 28.3.0 through 28.3.2 fail to restore container-address filtering after firewalld reload; 28.3.3 fixes CVE-2025-54388 (GHSA-x4rx-4gw3-53p4).", "components": ["reload", "reload-advisory"], "sources": ["reload:s567a65842b29", "reload-advisory:s424f3c4f8285", "reload:seaf4197aafaa"], "status": "REASONED"},
     "firewalld-scope": {"text": "The regression affects Linux Engine in the host network namespace with firewalld: routed remote hosts can reach published container ports, including loopback publications; unpublished ports stay filtered. Rootless Mode and Docker Desktop are unaffected.", "components": ["reload", "reload-advisory"], "sources": ["reload:s567a65842b29", "reload-advisory:s424f3c4f8285"], "status": "REASONED"},
