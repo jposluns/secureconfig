@@ -40,7 +40,7 @@ name: Checks
 # Markdown, YAML such as action.yml, unknown types and files without a suffix) runs every
 # section, and so does any other changed path: every guide, README.md,
 # controls-reference.md, plugin/, every file under tools/, scripts/, .baseline/, .aiqt/ and
-# .github/, any requirements file, CLAUDE.md, AGENTS.md, CONTRIBUTING.md, SECURITY.md, NOTICE,
+# .github/, any requirements file, CLAUDE.md, AGENTS.md, CONTRIBUTING.md, SECURITY.md, NOTICE.md,
 # LICENSE, VERSION and any path the selector's map does not name; so does an empty list. No run
 # starts on a push to main. The whole suite runs with no argument weekly on Mondays at 06:00 UTC,
 # on the default branch, and on demand from the Actions tab (workflow_dispatch), which a release

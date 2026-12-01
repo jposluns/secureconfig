@@ -33,7 +33,7 @@
 #   Apache-2.0 (at upstream eeba6d1). From 1.0.1341 the rest of this repository is Apache-2.0 too
 #   (earlier versions are CC0 1.0), and from template 1.15.0 so are the site template's copied
 #   files (Copyright 2026 Jeff Posluns; template 1.13.0 and earlier are CC0 1.0). There are 3
-#   exceptions, which NOTICE records: the template's fonts and the card builder's Inter fonts (SIL
+#   exceptions, which NOTICE.md records: the template's fonts and the card builder's Inter fonts (SIL
 #   Open Font License 1.1), the template's GitHub, LinkedIn and ORCID marks (their owners'
 #   trademarks), and the project names the template's logos carry and the projects' domain names
 #   (Apache-2.0 grants no permission for them beyond its section 6). README, CONTRIBUTING, SECURITY

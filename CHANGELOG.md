@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-01
 
+- The root `NOTICE` is now `NOTICE.md`, as the fleet standard's item C-9 names it, and so are its two plugin copies. The README and contributor links, the export allowlist, export gate G7, the plugin build, the guide-exclusion lists and their tests follow. `site/llms-full.txt` is rebuilt in the same change (#1536)
 - `tools/check_guard_conventions.py` now runs C5-NON-ASCII-TARGET by default, so the gate suite fails a Verify guard block whose placeholder-checked value lacks the non-ASCII refusal. `--no-c5` skips it, and `--non-ascii-guards` is accepted and ignored. The bundle 3 part 2 sweep, whose last family was #1531, left no finding (#1533)
 - The section 9 header cases in `tools/test_csp_hashes.py` cover repeats, narrower rules and detaches for every pinned header, and detaches for each header Cloudflare sends. `tools/test_select_gates.py` adds mixed-case requirements names and files in a directory named requirements (#1532)
 - Verify blocks in ten guides now refuse a non-ASCII host, URL or address with exit 2 before probing, asking for its ASCII (`xn--`) form. The guides are tailscale.md, self-hosted-error-trackers.md, oidc-integration.md, mcp-clients.md, host.md, headless-browser-services.md, frontend-frameworks.md, egress-metadata.md, docker.md and chat-uis.md. An EC2 instance ID and a local config directory, which are not hosts, carry C5 waivers instead (#1531)

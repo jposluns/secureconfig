@@ -10,7 +10,7 @@ writes VERSION and the guide count from the gate's own tools/_verify_sections.py
 with the real script's seds, and writes a MANIFEST.sha256. The repository is built and committed
 clean before each case changes it. The last group runs the real scripts/build-plugin.sh, with
 stand-ins only for its guide list and its version-basis check, on SKILL.md files it must
-rewrite or refuse, in a fixture holding a LICENSE and a NOTICE that each build it passes must
+rewrite or refuse, in a fixture holding a LICENSE and a NOTICE.md that each build it passes must
 copy, byte for byte, to plugin/ and to plugin/skills/secureconfig/, as regular files and not
 symbolic links. One of those cases
 starts with plugin/LICENSE as a symbolic link that the build must replace without writing
@@ -162,7 +162,7 @@ printf '%s\n' guide.md
 VERSION_BASIS = "import sys\nsys.exit(0)\n"
 # The root files the real build copies into plugin/, as the fixture's own bytes. LICENSE ends
 # its first line with CR LF, so a copy that changed its line endings fails the byte comparison.
-NOTICES = {"LICENSE": b"fixture licence text\r\nsecond line\n", "NOTICE": b"fixture notice text\n"}
+NOTICES = {"LICENSE": b"fixture licence text\r\nsecond line\n", "NOTICE.md": b"fixture notice text\n"}
 # What a plugin/LICENSE left as a symbolic link points to, which the build must leave unchanged.
 LINKED = b"the link's target\n"
 
@@ -547,9 +547,9 @@ def real_build(skill_md, expected, needle, parser=True, lock=None, extra=None, l
     runs this interpreter with -E and -S, which sees no installed package. With linked,
     plugin/LICENSE starts as a symbolic link to linked.txt at the fixture's root. On success,
     SKILL.md must name VERSION 1.0.5 and, outside its body's HTML comment blocks, 1 guide, once,
-    on one line as written, and the LICENSE and NOTICE copies in plugin/ and in
+    on one line as written, and the LICENSE and NOTICE.md copies in plugin/ and in
     plugin/skills/secureconfig/ must be regular files, not symbolic links, holding the same bytes
-    as the fixture's root LICENSE and NOTICE; with linked, linked.txt must still hold LINKED."""
+    as the fixture's root LICENSE and NOTICE.md; with linked, linked.txt must still hold LINKED."""
     if skipped(parser):
         return 0
     with tempfile.TemporaryDirectory() as directory:

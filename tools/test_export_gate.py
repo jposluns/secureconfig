@@ -112,7 +112,7 @@ copy\tsite/assets/baseline/*.woff2\toptional
 copy\treleases/SHA256SUMS\toptional
 render\tVERSION\trequired
 render\tCHANGELOG.md\trequired
-render\tNOTICE\trequired
+render\tNOTICE.md\trequired
 render\tplugin/plugin.json\trequired
 """
 PRIVATE_PATHS = b"""# synthetic private paths
@@ -124,7 +124,7 @@ MARKERS = b"id-row\t\\brow [0-9]+\\.[0-9]+\\b\n"
 RENDERED = {
     "VERSION": b"1.0.5\n",
     "CHANGELOG.md": b"# Changelog\n\n## 2026-01-01\n\n- a synthetic entry\n",
-    "NOTICE": b"a synthetic notice\n",
+    "NOTICE.md": b"a synthetic notice\n",
     "plugin/plugin.json": b'{"name": "secureconfig", "version": "1.0.5"}\n',
 }
 
@@ -704,7 +704,7 @@ def main():
     case("public-only with --history", code, out, 2, "--public-only takes no")
 
     fixture = Fixture(base, history)
-    write(fixture.staged, "NOTICE", b"a drifted notice\n")
+    write(fixture.staged, "NOTICE.md", b"a drifted notice\n")
     code, out = run(fixture.args())
     case("a drifted render", code, out, 1, "does not equal the fresh render")
 
