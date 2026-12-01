@@ -30,7 +30,8 @@ name: Checks
 # reads the paths changed since the base commit and names the sections, and the step prints both
 # lists. Only content is scoped, through an allowlist that fails closed: a file under site/ or
 # site-src/ whose name ends, in any case, in .html, .css, .json, .svg, .png, .jpg, .jpeg, .webp,
-# .ico, .woff2, .txt or .xml and is not _headers, _redirects or a requirements file, and the
+# .ico, .woff2, .txt or .xml and is not _headers, _redirects or a requirements file (a name
+# containing requirements, or any file in a directory named requirements, in any case), and the
 # root project records CHANGELOG.md, TODO.md, DONE.md, DECISIONS.md and PENDING-DECISIONS.md, run
 # their mapped sections. A CHANGELOG.md change also selects version-basis, llms-full, plugin and
 # generated-committed, and tools/run_all_checks.sh --sections adds llms-full, plugin and

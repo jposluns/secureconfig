@@ -25,7 +25,8 @@ site-src/guide.md, a name with no suffix, an allowed ending followed by more tex
 new one included), README.md,
 controls-reference.md, a file under plugin/, tools/, scripts/, .baseline/, .aiqt/ and .github/, a
 requirements file at any depth and in any case (one under site/ in upper case included), a file in
-a directory named requirements at the root or under tools/, CLAUDE.md, AGENTS.md, CONTRIBUTING.md,
+a directory named requirements at the root, under tools/, under site/ and, named in mixed case,
+under site-src/, CLAUDE.md, AGENTS.md, CONTRIBUTING.md,
 SECURITY.md, README.sources.md, NOTICE.md, LICENSE, VERSION, a guide request, an unmapped path, a
 path git quotes, an empty list and a list of blank lines; so do scoped content beside any of them
 and a map naming a section the suite does not have.
@@ -37,7 +38,8 @@ Markdown the suite's not_a_guide list names maps as a project record only for th
 every other root Markdown file in this checkout and every file under plugin/, tools/, scripts/,
 .baseline/, .aiqt/ and .github/ selects every section; every file under site/ and site-src/ is
 scoped exactly when it is allowed content (its name ends in an allowed ending in any case, and is
-not `_headers`, `_redirects` or a requirements file), and at least one file under site/ is not;
+not `_headers`, `_redirects`, a requirements file or in a directory named requirements), and at
+least one file under site/ is not;
 README.md and site-src/content.json each select the install-blocks section.
 
 THE COMMAND: `printf 'site/index.html\\n' | python3 tools/select_gates.py` exits 0 and prints the
@@ -86,7 +88,8 @@ def is_site_content(path):
     name = path.rsplit("/", 1)[-1]
     return (path.startswith(("site/", "site-src/")) and name.lower().endswith(SITE_CONTENT)
             and name not in ("_headers", "_redirects")
-            and "requirements" not in name.lower())
+            and "requirements" not in name.lower()
+            and "requirements" not in path.lower().split("/")[:-1])
 
 
 # (scoped kind, changed path, the exact sections its selection must be)
@@ -189,9 +192,13 @@ EVERY = (
      "**/*requirements*"),
     ("a dev-requirements file named in mixed case under site-src/",
      ["site-src/Dev-Requirements.txt"], "**/*requirements*"),
-    ("a file in a directory named requirements", ["requirements/dev.txt"], None),
+    ("a file in a directory named requirements", ["requirements/dev.txt"], "**/requirements/**"),
     ("a file in a directory named requirements under tools/", ["tools/requirements/base.txt"],
-     None),
+     "**/requirements/**"),
+    ("a file in a directory named requirements under site/", ["site/requirements/dev.txt"],
+     "**/requirements/**"),
+    ("a file in a directory named Requirements in mixed case under site-src/",
+     ["site-src/x/Requirements/base.txt"], "**/requirements/**"),
     ("CLAUDE.md", ["CLAUDE.md"], None),
     ("AGENTS.md", ["AGENTS.md"], None),
     ("CONTRIBUTING.md", ["CONTRIBUTING.md"], None),

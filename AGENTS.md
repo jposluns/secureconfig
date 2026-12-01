@@ -110,7 +110,9 @@ through an allowlist that fails closed. A file under `site/` or `site-src/` whos
 any case, in `.html`, `.css`, `.json`, `.svg`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.ico`,
 `.woff2`, `.txt` or `.xml` and is not `_headers`, `_redirects` or a requirements file, and the
 root project records `CHANGELOG.md`, `TODO.md`, `DONE.md`, `DECISIONS.md` and
-`PENDING-DECISIONS.md`, run their mapped sections. A `CHANGELOG.md` change also selects
+`PENDING-DECISIONS.md`, run their mapped sections. A requirements file is a file whose name
+contains `requirements`, or any file in a directory named `requirements`, in any case. A
+`CHANGELOG.md` change also selects
 `version-basis`, `llms-full`, `plugin` and `generated-committed`, and
 `tools/run_all_checks.sh --sections` adds `llms-full`, `plugin` and `instructions` to any list
 that names `generated-committed`, as its `# depends:` line says. Every other file under `site/` or
