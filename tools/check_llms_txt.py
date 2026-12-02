@@ -5,12 +5,14 @@ WHY: a combined apply turned the Licence entry of site/llms.txt into the bare te
 `site/llms.txt` (#1549 QA HIGH-1), and the suite passed. The guide-wiring section only asks
 that each guide's `main/<guide>` appears somewhere in the file, and the guide-categories
 section reads only the `- [guide](` rows of each category, so a line that stops being an
-entry, or a page entry that disappears, reached main unseen. Neither of those sections can
-carry a self-test, because each is inline shell in the suite, so this gate is a module of its
-own.
+entry, or a page entry that disappears, reached main unseen. This gate holds the line-form and
+coverage checks in a module of its own; tools/test_guide_index.py runs those two sections on
+fixtures.
 
 WHAT IT CHECKS, reading site/llms.txt as a regular file, not a symbolic link, decoded as strict
-UTF-8, with every HTML comment (`<!--` to the next `-->`, across lines) blanked line for line:
+UTF-8, with each whole HTML comment block blanked line for line by blank_comment_blocks() in
+tools/_verify_sections.py, as the guide-counts gate reads README.md, so a `<!--` in a code
+span hides nothing, and any other raw HTML is a finding:
 
   - the file holds no carriage return, no tab and no line with trailing whitespace;
   - its first line is the heading `# secureconfig.ai` (TITLE), and no other line is a
@@ -67,12 +69,13 @@ REPO_LINK = re.compile(
     rf"https://raw\.githubusercontent\.com/jposluns/secureconfig/main/{FILE_PATH}"
     rf"|https://github\.com/jposluns/secureconfig(?:/blob/main/{FILE_PATH})?")
 ENTRY = re.compile(r"- \[([^\[\]]+)\]\(([^()\s]+)\)(?:: (\S.*))?")
-COMMENT = re.compile(r"<!--.*?-->", re.S)
+from _verify_sections import RawHtml, blank_comment_blocks  # noqa: E402
+from check_verify_marking import ParserUnavailable, gate_parser  # noqa: E402
 
 
 def blank_comments(text):
-    """text with each HTML comment replaced by as many line ends as it spans."""
-    return COMMENT.sub(lambda m: "\n" * m.group(0).count("\n"), text)
+    """text with each whole HTML comment block blanked, as the pinned parser reads text."""
+    return "\n".join(blank_comment_blocks(text, gate_parser(required=True), str(LLMS)))
 
 
 def entries(text):
@@ -80,7 +83,10 @@ def entries(text):
     found, findings = [], []
     if "\r" in text:
         findings.append(f"{LLMS} holds a carriage return; write it with LF line ends only")
-    lines = blank_comments(text).split("\n")
+    try:
+        lines = blank_comments(text).split("\n")
+    except (RawHtml, ParserUnavailable) as exc:
+        return found, findings + [f"{LLMS}: {exc}"]
     if lines[0] != TITLE:
         findings.append(f"{LLMS}:1: the first line must be the heading {TITLE!r}; it is "
                         f"{lines[0][:60]!r}")
