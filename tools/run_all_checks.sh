@@ -1499,9 +1499,10 @@ echo "== every line of site/llms.txt is a heading or a well-formed entry, and it
 # and the two sections above passed: guide-wiring only greps for each guide's link, and
 # guide-categories only reads the '- [guide](' rows. tools/check_llms_txt.py holds every other line
 # to a heading or a '- [Title](URL)' entry with an optional ': description', each URL a
-# secureconfig.ai page or file or a link into the repository on main, and requires one entry for
-# each indexable live page that tools/check_sitemap.py finds, the home page excepted. The
-# self-test runs first, so what runs against the file is the shipped gate.
+# secureconfig.ai page or file or a link into the repository on main, requires one entry for
+# each indexable live page that tools/check_sitemap.py finds, the home page excepted, and
+# refuses any URL listed twice. The self-test runs first, so what runs against the file is the
+# shipped gate.
 for llms_txt_check in test_llms_txt.py check_llms_txt.py; do
   if llms_txt=$(python3 -I -B "tools/$llms_txt_check" 2>&1); then
     printf '%s\n' "$llms_txt"
