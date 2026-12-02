@@ -57,7 +57,7 @@ The matcher turns each `*` into `[-\.a-zA-Z0-9]*` and compares case-insensitivel
 
 `overwritehost` switches that check off. When it is non-empty, `isTrustedDomain()` returns true for every host before it reads `trusted_domains`. Leave it empty unless your proxy needs it, and if you set it, make the proxy refuse any `Host` it does not serve. [Trusted-domain matching](https://github.com/nextcloud/server/blob/v35.0.3/lib/private/Security/TrustedDomainHelper.php#L58-L93) (lines 59-62), [overwrite settings](https://github.com/nextcloud/server/blob/v35.0.3/config/config.sample.php#L724-L777).
 
-The code that renders the untrusted-domain page, and the HTTP status it sends, live in `lib/OC.php`, which this guide did not read; the staged `lib/base.php` at v35.0.3 only loads it. The Verify step therefore keys on the page text, not on a status code. [lib/base.php loader](https://github.com/nextcloud/server/blob/v35.0.3/lib/base.php#L9-L12).
+The code that renders the untrusted-domain page, and the HTTP status it sends, live in `lib/OC.php`, which this guide did not read; `lib/base.php` at v35.0.3 only loads it. The Verify step therefore keys on the page text, not on a status code. [lib/base.php loader](https://github.com/nextcloud/server/blob/v35.0.3/lib/base.php#L9-L12).
 
 ## 3. Terminate TLS, redirect HTTP, send HSTS, and declare the proxy
 
@@ -394,7 +394,7 @@ REASONED: No Nextcloud instance runs here, so no client sign-in was attempted. O
 
 ### Confirm two-factor enforcement from occ
 
-REASONED: No Nextcloud instance runs here. On the host, run `sudo -E -u www-data php /var/www/nextcloud/occ twofactorauth:enforce` with no option, adjusting the user and path. The fixed state prints "Two-factor authentication is enforced for all users", or a group form whose groups and exceptions you have reviewed; the exposed state prints "Two-factor authentication is not enforced".
+REASONED: No Nextcloud instance runs here. On the host, run `sudo -E -u www-data php /var/www/nextcloud/occ twofactorauth:enforce` with no option, adjusting the user and path. The fixed state prints "Two-factor authentication is enforced for all users", possibly followed by ", except members of" and the excluded groups, or a group form whose groups and exceptions you have reviewed; the exposed state prints "Two-factor authentication is not enforced".
 
 ### Confirm link shares need a password and an expiry date
 
@@ -485,7 +485,7 @@ Claims (full source mapping in the JSON block below):
 
 - install-gate (REASONED; nextcloud): The web installer runs only while config/CAN_INSTALL exists: SetupController::run() shows the installation_forbidden page when canInstallFileExists() is false, and otherwise installs when the POST carries install=true.
 - install-admin (REASONED; nextcloud): Setup::install() creates the admin account with createUser() from the submitted adminlogin and adminpass, adds it to the admin group, sets installed to true and deletes CAN_INSTALL outside the git channel.
-- install-trusted (REASONED; nextcloud): Unless trusted_domains is supplied, the installer seeds it with getInsecureServerHost(), the request's own host, and writes passwordsalt, secret, trusted_domains, datadirectory and overwrite.cli.url to config.php.
+- install-trusted (REASONED; nextcloud): Unless trusted_domains is supplied, the installer seeds it with getInsecureServerHost(), the request's own host, and writes passwordsalt, secret, trusted_domains, datadirectory and dbtype to config.php, plus overwrite.cli.url when it is not already set.
 - install-autoconfig (REASONED; nextcloud): An autoconfig.php in the config directory is merged into installer input; with dbtype, directory and adminlogin set the install runs without a form, and finishSetup() deletes the file afterwards.
 - install-cli (REASONED; nextcloud, nextcloud-docs): occ maintenance:install takes --admin-user, --data-dir and database options and prompts with hidden input for an admin or database password not given on the command line; the documented form runs it as the web server user.
 - td-match (REASONED; nextcloud, nextcloud-docs): trusted_domains accepts exact names, names with a port, * wildcards and IP addresses; the matcher turns * into [-.a-zA-Z0-9]*, compares case-insensitively and always trusts localhost, 127.0.0.1 and [::1].
@@ -520,7 +520,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-12-02",
   "documentation_checked": "2026-12",
-  "body_sha256": "3d9a6b40ed6c1b2775223aa3483b97a08e65baf90372905e22f862f2084a4a10",
+  "body_sha256": "be3c70deecd659208377c2d5b8653487879b4342031bb4c63dd669b211a25b2a",
   "components": {
     "nextcloud": {
       "name": "Nextcloud Server",
@@ -592,7 +592,7 @@ Claims (full source mapping in the JSON block below):
   "claims": {
     "install-gate": {"text": "The web installer runs only while config/CAN_INSTALL exists: SetupController::run() shows the installation_forbidden page when canInstallFileExists() is false, and otherwise installs when the POST carries install=true.", "components": ["nextcloud"], "sources": ["nextcloud:s32dc544a37e0", "nextcloud:s993372afb008"], "status": "REASONED"},
     "install-admin": {"text": "Setup::install() creates the admin account with createUser() from the submitted adminlogin and adminpass, adds it to the admin group, sets installed to true and deletes CAN_INSTALL outside the git channel.", "components": ["nextcloud"], "sources": ["nextcloud:s1f884c97c5d8"], "status": "REASONED"},
-    "install-trusted": {"text": "Unless trusted_domains is supplied, the installer seeds it with getInsecureServerHost(), the request's own host, and writes passwordsalt, secret, trusted_domains, datadirectory and overwrite.cli.url to config.php.", "components": ["nextcloud"], "sources": ["nextcloud:s32c14d95427e"], "status": "REASONED"},
+    "install-trusted": {"text": "Unless trusted_domains is supplied, the installer seeds it with getInsecureServerHost(), the request's own host, and writes passwordsalt, secret, trusted_domains, datadirectory and dbtype to config.php, plus overwrite.cli.url when it is not already set.", "components": ["nextcloud"], "sources": ["nextcloud:s32c14d95427e"], "status": "REASONED"},
     "install-autoconfig": {"text": "An autoconfig.php in the config directory is merged into installer input; with dbtype, directory and adminlogin set the install runs without a form, and finishSetup() deletes the file afterwards.", "components": ["nextcloud"], "sources": ["nextcloud:s2cf4d8b33248", "nextcloud:s32dc544a37e0"], "status": "REASONED"},
     "install-cli": {"text": "occ maintenance:install takes --admin-user, --data-dir and database options and prompts with hidden input for an admin or database password not given on the command line; the documented form runs it as the web server user.", "components": ["nextcloud", "nextcloud-docs"], "sources": ["nextcloud:s32c4ff4b9bbb", "nextcloud:s48346ed81eea", "nextcloud-docs:s2fee1671dbfe"], "status": "REASONED"},
     "td-match": {"text": "trusted_domains accepts exact names, names with a port, * wildcards and IP addresses; the matcher turns * into [-.a-zA-Z0-9]*, compares case-insensitively and always trusts localhost, 127.0.0.1 and [::1].", "components": ["nextcloud", "nextcloud-docs"], "sources": ["nextcloud:s5ad91da41641", "nextcloud:sdc9015b3277e", "nextcloud-docs:s053c44118f43"], "status": "REASONED"},
