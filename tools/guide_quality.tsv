@@ -60,7 +60,7 @@ model-servers.md	C	P	?	?	?	P	?	?	PARTIAL(G1) ?(G2,G3)	?	?	SOLID	91d47d2fecd29180
 mongodb.md	S	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	5937d56d6bdb0922c442b50c722c6f6f868c9e4d96d443df18ca059d1ef51810	2026-11-10	tool	current
 mosquitto.md	S	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	ddc7973aab61b545d5171dfbf85bd7be41763e3d16601565ec546449dc10f7ff	2026-11-10	tool	current
 mysql.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	8a92ad80be9b41973b064a4f0a18793afed99f6e846a4ec565fd14345ea82200	2026-11-10	tool	current
-n8n.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	d452132f5385246556c119f6cb8df9899b494e79f1ea6966642492ea277501a3	2026-11-10	tool	current
+n8n.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	18b6c1523ba33f75dc54ffe3ec868728ff97ec9b8d1fd9315ae3b745a51e41fa	2026-11-10	tool	current
 nats.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	eed4d03059786fb32a3f7c9108b173dd02d2765ae076c943e196b98435d5b1b3	2026-11-10	tool	current
 neo4j.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	35c44916c38978208779a42d4cbca6970e44d17abc31135923dd173ae2a74f4b	2026-11-10	tool	current
 nextjs.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	5e089ab3ae55262f302c9f4c7686dd65f39525bee6d1d1aeb4dc0d88f2f48652	2026-11-10	tool	current
