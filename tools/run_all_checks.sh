@@ -1331,20 +1331,40 @@ fi
 
 # section: guide-wiring
 echo "== every guide is wired into the site =="
+# README.md's HTML comment blocks are blanked as the guide-counts gate below blanks them, so a
+# commented-out row is not wired and a "<!--" in code hides nothing; other raw HTML fails.
+# The self-test, tools/test_guide_index.py, runs this section and guide-categories on fixtures.
+if index_st=$(python3 -I -B tools/test_guide_index.py 2>&1); then
+  printf '%s\n' "$index_st"
+  if grep -qE '^  (FAIL|skip)  ' <<< "$index_st" ||
+     ! grep -qE '^  ok    [0-9]+ recorded cases for the guide-wiring and guide-categories gates$' <<< "$index_st"; then
+    bad "test_guide_index.py exited 0 without a clean ok result"
+  fi
+else
+  printf '%s\n' "$index_st"
+  bad "test_guide_index.py failed"
+fi
 wired=1
-# Strip HTML comments across the whole file (re.S, not a line-at-a-time sed) so a README row
-# commented out across multiple lines does not count as wired.
+readme_ok=1
 readme_stripped=$(python3 - <<'PY'
-import re
+import sys
+sys.path.insert(0, "tools")
 text = open("README.md", encoding="utf-8").read()
-print(re.sub(r"<!--.*?-->", "", text, flags=re.S))
+try:
+    from check_verify_marking import gate_parser
+    from _verify_sections import blank_comment_blocks
+    print("\n".join(blank_comment_blocks(text, gate_parser(required=True), "README.md")))
+except Exception as exc:  # noqa: BLE001  any failure fails the gate in one line
+    print("README.md cannot be read for its guide rows: "
+          + " ".join(f"{type(exc).__name__}: {exc}".split()))
+    sys.exit(1)
 PY
-)
+) || { bad "$readme_stripped"; wired=0; readme_ok=0; }
 for f in *.md; do
   not_a_guide "$f" && continue
   grep -qF " $f" scripts/build-llms-full.sh || { bad "$f is not listed in scripts/build-llms-full.sh"; wired=0; }
   grep -qF "main/$f" site/llms.txt || { bad "$f is not linked from site/llms.txt"; wired=0; }
-  [ "$f" = README.md ] || grep -qE "^\| \[$f\]\($f\) \|" <<< "$readme_stripped" || { bad "$f is not indexed in README.md"; wired=0; }
+  [ "$f" = README.md ] || [ "$readme_ok" = 0 ] || grep -qE "^\| \[$f\]\($f\) \|" <<< "$readme_stripped" || { bad "$f is not indexed in README.md"; wired=0; }
   # The generated Guides page (scripts/build-site.py) links each guide as a GitHub blob URL; since
   # promotion it is the site's guide index, replacing the old site/index.html menu check.
   grep -qE "<a href=\"https://github.com/jposluns/secureconfig/blob/main/$f\"" site/guides/index.html \
@@ -1368,6 +1388,10 @@ echo "== README guide-index categories match the generated Guides page and site/
 # heading in any form (ATX with spaces or tabs, indented up to three spaces, or setext), a "###"
 # category ends at the next heading of level one, two or three, and a heading-shaped line inside
 # a code block is not a heading. The gate fails if the pinned parser is unavailable.
+# Both files' HTML comment blocks are blanked with blank_comment_blocks(), as in the count
+# gate, so a "<!--" in code hides nothing; any other raw HTML fails the gate. The self-test,
+# tools/test_guide_index.py, which the guide-wiring section above runs, runs this section's text
+# from the line below on fixtures.
 if cat_diff=$(python3 - <<'PY'
 import re, sys
 
@@ -1418,7 +1442,12 @@ def rows(lines, start, end, pattern):
 
 
 readme = open("README.md", encoding="utf-8").read()
-readme = re.sub(r"<!--.*?-->", "", readme, flags=re.S)
+from _verify_sections import RawHtml, blank_comment_blocks
+try:
+    readme = "\n".join(blank_comment_blocks(readme, parser, "README.md"))
+except RawHtml as exc:
+    print(f"README.md: {exc}")
+    sys.exit(1)
 readme_lines, readme_heads = headings(readme)
 index = [s for s in sections(readme_heads, "h2", 0, len(readme_lines), top=True)
          if s[0] == "Guide index"]
@@ -1429,7 +1458,11 @@ readme_sections = sections(readme_heads, "h3", index[0][1], index[0][2])
 readme_cats = [name for name, _, _ in readme_sections]
 
 llms = open("site/llms.txt", encoding="utf-8").read()
-llms = re.sub(r"<!--.*?-->", "", llms, flags=re.S)
+try:
+    llms = "\n".join(blank_comment_blocks(llms, parser, "site/llms.txt"))
+except RawHtml as exc:
+    print(f"site/llms.txt: {exc}")
+    sys.exit(1)
 exempt = {"Start here", "Optional"}
 llms_lines, llms_heads = headings(llms)
 llms_cats, llms_members = [], {}
@@ -2180,13 +2213,16 @@ echo "== local links resolve =="
 # Heading slugs of a Markdown file, using the GitHub transformation: lowercase, drop everything but
 # letters, digits, spaces and hyphens, then spaces to hyphens.
 heading_slugs() {
-  # Skip HTML comments and fenced code blocks so a "# heading-looking" line inside a ```code```
-  # fence (or a commented-out heading) is never mistaken for a real Markdown heading. Comments are
-  # stripped only OUTSIDE fences: a "<!--" inside a code block (a shell case pattern, say) is code,
-  # and stripping it would run to the next "-->" far below, eat fence lines and flip every later
-  # heading into "code". Fence state comes from the shared tools/_markdown.py Fences (backtick and
-  # tilde runs of any length, CommonMark close rule). A comment opened in prose still runs to its
-  # "-->" across lines, fence-looking lines included, and the text around it joins into one line.
+  # Skip HTML blocks and fenced code blocks so a "# heading-looking" line inside a ```code```
+  # fence (or a commented-out heading) is never mistaken for a real Markdown heading. HTML is read
+  # by the pinned parser through blank_comment_blocks(keep=True) in tools/_verify_sections.py, so
+  # this gate sees what the parser renders. Every HTML block, whether a whole comment, a comment
+  # with text after its "-->", an unclosed "<!--" or other raw HTML, is blanked whole, since the
+  # parser reads no heading in one; the guide-counts gate refuses all but the first, and these
+  # files hold HTML anchors, so this mode accepts files that gate refuses. A whole inline comment
+  # in an ATX heading, image labels included, is cut where the parser found it, and a "<!--" the
+  # parser reads as code or text hides nothing. Fence state comes from the shared
+  # tools/_markdown.py Fences (backtick and tilde runs of any length, CommonMark close rule).
   python3 - "$1" <<'PY'
 import re, sys
 
@@ -2201,43 +2237,57 @@ except (ValueError, TypeError, KeyError):
     pass  # Invalid generated content cannot supply the prompt anchor.
 
 
-lines = text.splitlines()
-# An opener with no "-->" anywhere after it is left as text, as the earlier whole-file regex did.
-last_close = max((n for n, raw in enumerate(lines) if "-->" in raw), default=-1)
+from check_verify_marking import gate_parser
+from markdown_it.rules_inline import html_inline, image
+from _verify_sections import blank_comment_blocks, whole_comment
 
 
-def strip_comments(line, n):
-    """Remove complete <!-- ... --> runs; return (kept text, text before an unclosed opener)."""
-    while True:
-        start = line.find("<!--")
-        if start < 0:
-            return line, None
-        end = line.find("-->", start + 4)
-        if end < 0:
-            if n >= last_close:
-                return line, None
-            return line[:start], line[:start]
-        line = line[:start] + line[end + 3:]
+def record_comment(state, silent):
+    """The parser's own inline HTML rule, noting where each whole comment it reads stands."""
+    start = state.pos
+    matched = html_inline(state, silent)
+    if matched and not silent and whole_comment(state.src[start:state.pos]):
+        offset = state.env["comment_offset"]
+        state.env["comment_ranges"].add((offset + start, offset + state.pos))
+    return matched
+
+
+def record_image(state, silent):
+    """The parser's own image rule, which parses the label as a source of its own; positions
+    found in it are moved by where the label starts, so they stand in the heading line."""
+    offset = state.env["comment_offset"]
+    state.env["comment_offset"] = offset + state.pos + 2
+    try:
+        return image(state, silent)
+    finally:
+        state.env["comment_offset"] = offset
+
+
+parser = gate_parser(required=True)
+lines = blank_comment_blocks(text, parser, sys.argv[1], keep=True)
+# A whole inline comment in an ATX heading is cut at the place the parser read it, so the same
+# text in a code span earlier on that line stays. The renderer drops a comment from an image's
+# alt text, so one in an image label is cut too, at its place in the line.
+parser.inline.ruler.at("html_inline", record_comment)
+parser.inline.ruler.at("image", record_image)
+for number, line in enumerate(lines):
+    if not re.match(r"#{1,}[ \t]+", line):
+        continue
+    env = {"comment_ranges": set(), "comment_offset": 0}
+    parser.parseInline(line, env)
+    for start, end in sorted(env["comment_ranges"], reverse=True):
+        line = line[:start] + line[end:]
+    lines[number] = line
 
 
 fences = Fences()
-pending = None  # prose before a still-open comment, joined to the text after its "-->"
-for n, raw in enumerate(lines):
-    if pending is not None:
-        end = raw.find("-->")
-        if end < 0:
-            continue
-        line, pending = pending + raw[end + 3:], None
-    elif fences.inside:
+for raw in lines:
+    if fences.inside:
         fences.feed(raw)  # a closing marker, or code: either way not a heading
         continue
-    elif fences.feed(raw):
-        continue  # an opening marker; its info string is not scanned for comments
-    else:
-        line = raw
-    line, pending = strip_comments(line, n)
-    if pending is not None or fences.feed(line):
-        continue
+    if fences.feed(raw):
+        continue  # an opening marker
+    line = raw
     m = re.match(r"#{1,}[ \t]+(.*)$", line)
     if not m:
         continue
