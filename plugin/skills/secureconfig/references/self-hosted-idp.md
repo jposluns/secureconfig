@@ -109,7 +109,7 @@ location / {
 }
 ```
 
-This is a fragment for the public hostname's existing `server` block, not a replacement for it. Two different things happen on two different hostnames and it is worth being precise about which. The console's API calls go to the admin hostname, because Keycloak states that the "Administration Console implicitly accesses the API using the URL as specified by the `hostname-admin` option". By this guide's reading, its LOGIN does not: Keycloak builds the console's authentication URL from the frontend base URL, so the browser is sent to `id.example.com/realms/master/` to authenticate no matter where the console itself is served. The hostname page as served on 2026-11-05, before 26.8.2 was published, does not say so, so this reading is not established at 26.8.2; step 6 of the Verify section shows where your own console sends the browser. That is why the rule above restricts that path by source address rather than refusing it, and why an earlier version of this guide that refused it outright would have locked out every administrator including the one who applied it. A denied source gets a 403 from nginx rather than a 404, which is what step 5 of the Verify section looks for; if you see a 404 there, the path is being refused outright rather than restricted, and your administrators are locked out along with everyone else.
+This is a fragment for the public hostname's existing `server` block, not a replacement for it. Two different things happen on two different hostnames and it is worth being precise about which. The console's API calls go to the admin hostname, because Keycloak states that the "Administration Console implicitly accesses the API using the URL as specified by the `hostname-admin` option". By this guide's reading, its LOGIN does not: Keycloak builds the console's authentication URL from the frontend base URL, so the browser is sent to `id.example.com/realms/master/` to authenticate no matter where the console itself is served. The hostname page as served on 2026-11-05, before 26.8.2 was published, does not say so, so this reading is not established at 26.8.2; step 6 of the Verify section shows where your own console sends the browser. That is why the rule above restricts that path by source address rather than refusing it: refusing it outright would lock out every administrator, including the one who applied it. A denied source gets a 403 from nginx rather than a 404, which is what step 5 of the Verify section looks for; if you see a 404 there, the path is being refused outright rather than restricted, and your administrators are locked out along with everyone else.
 
 The admin hostname is a separate `server` block on `id-admin.internal`, reached over a tailnet or an SSH forward per [admin-uis.md](admin-uis.md), and it must proxy `/admin/`, `/resources/` and `/.well-known/`. Add `/js/` as well if you run a version whose console still loads its adapter from there; whether the 26.8.2 console does is not established. Step 6 of the Verify section is the test, and it checks that administrator login still WORKS rather than that something is closed.
 
@@ -704,7 +704,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-05",
   "documentation_checked": "2026-09",
-  "body_sha256": "390439536540d448ff88300d9ce377643c7d635a2e366a5c2c9c79776db7e167",
+  "body_sha256": "812f594739343967fd72e332d11d594c8f5056dcb8b86bf0a1274ddf5210d1c3",
   "components": {
     "keycloak-admin-cli": {
       "name": "Keycloak Admin CLI",
