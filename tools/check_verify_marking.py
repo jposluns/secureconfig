@@ -639,7 +639,8 @@ def gate_parser(*, required=False):
     try:
         pins = parser_lock_pins(lock)
     except ParserLockError as exc:
-        # A plain ValueError with the same message, as callers report its type name.
+        # A plain ValueError with the same message, as callers report its type name. `from None`
+        # keeps the lock error as __context__ but hides it from a printed traceback.
         raise ValueError(str(exc)) from None
     problem = None
     if find_spec("markdown_it") is None:
