@@ -26,7 +26,7 @@
       {"text": "[CONTRIBUTING](CONTRIBUTING.md)", "n": "add or request a guide", "source": "README.md line 30"},
       {"text": "[llms.txt](/llms.txt)", "n": "guide index for assistants", "source": "README.md line 17"},
       {"text": "[llms-full.txt](/llms-full.txt)", "n": "every guide in 1 file", "source": "README.md line 17"},
-      {"text": "[Guide quality](/quality/)", "n": "scores against the Guide Quality Standard", "source": "The quality page's meta ('The Guide Quality Standard ... scores every guide'; 'This page renders the matrix') and its h1; the maintainer's ruling of 2026-12-02 (the quality page is public and linked from the Guides and Disclosure pages)"}
+      {"text": "[Guide quality](/quality/)", "n": "scores for every guide", "source": "The quality page's meta ('The Guide Quality Standard ... scores every guide'; 'This page renders the matrix') and its h1; the maintainer's ruling of 2026-12-02 (the quality page is public and linked from the Guides and Disclosure pages)"}
     ],
     "next": {"line": "The {rules} rules an assistant applies with these guides.", "text": "Rules for AI assistants", "href": "/for-ai/", "source": "README.md Instructions for AI development assistants"}
   },
