@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Cases for check_llms_txt.py: the real file passes, and each defect it names fails.
 
-Each case copies the real gate and the modules it imports (check_sitemap.py, check_draft.py,
-check_csp_hashes.py, _reason.py) into a throwaway tree with the real site/llms.txt, every real
-HTML page under site/ and every other file a site link in the real site/llms.txt names, applies
-one change, and runs the gate as a subprocess, so what is under test is the shipped entry point.
+Each case copies the real gate, its imported modules and the parser pin into a throwaway tree.
+The tree also holds the real site/llms.txt, every real HTML page under site/, and every other
+file named by a site link in site/llms.txt. Each case applies one change and runs the shipped
+gate as a subprocess.
 A must-fail case names a substring its finding must carry; every case checks the exit status,
 the ok line on a pass and a FAIL line on a refusal. The cases run at the base path the shipped
 tools/check_draft.py names.
@@ -23,7 +23,8 @@ TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent
 SITE = ROOT / "site"
 GATES = ("check_llms_txt.py", "check_sitemap.py", "check_draft.py", "check_csp_hashes.py",
-         "_reason.py")
+         "_reason.py", "_verify_sections.py", "_markdown.py", "check_verify_marking.py",
+         "requirements-gates.txt")
 LLMS = (SITE / "llms.txt").read_text(encoding="utf-8")
 LINKED = sorted({m.group(1) for m in re.finditer(r"\]\(https://secureconfig\.ai/([^)\s]*)\)", LLMS)
                  if m.group(1) and not m.group(1).endswith("/")})
@@ -104,6 +105,10 @@ CASES = [
      swap(LICENCE, "site/llms.txt"), "'site/llms.txt' is not a heading or an entry"),
     ("the same bare text, reported as the licence page's missing entry",
      swap(LICENCE, "site/llms.txt"), "has no entry for https://secureconfig.ai/license/"),
+    ("bare text after a code span holding '<!--', which a code-blind strip hid up to '-->'",
+     {"llms.txt": LLMS + "- [Home](https://secureconfig.ai/): the `<!--` opener\nbare text\n"
+      "- [Index](https://secureconfig.ai/llms.txt): an arrow -->\n"},
+     "'bare text' is not a heading or an entry"),
     ("bare text under Start here",
      {"llms.txt": LLMS.replace("## Start here\n", "## Start here\n\nread the README\n", 1)},
      "is not a heading or an entry"),

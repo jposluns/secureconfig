@@ -134,7 +134,7 @@ def whole_comment(raw):
     return bool(ends) and min(ends) == len(text) - 3
 
 
-def blank_comment_blocks(text, parser, name, first_line=1, error=RawHtml):
+def blank_comment_blocks(text, parser, name, first_line=1, error=RawHtml, keep=False):
     """text's lines, with each whole HTML comment block blanked, as parser reads text.
 
     parser is the pinned CommonMark parser, gate_parser(required=True) in
@@ -149,7 +149,11 @@ def blank_comment_blocks(text, parser, name, first_line=1, error=RawHtml):
     exactly the source lines the parser maps it to, after confirming that those lines, joined, are
     the token's text, or error is raised. "\\r\\n" and "\\r" are read as "\\n" and NUL as U+FFFD,
     as the parser reads them. name is the file's name in error's message, and first_line is the
-    file's line number of text's first line.
+    file's line number of text's first line. With keep, for a reader such as the local-links
+    heading gate whose files hold HTML anchors, nothing is raised, so a file the default mode
+    refuses is still read. Every HTML block is blanked whole, at any nesting level and whether or
+    not it is a whole comment, since the parser reads no Markdown in it, and inline HTML is kept
+    as it stands. The keep mode is a different policy from the default, not an equivalent of it.
     """
     # The parser reads "\r\n" and "\r" as "\n" and NUL as U+FFFD before it parses, so the same is
     # done here, and its line numbers and token text then match these lines.
@@ -158,6 +162,11 @@ def blank_comment_blocks(text, parser, name, first_line=1, error=RawHtml):
 
     def walk(tokens, block):
         for token in tokens:
+            if keep and token.type in ("html_block", "html_inline"):
+                if token.type == "html_block":
+                    start, end = token.map
+                    lines[start:end] = [""] * (end - start)
+                continue
             if token.type == "html_inline" or (token.type == "html_block" and (
                     token.level != 0 or not whole_comment(token.content))):
                 # An inline token's map is its block's lines, and a table cell's is its row's.
