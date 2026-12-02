@@ -35,15 +35,19 @@ UTF-8, with every HTML comment (`<!--` to the next `-->`, across lines) blanked 
     (noindex() of the same gate), which is the page list the sitemap gate holds
     site/sitemap.xml to. The site's home page, `https://secureconfig.ai/`, is the one page
     that needs no entry: site/llms.txt is that site's own index, served at its root, and its
-    TITLE heading names it. It may still have one entry, and never two.
+    TITLE heading names it. It may still have one entry, and never two;
+  - no URL is listed twice, whether a page, a site file or a repository link. URLs are
+    compared as written, as the page entries above are, and a finding names every line.
 
 THE BASE PATH comes from tools/check_sitemap.py, which imports it from tools/check_draft.py, so
 while the site is staged a page under the draft tree is not a live page here either.
 
 WHAT IT DOES NOT CHECK: that a repository link names a file in the repository (the
 guide-wiring and guide-categories sections of tools/run_all_checks.sh check guide links), that
-a site link is a page that wants indexing, how a crawler or an assistant reads the file, or
-the wording of a title or description. It reads no network and no git history.
+a site link is a page that wants indexing, that two different URLs name different files (a
+raw link and a `blob/main/` link to one file are two URLs), how a crawler or an assistant
+reads the file, or the wording of a title or description. It reads no network and no git
+history.
 
 Exit 0 with one ok line, or 1 with one FAIL line per finding.
 """
@@ -123,13 +127,13 @@ def check(root):
 
     listed = {}
     for number, url, path in found:
-        if path is None:
-            continue
-        if path.rsplit("/", 1)[-1] == "index.html":
+        if path is not None and path.rsplit("/", 1)[-1] == "index.html":
             findings.append(f"{LLMS}:{number}: {url!r} names a folder page by its file; link "
                             f"{ORIGIN}{path[:-len('index.html')]} instead")
             continue
         listed.setdefault(url, []).append(number)
+        if path is None:
+            continue
         page = SITE / path.strip("/") / "index.html" if path.endswith("/") else SITE / path[1:]
         reason = regular(root, page)
         if reason:
@@ -145,11 +149,11 @@ def check(root):
             continue
         rel = page.parent.relative_to(SITE).as_posix()
         loc = f"{ORIGIN}/" if rel == "." else f"{ORIGIN}/{rel}/"
-        lines = listed.get(loc, [])
-        if not lines and rel != ".":
+        if loc not in listed and rel != ".":
             findings.append(f"{page} is an indexable live page, and {LLMS} has no entry for {loc}")
-        elif len(lines) > 1:
-            findings.append(f"{LLMS} lists {loc} {len(lines)} times, at lines "
+    for url, lines in listed.items():
+        if len(lines) > 1:
+            findings.append(f"{LLMS} lists {url} {len(lines)} times, at lines "
                             f"{', '.join(map(str, lines))}; list it once")
     return findings, len(found)
 
@@ -161,8 +165,8 @@ def main() -> int:
         for finding in findings:
             print(f"  FAIL  {finding}")
         return 1
-    print(f"  ok    {LLMS} holds {count} well-formed entries, and every indexable live page but "
-          f"the home page has exactly one, the home page at most one")
+    print(f"  ok    {LLMS} holds {count} well-formed entries with no URL listed twice, and every "
+          f"indexable live page but the home page has exactly one, the home page at most one")
     return 0
 
 

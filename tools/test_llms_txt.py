@@ -33,6 +33,12 @@ REAL.update({name: (SITE / name).read_bytes() for name in LINKED + ["llms.txt"]}
 
 LICENCE = next(ln for ln in LLMS.split("\n") if "(https://secureconfig.ai/license/)" in ln)
 CHECKLIST = next(ln for ln in LLMS.split("\n") if "(https://secureconfig.ai/checklist/)" in ln)
+REPOSITORY = next(ln for ln in LLMS.split("\n")
+                  if "(https://github.com/jposluns/secureconfig)" in ln)
+README = next(ln for ln in LLMS.split("\n")
+              if "(https://raw.githubusercontent.com/jposluns/secureconfig/main/README.md)" in ln)
+CHAT = next(ln for ln in LLMS.split("\n")
+            if "(https://secureconfig.ai/secureconfig-instructions.md)" in ln)
 INDEXABLE = b'<!doctype html>\n<meta charset="utf-8">\n<title>t</title>\n'
 HIDDEN = b'<!doctype html>\n<meta charset="utf-8">\n<meta name="robots" content="noindex">\n'
 PAGES = sorted(name[:-len("index.html")] for name in REAL
@@ -50,6 +56,14 @@ def swap(old, new):
     if LLMS.count(old + "\n") != 1:
         raise ValueError(f"{old!r} is not one whole line of site/llms.txt")
     return {"llms.txt": LLMS.replace(old + "\n", new + "\n" if new is not None else "", 1)}
+
+
+def twice(text, url):
+    """`text` as site/llms.txt, and the finding naming the two lines whose entry links `url`."""
+    lines = [n for n, ln in enumerate(text.split("\n"), 1) if f"]({url})" in ln]
+    if len(lines) != 2:
+        raise ValueError(f"{url!r} is not linked by exactly two lines")
+    return {"llms.txt": text}, f"lists {url} 2 times, at lines {lines[0]}, {lines[1]};"
 
 
 def run(files=None):
@@ -128,6 +142,29 @@ CASES = [
      "has no entry for https://secureconfig.ai/extra/"),
     ("a page listed twice", {"llms.txt": LLMS + CHECKLIST + "\n"},
      "lists https://secureconfig.ai/checklist/ 2 times"),
+    ("a page listed twice under another title and section, naming both lines",
+     *twice(LLMS.replace("## Start here\n", "## Start here\n\n- [Checks]"
+                         "(https://secureconfig.ai/checklist/): the checks\n", 1),
+            "https://secureconfig.ai/checklist/")),
+    ("the repository link listed twice",
+     *twice(LLMS + REPOSITORY + "\n", "https://github.com/jposluns/secureconfig")),
+    ("a raw repository file link listed twice",
+     *twice(LLMS + README + "\n",
+            "https://raw.githubusercontent.com/jposluns/secureconfig/main/README.md")),
+    ("a site file link listed twice",
+     *twice(LLMS + CHAT + "\n", "https://secureconfig.ai/secureconfig-instructions.md")),
+    ("a repository blob link listed twice",
+     *twice(LLMS + "- [R](https://github.com/jposluns/secureconfig/blob/main/README.md)\n" * 2,
+            "https://github.com/jposluns/secureconfig/blob/main/README.md")),
+    ("a noindex folder page listed twice",
+     {"extra/index.html": HIDDEN,
+      "llms.txt": LLMS + "- [Extra](https://secureconfig.ai/extra/): hidden\n" * 2},
+     "lists https://secureconfig.ai/extra/ 2 times"),
+    ("new repository, blob and site file links whose URLs no other entry has",
+     {"llms.txt": LLMS + "- [Changelog](https://raw.githubusercontent.com/jposluns/secureconfig"
+      "/main/CHANGELOG.md)\n"
+      + "- [README](https://github.com/jposluns/secureconfig/blob/main/README.md): rendered\n"
+      + "- [Index](https://secureconfig.ai/llms.txt): this file\n"}, None),
     ("the home page listed once", {"llms.txt": LLMS + "- [Home](https://secureconfig.ai/)\n"},
      None),
     ("the home page listed twice",
