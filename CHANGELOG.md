@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-02
 
+- `tools/test_sitemap_lastmod.py` again tests a live page that the sitemap lists after the page's own commit, with a stale lastmod. The gate must date it by the page's commit, not the sitemap's. This restores, on a live page, the dated coverage that #1247 dropped when it made the /draft/ case a refusal (#1556)
 - Wording fixes in TODO.md and DONE.md, `scripts/card/TAGS.md` titles that match `scripts/build-site.py` and a rewrapped `tools/run_all_checks.sh` header comment close or narrow 6 LOW rows. The rewrap narrows the `--sections` comment row to line width; its comment-wording part stays open (#1554)
 - low-code-builders.md moves its Appsmith citations from v2.4.1 to v2.7.2, the newest release, and rekeys each changed source ID. The restricted-host filter now also covers SMTP datasource sends and S3 and DynamoDB custom endpoints, and the login limit's username key ignores letter case. The demonstrated sample-token run keeps its v2.4.1 component, and the login-limit check's redirect note follows the v2.7.2 failure handler (#1553)
 - `tools/check_llms_txt.py` now refuses any entry URL that `site/llms.txt` lists twice, not only page URLs, and names every line that lists it. New self-test cases repeat the repository link, a raw file link, a site file link and a page, and add distinct links that pass. URLs are compared as written, so a raw link and a `blob/main/` link to one file both still pass (#1552)
