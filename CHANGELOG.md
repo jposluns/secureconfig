@@ -23,6 +23,10 @@ Each new or changed bullet has at most 3 sentences of at most 25 words each, as
 `VERSION` holds. Older bullets are rewritten to that rule in batches. The detail a rewrite
 drops is not archived; it stays in git history and pull request bodies.
 
+## 2026-12-02
+
+- traefik.md and docker.md move their Traefik citations from v3.7.20 to v3.8.0, the newest 3.8 release, and rekey each changed source ID. The cited BasicAuth, forwardAuth and ACME storage code is unchanged. A new traefik.md sentence says that setting the v3.8 `disableRequestBuffer` option to true stops enforcing `maxRequestBodyBytes`, citing the v3.8 buffering page (#1548)
+
 ## 2026-12-01
 
 - caddy.md's size check now says that at Caddy v2.11.9, `request_body` runs before `basic_auth` and returns 413 for a declared oversize Content-Length. So an 11M probe with a declared length gets 413 without credentials too, not 401. The Verify comment and the `verify-size` claim say so, the 11M message drops the late-read reason, and a v2.11.9 Sources item is added (#1545)
