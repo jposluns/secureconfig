@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-02
 
+- `tools/test_sitemap_lastmod.py` again tests a live page that the sitemap lists after the page's own commit, with a stale lastmod. The gate must date it by the page's commit, not the sitemap's. This restores, on a live page, the dated coverage that #1247 dropped when it made the /draft/ case a refusal (#1556)
 - DONE 1.442 credits its v3.14.9 comparison to #1249, and DONE 1.414 dates its module hash recomputation to the pack's fetch. TODO 1.445 cites `ssl.rst` lines 2116 to 2119, and `tools/check_security_txt.py` counts six project sites as of 2026-11-03. `tools/check_verify_marking.py` says what `from None` hides, and `tools/test_pages_build.py` adds an `__import__("")` case (#1555)
 - Wording fixes in TODO.md and DONE.md, `scripts/card/TAGS.md` titles that match `scripts/build-site.py` and a rewrapped `tools/run_all_checks.sh` header comment close or narrow 6 LOW rows. The rewrap narrows the `--sections` comment row to line width; its comment-wording part stays open (#1554)
 - low-code-builders.md moves its Appsmith citations from v2.4.1 to v2.7.2, the newest release, and rekeys each changed source ID. The restricted-host filter now also covers SMTP datasource sends and S3 and DynamoDB custom endpoints, and the login limit's username key ignores letter case. The demonstrated sample-token run keeps its v2.4.1 component, and the login-limit check's redirect note follows the v2.7.2 failure handler (#1553)

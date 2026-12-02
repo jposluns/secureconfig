@@ -19,9 +19,11 @@ under draft/ (the live site carries no /draft/ page, baseline SPECIFICATION sect
 where the sitemap lists the 7 indexable folder pages (INDEXABLE in check_draft.py), each dated by
 its own file. One case adds a /draft/ loc with a stale lastmod, and a committed page at
 site/draft/index.html, to that sitemap: check_sitemap.page_of refuses the loc by its first segment
-at any base, so this gate does not date it. check_sitemap.py also runs on 3 fixtures: it accepts
-the stale one, so the staleness is caught only by this gate; it accepts the promoted one, so that
-sitemap is one the site could ship; and it refuses the one listing /draft/.
+at any base, so this gate does not date it. Another lists a live promoted page, with a stale
+lastmod, in a commit after the page's own: this gate dates it by the page's commit, not that one.
+check_sitemap.py also runs on 3 fixtures: it accepts the stale one, so the staleness is caught only
+by this gate; it accepts the promoted one, so that sitemap is one the site could ship; and it
+refuses the one listing /draft/.
 """
 import os
 import re
@@ -292,8 +294,8 @@ def staged_draft_listed(tmp):
 def promote(tmp, lastmod=lambda loc: "2026-10-08"):
     """Base /: on 2026-10-08 the draft is removed and the promoted build is written at the root.
 
-    The sitemap lists the build's 7 indexable folder pages, `lastmod(loc path)` each; the root
-    build writes no page under draft/. Returns the repo.
+    The sitemap lists the build's 7 indexable folder pages, `lastmod(loc path)` each, and leaves
+    out a page whose lastmod is None; the root build writes no page under draft/. Returns the repo.
     """
     repo = staged_repo(tmp)
     repo.git("rm", "-r", "-q", "site/draft", "site/index.html")
@@ -303,7 +305,7 @@ def promote(tmp, lastmod=lambda loc: "2026-10-08"):
     assert sorted(folders) == sorted(INDEXABLE), pages
     paths = ["/" + p[:-len("index.html")] for p in folders]
     repo.commit("2026-10-08T12:00:00+00:00",
-                {"site/sitemap.xml": sitemap(*((p, lastmod(p)) for p in paths))})
+                {"site/sitemap.xml": sitemap(*((p, lastmod(p)) for p in paths if lastmod(p)))})
     return repo
 
 
@@ -333,6 +335,19 @@ def promoted_subpage_current(tmp):
     repo.commit("2026-10-10T12:00:00+00:00", {
         "site/guides/index.html": path.read_text(encoding="utf-8") + "\n",
         "site/sitemap.xml": text.replace(old, old.replace("2026-10-08", "2026-10-10"))})
+    return repo.root
+
+
+def promoted_listed_later(tmp):
+    # The promotion commits the live guides page on 2026-10-08 but leaves its loc out; a commit
+    # on 2026-10-09 lists it with a stale lastmod. The page's own commit dates it, not that one.
+    repo = promote(tmp, lambda p: None if p == "/guides/" else "2026-10-08")
+    text = (repo.root / "site" / "sitemap.xml").read_text(encoding="utf-8")
+    assert "/guides/</loc>" not in text and text.count("</urlset>") == 1, text
+    entry = ("  <url>\n    <loc>https://secureconfig.ai/guides/</loc>\n"
+             "    <lastmod>2026-10-06</lastmod>\n  </url>\n")
+    repo.commit("2026-10-09T12:00:00+00:00",
+                {"site/sitemap.xml": text.replace("</urlset>\n", entry + "</urlset>\n")})
     return repo.root
 
 
@@ -400,6 +415,10 @@ CASES = [
       "set the lastmod of https://secureconfig.ai/guides/ to 2026-10-10")),
     ("base /: a promoted subpage edited later, with its lastmod", promoted_subpage_current, "/",
      0, ()),
+    ("base /: a live page listed after its own commit, stale, is dated by the page",
+     promoted_listed_later, "/", 1,
+     ("site/guides/index.html last changed", "on 2026-10-08", "its lastmod is '2026-10-06'",
+      "set the lastmod of https://secureconfig.ai/guides/ to 2026-10-08")),
     ("base /: a /draft/ loc is refused, not dated, even with a page under site/draft/",
      promoted_draft_loc, "/", 1,
      ("is a /draft/ page; the live site carries no /draft/ page", "cannot be dated")),
