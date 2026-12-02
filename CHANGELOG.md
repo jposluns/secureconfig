@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-02
 
+- The licence page, the disclosure page and `site/llms.txt` now state only the site's own licence and link the site template's own licence and notice. The Guides and Disclosure pages link the quality page, which shows unscored cells as not scored; `tools/guide_quality.tsv` and the gates reading it keep `?`. README.md, the site source and seven guides drop pending-work wording, backlog row and TODO.md pointers, and earlier-version mentions; DECISIONS.md records the owner's rulings (#1549)
 - The licence and disclosure pages now link `NOTICE.md`, and the generated instructions and `llms-full.txt` headers name it. README.md, CONTRIBUTING.md, SECURITY.md, CLAUDE.md, AGENTS.md, `.aiqt/PIN`, `site/llms.txt` and the site's licence text now state only the current licences. The licence page's note now uses the wording the owner chose on 2026-12-01 (#1547)
 
 ## 2026-12-01

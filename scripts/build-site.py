@@ -270,7 +270,7 @@ CONTENT_SCHEMA = {
                                 "evidence": [(str, str)]}],
                    "browser": TEXT, "security": TEXT, "next": NEXT},
     "license": {"description": TEXT, "meta": TEXT, "scope": TEXT, "parts": [TEXT],
-                "apache": [Either("list", {"list": [str]}, TEXT)], "ofl": [TEXT],
+                "apache": [Either("list", {"list": [str]}, TEXT)],
                 "governs": TEXT, "note": TEXT, "next": NEXT},
     "notfound": {"lead": TEXT, "next": NEXT},
     "advisory_n8n": {**{key: TEXT for key in ("label", "h1", "status", "intro", "report_summary",
@@ -496,6 +496,14 @@ def esc(text):
 
 def attr(text):
     return html.escape(text, quote=True)
+
+
+def quality_cell(cell):
+    """A quality matrix cell as the page shows it: each `?` segment (a criterion not scored)
+    reads "not scored", so `?` is "not scored" and `?(B1)` is "not scored(B1)", by the owner's
+    ruling of 2026-12-01. tools/guide_quality.tsv and the gates that read it keep `?`."""
+    return " ".join("not scored" + seg[1:] if seg.startswith("?") else seg
+                    for seg in cell.split(" "))
 
 
 class Builder:
@@ -935,11 +943,9 @@ class Builder:
                 summary.append("<ul>" + "".join(f"<li>{self.inline(x)}</li>" for x in p["list"]) + "</ul>")
             else:
                 summary.append(f"<p>{self.inline(p['text'])}</p>")
-        summary.append("<h3>The fonts under the SIL Open Font License</h3>")
-        summary += [f"<p>{self.inline(p['text'])}</p>" for p in lic["ofl"]]
         body = [f'<p class="meta">{self.inline(lic["meta"]["text"])}</p>',
                 '<p class="lbl blk">The licence</p>', f'<p>{self.inline(lic["scope"]["text"])}</p>',
-                '<p class="lbl sec">Parts</p>', "<h2>Parts under their own terms</h2>",
+                '<p class="lbl sec">Parts</p>', "<h2>Parts with their own notices</h2>",
                 f"<ul>{parts}</ul>", '<p class="lbl sec">In plain language</p>', "<h2>What you may do</h2>",
                 "".join(summary), f'<p>{esc(lic["governs"]["text"])}</p>',
                 '<p class="lbl accent blk">Note</p>',
@@ -1051,7 +1057,7 @@ class Builder:
         trs = []
         for guide, gtype, cells, verdict in rows:
             tds = (f'<td><code>{esc(guide)}</code></td><td>{esc(gtype)}</td>'
-                   + "".join(f"<td>{esc(c)}</td>" for c in cells)
+                   + "".join(f"<td>{esc(quality_cell(c))}</td>" for c in cells)
                    + f"<td>{esc(verdict)}</td>")
             trs.append(f"<tr>{tds}</tr>")
         table = (f'<div class="wide"><div class="tablewrap" tabindex="0"><table><caption class="vh">'
