@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-02
 
+- open-webui.md section 5 now states what `ENABLE_PLUGINS=false` turns off at v0.13.5: Tools, Functions, OpenAPI and MCP tool servers, and terminals. Built-in tools other than `create_tool`, and the handlers that save Tool and Function code, do not check it. The plugin-scope claim, the Plugin execution Verify row and twelve new v0.13.5 Sources items follow (#1562)
 - New guide `nextcloud.md` covers Nextcloud Server 35: the installer exposure window, trusted domains, proxy and TLS settings, data directory protection and brute-force protection. It also covers enforced two-factor, app passwords, link-share enforcement and the local-address request guard, and is wired into the indexes, bundles and export list (#1551)
 - n8n.md moves its n8n citations from n8n@2.47.2 to the n8n@2.50.6 tag, the newest 2.x release, with new line ranges and source IDs. At 2.50.6 `getBinaryDataBuffer` adds an access check, `startRunnerTask` calls a code-execution backend and the Git node sets a third git variable (#1561)
 - `CONTRIBUTING.md` now says a source pack keeps its first recorded name, `qa-` prefix or not, and a lookup matches both forms without folding them. DECISIONS.md records the unattended vote, which chose to keep each recorded name and to use one stated form for new packs. The vote did not name that form; a new pack's name has no prefix, which this change chose, for the maintainer's review (#1560)
