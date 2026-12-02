@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-02
 
+- A new gate, `tools/check_llms_txt.py`, requires each `site/llms.txt` line to be a heading or a well-formed entry. It also requires one entry per indexable page except the home page, which the file itself indexes. A combined apply had turned the Licence entry into bare text unseen, and `tools/test_llms_txt.py` now records that case (#1550)
 - The licence and disclosure pages now link `NOTICE.md`, and the generated instructions and `llms-full.txt` headers name it. README.md, CONTRIBUTING.md, SECURITY.md, CLAUDE.md, AGENTS.md, `.aiqt/PIN`, `site/llms.txt` and the site's licence text now state only the current licences. The licence page's note now uses the wording the owner chose on 2026-12-01 (#1547)
 
 ## 2026-12-01

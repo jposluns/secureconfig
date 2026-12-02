@@ -1493,6 +1493,27 @@ else
   printf '%s\n' "$cat_diff" | sed 's/^/          /'
 fi
 
+# section: llms-txt
+echo "== every line of site/llms.txt is a heading or a well-formed entry, and it lists every live page =="
+# A combined apply turned the Licence entry into the bare text 'site/llms.txt' (#1549 QA HIGH-1),
+# and the two sections above passed: guide-wiring only greps for each guide's link, and
+# guide-categories only reads the '- [guide](' rows. tools/check_llms_txt.py holds every other line
+# to a heading or a '- [Title](URL)' entry with an optional ': description', each URL a
+# secureconfig.ai page or file or a link into the repository on main, and requires one entry for
+# each indexable live page that tools/check_sitemap.py finds, the home page excepted. The
+# self-test runs first, so what runs against the file is the shipped gate.
+for llms_txt_check in test_llms_txt.py check_llms_txt.py; do
+  if llms_txt=$(python3 -I -B "tools/$llms_txt_check" 2>&1); then
+    printf '%s\n' "$llms_txt"
+    if grep -q '^  FAIL  ' <<< "$llms_txt" || ! grep -q '^  ok    ' <<< "$llms_txt"; then
+      bad "$llms_txt_check exited 0 without a clean ok result"
+    fi
+  else
+    printf '%s\n' "$llms_txt"
+    bad "$llms_txt_check failed"
+  fi
+done
+
 # section: guide-counts
 echo "== README's stated guide and category counts match the corpus =="
 # README.md's "## What this is" section states the corpus size in prose ("that is N guides across

@@ -78,7 +78,7 @@ MARKDOWN = ("bare-urls", "verify-tls", "guard-conventions", "unfiltered-ss", "li
 # The generated site and what checks or builds it, site/llms.txt and site/llms-full.txt included.
 SITE = ("copy-buttons", "baseline-pin", "palette", "overflow", "site-build", "install-blocks",
         "site-draft", "pages-build", "site-csp", "security-txt", "sitemap", "guide-wiring", "guide-categories",
-        "llms-full", "generated-committed", "prose-conventions", "aiqt-baseline")
+        "llms-txt", "llms-full", "generated-committed", "prose-conventions", "aiqt-baseline")
 # The only name endings, in any case, that make a file under site/ or site-src/ content.
 SITE_CONTENT = (".html", ".css", ".json", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".ico",
                 ".woff2", ".txt", ".xml")

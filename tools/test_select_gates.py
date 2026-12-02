@@ -66,8 +66,8 @@ RECORDS = ("CHANGELOG.md", "TODO.md", "DONE.md", "DECISIONS.md", "PENDING-DECISI
 ANY = ("secrets", "local-links", "llms-full-links", "export-lists")
 SITE = ("copy-buttons", "baseline-pin", "palette", "overflow", "site-build", "install-blocks",
         "site-draft", "pages-build", "site-csp", "security-txt", "sitemap", "guide-wiring", "guide-categories",
-        "llms-full", "plugin", "instructions", "generated-committed", "prose-conventions",
-        "aiqt-baseline") + ANY
+        "llms-txt", "llms-full", "plugin", "instructions", "generated-committed",
+        "prose-conventions", "aiqt-baseline") + ANY
 MARKDOWN = ("bare-urls", "verify-tls", "guard-conventions", "unfiltered-ss", "listener-scheme",
             "prose-conventions", "shell-blocks", "bracket-ranges", "pinned-citations",
             "placeholders", "aiqt-baseline") + ANY
