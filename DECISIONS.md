@@ -17,13 +17,14 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
 
 ## Rulings
 
-- **Maintainer ruling of 2026-12-02 that the quality page is public and linked from the Guides and Disclosure pages (#1547).**
+- **Maintainer ruling of 2026-12-02 that the quality page is public and linked from the Guides and Disclosure pages (#1549).**
   The maintainer gave this ruling on 2026-12-02, choosing "(a) link it". No reasoning was recorded beyond those
   words. The site's quality page is treated as a public page, and the Guides and Disclosure pages link to it.
+  - Indexing. The maintainer then ruled on 2026-12-02, choosing "(b) keep noindex". No reasoning was recorded beyond those words. The quality page is linked for visitors and is not indexed.
   - Effect. This entry records the ruling; the pull request that adds the links records what it changed.
   - Revert. The revert path is a later maintainer ruling that replaces this one.
 
-- **Maintainer rulings of 2026-12-01 and 2026-12-02 that the licence page names only the site's own licence, and how far that reaches (#1547).**
+- **Maintainer rulings of 2026-12-01 and 2026-12-02 that the licence page names only the site's own licence, and how far that reaches (#1549).**
   The maintainer gave the first ruling on 2026-12-01, choosing "A: all sites". No reasoning was recorded beyond
   those words. Every site's licence page names only that site's own licence, with its credits and the callout
   recorded in the 2026-12-01 entry below. The shared site template's own terms are not restated on a site's
@@ -36,21 +37,21 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
     what it changed.
   - Revert. The revert path is a later maintainer ruling that replaces these.
 
-- **Maintainer ruling of 2026-12-01 moving `traefik.md` and `docker.md` to Traefik 3.8 now (#1547).**
+- **Maintainer ruling of 2026-12-01 moving `traefik.md` and `docker.md` to Traefik 3.8 now (#1549).**
   The maintainer gave this ruling on 2026-12-01, choosing "(b) move to 3.8 now". When the cost was raised, the
   maintainer kept that choice. No reasoning was recorded beyond those words. `traefik.md` and `docker.md` move
-  their Traefik citations to Traefik 3.8 now, with a full re-review of every cited range and behaviour.
+  to Traefik 3.8 now, with a full re-review of every cited range and behaviour.
   - Effect. This entry records the ruling; the pull request that moves the two guides records what it changed.
   - Revert. The revert path is a later maintainer ruling that replaces this one.
 
-- **Maintainer ruling of 2026-12-01 that the quality page's unscored cells read "not scored" (#1547).**
+- **Maintainer ruling of 2026-12-01 that the quality page's unscored cells read "not scored" (#1549).**
   The maintainer gave this ruling on 2026-12-01, choosing "(b) not scored". No reasoning was recorded beyond
   those words. A quality page cell shown as `?` reads "not scored", without "yet". The same holds for any other
   "not yet ..." cell or label on the site's own pages: it states the plain state, without "yet".
   - Effect. This entry records the ruling; the pull request that changes the cells records what it changed.
   - Revert. The revert path is a later maintainer ruling that replaces this one.
 
-- **Maintainer ruling of 2026-12-01 on three rules for every site, with their scope (#1547).**
+- **Maintainer ruling of 2026-12-01 on three rules for every site, with their scope (#1549).**
   The maintainer gave this ruling on 2026-12-01, choosing "A: all sites". No reasoning was recorded beyond those
   words. Three rules apply to every site: no site text refers to an orchestrator, nothing on the site's own pages
   is marked pending, and no site text mentions previous versions. The maintainer then ruled on their scope the
@@ -70,7 +71,7 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
     changed.
   - Revert. The revert path is a later maintainer ruling that replaces this one.
 
-- **Maintainer ruling of 2026-12-01 that public licence text states only the current licences (#1547).**
+- **Maintainer ruling of 2026-12-01 that public licence text states only the current licences (#1549).**
   The maintainer gave this ruling on 2026-12-01. In the maintainer's words: "our fleet standard is to NOT mention
   previous licenses, people can find them if they go looking, but we only note the current licenses." Public
   licence text, such as `README.md`, `NOTICE.md`, the licence page and the site's text files, states only the
@@ -88,14 +89,14 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
     `CHANGELOG.md`'s history entries as they were.
   - Revert. The revert path is a later maintainer ruling that replaces this one.
 
-- **Maintainer ruling of 2026-12-01 on the wording of the licence page's callout (#1547).**
+- **Maintainer ruling of 2026-12-01 on the wording of the licence page's callout (#1549).**
   The maintainer gave this ruling on 2026-12-01, choosing "A: drop public domain or". No reasoning was recorded
   beyond those words. The callout reads exactly:
   "Jeff Posluns prefers to publish openly and releases each project under the licence that best fits it: open source licences for software, and Creative Commons licences for documentation and content."
   - Effect. Pull request #1547 sets the licence page's note in `site-src/content.json` to that sentence.
   - Revert. The revert path is a later maintainer ruling that replaces this one.
 
-- **Maintainer ruling of 2026-12-01 that the `NOTICE.md` link fix lands when its gates pass (#1547).**
+- **Maintainer ruling of 2026-12-01 that the `NOTICE.md` link fix lands when its gates pass (#1549).**
   The maintainer gave this ruling on 2026-12-01, choosing "Yes, land on green". No reasoning was recorded beyond
   those words. The fix of the link and label from `NOTICE` to `NOTICE.md`, with the optional `llms-full.txt`
   wording, lands in one reviewed pull request when its gates pass, with no draft preview.

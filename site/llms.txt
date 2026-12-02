@@ -162,4 +162,4 @@
 - [For humans](https://secureconfig.ai/for-humans/): ready-made tasks to copy and paste into your AI assistant: secure the project, review the AI stack, add single sign-on, and more
 - [Checklist](https://secureconfig.ai/checklist/): the checks to run before reporting completion, each with its command or method, and every result recorded as pass, fail, untested, or not applicable
 - [Disclosure](https://secureconfig.ai/disclosure/): what the project claims, the limit of each claim, and the evidence for both, from how the guides are sourced to what the site loads
-site/llms.txt
+- [Licence](https://secureconfig.ai/license/): published under the Apache License 2.0
