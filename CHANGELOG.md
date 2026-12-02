@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-02
 
+- open-webui.md no longer says signing-key rotation invalidates login tokens at its pinned commit. It now cites v0.13.5 `utils/auth.py` lines 47 and 235 to 244, where one key signs and verifies tokens, and says the pin is unchecked (#1565)
 - open-webui.md section 5 now states what `ENABLE_PLUGINS=false` turns off at v0.13.5: Tools, Functions, OpenAPI and MCP tool servers, and terminals. Built-in tools other than `create_tool`, and the handlers that save Tool and Function code, do not check it. The plugin-scope claim, the Plugin execution Verify row and twelve new v0.13.5 Sources items follow (#1562)
 - New guide `nextcloud.md` covers Nextcloud Server 35: the installer exposure window, trusted domains, proxy and TLS settings, data directory protection and brute-force protection. It also covers enforced two-factor, app passwords, link-share enforcement and the local-address request guard, and is wired into the indexes, bundles and export list (#1551)
 - n8n.md moves its n8n citations from n8n@2.47.2 to the n8n@2.50.6 tag, the newest 2.x release, with new line ranges and source IDs. At 2.50.6 `getBinaryDataBuffer` adds an access check, `startRunnerTask` calls a code-execution backend and the Git node sets a third git variable (#1561)
