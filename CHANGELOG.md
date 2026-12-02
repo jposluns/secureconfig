@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-02
 
+- The licence page gains one credit, linking the template's served `NOTICE.md`, for the template's fonts and its GitHub, LinkedIn and ORCID marks. It names the fonts' SIL Open Font License 1.1 and says the marks are outside the Apache License 2.0 grant. No other template term is restated (#1563)
 - n8n.md moves its n8n citations from n8n@2.47.2 to the n8n@2.50.6 tag, the newest 2.x release, with new line ranges and source IDs. At 2.50.6 `getBinaryDataBuffer` adds an access check, `startRunnerTask` calls a code-execution backend and the Git node sets a third git variable (#1561)
 - `CONTRIBUTING.md` now says a source pack keeps its first recorded name, `qa-` prefix or not, and a lookup matches both forms without folding them. DECISIONS.md records the unattended vote, which chose to keep each recorded name and to use one stated form for new packs. The vote did not name that form; a new pack's name has no prefix, which this change chose, for the maintainer's review (#1560)
 - The guide-wiring, guide-categories and llms-txt gates now blank HTML comments with the guide-counts gate's strict `blank_comment_blocks()`, so a `<!--` in code hides nothing. The local-links gate blanks every HTML block with the new keep mode, then cuts each whole inline comment the parser reads in a heading. `tools/test_guide_index.py` tests the first two gates on fixtures, and `tools/test_llms_txt.py` and `tools/test_version_basis.py` add cases (#1559)
