@@ -63,7 +63,7 @@ mysql.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	8a92ad80be9b41973b064a4f0a18793afed99f6e846
 n8n.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	be4d23db50ef379552471b88d82ba8378090cc003209bb852c6dd38d30a6de90	2026-11-10	tool	current
 nats.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	eed4d03059786fb32a3f7c9108b173dd02d2765ae076c943e196b98435d5b1b3	2026-11-10	tool	current
 neo4j.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	35c44916c38978208779a42d4cbca6970e44d17abc31135923dd173ae2a74f4b	2026-11-10	tool	current
-nextcloud.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	8851123a1ef52f9840fd9e3762cba6294c571bf105d8d53077ceff19f556ee76	2026-12-02	tool	current
+nextcloud.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	3d9a6b40ed6c1b2775223aa3483b97a08e65baf90372905e22f862f2084a4a10	2026-12-02	tool	current
 nextjs.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	5e089ab3ae55262f302c9f4c7686dd65f39525bee6d1d1aeb4dc0d88f2f48652	2026-11-10	tool	current
 nginx.md	S	PARTIAL(M1)	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	f3e01a5282a8f59fad0af7a9705a66c8139b0103ad9387019b49a9ea8738ad55	2026-11-10	tool	current
 nodejs.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	c9b5195c435fb8160ed6615ba4398b36384aef8d66c041ba354996badb3f1902	2026-11-10	tool	current
