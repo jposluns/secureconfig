@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-02
 
+- Wording fixes in TODO.md and DONE.md, `scripts/card/TAGS.md` titles that match `scripts/build-site.py` and a rewrapped `tools/run_all_checks.sh` header comment close or narrow 6 LOW rows. The rewrap narrows the `--sections` comment row to line width; its comment-wording part stays open (#1554)
 - `tools/check_llms_txt.py` now refuses any entry URL that `site/llms.txt` lists twice, not only page URLs, and names every line that lists it. New self-test cases repeat the repository link, a raw file link, a site file link and a page, and add distinct links that pass. URLs are compared as written, so a raw link and a `blob/main/` link to one file both still pass (#1552)
 - A new gate, `tools/check_llms_txt.py`, requires each `site/llms.txt` line to be a heading or a well-formed entry. It also requires one entry per indexable page except the home page, which the file itself indexes. A combined apply had turned the Licence entry into bare text unseen, and `tools/test_llms_txt.py` now records that case (#1550)
 - traefik.md and docker.md move their Traefik citations from v3.7.20 to v3.8.0, the newest 3.8 release, and rekey each changed source ID. The cited BasicAuth, forwardAuth and ACME storage code is unchanged. A new traefik.md sentence says that setting the v3.8 `disableRequestBuffer` option to true stops enforcing `maxRequestBodyBytes`, citing the v3.8 buffering page (#1548)
