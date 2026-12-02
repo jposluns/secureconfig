@@ -2352,6 +2352,24 @@ longer awaits the review that the heading of this section names.
   the merge of this pull request, which a vote never covers. The maintainer's ruling of 2026-11-24 ratifying the proxy
   decision on one copy block per install route (#1389), above, confirms this decision. This entry stays here as the
   record of the vote, and that ruling's entry records the outcome and its revert path.
+- **Proxy decision of 2026-12-02 on how the records name source packs, for the maintainer's later review (#1560).**
+  Decided on 2026-12-02, unattended, while the maintainer was away, by a fleet vote under the unattended decision rule
+  of 2026-10-31 that the first 2026-11-11 entry above states. The question was how to settle a LOW row from the QA
+  review of #1199: the records name some source packs with a `qa-` prefix and most without, and no written rule says
+  which form to use. The row asked for one form in CONTRIBUTING.md and a records pull request that normalizes the
+  names. The outcome is option (a): each pack keeps the name it was first recorded under, and CONTRIBUTING.md gains a
+  rule, which closes the row. Both voting orchestrators chose option (a), and under that rule an option both voters
+  pick is taken. The outcome adds two suggestions made during the vote. First, a new pack's name uses one stated form
+  from now on, so the mix does not grow. Second, a pack id is the recorded name exactly as written, and any lookup
+  matches both forms explicitly rather than folding them, so distinct packs, such as the `qa-p238a` pack of #927 and
+  the `p238a` pack of #928, are never conflated. The record of the vote given to this pull request does not give the
+  time of the vote, the text of the other options or which option was marked as predicted or as best for the
+  project. The vote did not name the form for new packs; this change chose no prefix, the form the newest records
+  use. Its effect, applied in this change: a CONTRIBUTING.md paragraph under "Shipping a change" states the rule, and
+  no record is renamed. The vote covered the rule text only, not the merge of this pull request, which a vote never
+  covers. This decision is not a maintainer ruling and awaits the maintainer's ratification. The revert path is the
+  maintainer's review: a different ruling replaces the CONTRIBUTING.md paragraph this change adds, and any renaming
+  that ruling calls for goes in a records pull request.
 
 ## Profile: predicting these rulings
 
