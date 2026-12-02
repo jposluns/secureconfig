@@ -11,7 +11,7 @@ metadata:
 # Secure deployment configuration
 
 Publicly reachable services built with AI assistance are routinely deployed on plain HTTP with no
-authentication. This skill carries 105 short guides that close that gap, one per service or
+authentication. This skill carries 106 short guides that close that gap, one per service or
 control, each line traced to the vendor page it came from.
 
 **A reader copies these configurations onto a system that faces the internet. An invented flag or

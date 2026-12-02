@@ -89,6 +89,7 @@ copy	mysql.md	required
 copy	n8n.md	required
 copy	nats.md	required
 copy	neo4j.md	required
+copy	nextcloud.md	required
 copy	nextjs.md	required
 copy	nginx.md	required
 copy	nodejs.md	required
