@@ -11,14 +11,14 @@
 # Usage: tools/run_all_checks.sh [--sections NAME[,NAME...]]   (runs from any directory)
 #
 # With no argument every section runs. That is the whole-corpus run, which CI makes weekly and on
-# demand, and only it ends with "All gates passed.". With --sections, the named sections and their prerequisites run,
-# in this file's order; on a pull request tools/select_gates.py names them from the changed paths,
-# and names every section when the pull request changes any path other than the root project
-# records CHANGELOG.md, TODO.md, DONE.md, DECISIONS.md and PENDING-DECISIONS.md and the files
-# under site/ or site-src/ whose names end, in any case, in .html, .css, .json, .svg, .png, .jpg,
-# .jpeg, .webp, .ico, .woff2, .txt or .xml and are not _headers, _redirects or a requirements
-# file. A section that relies on others has a `# depends: NAME: NEED...` line below, which
-# tools/select_gates.py reads too: when the list names it, --sections adds each NEED the list
+# demand, and only it ends with "All gates passed.". With --sections, the named sections and their
+# prerequisites run, in this file's order; on a pull request tools/select_gates.py names them from
+# the changed paths, and names every section when the pull request changes any path other than the
+# root project records CHANGELOG.md, TODO.md, DONE.md, DECISIONS.md and PENDING-DECISIONS.md and
+# the files under site/ or site-src/ whose names end, in any case, in .html, .css, .json, .svg,
+# .png, .jpg, .jpeg, .webp, .ico, .woff2, .txt or .xml and are not _headers, _redirects or a
+# requirements file. A section that relies on others has a `# depends: NAME: NEED...` line below,
+# which tools/select_gates.py reads too: when the list names it, --sections adds each NEED the list
 # lacks, in this file's order, and says so, so a selection that holds generated-committed always
 # runs llms-full and plugin, whose rebuilds it relies on, and instructions, whose in-place
 # comparison it relies on the same way. A section is everything from its
