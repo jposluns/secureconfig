@@ -101,3 +101,4 @@ transactional-email-posture.md
 openclaw.md
 forgejo.md
 gitlab.md
+nextcloud.md
