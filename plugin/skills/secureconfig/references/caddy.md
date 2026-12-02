@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Caddy admin source v2.11.9, Caddy prior-release admin source v2.11.4, systemd manual v262, Let's Encrypt expiration-email notice 2025, and Caddy forward_auth source v2.5.1; 7 further sources are pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-09-27; documentation checked September 2026. The guide records 34 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against Caddy admin source v2.11.9, Caddy prior-release admin source v2.11.4, systemd manual v262, Let's Encrypt expiration-email notice 2025, Caddy forward_auth source v2.5.1, and Caddy request_body source v2.11.9; 7 further sources are pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-09-27; documentation checked September 2026. The guide records 34 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -254,16 +254,16 @@ Caddy can also expose a remote admin endpoint for mutual-TLS management from oth
       set -- "$1" "$2" "$3" "$(if printf 'user = "admin:%s"\n' "$2" | curl -q -g -s -o /dev/null -w '%{http_code}\n' --config - --data-binary @"$sizedir/over.bin"  "https://$1/"; then printf '\n0'; else printf '\n%s' "$?"; fi)"
       set -- "$1" "$2" "$3" "${4##*$'\n'}" "${4%%$'\n'*}"   # curl's exit status, then the HTTP code
       printf '%s\n' "$5"
-                                       # 413. Supply credentials: an unauthenticated probe returns 401 and
-                                       # tells you nothing about max_size. Caddy's default order puts
-                                       # request_body ahead of basic_auth, but the limit is enforced when a
-                                       # later handler reads past it, and authentication stops the proxy
-                                       # handler reading at all. A backend with its own limit returns the
-                                       # same code, so attributing the refusal needs an isolated
-                                       # environment with request_body removed
+                                       # 413. As of Caddy v2.11.9, the default order puts request_body ahead
+                                       # of basic_auth, and request_body refuses a declared Content-Length
+                                       # over max_size with 413 before authentication runs. So a declared
+                                       # 11M body gets 413 with or without credentials, and only the 1M
+                                       # control above shows the credentials work. A backend with its own
+                                       # limit returns the same code, so attributing the refusal needs an
+                                       # isolated environment with request_body removed
       case "$4:$5" in
         0:413) ;;
-        0:*) echo "HTTP $5 for the 11M body is not the expected 413; inconclusive, because the limit applies only when a later handler reads past it"; [ "$3" = 1 ] || set -- "$1" "$2" 3 ;;
+        0:*) echo "HTTP $5 for the 11M body is not the expected 413; inconclusive: confirm that request_body with max_size 10MB is in this site block"; [ "$3" = 1 ] || set -- "$1" "$2" 3 ;;
         *) echo "curl exit $4: the 11M request failed; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3 ;;
       esac
     else
@@ -334,6 +334,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Caddy admin API (default `localhost:2019`, `POST /load` and `/config/` replace or edit the whole config, requires no credentials with only Host/Origin header checks, the permissioned-unix-socket warning for untrusted-workload hosts; rolling documentation, checked September 2026): https://caddyserver.com/docs/api
 - Caddy `admin` global option (`admin off`, an address, or `admin unix//...`; rolling documentation, checked September 2026): https://caddyserver.com/docs/caddyfile/options
 - `request_body` directive (`max_size`; rolling documentation, checked September 2026): https://caddyserver.com/docs/caddyfile/directives/request_body
+- Caddy `request_body` order and size check: the default Caddyfile directive order, which puts `request_body` ahead of `basic_auth` and `reverse_proxy`, and the handler's 413 for a declared Content-Length over `max_size` before any later handler runs (pinned tag v2.11.9, checked December 2026). Sources: https://github.com/caddyserver/caddy/blob/v2.11.9/caddyconfig/httpcaddyfile/directives.go#L47-L100 and https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddyhttp/requestbody/requestbody.go#L71-L76
 - Caddyfile directive list, which carries no `rate_limit` entry (rolling documentation, checked September 2026): https://caddyserver.com/docs/caddyfile/directives
 - caddy-ratelimit, the community module that adds rate limiting (pinned README): https://raw.githubusercontent.com/mholt/caddy-ratelimit/5625512f24f6f59d6f64fb3aafe5eecff0b286db/README.md
 - basic_auth directive (renamed from basicauth in Caddy v2.8.0; rolling documentation, checked September 2026): https://caddyserver.com/docs/caddyfile/directives/basic_auth
@@ -382,6 +383,7 @@ Components (recorded basis):
 - cloudflare: Cloudflare docs (c896795b8e8bab68d05ae78d64c9cbcda1fdb104)
 - letsencrypt-notice: Let's Encrypt expiration-email notice (2025)
 - forwardauth-source: Caddy forward_auth source (v2.5.1)
+- body-source: Caddy request_body source (v2.11.9)
 
 Claims (full source mapping in the JSON block below):
 
@@ -416,7 +418,7 @@ Claims (full source mapping in the JSON block below):
 - verify-redirect (REASONED; docs-rolling): HTTP should redirect to HTTPS.
 - verify-auth (REASONED; docs-rolling): With site-wide auth, HTTPS without credentials returns 401.
 - verify-scope (REASONED; docs-rolling): The @admin variant must return 401 for /admin and /admin/x, but an app response rather than 401 for a non-admin path.
-- verify-size (REASONED; docs-rolling): Authenticated 1M reaches the app and 11M returns 413; 401/000 void the control. Auth can prevent body reads; remove request_body in isolation to attribute refusal.
+- verify-size (REASONED; docs-rolling, body-source): Authenticated 1M reaches the app and 11M returns 413; 401/000 void the control. As of v2.11.9, request_body in Caddy's default order refuses a declared oversize length before basic_auth; a backend limit also returns 413.
 - verify-backend (REASONED; docs-rolling): Guide advice: read all listeners: app 3000 must be loopback-only even if proxy checks pass.
 - verify-admin (REASONED; docs-rolling): TCP admin must bind only loopback; absent 2019 requires confirming admin off or a socket. Check Unix socket existence and owner restrictions separately.
 
@@ -425,7 +427,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-27",
   "documentation_checked": "2026-09",
-  "body_sha256": "f3acbc8cb93b73b803a9acc8bded54c0f1eae7011ddb2069cf419dc8ec0b6292",
+  "body_sha256": "bfdaa6740a534811ec9c9674d646d769ebc4d553bc6a2caca8cc021f3a305b6b",
   "components": {
     "admin": {
       "name": "Caddy admin source",
@@ -548,6 +550,14 @@ Claims (full source mapping in the JSON block below):
         "s7d10e70ae1d1": "https://github.com/caddyserver/caddy/blob/v2.5.1/modules/caddyhttp/reverseproxy/forwardauth/caddyfile.go#L31",
         "s0f1101e4e257": "https://github.com/caddyserver/caddy/releases/tag/v2.5.1"
       }
+    },
+    "body-source": {
+      "name": "Caddy request_body source",
+      "basis": "v2.11.9",
+      "sources": {
+        "s882f76600b84": "https://github.com/caddyserver/caddy/blob/v2.11.9/caddyconfig/httpcaddyfile/directives.go#L47-L100",
+        "se7ec385c0fb5": "https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddyhttp/requestbody/requestbody.go#L71-L76"
+      }
     }
   },
   "claims": {
@@ -582,7 +592,7 @@ Claims (full source mapping in the JSON block below):
     "verify-redirect": {"text": "HTTP should redirect to HTTPS.", "components": ["docs-rolling"], "sources": ["docs-rolling:s434e7b7d7f63"], "status": "REASONED", "verify": [1]},
     "verify-auth": {"text": "With site-wide auth, HTTPS without credentials returns 401.", "components": ["docs-rolling"], "sources": ["docs-rolling:sbc2bd9599bd1"], "status": "REASONED", "verify": [1]},
     "verify-scope": {"text": "The @admin variant must return 401 for /admin and /admin/x, but an app response rather than 401 for a non-admin path.", "components": ["docs-rolling"], "sources": ["docs-rolling:s38b1b78ce980", "docs-rolling:sbc2bd9599bd1"], "status": "REASONED", "verify": [1]},
-    "verify-size": {"text": "Authenticated 1M reaches the app and 11M returns 413; 401/000 void the control. Auth can prevent body reads; remove request_body in isolation to attribute refusal.", "components": ["docs-rolling"], "sources": ["docs-rolling:s31af5ed45a20", "docs-rolling:sbc2bd9599bd1", "docs-rolling:sec59a61934c5"], "status": "REASONED", "verify": [1]},
+    "verify-size": {"text": "Authenticated 1M reaches the app and 11M returns 413; 401/000 void the control. As of v2.11.9, request_body in Caddy's default order refuses a declared oversize length before basic_auth; a backend limit also returns 413.", "components": ["docs-rolling", "body-source"], "sources": ["docs-rolling:s31af5ed45a20", "docs-rolling:sbc2bd9599bd1", "docs-rolling:sec59a61934c5", "body-source:s882f76600b84", "body-source:se7ec385c0fb5"], "status": "REASONED", "verify": [1]},
     "verify-backend": {"text": "Guide advice: read all listeners: app 3000 must be loopback-only even if proxy checks pass.", "components": ["docs-rolling"], "sources": ["docs-rolling:s3865a73ccda3"], "status": "REASONED", "verify": [1]},
     "verify-admin": {"text": "TCP admin must bind only loopback; absent 2019 requires confirming admin off or a socket. Check Unix socket existence and owner restrictions separately.", "components": ["docs-rolling"], "sources": ["docs-rolling:s3923477355fb", "docs-rolling:sdbcd496895d6", "docs-rolling:s82efc39a8130"], "status": "REASONED", "verify": [1]}
   }
