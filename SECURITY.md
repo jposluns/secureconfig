@@ -1,8 +1,7 @@
 # Security policy
 
 secureconfig publishes deployment-exposure hardening guides, all licensed under the Apache License
-2.0; versions before 1.0.1341 stay CC0 1.0. From template 1.15.0 the site template's copied files
-are under the Apache License 2.0 too; template 1.13.0 and earlier stay CC0 1.0. The template's
+2.0, and the site template's copied files are under the Apache License 2.0 too. The template's
 fonts are under the SIL Open Font License 1.1, and its GitHub, LinkedIn and ORCID marks are their
 owners' trademarks, as `NOTICE.md` records. The Apache License 2.0 grants no permission for the project
 names the template's logos carry or the projects' domain names beyond its section 6. The guides are

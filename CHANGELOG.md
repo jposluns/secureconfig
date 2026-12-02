@@ -25,8 +25,9 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-02
 
-- realtime-webhooks.md, search-engines.md, streamlit.md and web-exposure.md move their Caddy citations from v2.11.4 to v2.11.9, with new line ranges and source IDs. At v2.11.9 `request_body` answers a declared oversized body with 413 before later handlers, and the standard HTTP modules add `caddyhttp/timeouts`. The Caddy paragraph of realtime-webhooks.md says both, its `proxy-limits` claim says the first, and `tools/guide_quality.tsv` follows (#1546)
 - traefik.md and docker.md move their Traefik citations from v3.7.20 to v3.8.0, the newest 3.8 release, and rekey each changed source ID. The cited BasicAuth, forwardAuth and ACME storage code is unchanged. A new traefik.md sentence says that setting the v3.8 `disableRequestBuffer` option to true stops enforcing `maxRequestBodyBytes`, citing the v3.8 buffering page (#1548)
+- The licence and disclosure pages now link `NOTICE.md`, and the generated instructions and `llms-full.txt` headers name it. README.md, CONTRIBUTING.md, SECURITY.md, CLAUDE.md, AGENTS.md, `.aiqt/PIN`, `site/llms.txt` and the site's licence text now state only the current licences. The licence page's note now uses the wording the owner chose on 2026-12-01 (#1547)
+- realtime-webhooks.md, search-engines.md, streamlit.md and web-exposure.md move their Caddy citations from v2.11.4 to v2.11.9, with new line ranges and source IDs. At v2.11.9 `request_body` answers a declared oversized body with 413 before later handlers, and the standard HTTP modules add `caddyhttp/timeouts`. The Caddy paragraph of realtime-webhooks.md says both, its `proxy-limits` claim says the first, and `tools/guide_quality.tsv` follows (#1546)
 
 ## 2026-12-01
 
