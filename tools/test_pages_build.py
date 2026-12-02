@@ -41,8 +41,8 @@ field (also after a form feed, below a line of backslashes), a backslash in lite
 literal backslashes beside escaped `{{` and `}}` (on 1 line, across a backslash-newline, and in a
 triple-quoted f-string) pass. Its IMPORT_CASES report a third-party import at the top of a file
 and inside a function, and one made by __import__, builtins.__import__ with a keyword argument,
-importlib.import_module and import_module under a `from importlib import ... as` name; they report
-a call whose module name is a variable or a relative name, and pass standard-library and
+importlib.import_module and import_module under a `from importlib import ... as` name. They report
+a call whose module name is a variable, a relative name or `""`, and pass standard-library and
 repository imports, by statement or by those calls. Its DEP_CASES write a small tree to a
 temporary folder and check it as the Pages files are checked: a repository helper that the entry
 script loads by __import__, by importlib.import_module in a function, or by import_module under a
@@ -180,6 +180,7 @@ IMPORT_CASES = (
     ('from importlib import import_module as load\nload("markdown_it")\n', ["markdown_it"]),
     ('import importlib\nname = "json"\nimportlib.import_module(name)\n', [None]),
     ('import importlib\nimportlib.import_module(".main", "markdown_it")\n', [None]),
+    ('__import__("")\n', [None]),
 )
 
 # (the entry script tools/pages_entry.py, the helper tools/pages_helper.py it loads, and the
