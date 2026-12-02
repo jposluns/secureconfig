@@ -51222,7 +51222,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Registry transfers and redirect restrictions (checked November 2026): https://github.com/ollama/ollama/blob/v0.40.14/server/images.go
 - Registry request helper default redirect policy and `allowedRedirectHosts` (checked November 2026): https://github.com/ollama/ollama/blob/v0.40.14/server/images.go#L1753-L1822
 - Registry request retry after a `401`, getting a token from `getAuthorizationToken`, which is defined in a file not read (checked December 2026): https://github.com/ollama/ollama/blob/v0.40.14/server/images.go#L1709
-- Pull fetching a missing config blob through the `transfer` download (checked December 2026): https://github.com/ollama/ollama/blob/v0.40.14/server/images.go#L1383
+- Pull fetching a missing or mismatched config blob through the `transfer` download (checked December 2026): https://github.com/ollama/ollama/blob/v0.40.14/server/images.go#L1383
 - Pull fetching a manifest list's selected child manifest through the `transfer` download (checked December 2026): https://github.com/ollama/ollama/blob/v0.40.14/server/images.go#L1449
 - Registry and model-name parsing (checked November 2026): https://github.com/ollama/ollama/blob/v0.40.14/types/model/name.go
 - Modelfile reference (checked November 2026): https://github.com/ollama/ollama/blob/v0.40.14/docs/modelfile.mdx
@@ -51412,7 +51412,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-06",
   "documentation_checked": "2026-09",
-  "body_sha256": "4ae3330e2e7c30fbbc508b6aa51e901e7d0298295f7300845f44ad7263730ced",
+  "body_sha256": "03365ade10b882789a3f7d887e73c1987cf4191757f690d2c44701caf589218b",
   "components": {
     "ollama": {
       "name": "Ollama",
