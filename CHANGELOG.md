@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-02
 
+- n8n.md moves its n8n citations from n8n@2.47.2 to the n8n@2.50.6 tag, the newest 2.x release, with new line ranges and source IDs. At 2.50.6 `getBinaryDataBuffer` adds an access check, `startRunnerTask` calls a code-execution backend and the Git node sets a third git variable (#1561)
 - n8n.md adds `N8N_DEPRECATED_NODES_BLOCK` to its Code-node section, citing `nodes.config.ts` lines 53 to 61 at the pinned commit. It defaults to `true`, and its source comment says it refuses saving or importing a workflow that adds or changes a deprecated node. A new `deprecated-nodes-block` claim and Sources item follow, as does `tools/guide_quality.tsv`, and the guide advises keeping it on (#1558)
 - ollama.md now says that at v0.40.14 `needsReload` keeps a loaded runner's automatic `num_ctx` when the request's is automatic too. It widens that citation and rekeys its source ID. It also says pulls run the `transfer` download for missing config blobs and child manifests, and that download and upload pass callbacks that call `getAuthorizationToken` (#1557)
 - `tools/test_sitemap_lastmod.py` again tests a live page that the sitemap lists after the page's own commit, with a stale lastmod. The gate must date it by the page's commit, not the sitemap's. This restores, on a live page, the dated coverage that #1247 dropped when it made the /draft/ case a refusal (#1556)
