@@ -5,12 +5,14 @@ WHY: a combined apply turned the Licence entry of site/llms.txt into the bare te
 `site/llms.txt` (#1549 QA HIGH-1), and the suite passed. The guide-wiring section only asks
 that each guide's `main/<guide>` appears somewhere in the file, and the guide-categories
 section reads only the `- [guide](` rows of each category, so a line that stops being an
-entry, or a page entry that disappears, reached main unseen. Neither of those sections can
-carry a self-test, because each is inline shell in the suite, so this gate is a module of its
-own.
+entry, or a page entry that disappears, reached main unseen. This gate holds the line-form and
+coverage checks in a module of its own; tools/test_guide_index.py runs those two sections on
+fixtures.
 
 WHAT IT CHECKS, reading site/llms.txt as a regular file, not a symbolic link, decoded as strict
-UTF-8, with every HTML comment (`<!--` to the next `-->`, across lines) blanked line for line:
+UTF-8, with each whole HTML comment block blanked line for line by blank_comment_blocks() in
+tools/_verify_sections.py, as the guide-counts gate reads README.md, so a `<!--` in a code
+span hides nothing, and any other raw HTML is a finding:
 
   - the file holds no carriage return, no tab and no line with trailing whitespace;
   - its first line is the heading `# secureconfig.ai` (TITLE), and no other line is a
@@ -35,15 +37,19 @@ UTF-8, with every HTML comment (`<!--` to the next `-->`, across lines) blanked 
     (noindex() of the same gate), which is the page list the sitemap gate holds
     site/sitemap.xml to. The site's home page, `https://secureconfig.ai/`, is the one page
     that needs no entry: site/llms.txt is that site's own index, served at its root, and its
-    TITLE heading names it. It may still have one entry, and never two.
+    TITLE heading names it. It may still have one entry, and never two;
+  - no URL is listed twice, whether a page, a site file or a repository link. URLs are
+    compared as written, as the page entries above are, and a finding names every line.
 
 THE BASE PATH comes from tools/check_sitemap.py, which imports it from tools/check_draft.py, so
 while the site is staged a page under the draft tree is not a live page here either.
 
 WHAT IT DOES NOT CHECK: that a repository link names a file in the repository (the
 guide-wiring and guide-categories sections of tools/run_all_checks.sh check guide links), that
-a site link is a page that wants indexing, how a crawler or an assistant reads the file, or
-the wording of a title or description. It reads no network and no git history.
+a site link is a page that wants indexing, that two different URLs name different files (a
+raw link and a `blob/main/` link to one file are two URLs), how a crawler or an assistant
+reads the file, or the wording of a title or description. It reads no network and no git
+history.
 
 Exit 0 with one ok line, or 1 with one FAIL line per finding.
 """
@@ -63,12 +69,13 @@ REPO_LINK = re.compile(
     rf"https://raw\.githubusercontent\.com/jposluns/secureconfig/main/{FILE_PATH}"
     rf"|https://github\.com/jposluns/secureconfig(?:/blob/main/{FILE_PATH})?")
 ENTRY = re.compile(r"- \[([^\[\]]+)\]\(([^()\s]+)\)(?:: (\S.*))?")
-COMMENT = re.compile(r"<!--.*?-->", re.S)
+from _verify_sections import RawHtml, blank_comment_blocks  # noqa: E402
+from check_verify_marking import ParserUnavailable, gate_parser  # noqa: E402
 
 
 def blank_comments(text):
-    """text with each HTML comment replaced by as many line ends as it spans."""
-    return COMMENT.sub(lambda m: "\n" * m.group(0).count("\n"), text)
+    """text with each whole HTML comment block blanked, as the pinned parser reads text."""
+    return "\n".join(blank_comment_blocks(text, gate_parser(required=True), str(LLMS)))
 
 
 def entries(text):
@@ -76,7 +83,10 @@ def entries(text):
     found, findings = [], []
     if "\r" in text:
         findings.append(f"{LLMS} holds a carriage return; write it with LF line ends only")
-    lines = blank_comments(text).split("\n")
+    try:
+        lines = blank_comments(text).split("\n")
+    except (RawHtml, ParserUnavailable) as exc:
+        return found, findings + [f"{LLMS}: {exc}"]
     if lines[0] != TITLE:
         findings.append(f"{LLMS}:1: the first line must be the heading {TITLE!r}; it is "
                         f"{lines[0][:60]!r}")
@@ -123,13 +133,13 @@ def check(root):
 
     listed = {}
     for number, url, path in found:
-        if path is None:
-            continue
-        if path.rsplit("/", 1)[-1] == "index.html":
+        if path is not None and path.rsplit("/", 1)[-1] == "index.html":
             findings.append(f"{LLMS}:{number}: {url!r} names a folder page by its file; link "
                             f"{ORIGIN}{path[:-len('index.html')]} instead")
             continue
         listed.setdefault(url, []).append(number)
+        if path is None:
+            continue
         page = SITE / path.strip("/") / "index.html" if path.endswith("/") else SITE / path[1:]
         reason = regular(root, page)
         if reason:
@@ -145,11 +155,11 @@ def check(root):
             continue
         rel = page.parent.relative_to(SITE).as_posix()
         loc = f"{ORIGIN}/" if rel == "." else f"{ORIGIN}/{rel}/"
-        lines = listed.get(loc, [])
-        if not lines and rel != ".":
+        if loc not in listed and rel != ".":
             findings.append(f"{page} is an indexable live page, and {LLMS} has no entry for {loc}")
-        elif len(lines) > 1:
-            findings.append(f"{LLMS} lists {loc} {len(lines)} times, at lines "
+    for url, lines in listed.items():
+        if len(lines) > 1:
+            findings.append(f"{LLMS} lists {url} {len(lines)} times, at lines "
                             f"{', '.join(map(str, lines))}; list it once")
     return findings, len(found)
 
@@ -161,8 +171,8 @@ def main() -> int:
         for finding in findings:
             print(f"  FAIL  {finding}")
         return 1
-    print(f"  ok    {LLMS} holds {count} well-formed entries, and every indexable live page but "
-          f"the home page has exactly one, the home page at most one")
+    print(f"  ok    {LLMS} holds {count} well-formed entries with no URL listed twice, and every "
+          f"indexable live page but the home page has exactly one, the home page at most one")
     return 0
 
 

@@ -2622,7 +2622,7 @@ class TopPromptTests(unittest.TestCase):
             '## Tail <!-- inline note --> end', '',
             '<!-- a later comment that once closed the code-block opener -->', '',
             '## Last', '',
-            '<!-- an opener with no closer after it stays text', '',
+            '<!-- an opener with no closer runs to the end, as the parser reads it', '',
             '## Final', ''))
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'fixture.md'
@@ -2633,7 +2633,51 @@ class TopPromptTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.splitlines(),
                          ['fixture', 'after-the-bash-fence', 'after-the-tilde-fence',
-                          'after-the-long-fence', 'tail--end', 'last', 'final'])
+                          'after-the-long-fence', 'tail--end', 'last'])
+
+    def heading_slugs(self, text):
+        script = (vb.ROOT / 'tools/run_all_checks.sh').read_text()
+        function = 'heading_slugs() {' + script.split('heading_slugs() {', 1)[1].split('\n}', 1)[0] + '\n}'
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'fixture.md'
+            path.write_text(text)
+            result = subprocess.run(['bash', '-c', function + '\nheading_slugs "$1"',
+                                     'anchor-test', str(path)], cwd=vb.ROOT,
+                                    capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout.splitlines()
+
+    def test_local_link_gate_ignores_comment_markers_in_code_spans(self):
+        # A "<!--" in a code span is code, as the pinned parser reads it: a code-blind strip ran
+        # from it to a later "-->" and hid the heading between, so a link to it was "missing".
+        text = '\n'.join((
+            '# Top', '', 'Write `<!--` to open a comment.', '',
+            '## Hidden heading', '', 'Write `-->` to close it.', '',
+            '## Code `<!--` in a heading', '', '<a id="kept-anchor"></a>', '',
+            '## After the anchor', '', '<!--', '## Commented out', '--> trailing', ''))
+        self.assertEqual(self.heading_slugs(text),
+                         ['top', 'hidden-heading', 'code----in-a-heading', 'after-the-anchor'])
+
+    def test_local_link_gate_reads_headings_as_the_parser_renders(self):
+        # Each input from the two reviews of this rule: no heading is read in an HTML block,
+        # however it ends, a whole inline comment is cut where the parser read it, not at the
+        # first copy of its text, also inside an image label, whose own source the parser reads
+        # apart from the line, and a "<!--" the parser reads as text hides nothing.
+        for text, slugs in (
+                ('## A `<!-- note -->` B <!-- note --> C\n', ['a----note----b--c']),
+                ('## Before <!-- note\ncontinued --> after\n', ['before----note']),
+                ('Text <!--\n## Hidden\n-->\n## Visible\n', ['hidden', 'visible']),
+                ('# T\n\n<!-- unclosed\n## Hidden\n', ['t']),
+                ('# T\n\n<!--\n## Old\n--> trailing\n\n## Mid\n', ['t', 'mid']),
+                ('# T\n\n<details>\n## Inside\n</details>\n\n## Mid\n', ['t', 'mid']),
+                ('# T\n\n<!--\n## Hidden\n-->\n## Kept\n', ['t', 'kept']),
+                ('# T\n\n## Tail <!-- inline note --> end\n', ['t', 'tail--end']),
+                ('## ![A <!-- note --> B](x) C\n', ['a--bx-c']),
+                ('## A ![X <!-- n --> Y](x) Z\n', ['a-x--yx-z']),
+                ('## ![A ![B <!-- n --> C](x) D](y) E\n', ['a-b--cx-dy-e']),
+                ('## ![A `<!-- n -->` B <!-- n --> C](x) D\n', ['a----n----b--cx-d'])):
+            with self.subTest(text=text):
+                self.assertEqual(self.heading_slugs(text), slugs)
 
 
 if __name__ == '__main__':

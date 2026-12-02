@@ -541,6 +541,14 @@ allow any numeric major and minor components. The gate also rejects
 stale draft completion phrasing; record integrated work as "Done" with its assigned PR.
 It checks for leftover markers, not whether an assigned number is correct.
 
+A source pack's id is the name it was first recorded under, exactly as written, with or without a
+`qa-` prefix, and every record keeps that name, so a records pull request never adds or drops the
+prefix to make the names uniform. The two forms are not one name: the `qa-p238a` pack of #927
+(Loki v3.7.8 files) and the `p238a` pack of #928 (Dify documentation) are different packs, both
+fetched on 2026-10-26. A new pack's name has no prefix, as the `p425a` pack of the newest records
+has. A lookup for a pack searches for both forms, with and without `qa-`, and
+reports each match under the name it carries, so it never folds one form into the other.
+
 The shared walker (`tools/_walk.py`) used by the prose, no-dashes, shell-block,
 bracket-range, TLS-bypass, workflow-pin, site and new-tab gates selects tracked
 working-tree files only, retaining each caller's suffix and directory exclusions.
