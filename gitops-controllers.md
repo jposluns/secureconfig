@@ -231,8 +231,8 @@ redirect, a `404`, an HTML body, a TLS error, a `kubectl` `Forbidden`, or a miss
 inconclusive, never the fixed state.
 
 REASONED: the Argo CD API pair in the block below, per the cited Argo CD documentation and pinned
-sources, with the backlog scope note and the token-paste instruction for it; the scope note restates
-backlog row 2.28, and the paste-alone warning follows CONTRIBUTING rule 7's `read` exception. No
+sources, with the scope note and the token-paste instruction for it; the scope note lists the limits
+not traced here, and the paste-alone warning follows CONTRIBUTING rule 7's `read` exception. No
 container runtime, isolated network namespace or Kubernetes cluster is available, so no Argo CD response
 was observed. During marking review (October 2026) the block passed bash -n under bash 5.3.9 and
 ShellCheck 0.11.0 without diagnostics.
@@ -277,7 +277,7 @@ case also did with `tr` absent from PATH, and under an inherited `nocasematch`, 
 dash, which lacks bash's `shopt`, stub runs of that form refused reserved and other host names
 alike with status 2 and its message that the block needs bash, before any request.
 No stub or live run has covered the block since its two parse lines gained `python3 -I`.
-Backlog row 2.28 retains the remaining limits: whether the deployed Redis tag was built from the
+The remaining limits are these: whether the deployed Redis tag was built from the
 recipe its index annotations name, whether Redis's title overwrite
 also clears the `REDIS_PASSWORD` environment copy, and per-handler RBAC coverage in `argocd-server`.
 Those are not traced here, and the cited source readings are not live
@@ -881,7 +881,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-19",
   "documentation_checked": "2026-09",
-  "body_sha256": "0b47b54a0fa209186a59a770679e83da7878a930ff97cc2e75a3b8b0ca83720a",
+  "body_sha256": "8ffc930fb8420bacf7719256a937f5c3f507ed5e9d62206440aa91a1a8fdd0fb",
   "components": {
     "argo": {
       "name": "Argo CD v3.5.3 source",
