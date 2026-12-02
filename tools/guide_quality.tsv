@@ -23,7 +23,7 @@ docker.md	S	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	3a1cf761ec2f47b93dc2b0c3d5c017c3
 dotnet.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	c930e37f59cd3a93bd030ca0b742da9e2f2da85c121347f3a40b3fa214ee9a20	2026-11-10	tool	current
 egress-metadata.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	5d773ee1d201651cec138b8c3cf4e43e506a30d4de5b0cf587554f02d2c185aa	2026-11-10	tool	current
 elasticsearch.md	C	P	?	?	?	P	?	?	PARTIAL(G1) ?(G2,G3)	?	?	SOLID	0de3c419a58a7cf706c57a4122c7253bca932fc198ca5d909792284c538075d1	2026-11-10	tool	current
-exposure-index.md	K	PARTIAL(M1)	n/a	?	n/a	n/a	n/a	?	?	n/a	?	SOLID	54459b5ad742169d4532ebccb6f1fc515afee1fea902ee3c3a731495714ddba0	2026-11-10	tool	current
+exposure-index.md	K	PARTIAL(M1)	n/a	?	n/a	n/a	n/a	?	?	n/a	?	SOLID	70b3c861e9122b0750fe26c8c8c4482b1ac6a3d6cf9c06619e9b8b101dd3dda8	2026-11-10	tool	current
 firebase-supabase.md	C	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	829972f50c48a36908b463707a4cba9b9689ddfbd1fddbdc8b6313acf0a46439	2026-11-10	tool	current
 forgejo.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	dabf15e095e48cf342c12f733f5912da590cd1d2bf39f0b31859600ddcdc7a02	2026-11-10	tool	current
 free-certificates.md	X	P	PARTIAL(A2,A4)	PARTIAL(B2,B3) ?(B1)	PARTIAL(C2,C4) ?(C3)	?(D2)	PARTIAL(E1,E2)	PARTIAL(F2) ?(F1)	PARTIAL(G2,G3) ?(G1)	P	?	SOLID	8c12f98f1ec5b4d48446576421e70414477ae742f4748395acd7389138c4ef63	2026-11-25	claude+agy-reconciled	current
@@ -63,6 +63,7 @@ mysql.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	8a92ad80be9b41973b064a4f0a18793afed99f6e846
 n8n.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	be4d23db50ef379552471b88d82ba8378090cc003209bb852c6dd38d30a6de90	2026-11-10	tool	current
 nats.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	eed4d03059786fb32a3f7c9108b173dd02d2765ae076c943e196b98435d5b1b3	2026-11-10	tool	current
 neo4j.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	35c44916c38978208779a42d4cbca6970e44d17abc31135923dd173ae2a74f4b	2026-11-10	tool	current
+nextcloud.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	8851123a1ef52f9840fd9e3762cba6294c571bf105d8d53077ceff19f556ee76	2026-12-02	tool	current
 nextjs.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	5e089ab3ae55262f302c9f4c7686dd65f39525bee6d1d1aeb4dc0d88f2f48652	2026-11-10	tool	current
 nginx.md	S	PARTIAL(M1)	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	f3e01a5282a8f59fad0af7a9705a66c8139b0103ad9387019b49a9ea8738ad55	2026-11-10	tool	current
 nodejs.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	c9b5195c435fb8160ed6615ba4398b36384aef8d66c041ba354996badb3f1902	2026-11-10	tool	current
