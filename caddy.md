@@ -426,7 +426,7 @@ Claims (full source mapping in the JSON block below):
 - verify-size (REASONED; docs-rolling, body-source): Authenticated 1M reaches the app and 11M returns 413; 401/000 void the control. As of v2.11.9, request_body in Caddy's default order refuses a declared oversize length before basic_auth; a backend limit also returns 413.
 - verify-backend (REASONED; docs-rolling): Guide advice: read all listeners: app 3000 must be loopback-only even if proxy checks pass.
 - verify-admin (REASONED; docs-rolling): TCP admin must bind only loopback; absent 2019 requires confirming admin off or a socket. Check Unix socket existence and owner restrictions separately.
-- pqc-kex (REASONED; caddy-gomod, go-tls): Caddy v2.11.9 go.mod declares go 1.26.0, and Go crypto/tls at go1.27.4 enables hybrid ML-KEM key exchanges when CurvePreferences is empty; confirm the build toolchain and empty list, and keep tlsmlkem=0 and tlssecpmlkem=0 unset.
+- pqc-kex (REASONED; caddy-gomod, go-tls): Caddy v2.11.9 go.mod declares go 1.26.0, and Go crypto/tls at go1.27.4 includes hybrid ML-KEM key exchanges in the default used when CurvePreferences is empty; confirm the build toolchain and empty list, keep tlsmlkem=0 and tlssecpmlkem=0 unset, and confirm the negotiated group.
 
 ````json
 {
@@ -615,7 +615,7 @@ Claims (full source mapping in the JSON block below):
     "verify-size": {"text": "Authenticated 1M reaches the app and 11M returns 413; 401/000 void the control. As of v2.11.9, request_body in Caddy's default order refuses a declared oversize length before basic_auth; a backend limit also returns 413.", "components": ["docs-rolling", "body-source"], "sources": ["docs-rolling:s31af5ed45a20", "docs-rolling:sbc2bd9599bd1", "docs-rolling:sec59a61934c5", "body-source:s882f76600b84", "body-source:se7ec385c0fb5"], "status": "REASONED", "verify": [1]},
     "verify-backend": {"text": "Guide advice: read all listeners: app 3000 must be loopback-only even if proxy checks pass.", "components": ["docs-rolling"], "sources": ["docs-rolling:s3865a73ccda3"], "status": "REASONED", "verify": [1]},
     "verify-admin": {"text": "TCP admin must bind only loopback; absent 2019 requires confirming admin off or a socket. Check Unix socket existence and owner restrictions separately.", "components": ["docs-rolling"], "sources": ["docs-rolling:s3923477355fb", "docs-rolling:sdbcd496895d6", "docs-rolling:s82efc39a8130"], "status": "REASONED", "verify": [1]},
-    "pqc-kex": {"text": "Caddy v2.11.9 go.mod declares go 1.26.0, and Go crypto/tls at go1.27.4 enables hybrid ML-KEM key exchanges when CurvePreferences is empty; confirm the build toolchain and empty list, and keep tlsmlkem=0 and tlssecpmlkem=0 unset.", "components": ["caddy-gomod", "go-tls"], "sources": ["caddy-gomod:s46eaca457530", "go-tls:s4518c479eb2c"], "status": "REASONED"}
+    "pqc-kex": {"text": "Caddy v2.11.9 go.mod declares go 1.26.0, and Go crypto/tls at go1.27.4 includes hybrid ML-KEM key exchanges in the default used when CurvePreferences is empty; confirm the build toolchain and empty list, keep tlsmlkem=0 and tlssecpmlkem=0 unset, and confirm the negotiated group.", "components": ["caddy-gomod", "go-tls"], "sources": ["caddy-gomod:s46eaca457530", "go-tls:s4518c479eb2c"], "status": "REASONED"}
   }
 }
 ````

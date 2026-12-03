@@ -486,7 +486,7 @@ Claims (full source mapping in the JSON block below):
 - canary-route (REASONED; docker, traefik-docs): On a disposable deployment, unlabelled traefik/whoami has one HTTP port; use its generated Host rule and plain HTTP even on :443 because the generated router requests no TLS.
 - verify-canary (REASONED; docker, curl): Calibrate exposedByDefault true with 200 and the canary Hostname body; false should give 404. Missing discovery/provider also gives 404, unreachable backend 502/504.
 - verify-app-control (REASONED; docker, traefik-docs, curl): In the same run, the app must return 401 or known authenticated 200 while the canary gives 404; app 401 proves routing, not proxy-auth attachment. Keep TLS verification.
-- pqc-kex (REASONED; traefik-gomod, go-tls): Traefik v3.8.0 go.mod declares go 1.27.0, and Go crypto/tls at go1.27.4 enables hybrid ML-KEM key exchanges when CurvePreferences is empty; confirm the build toolchain and empty list, and keep tlsmlkem=0 and tlssecpmlkem=0 unset.
+- pqc-kex (REASONED; traefik-gomod, go-tls): Traefik v3.8.0 go.mod declares go 1.27.0, and Go crypto/tls at go1.27.4 includes hybrid ML-KEM key exchanges in the default used when CurvePreferences is empty; confirm the build toolchain and empty list, keep tlsmlkem=0 and tlssecpmlkem=0 unset, and confirm the negotiated group.
 
 ````json
 {
@@ -634,7 +634,7 @@ Claims (full source mapping in the JSON block below):
     "canary-route": {"text": "On a disposable deployment, unlabelled traefik/whoami has one HTTP port; use its generated Host rule and plain HTTP even on :443 because the generated router requests no TLS.", "components": ["docker", "traefik-docs"], "sources": ["docker:se23fe4fe79fa", "traefik-docs:scbc0f2135c78"], "status": "REASONED", "verify": [2]},
     "verify-canary": {"text": "Calibrate exposedByDefault true with 200 and the canary Hostname body; false should give 404. Missing discovery/provider also gives 404, unreachable backend 502/504.", "components": ["docker", "curl"], "sources": ["docker:se23fe4fe79fa", "curl:s2b2686afaf41"], "status": "REASONED", "verify": [2]},
     "verify-app-control": {"text": "In the same run, the app must return 401 or known authenticated 200 while the canary gives 404; app 401 proves routing, not proxy-auth attachment. Keep TLS verification.", "components": ["docker", "traefik-docs", "curl"], "sources": ["docker:se23fe4fe79fa", "traefik-docs:scbc0f2135c78", "curl:s2b2686afaf41"], "status": "REASONED", "verify": [3]},
-    "pqc-kex": {"text": "Traefik v3.8.0 go.mod declares go 1.27.0, and Go crypto/tls at go1.27.4 enables hybrid ML-KEM key exchanges when CurvePreferences is empty; confirm the build toolchain and empty list, and keep tlsmlkem=0 and tlssecpmlkem=0 unset.", "components": ["traefik-gomod", "go-tls"], "sources": ["traefik-gomod:sb6a04d072531", "go-tls:s4518c479eb2c"], "status": "REASONED"}
+    "pqc-kex": {"text": "Traefik v3.8.0 go.mod declares go 1.27.0, and Go crypto/tls at go1.27.4 includes hybrid ML-KEM key exchanges in the default used when CurvePreferences is empty; confirm the build toolchain and empty list, keep tlsmlkem=0 and tlssecpmlkem=0 unset, and confirm the negotiated group.", "components": ["traefik-gomod", "go-tls"], "sources": ["traefik-gomod:sb6a04d072531", "go-tls:s4518c479eb2c"], "status": "REASONED"}
   }
 }
 ````
