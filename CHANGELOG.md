@@ -26,6 +26,7 @@ drops is not archived; it stays in git history and pull request bodies.
 ## 2026-12-03
 
 - Re-pins the Node.js API citations in `nodejs.md` to v26.14.0, updates four line ranges, and rekeys all eight source IDs (#1569)
+- search-engines.md moves its Meilisearch release reference and citations from v1.53.2 to v1.53.3, the newest 1.53.x tag, with new source IDs. The loopback demonstration stays tied to v1.53.2. The cited `option.rs` and `Dockerfile` are byte-identical across the two tags (#1568)
 - Four over-width comment lines in `tools/run_all_checks.sh` are each split in two, with no wording change. In open-webui.md the Function user-valves Sources label adds the active-Function condition, and the key-persistence Verify row cites v0.13.5 `utils/auth.py` lines 235 to 244 (#1567)
 - forgejo.md now cites the v17.0.1 runner routes and handlers for its registration-token scopes. In openclaw.md, pinned v2026.11.2 sources back the product wording, the trust-boundary quote and the `node` user, and an Exposure rules item is labelled advice. In gitlab.md, the template line and the Let's Encrypt recipe replace the unqualified `redirect_http_to_https` default (#1566)
 - open-webui.md no longer says signing-key rotation invalidates login tokens at its pinned commit. It now cites v0.13.5 `utils/auth.py` lines 47 and 235 to 244, where one key signs and verifies tokens, and says the pin is unchecked. The key-persistence claim and its Verify row say the same (#1565)
