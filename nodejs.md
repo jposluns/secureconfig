@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Node.js API documentation v26.13.0, express-rate-limit minimum v8, otplib v12.0.1, qrcode v1.5.4, node.bcrypt.js v6.0.0, node-argon2 v0.45.1, Linux man-pages ip(7) 6.19, and Linux man-pages capabilities(7) 6.19, plus 1 more recorded basis; 3 further sources are pinned to a commit and 6 carry no recorded version. Metadata reviewed 2026-10-21; documentation checked September 2026. The guide records 22 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against Node.js API documentation v26.14.0, express-rate-limit minimum v8, otplib v12.0.1, qrcode v1.5.4, node.bcrypt.js v6.0.0, node-argon2 v0.45.1, Linux man-pages ip(7) 6.19, and Linux man-pages capabilities(7) 6.19, plus 1 more recorded basis; 3 further sources are pinned to a commit and 6 carry no recorded version. Metadata reviewed 2026-10-21; documentation checked September 2026. The guide records 22 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -269,14 +269,14 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Node HTTP `message.url` and the caution to validate a client-supplied `Host` header: https://nodejs.org/api/http.html
 - otplib TOTP enrolment and QR-code generation (v12.0.1, checked October 2026): https://github.com/yeojz/otplib/blob/v12.0.1/README.md#L371-L372
 - qrcode enrolment image generation (v1.5.4, checked October 2026): https://github.com/soldair/node-qrcode/blob/v1.5.4/README.md#L125-L129
-- Node.js `process.env` (v26.13.0, checked November 2026): https://github.com/nodejs/node/blob/v26.13.0/doc/api/process.md#L1516-L1534
-- Node.js `crypto.timingSafeEqual` (v26.13.0, checked November 2026): https://github.com/nodejs/node/blob/v26.13.0/doc/api/crypto.md#L6701-L6740
-- Node.js `NODE_EXTRA_CA_CERTS` (v26.13.0, checked November 2026): https://github.com/nodejs/node/blob/v26.13.0/doc/api/cli.md#L4087-L4107
-- Node.js `NODE_TLS_REJECT_UNAUTHORIZED` (v26.13.0, checked November 2026): https://github.com/nodejs/node/blob/v26.13.0/doc/api/cli.md#L4475-L4479
-- Node.js `tls.connect` client `rejectUnauthorized` (v26.13.0, checked November 2026): https://github.com/nodejs/node/blob/v26.13.0/doc/api/tls.md#L1786-L1789
-- Node.js `https.Agent` options (v26.13.0, checked November 2026): https://github.com/nodejs/node/blob/v26.13.0/doc/api/https.md#L70-L105
-- Node.js `https.request` TLS options (v26.13.0, checked November 2026): https://github.com/nodejs/node/blob/v26.13.0/doc/api/https.md#L460-L474
-- Node.js HTTPS agent example (v26.13.0, checked November 2026): https://github.com/nodejs/node/blob/v26.13.0/doc/api/https.md#L535-L551
+- Node.js `process.env` (v26.14.0, checked December 2026): https://github.com/nodejs/node/blob/v26.14.0/doc/api/process.md#L1516-L1534
+- Node.js `crypto.timingSafeEqual` (v26.14.0, checked December 2026): https://github.com/nodejs/node/blob/v26.14.0/doc/api/crypto.md#L6925-L6964
+- Node.js `NODE_EXTRA_CA_CERTS` (v26.14.0, checked December 2026): https://github.com/nodejs/node/blob/v26.14.0/doc/api/cli.md#L4129-L4149
+- Node.js `NODE_TLS_REJECT_UNAUTHORIZED` (v26.14.0, checked December 2026): https://github.com/nodejs/node/blob/v26.14.0/doc/api/cli.md#L4519-L4523
+- Node.js `tls.connect` client `rejectUnauthorized` (v26.14.0, checked December 2026): https://github.com/nodejs/node/blob/v26.14.0/doc/api/tls.md#L1807-L1810
+- Node.js `https.Agent` options (v26.14.0, checked December 2026): https://github.com/nodejs/node/blob/v26.14.0/doc/api/https.md#L70-L105
+- Node.js `https.request` TLS options (v26.14.0, checked December 2026): https://github.com/nodejs/node/blob/v26.14.0/doc/api/https.md#L460-L474
+- Node.js HTTPS agent example (v26.14.0, checked December 2026): https://github.com/nodejs/node/blob/v26.14.0/doc/api/https.md#L535-L551
 - Linux ip(7) privileged-port rule (Linux man-pages 6.19, checked October 2026): https://man7.org/linux/man-pages/man7/ip.7.html
 - Linux capabilities(7) CAP_NET_BIND_SERVICE definition (Linux man-pages 6.19, checked October 2026): https://man7.org/linux/man-pages/man7/capabilities.7.html
 - Render web-service listener and TLS termination (checked October 2026): https://render.com/docs/web-services
@@ -332,7 +332,7 @@ DEMONSTRATED refers to historical evidence in this guide; REASONED records sourc
 
 Components (recorded basis):
 
-- node-v26: Node.js API documentation (v26.13.0)
+- node-v26: Node.js API documentation (v26.14.0)
 - node: Node.js documentation (unknown)
 - express: Express proxy documentation (unknown)
 - session: express-session documentation (unknown)
@@ -381,20 +381,20 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-21",
   "documentation_checked": "2026-09",
-  "body_sha256": "c9b5195c435fb8160ed6615ba4398b36384aef8d66c041ba354996badb3f1902",
+  "body_sha256": "84cb06532806fe8159af314f57a3dc1f1160fd3d81aa80a74760f4320e6879a9",
   "components": {
     "node-v26": {
       "name": "Node.js API documentation",
-      "basis": "v26.13.0",
+      "basis": "v26.14.0",
       "sources": {
-        "sf09cf29cc9d8": "https://github.com/nodejs/node/blob/v26.13.0/doc/api/process.md#L1516-L1534",
-        "s3e5d1c15a3f3": "https://github.com/nodejs/node/blob/v26.13.0/doc/api/crypto.md#L6701-L6740",
-        "s80afd76fddeb": "https://github.com/nodejs/node/blob/v26.13.0/doc/api/cli.md#L4087-L4107",
-        "scab27787c92d": "https://github.com/nodejs/node/blob/v26.13.0/doc/api/cli.md#L4475-L4479",
-        "s6fc2c13cce46": "https://github.com/nodejs/node/blob/v26.13.0/doc/api/tls.md#L1786-L1789",
-        "se8ba2dcc9331": "https://github.com/nodejs/node/blob/v26.13.0/doc/api/https.md#L70-L105",
-        "sef8437aa9f3c": "https://github.com/nodejs/node/blob/v26.13.0/doc/api/https.md#L460-L474",
-        "s0e68f247d473": "https://github.com/nodejs/node/blob/v26.13.0/doc/api/https.md#L535-L551"
+        "s3f1357c22eff": "https://github.com/nodejs/node/blob/v26.14.0/doc/api/process.md#L1516-L1534",
+        "s1d651bc5d364": "https://github.com/nodejs/node/blob/v26.14.0/doc/api/crypto.md#L6925-L6964",
+        "s8ea73cd57b9b": "https://github.com/nodejs/node/blob/v26.14.0/doc/api/cli.md#L4129-L4149",
+        "sa45166a5bcd0": "https://github.com/nodejs/node/blob/v26.14.0/doc/api/cli.md#L4519-L4523",
+        "se3149a393a33": "https://github.com/nodejs/node/blob/v26.14.0/doc/api/tls.md#L1807-L1810",
+        "sa045d712274d": "https://github.com/nodejs/node/blob/v26.14.0/doc/api/https.md#L70-L105",
+        "sb79b668efd76": "https://github.com/nodejs/node/blob/v26.14.0/doc/api/https.md#L460-L474",
+        "s4b5057a54efd": "https://github.com/nodejs/node/blob/v26.14.0/doc/api/https.md#L535-L551"
       }
     },
     "node": {
@@ -554,10 +554,10 @@ Claims (full source mapping in the JSON block below):
     "store": {"text": "Default MemoryStore is development-only, leaks memory and cannot scale past one process; supply a production store.", "components": ["session"], "sources": ["session:safd9f9d15304"], "status": "REASONED"},
     "expiry": {"text": "No cookie maximum age is set by default; set cookie.maxAge.", "components": ["session"], "sources": ["session:safd9f9d15304"], "status": "REASONED"},
     "login-limit": {"text": "Guide advice: use a 20-request, 15-minute login limit. v8 or newer defaults to IPv6 /56 grouping, closing the v7 rotation bypass. Guide advice: pair IP limits with account controls.", "components": ["rate"], "sources": ["rate:s303dcc57a0df"], "status": "REASONED"},
-    "tokens": {"text": "This guide advises loading API keys and tokens from process.env, never from source literals, and comparing self-checked secret values with crypto.timingSafeEqual using equal-byte-length byte inputs; process.env exposes the user environment, while timingSafeEqual's input requirements and surrounding-code limit are documented.", "components": ["node", "node-v26"], "sources": ["node:s87db42190978", "node-v26:sf09cf29cc9d8", "node-v26:s3e5d1c15a3f3"], "status": "REASONED"},
+    "tokens": {"text": "This guide advises loading API keys and tokens from process.env, never from source literals, and comparing self-checked secret values with crypto.timingSafeEqual using equal-byte-length byte inputs; process.env exposes the user environment, while timingSafeEqual's input requirements and surrounding-code limit are documented.", "components": ["node", "node-v26"], "sources": ["node:s87db42190978", "node-v26:s3f1357c22eff", "node-v26:s1d651bc5d364"], "status": "REASONED"},
     "mfa": {"text": "Add otplib/qrcode TOTP or require Cloudflare Access independent MFA in the effective policy (policy > application > organization). This guide requires an origin unreachable around Access and testing enforcement; cited pages do not establish a deployed policy or origin isolation.", "components": ["session", "otplib", "qrcode", "cf-docs"], "sources": ["session:safd9f9d15304", "otplib:sdb2cd721be64", "qrcode:sc505636608da", "cf-docs:s7e793d13cf31", "cf-docs:sdcac732541da", "cf-docs:sfddb92e438ca", "cf-docs:s7cafe1b17afd"], "status": "REASONED"},
-    "tls-validation": {"text": "This guide advises never setting NODE_TLS_REJECT_UNAUTHORIZED=0 for the Node.js process's TLS connections or rejectUnauthorized=false for a client TLS connection or an HTTPS agent whose requests use it; Node.js documents the TLS validation effects, and the agent reach is this guide's assessment of the documented options flow.", "components": ["node", "node-v26"], "sources": ["node:s87db42190978", "node-v26:scab27787c92d", "node-v26:s6fc2c13cce46", "node-v26:se8ba2dcc9331", "node-v26:sef8437aa9f3c", "node-v26:s0e68f247d473"], "status": "REASONED"},
-    "client-ca": {"text": "This guide advises setting NODE_EXTRA_CA_CERTS to a PEM file before launching Node.js for an internal CA or self-signed server. NODE_EXTRA_CA_CERTS extends well-known roots, is read only at launch, and is ignored when Node.js runs as setuid root or with Linux file capabilities; neither that variable nor the well-known roots is used by a TLS or HTTPS client or server given an explicit ca option.", "components": ["node", "node-v26"], "sources": ["node:s87db42190978", "node-v26:s80afd76fddeb"], "status": "REASONED"},
+    "tls-validation": {"text": "This guide advises never setting NODE_TLS_REJECT_UNAUTHORIZED=0 for the Node.js process's TLS connections or rejectUnauthorized=false for a client TLS connection or an HTTPS agent whose requests use it; Node.js documents the TLS validation effects, and the agent reach is this guide's assessment of the documented options flow.", "components": ["node", "node-v26"], "sources": ["node:s87db42190978", "node-v26:sa45166a5bcd0", "node-v26:se3149a393a33", "node-v26:sa045d712274d", "node-v26:sb79b668efd76", "node-v26:s4b5057a54efd"], "status": "REASONED"},
+    "client-ca": {"text": "This guide advises setting NODE_EXTRA_CA_CERTS to a PEM file before launching Node.js for an internal CA or self-signed server. NODE_EXTRA_CA_CERTS extends well-known roots, is read only at launch, and is ignored when Node.js runs as setuid root or with Linux file capabilities; neither that variable nor the well-known roots is used by a TLS or HTTPS client or server given an explicit ca option.", "components": ["node", "node-v26"], "sources": ["node:s87db42190978", "node-v26:s8ea73cd57b9b"], "status": "REASONED"},
     "verify-redirect": {"text": "Guide advice: HTTP should return 301 with an HTTPS Location.", "components": ["node"], "sources": ["node:sdb035b84e308"], "status": "REASONED", "verify": [1]},
     "verify-tls": {"text": "HTTPS must succeed without -k and show Helmet headers.", "components": ["node", "helmet"], "sources": ["node:s87db42190978", "helmet:sc1865315478e"], "status": "REASONED", "verify": [1]},
     "verify-auth": {"text": "A real protected route denies anonymous requests with 401/403 and accepts a valid session with 200; either app or fronting auth may enforce the denial.", "components": ["session"], "sources": ["session:safd9f9d15304"], "status": "REASONED", "verify": [1]},
