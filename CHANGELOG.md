@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-03
 
+- ray.md moves its Ray citations from ray-2.58.0 to ray-2.58.2 and its KubeRay chart citation from v1.7.0 to v1.7.3, with new source IDs. The historical loopback GCS observation stays tied to Ray 2.58.0. Cited line ranges are unchanged, and the updated base Dockerfile and chart values keep the cited settings (#1570)
 - Re-pins the Node.js API citations in `nodejs.md` to v26.14.0, updates four line ranges, and rekeys all eight source IDs (#1569)
 - search-engines.md moves its Meilisearch release reference and citations from v1.53.2 to v1.53.3, the newest 1.53.x tag, with new source IDs. The loopback demonstration stays tied to v1.53.2. The cited `option.rs` and `Dockerfile` are byte-identical across the two tags (#1568)
 - Four over-width comment lines in `tools/run_all_checks.sh` are each split in two, with no wording change. In open-webui.md the Function user-valves Sources label adds the active-Function condition, and the key-persistence Verify row cites v0.13.5 `utils/auth.py` lines 235 to 244 (#1567)
