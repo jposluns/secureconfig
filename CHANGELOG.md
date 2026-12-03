@@ -25,7 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-03
 
-- Adds post-quantum.md, on turning on and confirming post-quantum key exchange for OpenSSL, Go, nginx, HAProxy, Caddy, Traefik, OpenSSH and cloudflared, with hybrid key exchange recommended. Signatures and certificates are inventory only, and its Verify steps are REASONED (#1571)
+- Adds post-quantum.md, on turning on and confirming post-quantum key exchange for OpenSSL, Go, nginx, HAProxy, Caddy, Traefik, OpenSSH and cloudflared, with hybrid key exchange recommended. Signatures and certificates are inventory only, its Verify steps are REASONED, and cloudflared's connector-to-edge group stays unverified (#1571)
 - Adds short post-quantum notes to nginx.md, haproxy.md, caddy.md, traefik.md, host.md and cloudflare.md, and key-inventory notes to machine-auth.md and vault.md (#1571)
 - Narrows nginx.md's source-basis sentence so that it excepts the post-quantum note's release-1.31.10 links (#1571)
 - Adds item 12 to the README verification checklist with its README.sources.md entry and site checklist row, and a key exchange line to controls-reference.md (#1571)
