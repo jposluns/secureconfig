@@ -87,7 +87,7 @@ Every guide carries its own sources; this file covers only the checklist in `REA
     The same manual documents [-servername](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man1/openssl-s_client.pod.in#L230-L243) and
     [-verify_return_error](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man1/openssl-s_client.pod.in#L318-L322).
     Its [test-tool note](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man1/openssl-s_client.pod.in#L1063-L1068) explains why the check needs `-verify_return_error`.
-    The manual takes `-verify_hostname` from its shared [verification options](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man1/openssl-s_client.pod.in#L828), which are not cited here.
+    The manual does not list `-verify_hostname`, only a template placeholder for its shared [verification options](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man1/openssl-s_client.pod.in#L828), so the guide asks readers to confirm the option in their client's help.
     `openssl list -tls1_3 -tls-groups` and the ML-KEM group history are in the
     [openssl-list manual](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man1/openssl-list.pod.in#L203-L224) and
     [SSL_CTX_set1_curves](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man3/SSL_CTX_set1_curves.pod#L403-L418) at openssl-4.1.1.
