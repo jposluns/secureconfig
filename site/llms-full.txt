@@ -1806,7 +1806,7 @@ At openssl-4.1.1 the built-in `DEFAULT` list starts with a tuple of `X25519MLKEM
 
 If you do set a list, the syntax at openssl-4.1.1 is `:` between groups, `/` between tuples, `*` before a group to send a predicted key share, `?` before a group to skip it when the build lacks it, `-` before a group to remove it, and `DEFAULT` for the built-in list ([list syntax](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man3/SSL_CTX_set1_curves.pod#L137-L167)). OpenSSL 3.3 added the `?` prefix, and OpenSSL 3.5 added tuples, the `*` and `-` prefixes and `DEFAULT`, so a list that uses them needs that version or later ([group history](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man3/SSL_CTX_set1_curves.pod#L400-L407)). An unknown name without `?` makes the whole list fail to parse. Groups prepended to `DEFAULT` with `:` join its first tuple, and groups appended with `:` join its last. As this guide's advice, build on `DEFAULT` rather than writing a full list, so that a later change to OpenSSL's defaults still reaches you.
 
-OpenSSL notes that in rare cases the larger ClientHello produced by the default `X25519MLKEM768` key share no longer fits in one TCP segment, and faulty firewall software then breaks the handshake ([key share note](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man3/SSL_CTX_set1_curves.pod#L169-L179)). Its remedy is to prepend `?X25519MLKEM768:` without `*`, which drops the prediction so that the group is used only after a HelloRetryRequest from a server that expects it. As this guide's advice, apply that remedy only on a client where you have seen the failure.
+OpenSSL notes that in rare cases the larger ClientHello produced by the default `X25519MLKEM768` key share no longer fits in one TCP segment, and faulty firewall software then breaks the handshake ([key share note](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man3/SSL_CTX_set1_curves.pod#L169-L179)). Its remedy is to prepend `?X25519MLKEM768:` without `*` to `DEFAULT`, as in `?X25519MLKEM768:DEFAULT`, so that the group's own entry in `DEFAULT` is ignored as a duplicate together with its key share prediction, and the group is used only after a HelloRetryRequest from a server that expects it. In a list you write without `DEFAULT`, put `*` before each group whose key share you want sent, because a list with no `*` anywhere sends a key share for its leftmost valid group ([key shares](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man3/SSL_CTX_set1_curves.pod#L191-L196)). As this guide's advice, apply that remedy only on a client where you have seen the failure.
 
 nginx and HAProxy call this setting a curve list; in OpenSSL the curve functions are synonyms for the group functions ([synonyms](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man3/SSL_CTX_set1_curves.pod#L300-L302)). `openssl list -tls1_3 -tls-groups` prints the IANA names of the TLS 1.3 groups that an OpenSSL build implements ([openssl list](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man1/openssl-list.pod.in#L203-L224)), and the Verify section uses it.
 
@@ -1828,13 +1828,13 @@ If you must set a list, put the hybrid groups in their own first tuple so that t
 
 HAProxy 3.5.0 sets the group list with the `curves` keyword on a `bind` line, or with `ssl-default-bind-curves` in the global section, as a colon-delimited list of names, and ignores the `ecdhe` parameter once `curves` is set ([bind curves](https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L18714-L18720); [global default](https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L3698-L3703)). The manual's example is `X25519:P-256`, and the manual at v3.5.0 names no ML-KEM group. Both keywords are available only when HAProxy was built with OpenSSL support, so confirm that the HAProxy you run, with the TLS library it was built against, accepts a hybrid name such as `X25519MLKEM768` before you rely on it, for example `curves X25519MLKEM768:X25519:P-256` on a test `bind` line.
 
-The `ssl_fc_curve` sample fetch returns the name of the curve used in the key agreement of an incoming TLS connection, in a format that depends on the HAProxy and TLS library versions, and needs OpenSSL 3.0.0 or AWS-LC 3.0.0 or later ([ssl_fc_curve](https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L28401-L28409)). The manual's own example sends it in a response header as `%[ssl_fc_curve,curve2name(iana)]` ([curve2name example](https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L22942)). As this guide's advice, use that header on a test frontend only, because it shows the group to every client.
+The `ssl_fc_curve` sample fetch returns the name of the curve used in the key agreement of an incoming TLS connection, in a format that depends on the HAProxy and TLS library versions, and needs OpenSSL 3.0.0 or AWS-LC 3.0.0 or later ([ssl_fc_curve](https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L28401-L28409)). The manual's own example sends it in a response header with `http-response set-header X-Curve %[ssl_fc_curve,curve2name(iana)]` ([curve2name example](https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L22942)). As this guide's advice, use that header on a test frontend only, because it shows the group to every client.
 
 ## 5. SSH with OpenSSH 10.6p2
 
-At V_10_6_P2 the default key exchange list starts with `mlkem768x25519-sha256`, then `sntrup761x25519-sha512` and its `@openssh.com` alias, and only then the classical `curve25519-sha256` and ECDH exchanges, for both client and server ([default proposal](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/myproposal.h#L27-L41); [ssh_config KexAlgorithms](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L1326-L1359); [sshd_config KexAlgorithms](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/sshd_config.5#L1064-L1130)). The client uses the first algorithm in its list that the server also supports, so as this guide's reading, two ends on these defaults use `mlkem768x25519-sha256`. Leave `KexAlgorithms` unset in `ssh_config` and `sshd_config`. If you must change it, a value beginning with `+` appends to the default, `-` removes from it and `^` puts algorithms at its head, while a plain list replaces the default.
+At V_10_6_P2 the default key exchange list starts with `mlkem768x25519-sha256`, then `sntrup761x25519-sha512` and its `@openssh.com` alias, and only then the classical `curve25519-sha256` and ECDH exchanges, for both client and server ([default proposal](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/myproposal.h#L27-L41); [ssh_config KexAlgorithms](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L1326-L1359); [sshd_config KexAlgorithms](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/sshd_config.5#L1064-L1130)). The client uses the first algorithm in its list that the server also supports, so as this guide's reading, two ends on these defaults use `mlkem768x25519-sha256`. Leave `KexAlgorithms` unset in `sshd_config`, in `/etc/ssh/ssh_config` and in each user's `~/.ssh/config`, which ssh reads before the system-wide file, using the first value it finds, and in any file these pull in with `Include` ([ssh_config order](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L44-L96); [Include](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L288-L302)). If you must change it, a value beginning with `+` appends to the default, `-` removes from it and `^` puts algorithms at its head, while a plain list replaces the default.
 
-OpenSSH 10.1 added a client warning when a connection negotiates key agreement that is not post-quantum, controlled by `WarnWeakCrypto` and on by default ([OpenSSH 10.1 release notes](https://www.openssh.com/txt/release-10.1); [ssh_config WarnWeakCrypto](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L2265-L2278)). OpenSSH 10.6 added `WarnWeakCrypto` to `sshd_config`, on by default, where it logs when a client uses key agreement that is not post-quantum safe ([OpenSSH 10.6 release notes](https://www.openssh.com/txt/release-10.6); [sshd_config WarnWeakCrypto](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/sshd_config.5#L2151-L2164)). Keep both at their default: the `no-pq-kex` flag silences only the post-quantum warning, and `no` silences every warning. As this guide's advice, read the server log for those warnings to find clients that still connect without post-quantum key exchange, and upgrade those clients rather than silencing the warning.
+OpenSSH 10.1 added a client warning when a connection negotiates key agreement that is not post-quantum, controlled by `WarnWeakCrypto` and on by default ([OpenSSH 10.1 release notes](https://www.openssh.com/txt/release-10.1); [ssh_config WarnWeakCrypto](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L2265-L2278)). OpenSSH 10.6 added `WarnWeakCrypto` to `sshd_config`, on by default, where it logs when a client uses key agreement that is not post-quantum safe ([OpenSSH 10.6 release notes](https://www.openssh.com/txt/release-10.6); [sshd_config WarnWeakCrypto](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/sshd_config.5#L2151-L2164)). Keep both at their default, in a user's `~/.ssh/config` and its `Include` files as well as in `ssh_config` and `sshd_config`: the `no-pq-kex` flag silences only the post-quantum warning, and `no` silences every warning. As this guide's advice, read the server log for those warnings to find clients that still connect without post-quantum key exchange, and upgrade those clients rather than silencing the warning.
 
 ## 6. cloudflared 2026.11.2
 
@@ -1874,24 +1874,29 @@ Run these checks on your own hosts, in a fresh shell, and connect only to endpoi
 1. Negotiated TLS group: use a client host where `openssl list -tls1_3 -tls-groups` lists `X25519MLKEM768`, which shows only what that OpenSSL build implements, not what any server offers ([openssl list](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man1/openssl-list.pod.in#L203-L224)). Run `openssl s_client -connect YOUR_HOST:443 -brief </dev/null 2>&1 | grep -E 'Negotiated TLS1.3 group:|Peer Temp Key:'` once for each TLS endpoint you run, replacing `YOUR_HOST:443` with its name and port ([s_client -brief](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man1/openssl-s_client.pod.in#L660-L663)). `Negotiated TLS1.3 group:` followed by a hybrid name such as `X25519MLKEM768` (recommended) or a pure ML-KEM name such as `MLKEM1024` (an approved option) is the fixed state for that endpoint, a classical group such as `Peer Temp Key: X25519, 253 bits` is the exposed state, and no such line, or a failed handshake, leaves that endpoint unverified (section 1). A server that accepts only a pure ML-KEM group may refuse this client's default offer, so record such an endpoint as unverified unless a client configured for its group reports the negotiated group.
 2. Negotiated SSH key exchange: `ssh -Q kex` shows only which algorithms the local client supports ([ssh_config KexAlgorithms](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L1326-L1359)), so run the SSH block below, which prints the key exchange that a new connection to your server negotiates.
 
-The following block prints every line under `/etc/nginx`, `/etc/haproxy`, `/etc/ssh` and `/etc/systemd/system` that mentions a group, curve or key exchange list, a `WarnWeakCrypto` value, or a Go `GODEBUG` key exchange setting, in any letter case, because OpenSSH keywords are case-insensitive ([sshd_config keywords](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/sshd_config.5#L59-L61); [ssh_config keywords](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L98-L100)), so that you can judge each one against section 7. It lists candidate overrides, not the effective configuration: it does not read settings kept elsewhere, such as a user's `~/.ssh/config` ([ssh_config order](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L44-L96)), files those programs include from other directories, a container or orchestrator environment, or a Go module's `godebug` entries and `//go:debug` comments (section 2), and a matching line may be a comment. An empty listing therefore passes nothing; record a pass only from the negotiated group or key exchange that step 1 and the SSH block print.
+The following block prints every line under whichever of `/etc/nginx`, `/etc/haproxy`, `/etc/ssh`, `/etc/systemd/system` and your own `~/.ssh` exist on the host that mentions a group, curve or key exchange list, a `WarnWeakCrypto` value, or a Go `GODEBUG` key exchange setting, so that you can judge each one against section 7. It matches in any letter case, because OpenSSH keywords are case-insensitive ([sshd_config keywords](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/sshd_config.5#L59-L61); [ssh_config keywords](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L98-L100)). Because ssh reads a user's `~/.ssh/config`, and any file it pulls in with `Include`, before `/etc/ssh/ssh_config` and uses the first value it finds ([ssh_config order](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L44-L96); [Include](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L288-L302)), run the block as each account that runs ssh, such as an automation account. It lists candidate overrides, not the effective configuration: it does not read settings kept elsewhere, such as another account's `~/.ssh/config`, files those programs include from other directories, a container or orchestrator environment, or a Go module's `godebug` entries and `//go:debug` comments (section 2), and a matching line may be a comment. An empty listing therefore passes nothing; record a pass only from the negotiated group or key exchange that step 1 and the SSH block print.
 
 ```bash
 # REASONED: configuration overrides that can remove hybrid key exchange, per the cited nginx 1.31.10 source, HAProxy 3.5.0 manual, OpenSSH 10.6p2 manuals and Go 1.27.4 source; no deployment configuration exists in the authoring environment, so this block has not run.
 # Read-and-judge, run on the host itself as a user that can read these directories: a classical-only list, WarnWeakCrypto no or no-pq-kex, or tlsmlkem=0 or tlssecpmlkem=0 is the exposed state;
-# a list that keeps a hybrid group (recommended) or a pure ML-KEM group (an approved option) is not a finding, but neither it nor an empty listing is a pass, which only a negotiated name (step 1, the SSH block) gives. The block exits 0 when grep read every path (finding nothing is not an error), 3 when grep reported an error, which leaves the listing incomplete, and 2 when grep is missing.
+# a list that keeps a hybrid group (recommended) or a pure ML-KEM group (an approved option) is not a finding, but neither it nor an empty listing is a pass, which only a negotiated name (step 1, the SSH block) gives. The block exits 0 when grep read every listed path that exists (finding nothing is not an error), 3 when none exists or grep reported an error, which leaves the listing incomplete, and 2 when grep is missing.
 (                                 # a subshell, so the exit below ends only the subshell
   set +e                          # errexit off here, so grep finding nothing does not end the block early
   command -v grep >/dev/null 2>&1 || { echo "block exit 2; grep is not installed on this host; not checking"; exit 2; }
-  grep -rniIE 'ssl_ecdh_curve|curves|KexAlgorithms|WarnWeakCrypto|tlsmlkem|tlssecpmlkem' /etc/nginx /etc/haproxy /etc/ssh /etc/systemd/system   # -i because OpenSSH keywords are case-insensitive
+  set --                          # only the paths below that exist, so software you do not run is not an error
+  for path in /etc/nginx /etc/haproxy /etc/ssh /etc/systemd/system "${HOME-}/.ssh"; do
+    [ -e "$path" ] && set -- "$@" "$path"
+  done
+  [ "$#" -gt 0 ] || { echo "block exit 3; none of these paths exists on this host, so nothing was read"; exit 3; }
+  grep -rniIE 'ssl_ecdh_curve|curves|KexAlgorithms|WarnWeakCrypto|tlsmlkem|tlssecpmlkem' "$@"   # -i because OpenSSH keywords are case-insensitive
   case $? in
     0|1) echo "block exit 0; the lines above, if any, are not classified, so judge each against section 7; an empty listing is not a pass"; exit 0 ;;
-    *) echo "block exit 3; grep reported an error above, such as a directory for software you do not run or a file it could not read, so the listing may be incomplete"; exit 3 ;;
+    *) echo "block exit 3; grep reported an error above, such as a file it could not read, so the listing may be incomplete"; exit 3 ;;
   esac
 )
 ```
 
-The following block makes one new connection to an SSH server you run, with connection sharing off (`ControlPath none`, [ssh_config ControlPath](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L746-L752)) so that a fresh key exchange takes place, and prints the `kex: algorithm:` line from `ssh -v`; substitute your own host inside the quotes on its `set --` line. Authentication need not succeed, because ssh prints that line during key exchange, before it authenticates.
+The following block makes one new connection to an SSH server you run, with connection sharing off (`ControlPath none`, [ssh_config ControlPath](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L746-L752)) so that a fresh key exchange takes place, and prints the `kex: algorithm:` line from `ssh -v`; substitute your own host inside the quotes on its `set --` line. Authentication need not succeed, because ssh prints that line during key exchange, before it authenticates. The line names the key exchange for the configuration of the account that runs the block, including its `~/.ssh/config` and any file that config pulls in with `Include` (section 5), so run the block as each account that connects to your servers.
 
 ```bash
 # REASONED: the negotiated SSH key exchange on a new, unshared connection, per the OpenSSH 10.6p2 ssh_config manual; the kex: algorithm: line was seen on OpenSSH 10.2p1 in a loopback demonstration, and this block has not run in its shipped form.
@@ -1930,7 +1935,7 @@ The following block makes one new connection to an SSH server you run, with conn
 ```
 
 3. Server-side SSH: with OpenSSH 10.6 or later on the server and `WarnWeakCrypto` at its default, sshd logs a warning when a client uses key agreement that is not post-quantum (section 5), so read the warnings you can access to find such clients. A missing warning is not a pass, because the log level, log access or a disabled setting can hide it; the pass for a connection is the `kex: algorithm:` line from the block above.
-4. HAProxy group: on a test frontend of HAProxy built with OpenSSL 3.0.0 or later, or AWS-LC 3.0.0 or later at API level 30 or higher, add the manual's `http-response set-header X-Curve %[ssl_fc_curve,curve2name(iana)]` and read `X-Curve` from an HTTPS response to your own client on a new TLS 1.3 connection (section 4). A hybrid group name (recommended) or a pure ML-KEM group name (an approved option) is the fixed state, a classical name such as `x25519` is the exposed state, and a missing or unrecognized value leaves the result unverified. Remove the header afterwards.
+4. HAProxy group: use HAProxy built with OpenSSL 3.0.0 or later, or AWS-LC 3.0.0 or later at API level 30 or higher. Add the line `http-response set-header X-Curve %[ssl_fc_curve,curve2name(iana)]` to a test `frontend` section that runs in `mode http` and terminates TLS with `ssl` on its `bind` line, then read `X-Curve` from an HTTPS response that a backend server returned to your own client on a new TLS 1.3 connection (section 4). The line works only there, because `http-response` rules apply only in the HTTP context ([http-response](https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L9873-L9876)). A hybrid group name (recommended) or a pure ML-KEM group name (an approved option) is the fixed state, a classical name such as `x25519` is the exposed state, and a missing or unrecognized value leaves the result unverified. Remove the header afterwards.
 5. Go services and cloudflared: in a Go 1.27.4 service you can instrument, read `ConnectionState.CurveID`, which Go documents as the key exchange mechanism used for the connection ([ConnectionState](https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L267-L270)), after the handshake completes. The cloudflared 2026.11.2 connector logs `Tunnel connection curve preferences` for an HTTP/2 edge connection ([tunnel.go](https://github.com/cloudflare/cloudflared/blob/2026.11.2/supervisor/tunnel.go#L508-L514)), which shows the configured list, not the negotiated group, so record an edge connection whose negotiated group you cannot see as unverified.
 
 ## Sources (checked December 2026)
@@ -1940,6 +1945,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - OpenSSL built-in default group list, at openssl-4.1.1: https://github.com/openssl/openssl/blob/openssl-4.1.1/ssl/t1_lib.c#L208-L215
 - OpenSSL group list syntax, tuples and prefixes, at openssl-4.1.1: https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man3/SSL_CTX_set1_curves.pod#L137-L167
 - OpenSSL default key share and firewall note, at openssl-4.1.1: https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man3/SSL_CTX_set1_curves.pod#L169-L179
+- OpenSSL key shares sent for a list with and without `*`, at openssl-4.1.1: https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man3/SSL_CTX_set1_curves.pod#L191-L196
 - OpenSSL TLS 1.3 server group selection, at openssl-4.1.1: https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man3/SSL_CTX_set1_curves.pod#L198-L226
 - OpenSSL curve and group function synonyms, at openssl-4.1.1: https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man3/SSL_CTX_set1_curves.pod#L300-L302
 - OpenSSL group list syntax version history, at openssl-4.1.1: https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man3/SSL_CTX_set1_curves.pod#L400-L407
@@ -1964,12 +1970,14 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - HAProxy ssl-default-bind-curves, at v3.5.0: https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L3698-L3703
 - HAProxy ssl_fc_curve sample fetch, at v3.5.0: https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L28401-L28409
 - HAProxy curve2name example, at v3.5.0: https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L22942
+- HAProxy http-response HTTP context, at v3.5.0: https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L9873-L9876
 - OpenSSH default key exchange proposal, client and server, at V_10_6_P2: https://github.com/openssh/openssh-portable/blob/V_10_6_P2/myproposal.h#L27-L41
 - OpenSSH client KexAlgorithms, at V_10_6_P2: https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L1326-L1359
 - OpenSSH server KexAlgorithms, at V_10_6_P2: https://github.com/openssh/openssh-portable/blob/V_10_6_P2/sshd_config.5#L1064-L1130
 - OpenSSH client WarnWeakCrypto, at V_10_6_P2: https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L2265-L2278
 - OpenSSH server WarnWeakCrypto, at V_10_6_P2: https://github.com/openssh/openssh-portable/blob/V_10_6_P2/sshd_config.5#L2151-L2164
 - OpenSSH client option order and -o form, at V_10_6_P2: https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L44-L96
+- OpenSSH client Include, at V_10_6_P2: https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L288-L302
 - OpenSSH client BatchMode, at V_10_6_P2: https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L363-L367
 - OpenSSH client ControlPath none, at V_10_6_P2: https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L746-L752
 - OpenSSH server keywords are case-insensitive, at V_10_6_P2: https://github.com/openssh/openssh-portable/blob/V_10_6_P2/sshd_config.5#L59-L61
@@ -2026,26 +2034,26 @@ Claims (full source mapping in the JSON block below):
 - kex-policy (REASONED; openssl, go, go127, openssh): Hybrid key exchange is recommended and the OpenSSL, Go and OpenSSH defaults prefer it; pure ML-KEM key exchange, such as Go's opt-in MLKEM1024, is an approved option, not a defect; a home-made combiner is a finding.
 - openssl-default (REASONED; openssl): OpenSSL 3.5 added ML-KEM and three hybrid groups and made hybrid groups the preferred default; at 4.1.1 DEFAULT starts with a hybrid tuple and predicts X25519MLKEM768 and X25519 key shares.
 - openssl-syntax (REASONED; openssl): OpenSSL group lists use : between groups, / between tuples, and the *, ? and - prefixes; ? needs 3.3 and tuples, *, - and DEFAULT need 3.5; a server picks from the first tuple the client supports, with an HRR if needed.
-- openssl-firewall (REASONED; openssl): Rarely, the default X25519MLKEM768 key share makes a ClientHello too large for faulty firewalls; prepending ?X25519MLKEM768: without * removes the prediction.
+- openssl-firewall (REASONED; openssl): Rarely, the default X25519MLKEM768 key share makes a ClientHello too large for faulty firewalls; prepending ?X25519MLKEM768: without * to DEFAULT removes the prediction, and a list with no * sends a key share for its leftmost group.
 - openssl-list (REASONED; openssl): openssl list -tls1_3 -tls-groups shows only the TLS 1.3 groups the local build implements; openssl s_client -brief to an endpoint you run shows the negotiated group, which is the pass, and a classical group the exposed state.
 - go-default (REASONED; go, go126, go127): Go 1.27.4 with empty CurvePreferences offers X25519MLKEM768 (from 1.24) and SecP256r1MLKEM768 and SecP384r1MLKEM1024 (from 1.26) over TLS 1.3; tlsmlkem=0 and tlssecpmlkem=0 restore older defaults, also via go.mod and //go:debug, and pure MLKEM1024 is opt-in from Go 1.27.
 - go-apps (REASONED; caddy, traefik, go): Caddy v2.11.9 and Traefik v3.8.0 go.mod files declare go 1.26.0 and go 1.27.0; that line does not show the toolchain that built a binary, so the Go defaults reach them only with such a toolchain and an empty list.
 - nginx (REASONED; nginx): nginx 1.31.10 inherits ssl_ecdh_curve from the enclosing level and only then defaults to auto, which leaves the OpenSSL default list in place; any other value goes unchanged to SSL_CTX_set1_curves_list.
-- haproxy (REASONED; haproxy): HAProxy 3.5.0 sets groups with curves or ssl-default-bind-curves as a colon-delimited list and names no ML-KEM group, so a hybrid name must be confirmed; ssl_fc_curve reports the negotiated curve.
-- openssh-kex (REASONED; openssh): OpenSSH 10.6p2 lists mlkem768x25519-sha256 first in its default key exchange for client and server; a KexAlgorithms value with +, - or ^ edits the default and a plain list replaces it; ssh -Q kex lists support.
+- haproxy (REASONED; haproxy): HAProxy 3.5.0 sets groups with curves or ssl-default-bind-curves as a colon-delimited list and names no ML-KEM group, so a hybrid name must be confirmed; ssl_fc_curve reports the negotiated curve, read through an http-response header in a mode http frontend.
+- openssh-kex (REASONED; openssh): OpenSSH 10.6p2 lists mlkem768x25519-sha256 first in its default key exchange for client and server; a KexAlgorithms value with +, - or ^ edits the default and a plain list replaces it, and a user's ~/.ssh/config or its Include files win over /etc/ssh/ssh_config; ssh -Q kex lists support.
 - openssh-warn (REASONED; openssh101, openssh106, openssh): WarnWeakCrypto warns in ssh from 10.1 and logs in sshd from 10.6 when key agreement is not post-quantum; it is on by default, and no-pq-kex or no silences it.
 - cloudflared (REASONED; cloudflared): cloudflared 2026.11.2 has an experimental --post-quantum flag (alias pq, TUNNEL_POST_QUANTUM); by default it configures X25519MLKEM768, the deprecated P256Kyber768Draft00, then P-256, and with the flag only the first two; its TLS implementation decides what is sent.
 - signatures (REASONED; go127, openssh104, openssh106): Go 1.27 adds ML-DSA to crypto/mldsa, crypto/x509 and TLS 1.3, and OpenSSH 10.6 enables ssh-mldsa44-ed25519, experimental in 10.4; this guide only inventories signatures and certificates.
 - newest-not-safe (REASONED; openssl, openssh106, cloudflared): OpenSSL 4.1.1 is a security patch release, OpenSSH 10.6 has security fixes and cloudflared 2026.11.1 has a vulnerability-ticket bump, so check advisories for the exact version.
-- verify-config (REASONED; nginx, haproxy, openssh, go): The configuration block prints ssl_ecdh_curve, curves, KexAlgorithms, WarnWeakCrypto and tlsmlkem or tlssecpmlkem lines in any letter case under four directories; a classical-only list or a disabling setting is exposed, an empty listing passes nothing, and a grep error exits 3.
-- verify-ssh (REASONED; openssh, openssh101): The guarded SSH block refuses example domains and makes one unshared connection (ControlPath none) to the reader's own server; the kex: algorithm: line from ssh -v names the key exchange, a post-quantum hybrid is the fixed state, and no line is unverified.
+- verify-config (REASONED; nginx, haproxy, openssh, go): The configuration block prints ssl_ecdh_curve, curves, KexAlgorithms, WarnWeakCrypto and tlsmlkem or tlssecpmlkem lines in any letter case under whichever of four directories and the running account's ~/.ssh exist; a classical-only list or a disabling setting is exposed, an empty listing passes nothing, and no path or a grep error exits 3.
+- verify-ssh (REASONED; openssh, openssh101): The guarded SSH block refuses example domains and makes one unshared connection (ControlPath none) to the reader's own server; the kex: algorithm: line from ssh -v names the key exchange under the running account's ssh configuration, a post-quantum hybrid is the fixed state, and no line is unverified.
 
 ````json
 {
   "schema": 1,
   "checked": "2026-12-03",
   "documentation_checked": "2026-12",
-  "body_sha256": "797880dcf92cc57ce80433c33cb54edccb56be8b58cff45c41d3de640941ab21",
+  "body_sha256": "0d76b390af7b9823153178658743c94a78b24fc757d2a8d93541f0945501bd9b",
   "components": {
     "openssl": {
       "name": "OpenSSL source and manuals",
@@ -2061,7 +2069,8 @@ Claims (full source mapping in the JSON block below):
         "s6c22e40ba53e": "https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man1/openssl-list.pod.in#L203-L224",
         "s7fc9d8888204": "https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man1/openssl-s_client.pod.in#L660-L663",
         "s326c3de4164a": "https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man3/SSL_CTX_set1_curves.pod#L400-L407",
-        "scc9ea84ab280": "https://github.com/openssl/openssl/blob/openssl-4.1.1/NEWS.md#L29-L32"
+        "scc9ea84ab280": "https://github.com/openssl/openssl/blob/openssl-4.1.1/NEWS.md#L29-L32",
+        "sf0bb1a6d20a1": "https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man3/SSL_CTX_set1_curves.pod#L191-L196"
       }
     },
     "go": {
@@ -2119,7 +2128,8 @@ Claims (full source mapping in the JSON block below):
         "s6a833a356100": "https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L18714-L18720",
         "s6116563a9cfb": "https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L3698-L3703",
         "s53efd023e4f3": "https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L28401-L28409",
-        "s2c202e755e13": "https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L22942"
+        "s2c202e755e13": "https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L22942",
+        "s4ac99a8f2e71": "https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L9873-L9876"
       }
     },
     "openssh": {
@@ -2135,7 +2145,8 @@ Claims (full source mapping in the JSON block below):
         "s61b7e1c650b7": "https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L363-L367",
         "s15f0fa27f593": "https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L746-L752",
         "sde511279a154": "https://github.com/openssh/openssh-portable/blob/V_10_6_P2/sshd_config.5#L59-L61",
-        "sf88bcffe564a": "https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L98-L100"
+        "sf88bcffe564a": "https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L98-L100",
+        "s2e10906a8e04": "https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L288-L302"
       }
     },
     "openssh106": {
@@ -2190,19 +2201,19 @@ Claims (full source mapping in the JSON block below):
     "kex-policy": {"text": "Hybrid key exchange is recommended and the OpenSSL, Go and OpenSSH defaults prefer it; pure ML-KEM key exchange, such as Go's opt-in MLKEM1024, is an approved option, not a defect; a home-made combiner is a finding.", "components": ["openssl", "go", "go127", "openssh"], "sources": ["openssl:sd2c840fa1907", "go:s55eb719f96c5", "go127:s2ed82c6aacfc", "openssh:s5b47124d3ea9"], "status": "REASONED"},
     "openssl-default": {"text": "OpenSSL 3.5 added ML-KEM and three hybrid groups and made hybrid groups the preferred default; at 4.1.1 DEFAULT starts with a hybrid tuple and predicts X25519MLKEM768 and X25519 key shares.", "components": ["openssl"], "sources": ["openssl:s80c977052115", "openssl:sd2c840fa1907", "openssl:s00861d9c1e8a"], "status": "REASONED"},
     "openssl-syntax": {"text": "OpenSSL group lists use : between groups, / between tuples, and the *, ? and - prefixes; ? needs 3.3 and tuples, *, - and DEFAULT need 3.5; a server picks from the first tuple the client supports, with an HRR if needed.", "components": ["openssl"], "sources": ["openssl:sa2a7224055a1", "openssl:s326c3de4164a", "openssl:sd6d7ca23ac96", "openssl:sda6b96a1f138"], "status": "REASONED"},
-    "openssl-firewall": {"text": "Rarely, the default X25519MLKEM768 key share makes a ClientHello too large for faulty firewalls; prepending ?X25519MLKEM768: without * removes the prediction.", "components": ["openssl"], "sources": ["openssl:se377a170f595"], "status": "REASONED"},
+    "openssl-firewall": {"text": "Rarely, the default X25519MLKEM768 key share makes a ClientHello too large for faulty firewalls; prepending ?X25519MLKEM768: without * to DEFAULT removes the prediction, and a list with no * sends a key share for its leftmost group.", "components": ["openssl"], "sources": ["openssl:se377a170f595", "openssl:sf0bb1a6d20a1"], "status": "REASONED"},
     "openssl-list": {"text": "openssl list -tls1_3 -tls-groups shows only the TLS 1.3 groups the local build implements; openssl s_client -brief to an endpoint you run shows the negotiated group, which is the pass, and a classical group the exposed state.", "components": ["openssl"], "sources": ["openssl:s6c22e40ba53e", "openssl:s80c977052115", "openssl:s7fc9d8888204"], "status": "REASONED"},
     "go-default": {"text": "Go 1.27.4 with empty CurvePreferences offers X25519MLKEM768 (from 1.24) and SecP256r1MLKEM768 and SecP384r1MLKEM1024 (from 1.26) over TLS 1.3; tlsmlkem=0 and tlssecpmlkem=0 restore older defaults, also via go.mod and //go:debug, and pure MLKEM1024 is opt-in from Go 1.27.", "components": ["go", "go126", "go127"], "sources": ["go:s4518c479eb2c", "go:s55eb719f96c5", "go:s10ddf416790f", "go:s9a5d9efc9386", "go:sfc4a829b8c17", "go126:s9a02d8a0d39b", "go127:s2ed82c6aacfc"], "status": "REASONED"},
     "go-apps": {"text": "Caddy v2.11.9 and Traefik v3.8.0 go.mod files declare go 1.26.0 and go 1.27.0; that line does not show the toolchain that built a binary, so the Go defaults reach them only with such a toolchain and an empty list.", "components": ["caddy", "traefik", "go"], "sources": ["caddy:s46eaca457530", "traefik:sb6a04d072531", "go:s4518c479eb2c"], "status": "REASONED"},
     "nginx": {"text": "nginx 1.31.10 inherits ssl_ecdh_curve from the enclosing level and only then defaults to auto, which leaves the OpenSSL default list in place; any other value goes unchanged to SSL_CTX_set1_curves_list.", "components": ["nginx"], "sources": ["nginx:s14a95bc69765", "nginx:s4c3cc4e94554", "nginx:s18f4e5f27e42"], "status": "REASONED"},
-    "haproxy": {"text": "HAProxy 3.5.0 sets groups with curves or ssl-default-bind-curves as a colon-delimited list and names no ML-KEM group, so a hybrid name must be confirmed; ssl_fc_curve reports the negotiated curve.", "components": ["haproxy"], "sources": ["haproxy:s6a833a356100", "haproxy:s6116563a9cfb", "haproxy:s53efd023e4f3", "haproxy:s2c202e755e13"], "status": "REASONED"},
-    "openssh-kex": {"text": "OpenSSH 10.6p2 lists mlkem768x25519-sha256 first in its default key exchange for client and server; a KexAlgorithms value with +, - or ^ edits the default and a plain list replaces it; ssh -Q kex lists support.", "components": ["openssh"], "sources": ["openssh:s5b47124d3ea9", "openssh:sacdcb6d74b7c", "openssh:sc588ffff053e"], "status": "REASONED"},
+    "haproxy": {"text": "HAProxy 3.5.0 sets groups with curves or ssl-default-bind-curves as a colon-delimited list and names no ML-KEM group, so a hybrid name must be confirmed; ssl_fc_curve reports the negotiated curve, read through an http-response header in a mode http frontend.", "components": ["haproxy"], "sources": ["haproxy:s6a833a356100", "haproxy:s6116563a9cfb", "haproxy:s53efd023e4f3", "haproxy:s2c202e755e13", "haproxy:s4ac99a8f2e71"], "status": "REASONED"},
+    "openssh-kex": {"text": "OpenSSH 10.6p2 lists mlkem768x25519-sha256 first in its default key exchange for client and server; a KexAlgorithms value with +, - or ^ edits the default and a plain list replaces it, and a user's ~/.ssh/config or its Include files win over /etc/ssh/ssh_config; ssh -Q kex lists support.", "components": ["openssh"], "sources": ["openssh:s5b47124d3ea9", "openssh:sacdcb6d74b7c", "openssh:sc588ffff053e", "openssh:s774b25458430", "openssh:s2e10906a8e04"], "status": "REASONED"},
     "openssh-warn": {"text": "WarnWeakCrypto warns in ssh from 10.1 and logs in sshd from 10.6 when key agreement is not post-quantum; it is on by default, and no-pq-kex or no silences it.", "components": ["openssh101", "openssh106", "openssh"], "sources": ["openssh101:sb1ddc8a2567a", "openssh106:sff57910a10e0", "openssh:sbb876d631b3d", "openssh:s8584184dc73c"], "status": "REASONED"},
     "cloudflared": {"text": "cloudflared 2026.11.2 has an experimental --post-quantum flag (alias pq, TUNNEL_POST_QUANTUM); by default it configures X25519MLKEM768, the deprecated P256Kyber768Draft00, then P-256, and with the flag only the first two; its TLS implementation decides what is sent.", "components": ["cloudflared"], "sources": ["cloudflared:s41a951993090", "cloudflared:sf3baae6874d1", "cloudflared:sd5f7bc23b5f7", "cloudflared:s99916e720763", "cloudflared:sdbe576dc3d67", "cloudflared:s6b1c9738973b", "cloudflared:sf3526d91bf05", "cloudflared:s8c3966d425b5", "cloudflared:s4d9efdf015a8", "cloudflared:s109408ecc31a"], "status": "REASONED"},
     "signatures": {"text": "Go 1.27 adds ML-DSA to crypto/mldsa, crypto/x509 and TLS 1.3, and OpenSSH 10.6 enables ssh-mldsa44-ed25519, experimental in 10.4; this guide only inventories signatures and certificates.", "components": ["go127", "openssh104", "openssh106"], "sources": ["go127:s2ed82c6aacfc", "openssh104:s27d7657f5349", "openssh106:sff57910a10e0"], "status": "REASONED"},
     "newest-not-safe": {"text": "OpenSSL 4.1.1 is a security patch release, OpenSSH 10.6 has security fixes and cloudflared 2026.11.1 has a vulnerability-ticket bump, so check advisories for the exact version.", "components": ["openssl", "openssh106", "cloudflared"], "sources": ["openssl:scc9ea84ab280", "openssh106:sff57910a10e0", "cloudflared:s7925c8ff159b"], "status": "REASONED"},
-    "verify-config": {"text": "The configuration block prints ssl_ecdh_curve, curves, KexAlgorithms, WarnWeakCrypto and tlsmlkem or tlssecpmlkem lines in any letter case under four directories; a classical-only list or a disabling setting is exposed, an empty listing passes nothing, and a grep error exits 3.", "components": ["nginx", "haproxy", "openssh", "go"], "sources": ["nginx:s18f4e5f27e42", "haproxy:s6a833a356100", "openssh:sacdcb6d74b7c", "openssh:sc588ffff053e", "openssh:sde511279a154", "openssh:sf88bcffe564a", "openssh:s774b25458430", "go:s55eb719f96c5"], "status": "REASONED", "verify": [1]},
-    "verify-ssh": {"text": "The guarded SSH block refuses example domains and makes one unshared connection (ControlPath none) to the reader's own server; the kex: algorithm: line from ssh -v names the key exchange, a post-quantum hybrid is the fixed state, and no line is unverified.", "components": ["openssh", "openssh101"], "sources": ["openssh:sbb876d631b3d", "openssh:s774b25458430", "openssh:s61b7e1c650b7", "openssh:s15f0fa27f593", "openssh101:sb1ddc8a2567a"], "status": "REASONED", "verify": [2]}
+    "verify-config": {"text": "The configuration block prints ssl_ecdh_curve, curves, KexAlgorithms, WarnWeakCrypto and tlsmlkem or tlssecpmlkem lines in any letter case under whichever of four directories and the running account's ~/.ssh exist; a classical-only list or a disabling setting is exposed, an empty listing passes nothing, and no path or a grep error exits 3.", "components": ["nginx", "haproxy", "openssh", "go"], "sources": ["nginx:s18f4e5f27e42", "haproxy:s6a833a356100", "openssh:sacdcb6d74b7c", "openssh:sc588ffff053e", "openssh:sde511279a154", "openssh:sf88bcffe564a", "openssh:s774b25458430", "openssh:s2e10906a8e04", "go:s55eb719f96c5"], "status": "REASONED", "verify": [1]},
+    "verify-ssh": {"text": "The guarded SSH block refuses example domains and makes one unshared connection (ControlPath none) to the reader's own server; the kex: algorithm: line from ssh -v names the key exchange under the running account's ssh configuration, a post-quantum hybrid is the fixed state, and no line is unverified.", "components": ["openssh", "openssh101"], "sources": ["openssh:sbb876d631b3d", "openssh:s774b25458430", "openssh:s61b7e1c650b7", "openssh:s15f0fa27f593", "openssh:s2e10906a8e04", "openssh101:sb1ddc8a2567a"], "status": "REASONED", "verify": [2]}
   }
 }
 ````
@@ -2232,7 +2243,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against cloudflared token-file minimum 2025.4.0, cloudflared service installer 2026.9.3, cloudflared README 2026.9.3, and curl command-line options curl-8_23_0; 1 further source is pinned to a commit and 2 carry no recorded version. Metadata reviewed 2026-10-18; documentation checked September 2026. The guide records 30 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against cloudflared token-file minimum 2025.4.0, cloudflared service installer 2026.9.3, cloudflared README 2026.9.3, curl command-line options curl-8_23_0, and cloudflared post-quantum source and release notes 2026.11.2; 1 further source is pinned to a commit and 2 carry no recorded version. Metadata reviewed 2026-10-18; documentation checked September 2026. The guide records 31 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -2625,6 +2636,7 @@ Components (recorded basis):
 - cf-docs: Cloudflare documentation (c896795b8e8bab68d05ae78d64c9cbcda1fdb104)
 - curl: curl manual (unknown)
 - curl-opts: curl command-line options (curl-8_23_0)
+- cloudflared-pqc: cloudflared post-quantum source and release notes (2026.11.2)
 
 Claims (full source mapping in the JSON block below):
 
@@ -2658,6 +2670,7 @@ Claims (full source mapping in the JSON block below):
 - verify-http (REASONED; cf, curl): Externally, on no-tunnel port 80 for a known app route, an explicit refusal or a canonical HTTPS redirect without app content from the confirmed origin address supports the fixed state if the route's service-token GET succeeds; app content from that address is exposure. No reply is inconclusive; unconfirmed-address content is not exposure until mapped (this guide's assessment of probe outcomes).
 - token-file (REASONED; token-file, cf): cloudflared 2025.4.0 or later supports tunnel run --token-file /absolute/path/to/token; restrict the file to the service account with mode 0600 on Linux/macOS or a restricted Windows ACL.
 - token-install-argv (REASONED; installer, token-file): Guide advice: avoid cloudflared service install &lt;TOKEN&gt;. The token is exposed on the installer argv, even though the cited 2026.9.3 installer runs the service with --token-file.
+- pqc-tunnel (REASONED; cloudflared-pqc): cloudflared 2026.11.2 has an experimental --post-quantum flag (--pq, TUNNEL_POST_QUANTUM); by default it configures X25519MLKEM768, the deprecated P256Kyber768Draft00 and P-256, and with the flag only the first two; its TLS implementation decides what is sent, and 2026.5.0 adopted X25519MLKEM768 for QUIC and HTTP/2.
 
 ````json
 {
@@ -2734,6 +2747,18 @@ Claims (full source mapping in the JSON block below):
         "s508454c45cf1": "https://github.com/curl/curl/blob/curl-8_23_0/docs/cmdline-opts/noproxy.md#L18-L23",
         "s511177850f9e": "https://github.com/curl/curl/blob/curl-8_23_0/docs/cmdline-opts/globoff.md#L17-L22"
       }
+    },
+    "cloudflared-pqc": {
+      "name": "cloudflared post-quantum source and release notes",
+      "basis": "2026.11.2",
+      "sources": {
+        "s41a951993090": "https://github.com/cloudflare/cloudflared/blob/2026.11.2/cmd/cloudflared/tunnel/cmd.go#L883-L888",
+        "sf3baae6874d1": "https://github.com/cloudflare/cloudflared/blob/2026.11.2/component-tests/test_pq.py#L18",
+        "sd5f7bc23b5f7": "https://github.com/cloudflare/cloudflared/blob/2026.11.2/crypto/curves.go#L18-L56",
+        "s99916e720763": "https://github.com/cloudflare/cloudflared/blob/2026.11.2/features/selector.go#L56-L66",
+        "sdbe576dc3d67": "https://github.com/cloudflare/cloudflared/blob/2026.11.2/features/selector.go#L101-L107",
+        "s8c3966d425b5": "https://github.com/cloudflare/cloudflared/blob/2026.11.2/RELEASE_NOTES#L192-L211"
+      }
     }
   },
   "claims": {
@@ -2766,7 +2791,8 @@ Claims (full source mapping in the JSON block below):
     "verify-aop": {"text": "On direct 443 with the origin server CA trusted, a missing-client-certificate refusal indicates AOP only from an independently confirmed origin address; an unconfirmed address's refusal or reply needs mapping confirmation before a fixed or exposed verdict. A firewall drop is inconclusive in this probe; effective inbound policy establishes isolation (this guide's assessment of probe outcomes).", "components": ["cf", "cf-docs", "curl", "curl-opts"], "sources": ["cf:sbe2ecd154061", "curl:s2b2686afaf41", "cf-docs:s4a635dc9bd32", "curl-opts:s508454c45cf1", "curl-opts:s511177850f9e", "cf-docs:s78f4d7c15ff5"], "status": "REASONED"},
     "verify-http": {"text": "Externally, on no-tunnel port 80 for a known app route, an explicit refusal or a canonical HTTPS redirect without app content from the confirmed origin address supports the fixed state if the route's service-token GET succeeds; app content from that address is exposure. No reply is inconclusive; unconfirmed-address content is not exposure until mapped (this guide's assessment of probe outcomes).", "components": ["cf", "curl"], "sources": ["cf:sbe2ecd154061", "curl:s2b2686afaf41"], "status": "REASONED", "verify": [4]},
     "token-file": {"text": "cloudflared 2025.4.0 or later supports tunnel run --token-file /absolute/path/to/token; restrict the file to the service account with mode 0600 on Linux/macOS or a restricted Windows ACL.", "components": ["token-file", "cf"], "sources": ["token-file:sde222f01d112", "cf:sd043afad3d8a"], "status": "REASONED"},
-    "token-install-argv": {"text": "Guide advice: avoid cloudflared service install <TOKEN>. The token is exposed on the installer argv, even though the cited 2026.9.3 installer runs the service with --token-file.", "components": ["installer", "token-file"], "sources": ["installer:sbe50314c5b92", "token-file:sde222f01d112"], "status": "REASONED"}
+    "token-install-argv": {"text": "Guide advice: avoid cloudflared service install <TOKEN>. The token is exposed on the installer argv, even though the cited 2026.9.3 installer runs the service with --token-file.", "components": ["installer", "token-file"], "sources": ["installer:sbe50314c5b92", "token-file:sde222f01d112"], "status": "REASONED"},
+    "pqc-tunnel": {"text": "cloudflared 2026.11.2 has an experimental --post-quantum flag (--pq, TUNNEL_POST_QUANTUM); by default it configures X25519MLKEM768, the deprecated P256Kyber768Draft00 and P-256, and with the flag only the first two; its TLS implementation decides what is sent, and 2026.5.0 adopted X25519MLKEM768 for QUIC and HTTP/2.", "components": ["cloudflared-pqc"], "sources": ["cloudflared-pqc:s41a951993090", "cloudflared-pqc:sf3baae6874d1", "cloudflared-pqc:sd5f7bc23b5f7", "cloudflared-pqc:s99916e720763", "cloudflared-pqc:sdbe576dc3d67", "cloudflared-pqc:s8c3966d425b5"], "status": "REASONED"}
   }
 }
 ````
@@ -9834,7 +9860,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against OAuth client credentials (no recorded version), nginx mTLS release-1.28.0, Apache mTLS 2.4, PostgreSQL client certificates 17, MySQL client certificates 8.4, Redis TLS client authentication 7.4.2, and RabbitMQ TLS client authentication 3.13, plus 8 more recorded bases; 4 further sources are pinned to a commit and 17 carry no recorded version. Metadata reviewed 2026-10-21; documentation checked September 2026. The guide records 44 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against OAuth client credentials (no recorded version), nginx mTLS release-1.28.0, Apache mTLS 2.4, PostgreSQL client certificates 17, MySQL client certificates 8.4, Redis TLS client authentication 7.4.2, and RabbitMQ TLS client authentication 3.13, plus 9 more recorded bases; 4 further sources are pinned to a commit and 17 carry no recorded version. Metadata reviewed 2026-10-21; documentation checked September 2026. The guide records 45 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -10018,6 +10044,7 @@ Components (recorded basis):
 - drf-api-key: djangorestframework-api-key (v3.1.0)
 - django-crypto: Django crypto helpers (5.2.18)
 - trivy: Trivy image secret scanning (531360e5d2a88e732373f1614ba99a38738538b8)
+- go127: Go 1.27 release notes (go1.27)
 
 Claims (full source mapping in the JSON block below):
 
@@ -10065,6 +10092,7 @@ Claims (full source mapping in the JSON block below):
 - verify-key-rule (REASONED; trivy, gitleaks): As this guide's assessment, Trivy v0.76.0 built-in rules miss this guide's API key formats and Gitleaks v8.19.0 defaults cover them only in part, so add a custom rule: Trivy loads trivy-secret.yaml or --secret-config; by source reading without a run, gitleaks detect needs --config or GITLEAKS_CONFIG. A clean scan does not establish absence of keys.
 - verify-key-extend (REASONED; gitleaks): By source reading of the Gitleaks v8.19.0 loader without a run, a config file named with --config or GITLEAKS_CONFIG loads only its own rules unless its extend table sets useDefault = true, which adds the embedded default rules, or path, which adds another file's rules; setting both is a fatal error.
 - verify-mtls (REASONED; pki): Guide advice: reject missing, untrusted, expired, revoked and, where identity authorization applies, unauthorized certificates while the authorized client succeeds.
+- pqc-inventory (REASONED; go127): Go 1.27 adds ML-DSA keys and signatures in crypto/x509 and TLS 1.3 signature schemes in crypto/tls; change nothing here yet, and inventory RSA and ECC signing, client-certificate and CA keys.
 
 ````json
 {
@@ -10392,6 +10420,13 @@ Claims (full source mapping in the JSON block below):
         "se82b81bc0eff": "https://github.com/aquasecurity/trivy/blob/531360e5d2a88e732373f1614ba99a38738538b8/pkg/fanal/secret/scanner.go#L462-L479",
         "s84b474b84678": "https://github.com/aquasecurity/trivy/blob/531360e5d2a88e732373f1614ba99a38738538b8/pkg/fanal/secret/scanner.go#L505-L514"
       }
+    },
+    "go127": {
+      "name": "Go 1.27 release notes",
+      "basis": "go1.27",
+      "sources": {
+        "s2ed82c6aacfc": "https://go.dev/doc/go1.27"
+      }
     }
   },
   "claims": {
@@ -10438,7 +10473,8 @@ Claims (full source mapping in the JSON block below):
     "verify-key-coverage": {"text": "As this guide's Python re computation, not Go RE2 or a scanner: no Trivy v0.76.0 built-in rule matched this guide's synthetic API keys bare, assigned or in a Bearer header; Gitleaks v8.19.0 matched them only via generic-api-key after a keyword assignment, missing base64 keys with + or / and stopword hits. By source reading, that rule also needs a digit 1 to 9; other releases are unestablished.", "components": ["trivy", "gitleaks", "drf-api-key"], "sources": ["trivy:se9bb37460ffe", "trivy:s6f857bd4569d", "trivy:sf4ca7afa790f", "trivy:s71fb518185c8", "trivy:s0d1c116b56e3", "trivy:s78e04527854f", "gitleaks:scbf3e990ccaa", "gitleaks:s283e09458143", "gitleaks:s0e91f385f29d", "gitleaks:sa0a5c152f00b", "drf-api-key:s6b7803ec22e6", "gitleaks:s7e8d49968e7b", "gitleaks:s93e2b8afe3e2", "gitleaks:sb475192e7bfd", "gitleaks:s3db5f83b981f"], "status": "REASONED"},
     "verify-key-rule": {"text": "As this guide's assessment, Trivy v0.76.0 built-in rules miss this guide's API key formats and Gitleaks v8.19.0 defaults cover them only in part, so add a custom rule: Trivy loads trivy-secret.yaml or --secret-config; by source reading without a run, gitleaks detect needs --config or GITLEAKS_CONFIG. A clean scan does not establish absence of keys.", "components": ["trivy", "gitleaks"], "sources": ["trivy:sc91bfa96859f", "trivy:s82e83a428bf7", "trivy:s8ee72b0d3617", "gitleaks:s2013eedad51e", "gitleaks:s235435e6815e", "gitleaks:s4b1376cdb8f0", "gitleaks:s8629863aeff0", "gitleaks:s47abbb4b3ee2"], "status": "REASONED"},
     "verify-key-extend": {"text": "By source reading of the Gitleaks v8.19.0 loader without a run, a config file named with --config or GITLEAKS_CONFIG loads only its own rules unless its extend table sets useDefault = true, which adds the embedded default rules, or path, which adds another file's rules; setting both is a fatal error.", "components": ["gitleaks"], "sources": ["gitleaks:s2013eedad51e", "gitleaks:s4b1376cdb8f0", "gitleaks:s6399241b615e", "gitleaks:s16f2dbd24fac", "gitleaks:s22558f2b4beb", "gitleaks:s3fee5ad8586d", "gitleaks:s85ed52e3f61b", "gitleaks:sba35fcdb9687", "gitleaks:s2f37a953975d"], "status": "REASONED"},
-    "verify-mtls": {"text": "Guide advice: reject missing, untrusted, expired, revoked and, where identity authorization applies, unauthorized certificates while the authorized client succeeds.", "components": ["pki"], "sources": ["pki:s93ee2b4751f8"], "status": "REASONED"}
+    "verify-mtls": {"text": "Guide advice: reject missing, untrusted, expired, revoked and, where identity authorization applies, unauthorized certificates while the authorized client succeeds.", "components": ["pki"], "sources": ["pki:s93ee2b4751f8"], "status": "REASONED"},
+    "pqc-inventory": {"text": "Go 1.27 adds ML-DSA keys and signatures in crypto/x509 and TLS 1.3 signature schemes in crypto/tls; change nothing here yet, and inventory RSA and ECC signing, client-certificate and CA keys.", "components": ["go127"], "sources": ["go127:s2ed82c6aacfc"], "status": "REASONED"}
   }
 }
 ````
@@ -11673,7 +11709,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against nginx source release-1.26.3, Certbot nginx configurator v2.3.0, Authelia nginx integration v4.39.28, oauth2-proxy nginx integration v7.15.6, Apache httpd source 2.4.69, Debian apache2 packaging 2.4.69-1, HSTS specification RFC 6797, and OWASP Password Storage Cheat Sheet commit 72865b1e; 3 further sources carry no recorded version. Metadata reviewed 2026-11-06; documentation checked September 2026. The guide records 29 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against nginx source release-1.26.3, Certbot nginx configurator v2.3.0, Authelia nginx integration v4.39.28, oauth2-proxy nginx integration v7.15.6, Apache httpd source 2.4.69, Debian apache2 packaging 2.4.69-1, HSTS specification RFC 6797, and OWASP Password Storage Cheat Sheet commit 72865b1e, plus 1 more recorded basis; 3 further sources carry no recorded version. Metadata reviewed 2026-11-06; documentation checked September 2026. The guide records 30 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -12079,6 +12115,7 @@ Components (recorded basis):
 - policy: Mozilla TLS policy (unknown)
 - hsts: HSTS specification (RFC 6797)
 - owasp: OWASP Password Storage Cheat Sheet (commit 72865b1e)
+- nginx-pqc-source: nginx post-quantum curve source (release-1.31.10)
 
 Claims (full source mapping in the JSON block below):
 
@@ -12111,6 +12148,7 @@ Claims (full source mapping in the JSON block below):
 - verify-size (REASONED; ng): Authenticated 9M succeeds normally only after raising the 1m default; 11M returns 413. Disable the check with 0 in isolation to distinguish backend refusal.
 - verify-rate (REASONED; ng): Concurrent unauthenticated probes exercise pre-auth limits; 503 does not identify the limiter. Guide advice: compare both off and each alone with measured arrival rate.
 - verify-backend (REASONED; ng): Guide advice: inspect every listener. Direct public access to backend 3000 bypasses proxy TLS/auth even when front-door probes pass.
+- pqc-kex (REASONED; nginx-pqc-source): At nginx release-1.31.10, ssl_ecdh_curve defaults to auto, leaving the TLS library's default group list in place, and passes any other value unchanged to SSL_CTX_set1_curves_list; keep hybrid (recommended) or pure ML-KEM (approved) groups enabled.
 
 ````json
 {
@@ -12221,6 +12259,14 @@ Claims (full source mapping in the JSON block below):
       "sources": {
         "s4531e65b6502": "https://github.com/OWASP/CheatSheetSeries/blob/72865b1e3b5754246a101778dc00b37f9c233373/cheatsheets/Password_Storage_Cheat_Sheet.md#L13"
       }
+    },
+    "nginx-pqc-source": {
+      "name": "nginx post-quantum curve source",
+      "basis": "release-1.31.10",
+      "sources": {
+        "s14a95bc69765": "https://github.com/nginx/nginx/blob/release-1.31.10/src/http/modules/ngx_http_ssl_module.c#L22",
+        "s18f4e5f27e42": "https://github.com/nginx/nginx/blob/release-1.31.10/src/event/ngx_event_openssl.c#L1774-L1803"
+      }
     }
   },
   "claims": {
@@ -12252,7 +12298,8 @@ Claims (full source mapping in the JSON block below):
     "verify-auth": {"text": "An open path may return 200; the protected path must reject no credentials with 401/403, and valid credentials reach the app rather than 401.", "components": ["ng"], "sources": ["ng:sf32ce2956917"], "status": "REASONED", "verify": [1]},
     "verify-size": {"text": "Authenticated 9M succeeds normally only after raising the 1m default; 11M returns 413. Disable the check with 0 in isolation to distinguish backend refusal.", "components": ["ng"], "sources": ["ng:s40bdf1af1596"], "status": "REASONED", "verify": [1]},
     "verify-rate": {"text": "Concurrent unauthenticated probes exercise pre-auth limits; 503 does not identify the limiter. Guide advice: compare both off and each alone with measured arrival rate.", "components": ["ng"], "sources": ["ng:sb3bee9429629", "ng:sddc43aac8779", "ng:sf32ce2956917"], "status": "REASONED", "verify": [1]},
-    "verify-backend": {"text": "Guide advice: inspect every listener. Direct public access to backend 3000 bypasses proxy TLS/auth even when front-door probes pass.", "components": ["ng"], "sources": ["ng:sf3430c5a0b22"], "status": "REASONED", "verify": [1]}
+    "verify-backend": {"text": "Guide advice: inspect every listener. Direct public access to backend 3000 bypasses proxy TLS/auth even when front-door probes pass.", "components": ["ng"], "sources": ["ng:sf3430c5a0b22"], "status": "REASONED", "verify": [1]},
+    "pqc-kex": {"text": "At nginx release-1.31.10, ssl_ecdh_curve defaults to auto, leaving the TLS library's default group list in place, and passes any other value unchanged to SSL_CTX_set1_curves_list; keep hybrid (recommended) or pure ML-KEM (approved) groups enabled.", "components": ["nginx-pqc-source"], "sources": ["nginx-pqc-source:s14a95bc69765", "nginx-pqc-source:s18f4e5f27e42"], "status": "REASONED"}
   }
 }
 ````
@@ -12737,7 +12784,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Caddy admin source v2.11.9, Caddy prior-release admin source v2.11.4, systemd manual v262, Let's Encrypt expiration-email notice 2025, Caddy forward_auth source v2.5.1, and Caddy request_body source v2.11.9; 7 further sources are pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-09-27; documentation checked September 2026. The guide records 34 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against Caddy admin source v2.11.9, Caddy prior-release admin source v2.11.4, systemd manual v262, Let's Encrypt expiration-email notice 2025, Caddy forward_auth source v2.5.1, Caddy request_body source v2.11.9, Caddy go.mod v2.11.9, and Go crypto/tls source go1.27.4; 7 further sources are pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-09-27; documentation checked September 2026. The guide records 35 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -13106,6 +13153,8 @@ Components (recorded basis):
 - letsencrypt-notice: Let's Encrypt expiration-email notice (2025)
 - forwardauth-source: Caddy forward_auth source (v2.5.1)
 - body-source: Caddy request_body source (v2.11.9)
+- caddy-gomod: Caddy go.mod (v2.11.9)
+- go-tls: Go crypto/tls source (go1.27.4)
 
 Claims (full source mapping in the JSON block below):
 
@@ -13143,6 +13192,7 @@ Claims (full source mapping in the JSON block below):
 - verify-size (REASONED; docs-rolling, body-source): Authenticated 1M reaches the app and 11M returns 413; 401/000 void the control. As of v2.11.9, request_body in Caddy's default order refuses a declared oversize length before basic_auth; a backend limit also returns 413.
 - verify-backend (REASONED; docs-rolling): Guide advice: read all listeners: app 3000 must be loopback-only even if proxy checks pass.
 - verify-admin (REASONED; docs-rolling): TCP admin must bind only loopback; absent 2019 requires confirming admin off or a socket. Check Unix socket existence and owner restrictions separately.
+- pqc-kex (REASONED; caddy-gomod, go-tls): Caddy v2.11.9 go.mod declares go 1.26.0, and Go crypto/tls at go1.27.4 enables hybrid ML-KEM key exchanges when CurvePreferences is empty; confirm the build toolchain and empty list, and keep tlsmlkem=0 and tlssecpmlkem=0 unset.
 
 ````json
 {
@@ -13280,6 +13330,20 @@ Claims (full source mapping in the JSON block below):
         "s882f76600b84": "https://github.com/caddyserver/caddy/blob/v2.11.9/caddyconfig/httpcaddyfile/directives.go#L47-L100",
         "se7ec385c0fb5": "https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddyhttp/requestbody/requestbody.go#L71-L76"
       }
+    },
+    "caddy-gomod": {
+      "name": "Caddy go.mod",
+      "basis": "v2.11.9",
+      "sources": {
+        "s46eaca457530": "https://github.com/caddyserver/caddy/blob/v2.11.9/go.mod#L3"
+      }
+    },
+    "go-tls": {
+      "name": "Go crypto/tls source",
+      "basis": "go1.27.4",
+      "sources": {
+        "s4518c479eb2c": "https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L807-L821"
+      }
     }
   },
   "claims": {
@@ -13316,7 +13380,8 @@ Claims (full source mapping in the JSON block below):
     "verify-scope": {"text": "The @admin variant must return 401 for /admin and /admin/x, but an app response rather than 401 for a non-admin path.", "components": ["docs-rolling"], "sources": ["docs-rolling:s38b1b78ce980", "docs-rolling:sbc2bd9599bd1"], "status": "REASONED", "verify": [1]},
     "verify-size": {"text": "Authenticated 1M reaches the app and 11M returns 413; 401/000 void the control. As of v2.11.9, request_body in Caddy's default order refuses a declared oversize length before basic_auth; a backend limit also returns 413.", "components": ["docs-rolling", "body-source"], "sources": ["docs-rolling:s31af5ed45a20", "docs-rolling:sbc2bd9599bd1", "docs-rolling:sec59a61934c5", "body-source:s882f76600b84", "body-source:se7ec385c0fb5"], "status": "REASONED", "verify": [1]},
     "verify-backend": {"text": "Guide advice: read all listeners: app 3000 must be loopback-only even if proxy checks pass.", "components": ["docs-rolling"], "sources": ["docs-rolling:s3865a73ccda3"], "status": "REASONED", "verify": [1]},
-    "verify-admin": {"text": "TCP admin must bind only loopback; absent 2019 requires confirming admin off or a socket. Check Unix socket existence and owner restrictions separately.", "components": ["docs-rolling"], "sources": ["docs-rolling:s3923477355fb", "docs-rolling:sdbcd496895d6", "docs-rolling:s82efc39a8130"], "status": "REASONED", "verify": [1]}
+    "verify-admin": {"text": "TCP admin must bind only loopback; absent 2019 requires confirming admin off or a socket. Check Unix socket existence and owner restrictions separately.", "components": ["docs-rolling"], "sources": ["docs-rolling:s3923477355fb", "docs-rolling:sdbcd496895d6", "docs-rolling:s82efc39a8130"], "status": "REASONED", "verify": [1]},
+    "pqc-kex": {"text": "Caddy v2.11.9 go.mod declares go 1.26.0, and Go crypto/tls at go1.27.4 enables hybrid ML-KEM key exchanges when CurvePreferences is empty; confirm the build toolchain and empty list, and keep tlsmlkem=0 and tlssecpmlkem=0 unset.", "components": ["caddy-gomod", "go-tls"], "sources": ["caddy-gomod:s46eaca457530", "go-tls:s4518c479eb2c"], "status": "REASONED"}
   }
 }
 ````
@@ -13346,11 +13411,11 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against HAProxy 3.0, HAProxy http-after-response minimum 2.2+, OpenSSL password command 3.0, and Certbot deploy hook documentation v2.3.0; 1 further source is pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-10-05; documentation checked September 2026. The guide records 33 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against HAProxy 3.0, HAProxy http-after-response minimum 2.2+, OpenSSL password command 3.0, Certbot deploy hook documentation v2.3.0, and HAProxy 3.5 configuration manual v3.5.0; 1 further source is pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-10-05; documentation checked September 2026. The guide records 34 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
-HAProxy's public frontend, its stats interface, its runtime API, and any directly reachable backend are separate exposure surfaces; protect and verify each one you enable. These examples target a maintained HAProxy 3.0 installation.
+HAProxy's public frontend, its stats interface, its runtime API, and any directly reachable backend are separate exposure surfaces; protect and verify each one you enable. These examples target a maintained HAProxy 3.0 installation; the post-quantum note in section 1 reads the HAProxy 3.5.0 manual.
 
 Get a certificate first ([free-certificates.md](https://github.com/jposluns/secureconfig/blob/main/free-certificates.md) or [self-signed.md](https://github.com/jposluns/secureconfig/blob/main/self-signed.md)). This example combines the certificate chain and its matching private key in one PEM file (HAProxy also supports separately loaded keys):
 
@@ -13772,6 +13837,7 @@ Components (recorded basis):
 - openssl-cli: OpenSSL password command (3.0)
 - certbot-source: Certbot deploy hook documentation (v2.3.0)
 - cloudflare-source: Cloudflare Access MFA documentation (c896795b8e8bab68d05ae78d64c9cbcda1fdb104)
+- haproxy35: HAProxy 3.5 configuration manual (v3.5.0)
 
 Claims (full source mapping in the JSON block below):
 
@@ -13808,13 +13874,14 @@ Claims (full source mapping in the JSON block below):
 - verify-stats (REASONED; haproxy, docs): Probe the 8404 stats listener itself via loopback with the certificate hostname: no credentials refused, valid credentials return statistics.
 - verify-mtls (REASONED; haproxy): With verify required, no/untrusted client certificates must fail TLS and trusted ones pass; readable cert/key controls avoid local errors, and Basic may still return 401.
 - verify-runtime (REASONED; haproxy): Check root/root mode 600 and root show info success versus nobody permission denial; reported admin command level is not proof of access control.
+- pqc-kex (REASONED; haproxy35): HAProxy 3.5.0 sets TLS groups with curves or ssl-default-bind-curves as a colon-delimited list and names no hybrid ML-KEM group in its manual, so confirm build support for X25519MLKEM768 and avoid classical-only lists.
 
 ````json
 {
   "schema": 1,
   "checked": "2026-10-05",
   "documentation_checked": "2026-09",
-  "body_sha256": "5eeb99423b720fe1940336d923713c3f60a6c118957c861f1fe239c5b1ff3cb7",
+  "body_sha256": "38e476879e49d9933f637238fb08f55885346279e53329fe7460ded0d789a299",
   "components": {
     "haproxy": {
       "name": "HAProxy",
@@ -13861,6 +13928,14 @@ Claims (full source mapping in the JSON block below):
       "sources": {
         "sdcac732541da": "https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/policies/mfa-requirements.mdx#L35-L81"
       }
+    },
+    "haproxy35": {
+      "name": "HAProxy 3.5 configuration manual",
+      "basis": "v3.5.0",
+      "sources": {
+        "s6a833a356100": "https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L18714-L18720",
+        "s6116563a9cfb": "https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L3698-L3703"
+      }
     }
   },
   "claims": {
@@ -13896,7 +13971,8 @@ Claims (full source mapping in the JSON block below):
     "verify-backend": {"text": "Inventory all listeners: backend 3000 must be loopback-only even if frontend checks pass, and the runtime endpoint must not be TCP.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990", "haproxy:s9c32621d6493"], "status": "REASONED", "verify": [1]},
     "verify-stats": {"text": "Probe the 8404 stats listener itself via loopback with the certificate hostname: no credentials refused, valid credentials return statistics.", "components": ["haproxy", "docs"], "sources": ["haproxy:s5792e6ff4990", "docs:sae992a8ac3a7"], "status": "REASONED", "verify": [2]},
     "verify-mtls": {"text": "With verify required, no/untrusted client certificates must fail TLS and trusted ones pass; readable cert/key controls avoid local errors, and Basic may still return 401.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED", "verify": [3]},
-    "verify-runtime": {"text": "Check root/root mode 600 and root show info success versus nobody permission denial; reported admin command level is not proof of access control.", "components": ["haproxy"], "sources": ["haproxy:s9c32621d6493", "haproxy:s5792e6ff4990"], "status": "REASONED", "verify": [4]}
+    "verify-runtime": {"text": "Check root/root mode 600 and root show info success versus nobody permission denial; reported admin command level is not proof of access control.", "components": ["haproxy"], "sources": ["haproxy:s9c32621d6493", "haproxy:s5792e6ff4990"], "status": "REASONED", "verify": [4]},
+    "pqc-kex": {"text": "HAProxy 3.5.0 sets TLS groups with curves or ssl-default-bind-curves as a colon-delimited list and names no hybrid ML-KEM group in its manual, so confirm build support for X25519MLKEM768 and avoid classical-only lists.", "components": ["haproxy35"], "sources": ["haproxy35:s6a833a356100", "haproxy35:s6116563a9cfb"], "status": "REASONED"}
   }
 }
 ````
@@ -13926,7 +14002,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Traefik v3 documentation v3.8, Traefik ACME storage source v3.8.0, Traefik BasicAuth source v3.8.0, Apache httpd htpasswd source 2.4.69, and curl write-out minimum 7.75.0; 2 further sources are pinned to a commit and 4 carry no recorded version. Metadata reviewed 2026-12-02; documentation checked September 2026. The guide records 31 claims: 1 demonstrated by a check that ran; 30 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
+Written against Traefik v3 documentation v3.8, Traefik ACME storage source v3.8.0, Traefik BasicAuth source v3.8.0, Apache httpd htpasswd source 2.4.69, curl write-out minimum 7.75.0, Traefik go.mod v3.8.0, and Go crypto/tls source go1.27.4; 2 further sources are pinned to a commit and 4 carry no recorded version. Metadata reviewed 2026-12-02; documentation checked September 2026. The guide records 32 claims: 1 demonstrated by a check that ran; 31 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -14358,6 +14434,8 @@ Components (recorded basis):
 - cloudflare-source: Cloudflare Access MFA documentation (c896795b8e8bab68d05ae78d64c9cbcda1fdb104)
 - curl: curl write-out minimum (7.75.0)
 - owasp-source: OWASP Password Storage Cheat Sheet (72865b1e3b5754246a101778dc00b37f9c233373)
+- traefik-gomod: Traefik go.mod (v3.8.0)
+- go-tls: Go crypto/tls source (go1.27.4)
 
 Claims (full source mapping in the JSON block below):
 
@@ -14392,6 +14470,7 @@ Claims (full source mapping in the JSON block below):
 - canary-route (REASONED; docker, traefik-docs): On a disposable deployment, unlabelled traefik/whoami has one HTTP port; use its generated Host rule and plain HTTP even on :443 because the generated router requests no TLS.
 - verify-canary (REASONED; docker, curl): Calibrate exposedByDefault true with 200 and the canary Hostname body; false should give 404. Missing discovery/provider also gives 404, unreachable backend 502/504.
 - verify-app-control (REASONED; docker, traefik-docs, curl): In the same run, the app must return 401 or known authenticated 200 while the canary gives 404; app 401 proves routing, not proxy-auth attachment. Keep TLS verification.
+- pqc-kex (REASONED; traefik-gomod, go-tls): Traefik v3.8.0 go.mod declares go 1.27.0, and Go crypto/tls at go1.27.4 enables hybrid ML-KEM key exchanges when CurvePreferences is empty; confirm the build toolchain and empty list, and keep tlsmlkem=0 and tlssecpmlkem=0 unset.
 
 ````json
 {
@@ -14491,6 +14570,20 @@ Claims (full source mapping in the JSON block below):
       "sources": {
         "s4531e65b6502": "https://github.com/OWASP/CheatSheetSeries/blob/72865b1e3b5754246a101778dc00b37f9c233373/cheatsheets/Password_Storage_Cheat_Sheet.md#L13"
       }
+    },
+    "traefik-gomod": {
+      "name": "Traefik go.mod",
+      "basis": "v3.8.0",
+      "sources": {
+        "sb6a04d072531": "https://github.com/traefik/traefik/blob/v3.8.0/go.mod#L3"
+      }
+    },
+    "go-tls": {
+      "name": "Go crypto/tls source",
+      "basis": "go1.27.4",
+      "sources": {
+        "s4518c479eb2c": "https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L807-L821"
+      }
     }
   },
   "claims": {
@@ -14524,7 +14617,8 @@ Claims (full source mapping in the JSON block below):
     "verify-acme": {"text": "Guide advice: inspect ACME startup errors. Failed issuance can leave a self-signed TRAEFIK DEFAULT CERT.", "components": ["traefik-docs"], "sources": ["traefik-docs:scbc0f2135c78"], "status": "REASONED", "verify": [1]},
     "canary-route": {"text": "On a disposable deployment, unlabelled traefik/whoami has one HTTP port; use its generated Host rule and plain HTTP even on :443 because the generated router requests no TLS.", "components": ["docker", "traefik-docs"], "sources": ["docker:se23fe4fe79fa", "traefik-docs:scbc0f2135c78"], "status": "REASONED", "verify": [2]},
     "verify-canary": {"text": "Calibrate exposedByDefault true with 200 and the canary Hostname body; false should give 404. Missing discovery/provider also gives 404, unreachable backend 502/504.", "components": ["docker", "curl"], "sources": ["docker:se23fe4fe79fa", "curl:s2b2686afaf41"], "status": "REASONED", "verify": [2]},
-    "verify-app-control": {"text": "In the same run, the app must return 401 or known authenticated 200 while the canary gives 404; app 401 proves routing, not proxy-auth attachment. Keep TLS verification.", "components": ["docker", "traefik-docs", "curl"], "sources": ["docker:se23fe4fe79fa", "traefik-docs:scbc0f2135c78", "curl:s2b2686afaf41"], "status": "REASONED", "verify": [3]}
+    "verify-app-control": {"text": "In the same run, the app must return 401 or known authenticated 200 while the canary gives 404; app 401 proves routing, not proxy-auth attachment. Keep TLS verification.", "components": ["docker", "traefik-docs", "curl"], "sources": ["docker:se23fe4fe79fa", "traefik-docs:scbc0f2135c78", "curl:s2b2686afaf41"], "status": "REASONED", "verify": [3]},
+    "pqc-kex": {"text": "Traefik v3.8.0 go.mod declares go 1.27.0, and Go crypto/tls at go1.27.4 enables hybrid ML-KEM key exchanges when CurvePreferences is empty; confirm the build toolchain and empty list, and keep tlsmlkem=0 and tlssecpmlkem=0 unset.", "components": ["traefik-gomod", "go-tls"], "sources": ["traefik-gomod:sb6a04d072531", "go-tls:s4518c479eb2c"], "status": "REASONED"}
   }
 }
 ````
@@ -24960,7 +25054,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against OpenSSH documentation (no recorded version), OpenSSH 8.2 server manual V_8_2_P1, OpenSSH 8.1 server manual V_8_1_P1, OpenSSH 9.9 source V_9_9_P2, DNF 4.14.0, cloud-init 26.2 and 20.1, iproute2 ss manual v6.12.0, and BusyBox 1_36_1; 9 further sources are pinned to a commit and 9 carry no recorded version. Metadata reviewed 2026-10-18; documentation checked September 2026. The guide records 22 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against OpenSSH documentation (no recorded version), OpenSSH 8.2 server manual V_8_2_P1, OpenSSH 8.1 server manual V_8_1_P1, OpenSSH 9.9 source V_9_9_P2, DNF 4.14.0, cloud-init 26.2 and 20.1, iproute2 ss manual v6.12.0, and BusyBox 1_36_1, plus 1 more recorded basis; 9 further sources are pinned to a commit and 9 carry no recorded version. Metadata reviewed 2026-10-18; documentation checked September 2026. The guide records 23 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -25233,6 +25327,7 @@ Components (recorded basis):
 - ubuntu-nc: Ubuntu noble netcat-openbsd source (c047f1a4572e796c8643fb7e5a719a9d960a677b)
 - c9s-nmap: CentOS Stream 9 nmap packaging (17c2b7795d821cd7fbe311cf3f885be3ea1f122f)
 - busybox: BusyBox (1_36_1)
+- openssh106: OpenSSH 10.6p2 source and manuals (V_10_6_P2)
 
 Claims (full source mapping in the JSON block below):
 
@@ -25258,6 +25353,7 @@ Claims (full source mapping in the JSON block below):
 - verify-external (REASONED; ufw, firewalld): Guide advice: disallowed-source TCP 22 must fail while allowed SSH works; correlate effective rules. As this guide's assessment, refusal alone, local errors and unsupported netcat options are inconclusive.
 - verify-password (REASONED; ssh, openssh99): A password-only SSH attempt must fail immediately without a password prompt and show a Permission denied (...) method list naming neither password nor keyboard-interactive. As this guide's reasoning, the client prints the server's remaining methods in that list; a prompt or a list naming either method means that path is still on.
 - verify-mfa (REASONED; ssh, totp, duo): After key acceptance require a code, reject wrong/omitted codes and unenrolled users without nullok, and use Duo failmode=secure; test before closing the working session.
+- pqc-kex (REASONED; openssh106): At OpenSSH V_10_6_P2, default client and server key exchange starts with mlkem768x25519-sha256, and WarnWeakCrypto defaults on to warn in ssh and log in sshd when key agreement is not post-quantum; keep both at their defaults.
 
 ````json
 {
@@ -25492,6 +25588,16 @@ Claims (full source mapping in the JSON block below):
         "sd707e18625cc": "https://github.com/mirror/busybox/blob/1_36_1/networking/nc.c#L136-L170",
         "s14b89daa008d": "https://github.com/mirror/busybox/blob/1_36_1/networking/nc.c#L30-L59"
       }
+    },
+    "openssh106": {
+      "name": "OpenSSH 10.6p2 source and manuals",
+      "basis": "V_10_6_P2",
+      "sources": {
+        "s5b47124d3ea9": "https://github.com/openssh/openssh-portable/blob/V_10_6_P2/myproposal.h#L27-L41",
+        "sc588ffff053e": "https://github.com/openssh/openssh-portable/blob/V_10_6_P2/sshd_config.5#L1064-L1130",
+        "sbb876d631b3d": "https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L2265-L2278",
+        "s8584184dc73c": "https://github.com/openssh/openssh-portable/blob/V_10_6_P2/sshd_config.5#L2151-L2164"
+      }
     }
   },
   "claims": {
@@ -25516,7 +25622,8 @@ Claims (full source mapping in the JSON block below):
     "verify-firewall": {"text": "UFW status should show default-deny ingress and admin-scoped SSH allowances; also inspect show raw because status omits /etc/ufw rules.", "components": ["ufw"], "sources": ["ufw:scff3a017f30b"], "status": "REASONED", "verify": [1]},
     "verify-external": {"text": "Guide advice: disallowed-source TCP 22 must fail while allowed SSH works; correlate effective rules. As this guide's assessment, refusal alone, local errors and unsupported netcat options are inconclusive.", "components": ["ufw", "firewalld"], "sources": ["ufw:scff3a017f30b", "firewalld:sa1a1385129f1"], "status": "REASONED", "verify": [2]},
     "verify-password": {"text": "A password-only SSH attempt must fail immediately without a password prompt and show a Permission denied (...) method list naming neither password nor keyboard-interactive. As this guide's reasoning, the client prints the server's remaining methods in that list; a prompt or a list naming either method means that path is still on.", "components": ["ssh", "openssh99"], "sources": ["ssh:s44f73ffcb41e", "openssh99:saa71f4024a44", "openssh99:sd768a096f236", "openssh99:s711f7f9ad562"], "status": "REASONED", "verify": [3]},
-    "verify-mfa": {"text": "After key acceptance require a code, reject wrong/omitted codes and unenrolled users without nullok, and use Duo failmode=secure; test before closing the working session.", "components": ["ssh", "totp", "duo"], "sources": ["ssh:s44f73ffcb41e", "totp:s6f787f7b4f18", "duo:s18b76ce18df1"], "status": "REASONED", "verify": [3]}
+    "verify-mfa": {"text": "After key acceptance require a code, reject wrong/omitted codes and unenrolled users without nullok, and use Duo failmode=secure; test before closing the working session.", "components": ["ssh", "totp", "duo"], "sources": ["ssh:s44f73ffcb41e", "totp:s6f787f7b4f18", "duo:s18b76ce18df1"], "status": "REASONED", "verify": [3]},
+    "pqc-kex": {"text": "At OpenSSH V_10_6_P2, default client and server key exchange starts with mlkem768x25519-sha256, and WarnWeakCrypto defaults on to warn in ssh and log in sshd when key agreement is not post-quantum; keep both at their defaults.", "components": ["openssh106"], "sources": ["openssh106:s5b47124d3ea9", "openssh106:sc588ffff053e", "openssh106:sbb876d631b3d", "openssh106:s8584184dc73c"], "status": "REASONED"}
   }
 }
 ````

@@ -34,7 +34,7 @@ gitops-controllers.md	C	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	8ffc930fb8420bacf771
 go.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	3deec075d51a47fd2130c621b199cded0c9cfbe0fc18429e549d91f08d5f3a12	2026-11-10	tool	current
 gpu-clouds.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	1d618c9fc39ce29de6640aba6b39e25c9b9bfe5e015e017efa35758b1fd970f4	2026-11-10	tool	current
 gradio.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	3c32f824920ddd717807b162cbdcea61ba5b92fbaac9a4932b1c172b3aa0658a	2026-11-10	tool	current
-haproxy.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	5eeb99423b720fe1940336d923713c3f60a6c118957c861f1fe239c5b1ff3cb7	2026-11-10	tool	current
+haproxy.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	38e476879e49d9933f637238fb08f55885346279e53329fe7460ded0d789a299	2026-11-10	tool	current
 headers.md	X	P	?	?	?	P	?	?	?	?	?	SOLID	2c379502ae9648b7672c989a3f0ba8fac03d13ada958d151d40f2d572ee54280	2026-11-10	tool	current
 headless-browser-services.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	c46a6f5e83b66f23c9e86aa59c64073fd81b73065731b4b643fb0fa4ba886c85	2026-11-10	tool	current
 headless-cms-instant-api.md	C	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	07aa858c7682b198c268eae66c318ab244e33aa2543f5612c35988c5a31bd598	2026-11-10	tool	current
@@ -77,7 +77,7 @@ openclaw.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	a17dba97d914aa00b1a633c648fc42de67c1eb75
 paas.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	d9d2e8db562be47a49cb3c4debab17707dcfe536242ad8d1440737322d498ff7	2026-11-10	tool	current
 php.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	a125f4c36586aa1c3aa9d05e32d05b33f0583958802d3b44de56f8ecb5705fa9	2026-11-10	tool	current
 pocketbase.md	C	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	73a22fdd0e0bddb54ab127f0e6acd55d02abe42aa7acccd706091e34137b2643	2026-11-10	tool	current
-post-quantum.md	X	P	?	?	?	P	?	PARTIAL(F1) ?(F2)	?	?	?	SOLID	797880dcf92cc57ce80433c33cb54edccb56be8b58cff45c41d3de640941ab21	2026-12-03	tool	current
+post-quantum.md	X	P	?	?	?	P	?	PARTIAL(F1) ?(F2)	?	?	?	SOLID	0d76b390af7b9823153178658743c94a78b24fc757d2a8d93541f0945501bd9b	2026-12-03	tool	current
 postgresql.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	dc9fd25bd9f4d395aebb3f8a2db8e622e1dfa69384fb617ca74a5edcbb4af173	2026-11-10	tool	current
 python.md	S	PARTIAL(M1)	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	b9f49b591123f0f2473d98a01e81b86fa9785b8d48bd723fa8edb79823fda4e4	2026-11-10	tool	current
 rabbitmq.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	d1e84f416f3ce7535a061f969f1976a51cc0fd267f3a01f75af9e0b321f46a6d	2026-11-10	tool	current

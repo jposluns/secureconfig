@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against nginx source release-1.26.3, Certbot nginx configurator v2.3.0, Authelia nginx integration v4.39.28, oauth2-proxy nginx integration v7.15.6, Apache httpd source 2.4.69, Debian apache2 packaging 2.4.69-1, HSTS specification RFC 6797, and OWASP Password Storage Cheat Sheet commit 72865b1e; 3 further sources carry no recorded version. Metadata reviewed 2026-11-06; documentation checked September 2026. The guide records 29 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against nginx source release-1.26.3, Certbot nginx configurator v2.3.0, Authelia nginx integration v4.39.28, oauth2-proxy nginx integration v7.15.6, Apache httpd source 2.4.69, Debian apache2 packaging 2.4.69-1, HSTS specification RFC 6797, and OWASP Password Storage Cheat Sheet commit 72865b1e, plus 1 more recorded basis; 3 further sources carry no recorded version. Metadata reviewed 2026-11-06; documentation checked September 2026. The guide records 30 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -424,6 +424,7 @@ Components (recorded basis):
 - policy: Mozilla TLS policy (unknown)
 - hsts: HSTS specification (RFC 6797)
 - owasp: OWASP Password Storage Cheat Sheet (commit 72865b1e)
+- nginx-pqc-source: nginx post-quantum curve source (release-1.31.10)
 
 Claims (full source mapping in the JSON block below):
 
@@ -456,6 +457,7 @@ Claims (full source mapping in the JSON block below):
 - verify-size (REASONED; ng): Authenticated 9M succeeds normally only after raising the 1m default; 11M returns 413. Disable the check with 0 in isolation to distinguish backend refusal.
 - verify-rate (REASONED; ng): Concurrent unauthenticated probes exercise pre-auth limits; 503 does not identify the limiter. Guide advice: compare both off and each alone with measured arrival rate.
 - verify-backend (REASONED; ng): Guide advice: inspect every listener. Direct public access to backend 3000 bypasses proxy TLS/auth even when front-door probes pass.
+- pqc-kex (REASONED; nginx-pqc-source): At nginx release-1.31.10, ssl_ecdh_curve defaults to auto, leaving the TLS library's default group list in place, and passes any other value unchanged to SSL_CTX_set1_curves_list; keep hybrid (recommended) or pure ML-KEM (approved) groups enabled.
 
 ````json
 {
@@ -566,6 +568,14 @@ Claims (full source mapping in the JSON block below):
       "sources": {
         "s4531e65b6502": "https://github.com/OWASP/CheatSheetSeries/blob/72865b1e3b5754246a101778dc00b37f9c233373/cheatsheets/Password_Storage_Cheat_Sheet.md#L13"
       }
+    },
+    "nginx-pqc-source": {
+      "name": "nginx post-quantum curve source",
+      "basis": "release-1.31.10",
+      "sources": {
+        "s14a95bc69765": "https://github.com/nginx/nginx/blob/release-1.31.10/src/http/modules/ngx_http_ssl_module.c#L22",
+        "s18f4e5f27e42": "https://github.com/nginx/nginx/blob/release-1.31.10/src/event/ngx_event_openssl.c#L1774-L1803"
+      }
     }
   },
   "claims": {
@@ -597,7 +607,8 @@ Claims (full source mapping in the JSON block below):
     "verify-auth": {"text": "An open path may return 200; the protected path must reject no credentials with 401/403, and valid credentials reach the app rather than 401.", "components": ["ng"], "sources": ["ng:sf32ce2956917"], "status": "REASONED", "verify": [1]},
     "verify-size": {"text": "Authenticated 9M succeeds normally only after raising the 1m default; 11M returns 413. Disable the check with 0 in isolation to distinguish backend refusal.", "components": ["ng"], "sources": ["ng:s40bdf1af1596"], "status": "REASONED", "verify": [1]},
     "verify-rate": {"text": "Concurrent unauthenticated probes exercise pre-auth limits; 503 does not identify the limiter. Guide advice: compare both off and each alone with measured arrival rate.", "components": ["ng"], "sources": ["ng:sb3bee9429629", "ng:sddc43aac8779", "ng:sf32ce2956917"], "status": "REASONED", "verify": [1]},
-    "verify-backend": {"text": "Guide advice: inspect every listener. Direct public access to backend 3000 bypasses proxy TLS/auth even when front-door probes pass.", "components": ["ng"], "sources": ["ng:sf3430c5a0b22"], "status": "REASONED", "verify": [1]}
+    "verify-backend": {"text": "Guide advice: inspect every listener. Direct public access to backend 3000 bypasses proxy TLS/auth even when front-door probes pass.", "components": ["ng"], "sources": ["ng:sf3430c5a0b22"], "status": "REASONED", "verify": [1]},
+    "pqc-kex": {"text": "At nginx release-1.31.10, ssl_ecdh_curve defaults to auto, leaving the TLS library's default group list in place, and passes any other value unchanged to SSL_CTX_set1_curves_list; keep hybrid (recommended) or pure ML-KEM (approved) groups enabled.", "components": ["nginx-pqc-source"], "sources": ["nginx-pqc-source:s14a95bc69765", "nginx-pqc-source:s18f4e5f27e42"], "status": "REASONED"}
   }
 }
 ````

@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against OpenSSH documentation (no recorded version), OpenSSH 8.2 server manual V_8_2_P1, OpenSSH 8.1 server manual V_8_1_P1, OpenSSH 9.9 source V_9_9_P2, DNF 4.14.0, cloud-init 26.2 and 20.1, iproute2 ss manual v6.12.0, and BusyBox 1_36_1; 9 further sources are pinned to a commit and 9 carry no recorded version. Metadata reviewed 2026-10-18; documentation checked September 2026. The guide records 22 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against OpenSSH documentation (no recorded version), OpenSSH 8.2 server manual V_8_2_P1, OpenSSH 8.1 server manual V_8_1_P1, OpenSSH 9.9 source V_9_9_P2, DNF 4.14.0, cloud-init 26.2 and 20.1, iproute2 ss manual v6.12.0, and BusyBox 1_36_1, plus 1 more recorded basis; 9 further sources are pinned to a commit and 9 carry no recorded version. Metadata reviewed 2026-10-18; documentation checked September 2026. The guide records 23 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -291,6 +291,7 @@ Components (recorded basis):
 - ubuntu-nc: Ubuntu noble netcat-openbsd source (c047f1a4572e796c8643fb7e5a719a9d960a677b)
 - c9s-nmap: CentOS Stream 9 nmap packaging (17c2b7795d821cd7fbe311cf3f885be3ea1f122f)
 - busybox: BusyBox (1_36_1)
+- openssh106: OpenSSH 10.6p2 source and manuals (V_10_6_P2)
 
 Claims (full source mapping in the JSON block below):
 
@@ -316,6 +317,7 @@ Claims (full source mapping in the JSON block below):
 - verify-external (REASONED; ufw, firewalld): Guide advice: disallowed-source TCP 22 must fail while allowed SSH works; correlate effective rules. As this guide's assessment, refusal alone, local errors and unsupported netcat options are inconclusive.
 - verify-password (REASONED; ssh, openssh99): A password-only SSH attempt must fail immediately without a password prompt and show a Permission denied (...) method list naming neither password nor keyboard-interactive. As this guide's reasoning, the client prints the server's remaining methods in that list; a prompt or a list naming either method means that path is still on.
 - verify-mfa (REASONED; ssh, totp, duo): After key acceptance require a code, reject wrong/omitted codes and unenrolled users without nullok, and use Duo failmode=secure; test before closing the working session.
+- pqc-kex (REASONED; openssh106): At OpenSSH V_10_6_P2, default client and server key exchange starts with mlkem768x25519-sha256, and WarnWeakCrypto defaults on to warn in ssh and log in sshd when key agreement is not post-quantum; keep both at their defaults.
 
 ````json
 {
@@ -550,6 +552,16 @@ Claims (full source mapping in the JSON block below):
         "sd707e18625cc": "https://github.com/mirror/busybox/blob/1_36_1/networking/nc.c#L136-L170",
         "s14b89daa008d": "https://github.com/mirror/busybox/blob/1_36_1/networking/nc.c#L30-L59"
       }
+    },
+    "openssh106": {
+      "name": "OpenSSH 10.6p2 source and manuals",
+      "basis": "V_10_6_P2",
+      "sources": {
+        "s5b47124d3ea9": "https://github.com/openssh/openssh-portable/blob/V_10_6_P2/myproposal.h#L27-L41",
+        "sc588ffff053e": "https://github.com/openssh/openssh-portable/blob/V_10_6_P2/sshd_config.5#L1064-L1130",
+        "sbb876d631b3d": "https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L2265-L2278",
+        "s8584184dc73c": "https://github.com/openssh/openssh-portable/blob/V_10_6_P2/sshd_config.5#L2151-L2164"
+      }
     }
   },
   "claims": {
@@ -574,7 +586,8 @@ Claims (full source mapping in the JSON block below):
     "verify-firewall": {"text": "UFW status should show default-deny ingress and admin-scoped SSH allowances; also inspect show raw because status omits /etc/ufw rules.", "components": ["ufw"], "sources": ["ufw:scff3a017f30b"], "status": "REASONED", "verify": [1]},
     "verify-external": {"text": "Guide advice: disallowed-source TCP 22 must fail while allowed SSH works; correlate effective rules. As this guide's assessment, refusal alone, local errors and unsupported netcat options are inconclusive.", "components": ["ufw", "firewalld"], "sources": ["ufw:scff3a017f30b", "firewalld:sa1a1385129f1"], "status": "REASONED", "verify": [2]},
     "verify-password": {"text": "A password-only SSH attempt must fail immediately without a password prompt and show a Permission denied (...) method list naming neither password nor keyboard-interactive. As this guide's reasoning, the client prints the server's remaining methods in that list; a prompt or a list naming either method means that path is still on.", "components": ["ssh", "openssh99"], "sources": ["ssh:s44f73ffcb41e", "openssh99:saa71f4024a44", "openssh99:sd768a096f236", "openssh99:s711f7f9ad562"], "status": "REASONED", "verify": [3]},
-    "verify-mfa": {"text": "After key acceptance require a code, reject wrong/omitted codes and unenrolled users without nullok, and use Duo failmode=secure; test before closing the working session.", "components": ["ssh", "totp", "duo"], "sources": ["ssh:s44f73ffcb41e", "totp:s6f787f7b4f18", "duo:s18b76ce18df1"], "status": "REASONED", "verify": [3]}
+    "verify-mfa": {"text": "After key acceptance require a code, reject wrong/omitted codes and unenrolled users without nullok, and use Duo failmode=secure; test before closing the working session.", "components": ["ssh", "totp", "duo"], "sources": ["ssh:s44f73ffcb41e", "totp:s6f787f7b4f18", "duo:s18b76ce18df1"], "status": "REASONED", "verify": [3]},
+    "pqc-kex": {"text": "At OpenSSH V_10_6_P2, default client and server key exchange starts with mlkem768x25519-sha256, and WarnWeakCrypto defaults on to warn in ssh and log in sshd when key agreement is not post-quantum; keep both at their defaults.", "components": ["openssh106"], "sources": ["openssh106:s5b47124d3ea9", "openssh106:sc588ffff053e", "openssh106:sbb876d631b3d", "openssh106:s8584184dc73c"], "status": "REASONED"}
   }
 }
 ````

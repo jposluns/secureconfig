@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Caddy admin source v2.11.9, Caddy prior-release admin source v2.11.4, systemd manual v262, Let's Encrypt expiration-email notice 2025, Caddy forward_auth source v2.5.1, and Caddy request_body source v2.11.9; 7 further sources are pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-09-27; documentation checked September 2026. The guide records 34 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against Caddy admin source v2.11.9, Caddy prior-release admin source v2.11.4, systemd manual v262, Let's Encrypt expiration-email notice 2025, Caddy forward_auth source v2.5.1, Caddy request_body source v2.11.9, Caddy go.mod v2.11.9, and Go crypto/tls source go1.27.4; 7 further sources are pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-09-27; documentation checked September 2026. The guide records 35 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -387,6 +387,8 @@ Components (recorded basis):
 - letsencrypt-notice: Let's Encrypt expiration-email notice (2025)
 - forwardauth-source: Caddy forward_auth source (v2.5.1)
 - body-source: Caddy request_body source (v2.11.9)
+- caddy-gomod: Caddy go.mod (v2.11.9)
+- go-tls: Go crypto/tls source (go1.27.4)
 
 Claims (full source mapping in the JSON block below):
 
@@ -424,6 +426,7 @@ Claims (full source mapping in the JSON block below):
 - verify-size (REASONED; docs-rolling, body-source): Authenticated 1M reaches the app and 11M returns 413; 401/000 void the control. As of v2.11.9, request_body in Caddy's default order refuses a declared oversize length before basic_auth; a backend limit also returns 413.
 - verify-backend (REASONED; docs-rolling): Guide advice: read all listeners: app 3000 must be loopback-only even if proxy checks pass.
 - verify-admin (REASONED; docs-rolling): TCP admin must bind only loopback; absent 2019 requires confirming admin off or a socket. Check Unix socket existence and owner restrictions separately.
+- pqc-kex (REASONED; caddy-gomod, go-tls): Caddy v2.11.9 go.mod declares go 1.26.0, and Go crypto/tls at go1.27.4 enables hybrid ML-KEM key exchanges when CurvePreferences is empty; confirm the build toolchain and empty list, and keep tlsmlkem=0 and tlssecpmlkem=0 unset.
 
 ````json
 {
@@ -561,6 +564,20 @@ Claims (full source mapping in the JSON block below):
         "s882f76600b84": "https://github.com/caddyserver/caddy/blob/v2.11.9/caddyconfig/httpcaddyfile/directives.go#L47-L100",
         "se7ec385c0fb5": "https://github.com/caddyserver/caddy/blob/v2.11.9/modules/caddyhttp/requestbody/requestbody.go#L71-L76"
       }
+    },
+    "caddy-gomod": {
+      "name": "Caddy go.mod",
+      "basis": "v2.11.9",
+      "sources": {
+        "s46eaca457530": "https://github.com/caddyserver/caddy/blob/v2.11.9/go.mod#L3"
+      }
+    },
+    "go-tls": {
+      "name": "Go crypto/tls source",
+      "basis": "go1.27.4",
+      "sources": {
+        "s4518c479eb2c": "https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L807-L821"
+      }
     }
   },
   "claims": {
@@ -597,7 +614,8 @@ Claims (full source mapping in the JSON block below):
     "verify-scope": {"text": "The @admin variant must return 401 for /admin and /admin/x, but an app response rather than 401 for a non-admin path.", "components": ["docs-rolling"], "sources": ["docs-rolling:s38b1b78ce980", "docs-rolling:sbc2bd9599bd1"], "status": "REASONED", "verify": [1]},
     "verify-size": {"text": "Authenticated 1M reaches the app and 11M returns 413; 401/000 void the control. As of v2.11.9, request_body in Caddy's default order refuses a declared oversize length before basic_auth; a backend limit also returns 413.", "components": ["docs-rolling", "body-source"], "sources": ["docs-rolling:s31af5ed45a20", "docs-rolling:sbc2bd9599bd1", "docs-rolling:sec59a61934c5", "body-source:s882f76600b84", "body-source:se7ec385c0fb5"], "status": "REASONED", "verify": [1]},
     "verify-backend": {"text": "Guide advice: read all listeners: app 3000 must be loopback-only even if proxy checks pass.", "components": ["docs-rolling"], "sources": ["docs-rolling:s3865a73ccda3"], "status": "REASONED", "verify": [1]},
-    "verify-admin": {"text": "TCP admin must bind only loopback; absent 2019 requires confirming admin off or a socket. Check Unix socket existence and owner restrictions separately.", "components": ["docs-rolling"], "sources": ["docs-rolling:s3923477355fb", "docs-rolling:sdbcd496895d6", "docs-rolling:s82efc39a8130"], "status": "REASONED", "verify": [1]}
+    "verify-admin": {"text": "TCP admin must bind only loopback; absent 2019 requires confirming admin off or a socket. Check Unix socket existence and owner restrictions separately.", "components": ["docs-rolling"], "sources": ["docs-rolling:s3923477355fb", "docs-rolling:sdbcd496895d6", "docs-rolling:s82efc39a8130"], "status": "REASONED", "verify": [1]},
+    "pqc-kex": {"text": "Caddy v2.11.9 go.mod declares go 1.26.0, and Go crypto/tls at go1.27.4 enables hybrid ML-KEM key exchanges when CurvePreferences is empty; confirm the build toolchain and empty list, and keep tlsmlkem=0 and tlssecpmlkem=0 unset.", "components": ["caddy-gomod", "go-tls"], "sources": ["caddy-gomod:s46eaca457530", "go-tls:s4518c479eb2c"], "status": "REASONED"}
   }
 }
 ````
