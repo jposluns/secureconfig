@@ -64663,7 +64663,7 @@ Claims (full source mapping in the JSON block below):
 
 # OpenClaw: gateway binding, authentication, TLS, and tool execution
 
-OpenClaw is a self-hosted, MIT-licensed AI assistant. Its "Gateway" is the local control plane that wires chat channels (WhatsApp, Telegram, Discord, Slack, Signal, iMessage and more) to a model-agnostic agent, and that agent runs shell commands and reads and writes files as tools on the host. This guide helps your AI assistant configure a deployment securely: bind the Gateway to loopback, keep its single shared-secret authentication on, enable TLS, and hold the tool-execution surface and sandbox to their hardened settings.
+OpenClaw is an open-source, MIT-licensed AI assistant that runs on your own computer. Its "Gateway" is the local control plane that wires chat channels (WhatsApp, Telegram, Discord, Slack, Signal, iMessage and more) to a model-agnostic agent, and that agent runs shell commands and reads and writes files as tools on the host. This guide helps your AI assistant configure a deployment securely: bind the Gateway to loopback, keep its single shared-secret authentication on, enable TLS, and hold the tool-execution surface and sandbox to their hardened settings.
 
 <a id="ai-assistant-prompt"></a>
 
@@ -64862,7 +64862,7 @@ The state code enforces directory mode `0700` and file mode `0600` for the state
 
 ## 11. Run with least privilege
 
-The network-exposure page says of Gateway credentials: "prefer separate gateways per trust boundary". A token holder already has host-operator authority through the agent's tools, and loopback binding limits inbound reach, not the agent's outbound access from its tools. [Threat model and least privilege](https://docs.openclaw.ai/gateway/security/network-exposure). Guide advice: run the Gateway under a dedicated, unprivileged operating-system account, one host or OS user per person, so that the account bounds the blast radius of a leaked secret or a successful prompt injection. In a container, run as the non-root `node` user with `--read-only` and `--cap-drop=ALL`, and see [container-hardening.md](https://github.com/jposluns/secureconfig/blob/main/container-hardening.md) and [docker.md](https://github.com/jposluns/secureconfig/blob/main/docker.md); under systemd, apply the usual service hardening. Grant the account only the filesystem and network access the agent genuinely needs.
+The network-exposure page at v2026.11.2 says of Gateway HTTP bearer credentials: "Do not share these credentials with untrusted callers; prefer separate gateways per trust boundary". A token holder already has host-operator authority through the agent's tools, and loopback binding limits inbound reach, not the agent's outbound access from its tools. [Network exposure](https://github.com/openclaw/openclaw/blob/v2026.11.2/docs/gateway/security/network-exposure.md) (line 116; [rolling page](https://docs.openclaw.ai/gateway/security/network-exposure)). Guide advice: run the Gateway under a dedicated, unprivileged operating-system account, one host or OS user per person, so that the account bounds the blast radius of a leaked secret or a successful prompt injection. An image built from the v2026.11.2 Dockerfile already runs as the non-root `node` user: [that Dockerfile](https://github.com/openclaw/openclaw/blob/v2026.11.2/Dockerfile) sets `USER node` in its final stage under the comment "Security hardening: Run as non-root user" (lines 442-445). Guide advice: in a container, keep that user and add `--read-only` and `--cap-drop=ALL`, and see [container-hardening.md](https://github.com/jposluns/secureconfig/blob/main/container-hardening.md) and [docker.md](https://github.com/jposluns/secureconfig/blob/main/docker.md); under systemd, apply the usual service hardening. Grant the account only the filesystem and network access the agent genuinely needs.
 
 ## Exposure rules
 
@@ -64875,7 +64875,7 @@ Before the Gateway is reachable beyond loopback, every one of these must hold:
 - `exec`, `spawn`, and `shell` are not in `gateway.tools.allow`; the default HTTP deny list is intact.
 - The auth rate limit is in force, and for `trusted-proxy` mode `allowLoopback`, `deviceAutoApprove` (never `operator.admin`), `allowRealIpFallback`, and `nodes.pairing.autoApproveLocal` are set as in section 8.
 - Secrets at rest are protected: the state directory is `0700`, files `0600`, and backups are protected; prefer exec SecretRefs over inline plaintext.
-- The Gateway runs as a dedicated non-root account, one Gateway per trust boundary.
+- The Gateway runs as a dedicated non-root account (guide advice), one Gateway per trust boundary as the network-exposure page prefers (section 11).
 
 ## Verify
 
@@ -65141,6 +65141,9 @@ Repository sources are the OpenClaw repository at annotated tag `v2026.11.2` (co
 - OpenClaw Signal channel (loopback signal-cli daemon) (v2026.11.2): https://github.com/openclaw/openclaw/blob/v2026.11.2/docs/channels/signal.md
 - OpenClaw iMessage channel (JSON-RPC over stdio) (v2026.11.2): https://github.com/openclaw/openclaw/blob/v2026.11.2/docs/channels/imessage.md
 - OpenClaw MIT license (v2026.11.2): https://github.com/openclaw/openclaw/blob/v2026.11.2/LICENSE
+- OpenClaw README: open-source assistant that runs on your own computer, MIT license (v2026.11.2): https://github.com/openclaw/openclaw/blob/v2026.11.2/README.md
+- OpenClaw Dockerfile: its final stage runs as the non-root node user (v2026.11.2): https://github.com/openclaw/openclaw/blob/v2026.11.2/Dockerfile
+- OpenClaw gateway network-exposure and security guidance, documentation source (v2026.11.2): https://github.com/openclaw/openclaw/blob/v2026.11.2/docs/gateway/security/network-exposure.md
 - OpenClaw gateway configuration reference (rolling documentation, checked November 2026): https://docs.openclaw.ai/gateway/config-gateway
 - OpenClaw gateway network-exposure and security guidance (rolling documentation, checked November 2026): https://docs.openclaw.ai/gateway/security/network-exposure
 - OpenClaw remote-access model (rolling documentation, checked November 2026): https://docs.openclaw.ai/gateway/remote
@@ -65172,7 +65175,7 @@ Components (recorded basis):
 
 Claims (full source mapping in the JSON block below):
 
-- product (REASONED; openclaw, openclaw-docs): OpenClaw is a self-hosted MIT AI assistant whose Gateway runs host tools; an exposed authenticated Gateway is host RCE; config is ~/.openclaw/openclaw.json (JSON5) and the default port is 18789.
+- product (REASONED; openclaw, openclaw-docs): OpenClaw is an open-source, MIT-licensed AI assistant that runs on your own computer, and its Gateway runs host tools; an exposed authenticated Gateway is host RCE; config is ~/.openclaw/openclaw.json (JSON5) and the default port is 18789.
 - bind (REASONED; openclaw, openclaw-docs): gateway.bind modes are auto&#124;loopback&#124;lan&#124;tailnet&#124;custom, default loopback on a host, but unset auto resolves to 0.0.0.0 inside a detected container; set bind:"loopback" explicitly.
 - port (REASONED; openclaw): The Gateway default port is 18789 (DEFAULT_GATEWAY_PORT) and the config filename is openclaw.json.
 - fail-closed (REASONED; openclaw, openclaw-docs): A non-loopback bind with no shared secret and not trusted-proxy refuses to start; the error is classified non-restartable, and related guards cover Control UI origins and trusted-proxy.
@@ -65197,7 +65200,7 @@ Claims (full source mapping in the JSON block below):
 - secrets-store (REASONED; openclaw, openclaw-docs): The shared secret store and the Gateway token (when not exported) live in the unencrypted SQLite ~/.openclaw/state/openclaw.sqlite; state dir is 0700 and files 0600 and chmod failures throw.
 - secrets-agent (REASONED; openclaw): Provider and model OAuth/API keys live in the auth-profile store, the state DB or a per-agent openclaw-agent.sqlite under ~/.openclaw/agents.
 - secrets-refs (REASONED; openclaw-docs): For stronger isolation than filesystem permissions use opt-in exec SecretRefs (1Password/Vault); the config then holds only a reference; protect the state dir and backups.
-- least-privilege (REASONED; openclaw-docs): The cited page says to prefer separate gateways per trust boundary; loopback limits inbound reach, not the agent's outbound tool access. Guide advice: run the Gateway as a dedicated non-root account and harden the container/systemd unit.
+- least-privilege (REASONED; openclaw, openclaw-docs): The network-exposure page at v2026.11.2 says to prefer separate gateways per trust boundary; loopback limits inbound reach, not the agent's outbound tool access. An image built from the v2026.11.2 Dockerfile runs as the non-root node user (USER node). Guide advice: run the Gateway as a dedicated non-root account and harden the container/systemd unit.
 - verify-listeners (REASONED; openclaw): ss inventories local binds in this namespace only; expect 127.0.0.1:18789 for a loopback bind and treat 0.0.0.0:18789 as all-interfaces exposure; a failed inventory proves no absence.
 - verify-tls-anon (REASONED; openclaw, openclaw-docs): Validated HTTPS must complete with exit=0; anonymous POST /tools/invoke must return 401/403 on a fixed Gateway and a 2xx on an exposed one.
 - verify-exec-deny (REASONED; openclaw): An authenticated exec invoke must be refused with a 4xx because exec is on the default HTTP deny list; a 2xx means gateway.tools.allow re-enabled exec.
@@ -65209,7 +65212,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-09",
   "documentation_checked": "2026-11",
-  "body_sha256": "648fb7510f1d55ba12c2cd3596e467b9f36cb9ff175ab526faff8fbbc1bb5df0",
+  "body_sha256": "a17dba97d914aa00b1a633c648fc42de67c1eb7593bf8616e578e27c66496877",
   "components": {
     "openclaw": {
       "name": "OpenClaw",
@@ -65243,7 +65246,10 @@ Claims (full source mapping in the JSON block below):
         "sf9ae91fb4925": "https://github.com/openclaw/openclaw/blob/v2026.11.2/docs/channels/whatsapp.md",
         "saf2ebd9d8abd": "https://github.com/openclaw/openclaw/blob/v2026.11.2/docs/channels/signal.md",
         "s0c92dbd75cbe": "https://github.com/openclaw/openclaw/blob/v2026.11.2/docs/channels/imessage.md",
-        "s048753967dbd": "https://github.com/openclaw/openclaw/blob/v2026.11.2/LICENSE"
+        "s048753967dbd": "https://github.com/openclaw/openclaw/blob/v2026.11.2/LICENSE",
+        "sb3f0364e3ab7": "https://github.com/openclaw/openclaw/blob/v2026.11.2/README.md",
+        "sf2d16e537a55": "https://github.com/openclaw/openclaw/blob/v2026.11.2/Dockerfile",
+        "s6e375d0946a7": "https://github.com/openclaw/openclaw/blob/v2026.11.2/docs/gateway/security/network-exposure.md"
       }
     },
     "openclaw-docs": {
@@ -65265,7 +65271,7 @@ Claims (full source mapping in the JSON block below):
     }
   },
   "claims": {
-    "product": {"text": "OpenClaw is a self-hosted MIT AI assistant whose Gateway runs host tools; an exposed authenticated Gateway is host RCE; config is ~/.openclaw/openclaw.json (JSON5) and the default port is 18789.", "components": ["openclaw", "openclaw-docs"], "sources": ["openclaw:s6dd72b6a5226", "openclaw:s048753967dbd", "openclaw-docs:sabc5c1fcbcc1", "openclaw-docs:s9e649e9bbd24", "openclaw-docs:s4ddc0690c335"], "status": "REASONED"},
+    "product": {"text": "OpenClaw is an open-source, MIT-licensed AI assistant that runs on your own computer, and its Gateway runs host tools; an exposed authenticated Gateway is host RCE; config is ~/.openclaw/openclaw.json (JSON5) and the default port is 18789.", "components": ["openclaw", "openclaw-docs"], "sources": ["openclaw:s6dd72b6a5226", "openclaw:s048753967dbd", "openclaw:sb3f0364e3ab7", "openclaw-docs:sabc5c1fcbcc1", "openclaw-docs:s9e649e9bbd24", "openclaw-docs:s4ddc0690c335"], "status": "REASONED"},
     "bind": {"text": "gateway.bind modes are auto|loopback|lan|tailnet|custom, default loopback on a host, but unset auto resolves to 0.0.0.0 inside a detected container; set bind:\"loopback\" explicitly.", "components": ["openclaw", "openclaw-docs"], "sources": ["openclaw:s19fa57e613dd", "openclaw:s7d682527d730", "openclaw:s0ad6a13b229d", "openclaw:s7f909bc2f9ef", "openclaw-docs:sfd021eada97d"], "status": "REASONED"},
     "port": {"text": "The Gateway default port is 18789 (DEFAULT_GATEWAY_PORT) and the config filename is openclaw.json.", "components": ["openclaw"], "sources": ["openclaw:s6dd72b6a5226"], "status": "REASONED"},
     "fail-closed": {"text": "A non-loopback bind with no shared secret and not trusted-proxy refuses to start; the error is classified non-restartable, and related guards cover Control UI origins and trusted-proxy.", "components": ["openclaw", "openclaw-docs"], "sources": ["openclaw:s7f909bc2f9ef", "openclaw-docs:sabc5c1fcbcc1"], "status": "REASONED"},
@@ -65290,7 +65296,7 @@ Claims (full source mapping in the JSON block below):
     "secrets-store": {"text": "The shared secret store and the Gateway token (when not exported) live in the unencrypted SQLite ~/.openclaw/state/openclaw.sqlite; state dir is 0700 and files 0600 and chmod failures throw.", "components": ["openclaw", "openclaw-docs"], "sources": ["openclaw:s50f6fcb0cdbf", "openclaw:s93afaf65e6e5", "openclaw-docs:sbb76d16c68a5"], "status": "REASONED"},
     "secrets-agent": {"text": "Provider and model OAuth/API keys live in the auth-profile store, the state DB or a per-agent openclaw-agent.sqlite under ~/.openclaw/agents.", "components": ["openclaw"], "sources": ["openclaw:s117ed23e1616"], "status": "REASONED"},
     "secrets-refs": {"text": "For stronger isolation than filesystem permissions use opt-in exec SecretRefs (1Password/Vault); the config then holds only a reference; protect the state dir and backups.", "components": ["openclaw-docs"], "sources": ["openclaw-docs:sbb76d16c68a5"], "status": "REASONED"},
-    "least-privilege": {"text": "The cited page says to prefer separate gateways per trust boundary; loopback limits inbound reach, not the agent's outbound tool access. Guide advice: run the Gateway as a dedicated non-root account and harden the container/systemd unit.", "components": ["openclaw-docs"], "sources": ["openclaw-docs:sabc5c1fcbcc1"], "status": "REASONED"},
+    "least-privilege": {"text": "The network-exposure page at v2026.11.2 says to prefer separate gateways per trust boundary; loopback limits inbound reach, not the agent's outbound tool access. An image built from the v2026.11.2 Dockerfile runs as the non-root node user (USER node). Guide advice: run the Gateway as a dedicated non-root account and harden the container/systemd unit.", "components": ["openclaw", "openclaw-docs"], "sources": ["openclaw:s6e375d0946a7", "openclaw:sf2d16e537a55", "openclaw-docs:sabc5c1fcbcc1"], "status": "REASONED"},
     "verify-listeners": {"text": "ss inventories local binds in this namespace only; expect 127.0.0.1:18789 for a loopback bind and treat 0.0.0.0:18789 as all-interfaces exposure; a failed inventory proves no absence.", "components": ["openclaw"], "sources": ["openclaw:s19fa57e613dd", "openclaw:s6dd72b6a5226"], "status": "REASONED", "verify": [1]},
     "verify-tls-anon": {"text": "Validated HTTPS must complete with exit=0; anonymous POST /tools/invoke must return 401/403 on a fixed Gateway and a 2xx on an exposed one.", "components": ["openclaw", "openclaw-docs"], "sources": ["openclaw:sd85cbe517038", "openclaw-docs:s9e649e9bbd24"], "status": "REASONED", "verify": [2]},
     "verify-exec-deny": {"text": "An authenticated exec invoke must be refused with a 4xx because exec is on the default HTTP deny list; a 2xx means gateway.tools.allow re-enabled exec.", "components": ["openclaw"], "sources": ["openclaw:s04b0bb697adb"], "status": "REASONED", "verify": [3]},
@@ -65431,7 +65437,7 @@ Forgejo Actions is globally enabled by default: the `Actions` settings struct in
 ENABLED = false
 ```
 
-Where Actions is used, run each runner as a dedicated, unprivileged account or in a throwaway container, scope its registration to the smallest trust boundary that needs it, and keep untrusted pull-request workflows off any runner that can reach secrets or internal networks. [Actions enabled by default](https://codeberg.org/forgejo/forgejo/src/tag/v17.0.1/modules/setting/actions.go) (`Enabled: true`, line 33; `DefaultActionsURL` `defaultActionsURLForgejo`, line 35; the URL literal `https://data.forgejo.org`, line 57), [Forgejo Actions administrator guide](https://forgejo.org/docs/latest/admin/actions/).
+Where Actions is used, run each runner as a dedicated, unprivileged account or in a throwaway container, scope its registration to the smallest trust boundary that needs it, and keep untrusted pull-request workflows off any runner that can reach secrets or internal networks. [Actions enabled by default](https://codeberg.org/forgejo/forgejo/src/tag/v17.0.1/modules/setting/actions.go) (`Enabled: true`, line 34; `DefaultActionsURL` `defaultActionsURLForgejo`, line 35; the URL literal `https://data.forgejo.org`, line 57), [Forgejo Actions administrator guide](https://forgejo.org/docs/latest/admin/actions/). Registration-token scopes: [runner settings routes](https://codeberg.org/forgejo/forgejo/src/tag/v17.0.1/routers/web/web.go) (`addSettingsRunnersRoutes` with `reset_registration_token`, lines 621-634; mounted under `/user/settings`, `/admin`, organization settings and repository settings, lines 842, 999, 1150 and 1338), [runner list handler](https://codeberg.org/forgejo/forgejo/src/tag/v17.0.1/routers/web/shared/actions/runners.go) (repository, organization, admin and user scope, lines 65-124; the scope's `RegistrationToken`, lines 175-194).
 
 ## 9. Understand the SSH surface
 
@@ -65716,6 +65722,7 @@ Repository sources are the Forgejo repository at tag `v17.0.1` (commit `363f3dc3
 - Forgejo OAuth2 provider enabled by default (v17.0.1): https://codeberg.org/forgejo/forgejo/src/tag/v17.0.1/modules/setting/oauth2.go
 - Forgejo rootless container SSH port default (v17.0.1): https://codeberg.org/forgejo/forgejo/src/tag/v17.0.1/docker/rootless/usr/local/bin/docker-setup.sh
 - Forgejo runner settings routes (v17.0.1): https://codeberg.org/forgejo/forgejo/src/tag/v17.0.1/routers/web/web.go
+- Forgejo runner list and registration-token handlers at repository, organization, admin and user scope (v17.0.1): https://codeberg.org/forgejo/forgejo/src/tag/v17.0.1/routers/web/shared/actions/runners.go
 - Forgejo configuration cheat sheet (rolling documentation, checked November 2026): https://forgejo.org/docs/latest/admin/config-cheat-sheet/
 - Forgejo Actions administrator guide (rolling documentation, checked November 2026): https://forgejo.org/docs/latest/admin/actions/
 
@@ -65775,7 +65782,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-10",
   "documentation_checked": "2026-11",
-  "body_sha256": "dabf15e095e48cf342c12f733f5912da590cd1d2bf39f0b31859600ddcdc7a02",
+  "body_sha256": "c46fbc3b03c051df87bbcaa9fd75509ab05cd9b38771548f65c3716c0c614143",
   "components": {
     "forgejo": {
       "name": "Forgejo",
@@ -65801,7 +65808,8 @@ Claims (full source mapping in the JSON block below):
         "sc87c932fe2c6": "https://codeberg.org/forgejo/forgejo/src/tag/v17.0.1/modules/setting/lfs.go",
         "sd83514a65420": "https://codeberg.org/forgejo/forgejo/src/tag/v17.0.1/modules/setting/oauth2.go",
         "sdeb88077f18a": "https://codeberg.org/forgejo/forgejo/src/tag/v17.0.1/docker/rootless/usr/local/bin/docker-setup.sh",
-        "s7aebf0572d51": "https://codeberg.org/forgejo/forgejo/src/tag/v17.0.1/routers/web/web.go"
+        "s7aebf0572d51": "https://codeberg.org/forgejo/forgejo/src/tag/v17.0.1/routers/web/web.go",
+        "s2ba64a30b9f9": "https://codeberg.org/forgejo/forgejo/src/tag/v17.0.1/routers/web/shared/actions/runners.go"
       }
     },
     "forgejo-docs": {
@@ -65832,7 +65840,7 @@ Claims (full source mapping in the JSON block below):
     "reg-2fa": {"text": "No global 2FA requirement by default: GLOBAL_TWO_FACTOR_REQUIREMENT is empty and resolves to none, ENABLE_CAPTCHA is false, MIN_PASSWORD_LENGTH is 8, PASSWORD_COMPLEXITY defaults to off, and PASSWORD_CHECK_PWN is false.", "components": ["forgejo"], "sources": ["forgejo:sf3ba5b6a7894", "forgejo:sf2d6a425a0b4"], "status": "REASONED"},
     "reg-visibility": {"text": "New accounts and repos lean public: DEFAULT_USER_VISIBILITY resolves to the first allowed mode public, DEFAULT_KEEP_EMAIL_PRIVATE is false, DEFAULT_PRIVATE is last with FORCE_PRIVATE false, and HTTP git is enabled with DISABLE_HTTP_GIT false.", "components": ["forgejo"], "sources": ["forgejo:sf2d6a425a0b4", "forgejo:sfdd4142a2b6a"], "status": "REASONED"},
     "act-enabled": {"text": "Forgejo Actions is globally enabled by default: the Actions settings struct initializes Enabled: true with DefaultActionsURL https://data.forgejo.org.", "components": ["forgejo", "forgejo-docs"], "sources": ["forgejo:sfefa21c72676", "forgejo-docs:s579b9b8dfc12"], "status": "REASONED"},
-    "act-runner": {"text": "Enabled is not executing: no runner ships or auto-registers, so no workflow runs until an operator registers an act_runner with a token from the admin, user, org or repo settings; a registered runner running a workflow is arbitrary code execution on the runner host, not the Forgejo host.", "components": ["forgejo", "forgejo-docs"], "sources": ["forgejo:sfefa21c72676", "forgejo:s7aebf0572d51", "forgejo-docs:s579b9b8dfc12"], "status": "REASONED"},
+    "act-runner": {"text": "Enabled is not executing: no runner ships or auto-registers, so no workflow runs until an operator registers an act_runner with a token from the admin, user, org or repo settings; a registered runner running a workflow is arbitrary code execution on the runner host, not the Forgejo host.", "components": ["forgejo", "forgejo-docs"], "sources": ["forgejo:sfefa21c72676", "forgejo:s7aebf0572d51", "forgejo:s2ba64a30b9f9", "forgejo-docs:s579b9b8dfc12"], "status": "REASONED"},
     "ssrf-webhook": {"text": "Webhook delivery is not an open SSRF by default: when webhook.ALLOWED_HOST_LIST is empty it becomes the built-in external matcher, which excludes loopback (127.0.0.0/8, ::1) and private and LAN ranges (RFC 1918, 4193, 6598), and SKIP_TLS_VERIFY is false.", "components": ["forgejo"], "sources": ["forgejo:s9f205aa9ed3c", "forgejo:sa77a69b1c999"], "status": "REASONED"},
     "ssrf-migration": {"text": "Repo migration and mirror SSRF is fail-closed too: migrations.ALLOW_LOCALNETWORKS defaults false, SKIP_TLS_VERIFY false and ALLOW_UNENCRYPTED false, and local-path import via IMPORT_LOCAL_PATHS defaults false.", "components": ["forgejo"], "sources": ["forgejo:se9943f8c2bf6", "forgejo:sf3ba5b6a7894"], "status": "REASONED"},
     "ssh-builtin": {"text": "SSH is enabled but the built-in SSH server is off by default: DISABLE_SSH false and START_SSH_SERVER false, so Forgejo uses the host sshd and authorized_keys unless the built-in server is turned on; when on, SSH_PORT and SSH_LISTEN_PORT default to 22.", "components": ["forgejo", "forgejo-docs"], "sources": ["forgejo:sa46cfd6747a9", "forgejo:s29d7d7200de4", "forgejo-docs:s1483cc6ab1d4"], "status": "REASONED"},
@@ -65893,14 +65901,14 @@ GitLab's root admin is not an open installer. The production seed `003_admin.rb`
 
 ## 3. Bind privately and set `external_url`
 
-The default application listener is plain HTTP on port 80 with host `localhost`. In source, `host` defaults to `localhost`, `https` defaults to false, and `port` is `https ? 443 : 80`, and the shipped `gitlab.yml.example` carries `host: localhost`, `port: 80` and `https: false`. In Omnibus every public URL, the nginx scheme and the listen ports are derived from a single `external_url` the installer generates; `gitlab_rails['nginx']['listen_port']` and `gitlab_rails['nginx']['listen_https']` default to nil and are taken from the `external_url` scheme, and `redirect_http_to_https` defaults to false. So an `external_url http://...` serves the whole UI, git-over-HTTP and the API in clear text on port 80, on every interface. Set `external_url` to the public origin, and bind the listener to a private address or loopback behind a reverse proxy. These main-application nginx settings moved to the `gitlab_rails['nginx']` namespace in GitLab 19.2, so on an earlier release set the legacy bare `nginx['...']` keys instead, while `nginx['enable']` stays top-level in both. In `/etc/gitlab/gitlab.rb`:
+The default application listener is plain HTTP on port 80 with host `localhost`. In source, `host` defaults to `localhost`, `https` defaults to false, and `port` is `https ? 443 : 80`, and the shipped `gitlab.yml.example` carries `host: localhost`, `port: 80` and `https: false`. In Omnibus every public URL, the nginx scheme and the listen ports are derived from a single `external_url` the installer generates; `gitlab_rails['nginx']['listen_port']` and `gitlab_rails['nginx']['listen_https']` default to nil and are taken from the `external_url` scheme. The template's commented `redirect_http_to_https` line reads false, and the Let's Encrypt `enable` recipe sets it true as a node default. Because the listen settings follow the scheme, an `external_url http://...` serves the whole UI, git-over-HTTP and the API in clear text on port 80, on every interface. Set `external_url` to the public origin, and bind the listener to a private address or loopback behind a reverse proxy. These main-application nginx settings moved to the `gitlab_rails['nginx']` namespace in GitLab 19.2, so on an earlier release set the legacy bare `nginx['...']` keys instead, while `nginx['enable']` stays top-level in both. In `/etc/gitlab/gitlab.rb`:
 
 ```ruby
 external_url 'https://gitlab.example.com'
 gitlab_rails['nginx']['listen_addresses'] = ['127.0.0.1']
 ```
 
-[Application listener defaults](https://gitlab.com/gitlab-org/gitlab/-/blob/v19.5.3-ee/config/initializers/1_settings.rb) (`host` localhost line 197, `https = false` line 200, `port` 443-or-80 line 201), [example config](https://gitlab.com/gitlab-org/gitlab/-/blob/v19.5.3-ee/config/gitlab.yml.example) (`host`, `port`, `https` lines 35-37), [Omnibus external_url and nginx defaults](https://gitlab.com/gitlab-org/omnibus-gitlab/-/blob/19.5.3+ce.0/files/gitlab-config-template/gitlab.rb.template) (`external_url` line 32, `redirect_http_to_https` false line 2024, `listen_port` nil line 2072, `listen_https` nil line 2076).
+[Application listener defaults](https://gitlab.com/gitlab-org/gitlab/-/blob/v19.5.3-ee/config/initializers/1_settings.rb) (`host` localhost line 197, `https = false` line 200, `port` 443-or-80 line 201), [example config](https://gitlab.com/gitlab-org/gitlab/-/blob/v19.5.3-ee/config/gitlab.yml.example) (`host`, `port`, `https` lines 35-37), [Omnibus external_url and nginx defaults](https://gitlab.com/gitlab-org/omnibus-gitlab/-/blob/19.5.3+ce.0/files/gitlab-config-template/gitlab.rb.template) (`external_url` line 32, commented `redirect_http_to_https` false line 2024, `listen_port` nil line 2072, `listen_https` nil line 2076). [Let's Encrypt enable recipe](https://gitlab.com/gitlab-org/omnibus-gitlab/-/blob/19.5.3+ce.0/files/gitlab-cookbooks/letsencrypt/recipes/enable.rb) (`redirect_http_to_https` node default true, lines 10-11).
 
 ## 4. Enable TLS, with bundled nginx or a proxy
 
@@ -66274,6 +66282,7 @@ Repository sources are the GitLab monorepo at tag `v19.5.3-ee` (commit `b9b17a44
 - Omnibus GitLab attribute defaults: initial root password, registry, packages, Redis and Workhorse sockets (19.5.3+ce.0): https://gitlab.com/gitlab-org/omnibus-gitlab/-/blob/19.5.3+ce.0/files/gitlab-cookbooks/gitlab/attributes/default.rb
 - Omnibus GitLab migration recipe: passing the preset root password through (19.5.3+ce.0): https://gitlab.com/gitlab-org/omnibus-gitlab/-/blob/19.5.3+ce.0/files/gitlab-cookbooks/gitlab/recipes/database_migrations.rb
 - Omnibus GitLab monitoring attribute defaults: Prometheus and exporter listen addresses (19.5.3+ce.0): https://gitlab.com/gitlab-org/omnibus-gitlab/-/blob/19.5.3+ce.0/files/gitlab-cookbooks/monitoring/attributes/default.rb
+- Omnibus GitLab Let's Encrypt enable recipe: HTTP-to-HTTPS redirect node default (19.5.3+ce.0): https://gitlab.com/gitlab-org/omnibus-gitlab/-/blob/19.5.3+ce.0/files/gitlab-cookbooks/letsencrypt/recipes/enable.rb
 - Omnibus GitLab EE config template, byte-identical to the CE template, recording the unlicensed-EE basis (19.5.3+ee.0): https://gitlab.com/gitlab-org/omnibus-gitlab/-/blob/19.5.3+ee.0/files/gitlab-config-template/gitlab.rb.template
 - GitLab installation methods (rolling documentation, checked November 2026): https://docs.gitlab.com/install/
 - GitLab Docker install: initial root password file and its deletion (rolling documentation, checked November 2026): https://docs.gitlab.com/install/docker/installation/
@@ -66343,7 +66352,7 @@ Claims (full source mapping in the JSON block below):
 - root-preset (REASONED; gitlab): A preset root password is used verbatim only when GITLAB_ROOT_PASSWORD is set, and it is echoed to the console only when display_initial_root_password is true; otherwise the console shows a masked value.
 - root-omnibus-file (REASONED; gitlab-omnibus, gitlab-docs): The Omnibus package attributes are initial_root_password nil, display false and store_initial_root_password false, so the package does not persist the generated password; the automatic write to /etc/gitlab/initial_root_password, deleted after 24 hours, is the Docker image behaviour and a documented install step, not the package default.
 - net-host-http (REASONED; gitlab): The default application listener is plain HTTP on port 80 with host localhost: host defaults to localhost, https to false and port to 443-or-80, and gitlab.yml.example ships host localhost, port 80 and https false.
-- net-external-url (REASONED; gitlab-omnibus): Omnibus derives every public URL, the nginx scheme and listen ports from a single external_url; the gitlab_rails['nginx'] listen_port and listen_https default nil and follow the scheme, and redirect_http_to_https defaults false, so external_url http serves the UI, git and API in clear text on 80.
+- net-external-url (REASONED; gitlab-omnibus): Omnibus derives every public URL, the nginx scheme and listen ports from a single external_url; the gitlab_rails['nginx'] listen_port and listen_https default nil and follow the scheme. The template's commented redirect_http_to_https line reads false and the Let's Encrypt enable recipe sets it true as a node default; external_url http serves the UI, git and API in clear text on 80.
 - net-tls (REASONED; gitlab-omnibus, gitlab-docs): TLS is opt-in: external_url https makes bundled nginx terminate with Let's Encrypt or ssl_certificate and ssl_certificate_key. The template shows letsencrypt['enable'] nil and redirect_http_to_https false; the SSL page says an https external_url enables both by default when no other certificates are configured. Until TLS is on, the UI, git-over-HTTP and API cross the wire in clear text.
 - letsencrypt-path (REASONED; gitlab-omnibus, gitlab-docs): With the bundled nginx, this guide advises setting letsencrypt['enable'] = true explicitly and a real letsencrypt['contact_emails'] so expiry warnings reach you; the certificate auto-renews because letsencrypt['auto_renew'] defaults true, renewing about every 4 days by default (letsencrypt['auto_renew_day_of_month'] is */4). Otherwise supply explicit ssl_certificate and ssl_certificate_key files.
 - reverse-proxy (REASONED; gitlab-omnibus, gitlab-docs): To terminate TLS at a proxy, bind the instance privately: nginx['enable'] defaults true, so set gitlab_rails['nginx']['listen_addresses'] to loopback or disable bundled nginx with nginx['enable'] false, and make the proxy pass the HTTPS scheme through so GitLab builds correct URLs.
@@ -66403,7 +66412,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-10",
   "documentation_checked": "2026-11",
-  "body_sha256": "2cc4860df92aa119a357b97bb3264ba9a487180b8da9248f99d7f61e0a19f3ee",
+  "body_sha256": "7605fd0f8ed47deda937823f007d2775b59ec8fb0a2047131682af64e78b0244",
   "components": {
     "gitlab": {
       "name": "GitLab",
@@ -66423,7 +66432,8 @@ Claims (full source mapping in the JSON block below):
         "sd8e89739412c": "https://gitlab.com/gitlab-org/omnibus-gitlab/-/blob/19.5.3+ce.0/files/gitlab-config-template/gitlab.rb.template",
         "s01015d478714": "https://gitlab.com/gitlab-org/omnibus-gitlab/-/blob/19.5.3+ce.0/files/gitlab-cookbooks/gitlab/attributes/default.rb",
         "sf630c13816a7": "https://gitlab.com/gitlab-org/omnibus-gitlab/-/blob/19.5.3+ce.0/files/gitlab-cookbooks/gitlab/recipes/database_migrations.rb",
-        "s6a67a0d7b16d": "https://gitlab.com/gitlab-org/omnibus-gitlab/-/blob/19.5.3+ce.0/files/gitlab-cookbooks/monitoring/attributes/default.rb"
+        "s6a67a0d7b16d": "https://gitlab.com/gitlab-org/omnibus-gitlab/-/blob/19.5.3+ce.0/files/gitlab-cookbooks/monitoring/attributes/default.rb",
+        "sa0841687f837": "https://gitlab.com/gitlab-org/omnibus-gitlab/-/blob/19.5.3+ce.0/files/gitlab-cookbooks/letsencrypt/recipes/enable.rb"
       }
     },
     "gitlab-omnibus-ee": {
@@ -66488,7 +66498,7 @@ Claims (full source mapping in the JSON block below):
     "root-preset": {"text": "A preset root password is used verbatim only when GITLAB_ROOT_PASSWORD is set, and it is echoed to the console only when display_initial_root_password is true; otherwise the console shows a masked value.", "components": ["gitlab"], "sources": ["gitlab:sfb8995e04c56"], "status": "REASONED"},
     "root-omnibus-file": {"text": "The Omnibus package attributes are initial_root_password nil, display false and store_initial_root_password false, so the package does not persist the generated password; the automatic write to /etc/gitlab/initial_root_password, deleted after 24 hours, is the Docker image behaviour and a documented install step, not the package default.", "components": ["gitlab-omnibus", "gitlab-docs"], "sources": ["gitlab-omnibus:s01015d478714", "gitlab-omnibus:sd8e89739412c", "gitlab-omnibus:sf630c13816a7", "gitlab-docs:s3b7ac561a92e"], "status": "REASONED"},
     "net-host-http": {"text": "The default application listener is plain HTTP on port 80 with host localhost: host defaults to localhost, https to false and port to 443-or-80, and gitlab.yml.example ships host localhost, port 80 and https false.", "components": ["gitlab"], "sources": ["gitlab:s89baa0ac55a5", "gitlab:s975cf7efc7d9"], "status": "REASONED"},
-    "net-external-url": {"text": "Omnibus derives every public URL, the nginx scheme and listen ports from a single external_url; the gitlab_rails['nginx'] listen_port and listen_https default nil and follow the scheme, and redirect_http_to_https defaults false, so external_url http serves the UI, git and API in clear text on 80.", "components": ["gitlab-omnibus"], "sources": ["gitlab-omnibus:sd8e89739412c"], "status": "REASONED"},
+    "net-external-url": {"text": "Omnibus derives every public URL, the nginx scheme and listen ports from a single external_url; the gitlab_rails['nginx'] listen_port and listen_https default nil and follow the scheme. The template's commented redirect_http_to_https line reads false and the Let's Encrypt enable recipe sets it true as a node default; external_url http serves the UI, git and API in clear text on 80.", "components": ["gitlab-omnibus"], "sources": ["gitlab-omnibus:sd8e89739412c", "gitlab-omnibus:sa0841687f837"], "status": "REASONED"},
     "net-tls": {"text": "TLS is opt-in: external_url https makes bundled nginx terminate with Let's Encrypt or ssl_certificate and ssl_certificate_key. The template shows letsencrypt['enable'] nil and redirect_http_to_https false; the SSL page says an https external_url enables both by default when no other certificates are configured. Until TLS is on, the UI, git-over-HTTP and API cross the wire in clear text.", "components": ["gitlab-omnibus", "gitlab-docs"], "sources": ["gitlab-omnibus:sd8e89739412c", "gitlab-docs:s483220bc691e"], "status": "REASONED"},
     "letsencrypt-path": {"text": "With the bundled nginx, this guide advises setting letsencrypt['enable'] = true explicitly and a real letsencrypt['contact_emails'] so expiry warnings reach you; the certificate auto-renews because letsencrypt['auto_renew'] defaults true, renewing about every 4 days by default (letsencrypt['auto_renew_day_of_month'] is */4). Otherwise supply explicit ssl_certificate and ssl_certificate_key files.", "components": ["gitlab-omnibus", "gitlab-docs"], "sources": ["gitlab-omnibus:sd8e89739412c", "gitlab-docs:s483220bc691e"], "status": "REASONED"},
     "reverse-proxy": {"text": "To terminate TLS at a proxy, bind the instance privately: nginx['enable'] defaults true, so set gitlab_rails['nginx']['listen_addresses'] to loopback or disable bundled nginx with nginx['enable'] false, and make the proxy pass the HTTPS scheme through so GitLab builds correct URLs.", "components": ["gitlab-omnibus", "gitlab-docs"], "sources": ["gitlab-omnibus:sd8e89739412c", "gitlab-docs:sb3186fea43e9"], "status": "REASONED"},
