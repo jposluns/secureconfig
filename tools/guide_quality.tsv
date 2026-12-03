@@ -85,7 +85,7 @@ realtime-voice-infra.md	C	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	a139c3eb3c3c2dc2cd
 realtime-webhooks.md	X	P	?	?	?	P	?	?	?	?	?	SOLID	d94f8854e9a1778871a5bd978a8dbbfa0a8984016e7022dad13e727ce4458bf0	2026-11-10	tool	current
 redis.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	8e3651197597396572e2b60c21ab317c90a2be9d62a0dc613cfaedfc892d98ad	2026-11-10	tool	current
 ruby.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	616458ef2cd788c692c2f3573bb42b796c630fe0701e68bfb5468a7a303e2650	2026-11-10	tool	current
-search-engines.md	C	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	fdb37a1a85ea37ac8aae80b1018bc0f8fe316a18e63d184df797cded0dec8cc0	2026-11-10	tool	current
+search-engines.md	C	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	5a3ffd11ed4f8b3250049fee08e3d0942e3e5005c52c9d1b5623eadeaeb4cbfd	2026-11-10	tool	current
 secrets.md	X	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	93d96bdc29508d29835f7d8915dec7bd0859502b437d8d38a8656006d44c38b7	2026-11-10	tool	current
 self-hosted-ci-runners.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	10ccbf9a6b6c87341bf1b140ee5f19268675483a0fc3971449d31280d99a56fd	2026-11-10	tool	current
 self-hosted-error-trackers.md	C	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	55d11b2bfe8794608cc72195d15768c262434095c5b61aa2a6f103d458154a8e	2026-11-10	tool	current
