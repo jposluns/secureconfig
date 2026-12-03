@@ -48,14 +48,17 @@
 # (plugin exits 1 when a restore fails; an unbound variable ends a section with 1, or
 # with 127 under --sections, and a syntax error ends it with 2 in both modes and both run shapes)
 # or is killed by a signal ends the run the way it ends the serial one: its output is the last
-# printed, no later section's output and no summary follow, and the status is its exit status, or its signal: re-raised on this
+# printed, no later section's output and no summary follow, and the status is its exit status,
+# or its signal: re-raised on this
 # shell for the whole run, 128 plus the signal under --sections. In a whole run, in either mode,
 # a status from 129 to 192 is re-raised as the signal of that number minus 128 only when that
 # signal ends a process by default (suite_fatal_status), so a section's `exit 143` ends the run by
-# TERM, and its `exit 147` gives exit 147 and never leaves the run stopped. HUP, INT and TERM sent to this
+# TERM, and its `exit 147` gives exit 147 and never leaves the run stopped.
+# HUP, INT and TERM sent to this
 # shell stop every section's process group and are re-raised. The parser preflight runs first, in
 # the foreground, in both modes; in parallel mode such a signal that arrives while it runs is held
-# until it has ended and then re-raised (row 3.123). A section that rewrites the working tree in place is named by an
+# until it has ended and then re-raised (row 3.123).
+# A section that rewrites the working tree in place is named by an
 # `# exclusive:` line, runs alone, and runs before the others; a `# depends:` line also orders
 # its subject after its needs. SECURECONFIG_SUITE_TIMES, when it names a file, gets one
 # `<section> <start> <end> <status>` row per section (epoch seconds) in parallel mode only, and
@@ -515,7 +518,8 @@ par_ready() {
 
 # Start what may start. An exclusive section starts only with nothing running, and while one is
 # ready no other section starts, so the exclusive sections run first and each runs alone. Then
-# the others start in this file's order up to the job limit. Nothing above an aborting section starts.
+# the others start in this file's order up to the job limit.
+# Nothing above an aborting section starts.
 par_schedule() {
   local i running=0
   for ((i = 0; i < par_n; i++)); do
