@@ -65,7 +65,7 @@ ingress:
 
 Run with `cloudflared tunnel run myapp`, or install it as a service with `sudo cloudflared --config /home/user/.cloudflared/config.yml service install` (substitute your own home path) (pass `--config` explicitly: under `sudo`, `$HOME` is `/root`, so a bare `cloudflared service install` misses the config you wrote under your own home). The credentials JSON and the tunnel token are secrets: they let anyone publish services on your hostname, so keep them out of repositories.
 
-Post-quantum tunnel connections: cloudflared 2026.11.2 has a `--post-quantum` flag (alias `--pq`, environment variable `TUNNEL_POST_QUANTUM`) whose help text reads "When given creates an experimental post-quantum secure tunnel" ([flag definition](https://github.com/cloudflare/cloudflared/blob/2026.11.2/cmd/cloudflared/tunnel/cmd.go#L883-L888); [CLI test](https://github.com/cloudflare/cloudflared/blob/2026.11.2/component-tests/test_pq.py#L18)). By default it offers `X25519MLKEM768`, then the deprecated `P256Kyber768Draft00`, then the classical P-256 as a fallback, and with the flag it offers only those two post-quantum hybrid groups ([curve lists](https://github.com/cloudflare/cloudflared/blob/2026.11.2/crypto/curves.go#L18-L56); [strict mode](https://github.com/cloudflare/cloudflared/blob/2026.11.2/features/selector.go#L56-L66); [default mode](https://github.com/cloudflare/cloudflared/blob/2026.11.2/features/selector.go#L101-L107)). Its release notes list, under 2026.5.0, a change that adopts `X25519MLKEM768` for QUIC and HTTP/2 ([release notes](https://github.com/cloudflare/cloudflared/blob/2026.11.2/RELEASE_NOTES#L192-L211)); try the flag on one connector first, as [post-quantum.md](post-quantum.md) explains.
+Post-quantum tunnel connections: cloudflared 2026.11.2 has a `--post-quantum` flag (alias `--pq`, environment variable `TUNNEL_POST_QUANTUM`) whose help text reads "When given creates an experimental post-quantum secure tunnel" ([flag definition](https://github.com/cloudflare/cloudflared/blob/2026.11.2/cmd/cloudflared/tunnel/cmd.go#L883-L888); [CLI test](https://github.com/cloudflare/cloudflared/blob/2026.11.2/component-tests/test_pq.py#L18)). By default it configures `X25519MLKEM768`, then the deprecated `P256Kyber768Draft00`, then the classical P-256 as a fallback, and with the flag its configured list holds only those two post-quantum entries; these are configured preferences, and the connector's TLS implementation determines what it advertises ([curve lists](https://github.com/cloudflare/cloudflared/blob/2026.11.2/crypto/curves.go#L18-L56); [strict mode](https://github.com/cloudflare/cloudflared/blob/2026.11.2/features/selector.go#L56-L66); [default mode](https://github.com/cloudflare/cloudflared/blob/2026.11.2/features/selector.go#L101-L107)). Its release notes list, under 2026.5.0, a change that adopts `X25519MLKEM768` for QUIC and HTTP/2 ([release notes](https://github.com/cloudflare/cloudflared/blob/2026.11.2/RELEASE_NOTES#L192-L211)); try the flag on one connector first, as [post-quantum.md](post-quantum.md) explains.
 
 ## 4. Add authentication with Access
 
@@ -450,7 +450,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-18",
   "documentation_checked": "2026-09",
-  "body_sha256": "af5272c852b9bdbfce1fe3b4b8c0a8d69bb022f1e09490028a1e9a1142eb7ab3",
+  "body_sha256": "06a90ab334476b75fb88c7cbbcf8848525f969fd4501abe611ce336fb556a92b",
   "components": {
     "token-file": {
       "name": "cloudflared token-file minimum",

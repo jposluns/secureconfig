@@ -60,7 +60,7 @@ At nginx release-1.26.3, the HTTP/2 module provides `http2 on`; nginx 1.25.1 int
 
 For explicit cipher lists, generate them with the [Mozilla SSL Configuration Generator](https://ssl-config.mozilla.org/) instead of copying from old tutorials; the protocol floor above is the part that must not be omitted. The nginx server defaults `ssl_session_tickets on`, and un-rotated ticket keys weaken forward secrecy: either set `ssl_session_tickets off`, or on nginx 1.23.2+ give it a shared `ssl_session_cache` so it rotates the ticket keys automatically. At nginx release-1.26.3, the default-on setting and shared-cache rotation are supported by the [SSL module](https://github.com/nginx/nginx/blob/release-1.26.3/src/http/modules/ngx_http_ssl_module.c#L857-L862), [1.23.2 changelog](https://github.com/nginx/nginx/blob/release-1.26.3/docs/xml/nginx/changes.xml#L739-L775) and [rotation code](https://github.com/nginx/nginx/blob/release-1.26.3/src/event/ngx_event_openssl.c#L4568-L4576).
 
-Post-quantum key exchange: nginx 1.31.10 defaults `ssl_ecdh_curve` to `auto`, which sets no list and leaves the TLS library's internal default in place, and it passes any other value unchanged to `SSL_CTX_set1_curves_list` ([default](https://github.com/nginx/nginx/blob/release-1.31.10/src/http/modules/ngx_http_ssl_module.c#L22); [ngx_ssl_ecdh_curve](https://github.com/nginx/nginx/blob/release-1.31.10/src/event/ngx_event_openssl.c#L1774-L1803)). Leave it unset where that default includes hybrid ML-KEM groups, or keep a hybrid group such as `X25519MLKEM768` (recommended) or a pure ML-KEM group (an approved option) in any list you set; [post-quantum.md](post-quantum.md) gives the OpenSSL defaults, the list syntax and the checks.
+Post-quantum key exchange: nginx 1.31.10 defaults `ssl_ecdh_curve` to `auto`, which sets no list and leaves the TLS library's internal default in place, and it passes any other value unchanged to `SSL_CTX_set1_curves_list` ([default](https://github.com/nginx/nginx/blob/release-1.31.10/src/http/modules/ngx_http_ssl_module.c#L22); [ngx_ssl_ecdh_curve](https://github.com/nginx/nginx/blob/release-1.31.10/src/event/ngx_event_openssl.c#L1774-L1803)). A block without the directive inherits the value its enclosing level sets and falls back to `auto` only when no level sets it, as [post-quantum.md](post-quantum.md) section 3 reads nginx's merge code. Remove a classical-only list at every level, or set `ssl_ecdh_curve auto;` where one would be inherited, and keep a hybrid group such as `X25519MLKEM768` (recommended) or a pure ML-KEM group (an approved option) in any list you set. [post-quantum.md](post-quantum.md) gives the OpenSSL defaults, the list syntax and the check of the group a new connection negotiates.
 
 ## 2. Redirect HTTP to HTTPS
 
@@ -462,7 +462,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-06",
   "documentation_checked": "2026-09",
-  "body_sha256": "efdfbf7f01f225e5610b8037708bcc372a99d0ffa8aef78434d7a9687d98eb95",
+  "body_sha256": "0caf916f0a7370ade2fb4b57923064cf4119f0c072d8760986c646a369584306",
   "components": {
     "nginx-source": {
       "name": "nginx source",
