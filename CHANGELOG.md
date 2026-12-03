@@ -23,6 +23,10 @@ Each new or changed bullet has at most 3 sentences of at most 25 words each, as
 `VERSION` holds. Older bullets are rewritten to that rule in batches. The detail a rewrite
 drops is not archived; it stays in git history and pull request bodies.
 
+## 2026-12-03
+
+- open-webui.md no longer says signing-key rotation invalidates login tokens at its pinned commit. It now cites v0.13.5 `utils/auth.py` lines 47 and 235 to 244, where one key signs and verifies tokens, and says the pin is unchecked. The key-persistence claim and its Verify row say the same (#1565)
+
 ## 2026-12-02
 
 - n8n.md moves its n8n citations from n8n@2.50.6 to the n8n@3.4.2 tag, with new line ranges and source IDs. It drops the removed Function, Function Item, AI Transform, Item Lists v3 and LangChain Code sources. It notes the 3.0 storage directory rename, the Execute Sub-workflow source removal and that `$evaluateExpression` throws in Code (#1564)
