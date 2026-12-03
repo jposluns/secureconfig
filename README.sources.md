@@ -83,11 +83,21 @@ Every guide carries its own sources; this file covers only the checklist in `REA
     [cloud-identity-proxies.md](cloud-identity-proxies.md).
 
 12. **Post-quantum key exchange is confirmed on a new connection.** `openssl s_client -brief` is documented in the
-    [openssl-s_client manual](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man1/openssl-s_client.pod.in#L660-L663), and `openssl list -tls1_3 -tls-groups` and the ML-KEM group history in the
+    [openssl-s_client manual](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man1/openssl-s_client.pod.in#L660-L663).
+    The same manual documents [-servername](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man1/openssl-s_client.pod.in#L230-L243) and
+    [-verify_return_error](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man1/openssl-s_client.pod.in#L318-L322).
+    Its [test-tool note](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man1/openssl-s_client.pod.in#L1063-L1068) explains why the check needs `-verify_return_error`.
+    The manual takes `-verify_hostname` from its shared [verification options](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man1/openssl-s_client.pod.in#L828), which are not cited here.
+    `openssl list -tls1_3 -tls-groups` and the ML-KEM group history are in the
     [openssl-list manual](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man1/openssl-list.pod.in#L203-L224) and
-    [SSL_CTX_set1_curves](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man3/SSL_CTX_set1_curves.pod#L403-L418) at openssl-4.1.1,
-    and `ssh -Q kex`, the default key exchange list and `ControlPath none` in
-    [ssh_config](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L1326-L1359) and [ssh_config ControlPath](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L746-L752) at V_10_6_P2.
+    [SSL_CTX_set1_curves](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man3/SSL_CTX_set1_curves.pod#L403-L418) at openssl-4.1.1.
+    `ssh -Q kex` and the default key exchange list are in
+    [ssh_config](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L1326-L1359) at V_10_6_P2.
+    The same manual documents [ControlPath](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L746-L752) and
+    [ProxyCommand and ProxyJump](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L1613-L1682).
+    It also documents [StrictHostKeyChecking](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L2037-L2050) and
+    [HostKeyAlias and Hostname](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L1129-L1146), and
+    [ssh-keygen -l](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh-keygen.1#L414-L417) prints a host key fingerprint.
     The checks that read the negotiated group and key exchange, and which settings switch hybrid key exchange off, are in [post-quantum.md](post-quantum.md).
 
 ## Verify

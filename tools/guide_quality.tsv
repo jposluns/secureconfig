@@ -11,7 +11,7 @@ chat-uis.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	8c1366bb1884c877053bed70c26e860bc9880cfc
 clickhouse.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	c3757c830ca936e3ae15d9ac7a4b8cf790aa093085dbce0ba09e69dc98349c9c	2026-11-10	tool	current
 cloud-firewalls.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	42fc0f36e4ea624596fa9622e97a2d47085460d9715e3ad69296d21ab7e8ba39	2026-11-10	tool	current
 cloud-identity-proxies.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	f8ed088434bd7254c08a1c48fbe05ef49cf1b1e22d38d6be9f8815e0dbc6ec7a	2026-11-10	tool	current
-cloudflare.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	7feb54b95a04a8e106101dbe8facd3a8f05d4f99b902867e0edd0e77a0799b68	2026-11-10	tool	current
+cloudflare.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	3d41f18558db9ac550bb4b5796163905b47e411490293db867bbb2c4fbce8e24	2026-11-10	tool	current
 code-server.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	1f493a82f578e8b448e253c9654c819c4722221e97c7571557c548d513a5c457	2026-11-10	tool	current
 common-mistakes.md	K	P	n/a	?	n/a	n/a	n/a	?	?	n/a	?	SOLID	b4a22108842595f276f0bbbcd8b43a3677e71ad3a3cbd1d5116fd0789cbdd7ad	2026-11-10	tool	current
 connection-poolers.md	C	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	36bbd72253c2d2d2e77f994aa19168759ad65ce6500cd6613ed98aac016675da	2026-11-10	tool	current
@@ -77,7 +77,7 @@ openclaw.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	a17dba97d914aa00b1a633c648fc42de67c1eb75
 paas.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	d9d2e8db562be47a49cb3c4debab17707dcfe536242ad8d1440737322d498ff7	2026-11-10	tool	current
 php.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	a125f4c36586aa1c3aa9d05e32d05b33f0583958802d3b44de56f8ecb5705fa9	2026-11-10	tool	current
 pocketbase.md	C	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	73a22fdd0e0bddb54ab127f0e6acd55d02abe42aa7acccd706091e34137b2643	2026-11-10	tool	current
-post-quantum.md	X	P	?	?	?	P	?	PARTIAL(F1) ?(F2)	?	?	?	SOLID	228fe6f1516325538b0aba274b73ed0cfea3eeae8e3ad16413696f93f58c1023	2026-12-03	tool	current
+post-quantum.md	X	P	?	?	?	P	?	PARTIAL(F1) ?(F2)	?	?	?	SOLID	f97b1d1bb17974cc677c50c021bd239c8bf93a7a16ab4d308402ecb98060ec5b	2026-12-03	tool	current
 postgresql.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	dc9fd25bd9f4d395aebb3f8a2db8e622e1dfa69384fb617ca74a5edcbb4af173	2026-11-10	tool	current
 python.md	S	PARTIAL(M1)	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	b9f49b591123f0f2473d98a01e81b86fa9785b8d48bd723fa8edb79823fda4e4	2026-11-10	tool	current
 rabbitmq.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	d1e84f416f3ce7535a061f969f1976a51cc0fd267f3a01f75af9e0b321f46a6d	2026-11-10	tool	current
