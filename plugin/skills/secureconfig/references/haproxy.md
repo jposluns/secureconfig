@@ -77,6 +77,8 @@ backend app
 
 `ssl-min-ver` is available on maintained HAProxy 3.0. For explicit cipher lists, `ssl-default-bind-ciphers` configures TLS 1.2 and `ssl-default-bind-ciphersuites` configures TLS 1.3; the [Mozilla SSL Configuration Generator](https://ssl-config.mozilla.org/) is a policy source, not the authority for HAProxy syntax. `http-after-response` (HAProxy 2.2+) sets the HSTS header on HAProxy's own generated responses, such as the 401 and 413 below, which `http-response` would miss; add `includeSubDomains` only once every affected subdomain is served over HTTPS. The backend here is plaintext on loopback; for a remote backend, require and verify its certificate, for example `server app1 app.internal:443 ssl verify required ca-file /etc/ssl/certs/internal-ca.crt verifyhost app.internal check`.
 
+Post-quantum key exchange: HAProxy 3.5.0 sets the TLS group list with `curves` on a `bind` line or `ssl-default-bind-curves` in the global section, as a colon-delimited list of names ([bind curves](https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L18714-L18720); [global default](https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L3698-L3703)). Its manual's example is `X25519:P-256` and it names no hybrid ML-KEM group, so confirm that your build accepts a name such as `X25519MLKEM768` before relying on it, and do not set a classical-only list; [post-quantum.md](post-quantum.md) gives the checks.
+
 ## 2. Require authentication
 
 Application-level login is preferable ([authentication.md](authentication.md)). At the proxy, define a userlist with a crypt(3)-hashed password and demand it:
@@ -420,6 +422,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - OpenSSL 3.0 `passwd -6` SHA-512 crypt and terminal prompting (checked October 2026): https://docs.openssl.org/3.0/man1/openssl-passwd/
 - Certbot v2.3.0 deploy hooks after successful renewal (checked October 2026): https://github.com/certbot/certbot/blob/v2.3.0/certbot/docs/using.rst#L659-L675
 - Cloudflare Access MFA documentation at c896795b8e8bab68d05ae78d64c9cbcda1fdb104, application or policy MFA (checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/policies/mfa-requirements.mdx#L35-L81
+- HAProxy 3.5.0 configuration manual, `curves` and `ssl-default-bind-curves`, at v3.5.0 (checked December 2026): https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L18714-L18720 ; https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L3698-L3703
 
 
 <!-- version-basis:start -->
@@ -483,7 +486,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-05",
   "documentation_checked": "2026-09",
-  "body_sha256": "c8615ea5062e6773fe976246c3d043dc1eadf0665f3faebf8101224c32766cac",
+  "body_sha256": "5eeb99423b720fe1940336d923713c3f60a6c118957c861f1fe239c5b1ff3cb7",
   "components": {
     "haproxy": {
       "name": "HAProxy",

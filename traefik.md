@@ -74,6 +74,8 @@ tls:
       minVersion: VersionTLS12
 ```
 
+Post-quantum key exchange: Traefik v3.8.0's `go.mod` declares `go 1.27.0` ([go.mod](https://github.com/traefik/traefik/blob/v3.8.0/go.mod#L3)), and Go's `crypto/tls` default includes hybrid ML-KEM key exchanges, from Go 1.24 and 1.26, when `CurvePreferences` is empty ([CurvePreferences](https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L807-L821)). As this guide's reading, the `go.mod` line does not show which toolchain built your binary or whether Traefik leaves that list empty, so confirm both and keep `tlsmlkem=0` and `tlssecpmlkem=0` out of its `GODEBUG` environment; [post-quantum.md](post-quantum.md) has the details.
+
 ## 2. Route a service with TLS (Docker labels)
 
 ```yaml
@@ -421,6 +423,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - OWASP Password Storage Cheat Sheet at 72865b1e3b5754246a101778dc00b37f9c233373, legacy bcrypt work factor (checked October 2026): https://github.com/OWASP/CheatSheetSeries/blob/72865b1e3b5754246a101778dc00b37f9c233373/cheatsheets/Password_Storage_Cheat_Sheet.md#L13
 - Cloudflare Access MFA documentation at c896795b8e8bab68d05ae78d64c9cbcda1fdb104, application or policy MFA (checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/policies/mfa-requirements.mdx#L35-L81
 - sudo SUDO_1_9_16p2 sudoers manual, secure_path (checked October 2026): https://github.com/sudo-project/sudo/blob/SUDO_1_9_16p2/docs/sudoers.man.in#L5650-L5655
+- Traefik go.mod go directive, at v3.8.0, and Go crypto/tls CurvePreferences, at go1.27.4 (checked December 2026): https://github.com/traefik/traefik/blob/v3.8.0/go.mod#L3 ; https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L807-L821
 
 
 <!-- version-basis:start -->
@@ -487,7 +490,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-12-02",
   "documentation_checked": "2026-09",
-  "body_sha256": "7034d5c52ac82e48111c0b561680b69e6f9c7d823476bc68ceba7450881448ad",
+  "body_sha256": "100ec5fc753a1e35d699214f9b932b205f6f053d4594d7563196547ba0d4af3b",
   "components": {
     "traefik-v3": {
       "name": "Traefik v3 documentation",

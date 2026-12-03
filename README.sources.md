@@ -82,6 +82,13 @@ Every guide carries its own sources; this file covers only the checklist in `REA
     [Google Cloud IAP](https://docs.cloud.google.com/iap/docs/concepts-overview) and
     [cloud-identity-proxies.md](cloud-identity-proxies.md).
 
+12. **Hybrid post-quantum key exchange is available.** `openssl list -tls1_3 -tls-groups` and the ML-KEM group history are documented in the
+    [openssl-list manual](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man1/openssl-list.pod.in#L203-L224) and
+    [SSL_CTX_set1_curves](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man3/SSL_CTX_set1_curves.pod#L403-L418) at openssl-4.1.1,
+    and `ssh -Q kex` with the default key exchange list in
+    [ssh_config](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L1326-L1359) at V_10_6_P2.
+    Which settings switch hybrid key exchange off is in [post-quantum.md](post-quantum.md).
+
 ## Verify
 
 This file is a citation list, not a configuration guide, so it has no setup steps of its own. To check

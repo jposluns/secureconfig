@@ -105,6 +105,7 @@ TYPE_X = {
     "free-certificates.md", "oidc-integration.md", "machine-auth.md", "container-hardening.md",
     "egress-metadata.md", "web-exposure.md", "deployment-lifecycle.md",
     "transactional-email-posture.md", "realtime-webhooks.md", "fronting-auth.md", "host.md",
+    "post-quantum.md",
 }
 
 

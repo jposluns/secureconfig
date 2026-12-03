@@ -390,6 +390,8 @@ Deployments using other storage backends should not generalize the Raft recommen
 HashiCorp discourages disabling `mlock` outside Integrated Storage.
 See [memory-locking configuration](https://developer.hashicorp.com/vault/docs/configuration#disable_mlock).
 
+Post-quantum keys, information only: inventory the RSA and ECC keys that Vault holds or issues, with each key's algorithm, size and owner and the setting that fixes its algorithm. [post-quantum.md](post-quantum.md) explains why this guide asks only for an inventory now and links the grc roadmap as the timeline source, and no Vault setting here changes because of it.
+
 ## Verify
 
 DEMONSTRATED: the loopback runs recorded here and at the blocks that record them.
@@ -1555,7 +1557,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "63203b8b43a8274f5cdcdd1a7ad88c7104ec44d97487712651173b566aa55e03",
+  "body_sha256": "d946bc6552c6ad881121cfa6df28a713ec42313c1e9f9db4b9e074e17c102fd4",
   "components": {
     "run": {
       "name": "Vault loopback run",

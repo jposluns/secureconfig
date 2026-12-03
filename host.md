@@ -63,6 +63,8 @@ PubkeyAuthentication yes
 
 `AuthenticationMethods` with a comma-separated list requires every method in it, so a key alone is no longer enough. `PasswordAuthentication no` stays: the code prompt is keyboard-interactive, not password. Older sshd_config files spell `KbdInteractiveAuthentication` as `ChallengeResponseAuthentication`; set that one to `yes` where it is the one present.
 
+Post-quantum key exchange: at V_10_6_P2 the OpenSSH default key exchange list, for client and server, starts with the hybrid `mlkem768x25519-sha256` ([default proposal](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/myproposal.h#L27-L41); [sshd_config KexAlgorithms](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/sshd_config.5#L1064-L1130)), so leave `KexAlgorithms` unset rather than pinning a classical list. `WarnWeakCrypto`, on by default, warns the `ssh` user and makes `sshd` log when key agreement is not post-quantum ([ssh_config](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L2265-L2278); [sshd_config](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/sshd_config.5#L2151-L2164)); keep it on, and see [post-quantum.md](post-quantum.md) for the checks.
+
 ## 2. Firewall: default deny inbound
 
 ```bash
@@ -245,6 +247,8 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - BusyBox 1.36.1 compatible nc options, at 1_36_1 (checked October 2026): https://github.com/mirror/busybox/blob/1_36_1/networking/nc_bloaty.c#L61-L93
 - BusyBox 1.36.1 nc compatibility build selection, at 1_36_1 (checked October 2026): https://github.com/mirror/busybox/blob/1_36_1/networking/nc.c#L30-L59
 - CentOS Stream 9 nmap package version, at 17c2b7795d821cd7fbe311cf3f885be3ea1f122f (checked October 2026): https://gitlab.com/redhat/centos-stream/rpms/nmap/-/blob/17c2b7795d821cd7fbe311cf3f885be3ea1f122f/nmap.spec#L6-L8
+- OpenSSH 10.6p2 default key exchange and server KexAlgorithms, at V_10_6_P2 (checked December 2026): https://github.com/openssh/openssh-portable/blob/V_10_6_P2/myproposal.h#L27-L41 ; https://github.com/openssh/openssh-portable/blob/V_10_6_P2/sshd_config.5#L1064-L1130
+- OpenSSH 10.6p2 client and server WarnWeakCrypto, at V_10_6_P2 (checked December 2026): https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L2265-L2278 ; https://github.com/openssh/openssh-portable/blob/V_10_6_P2/sshd_config.5#L2151-L2164
 
 
 <!-- version-basis:start -->
@@ -318,7 +322,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-18",
   "documentation_checked": "2026-09",
-  "body_sha256": "990b7efb9f5dfca7dceeeb3232d0f7130d5cefc24f1e771cf80c80cc4f637b79",
+  "body_sha256": "8778db415efb03d892b823485780c2ace19da4cc5dbde491c71d37c9a0397469",
   "components": {
     "ssh": {
       "name": "OpenSSH documentation",

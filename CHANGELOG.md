@@ -25,6 +25,12 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-03
 
+- Adds post-quantum.md, on turning on and confirming post-quantum key exchange for OpenSSL, Go, nginx, HAProxy, Caddy, Traefik, OpenSSH and cloudflared, with hybrid key exchange recommended. Signatures and certificates are inventory only, and its Verify steps are REASONED (#1571)
+- Adds short post-quantum notes to nginx.md, haproxy.md, caddy.md, traefik.md, host.md and cloudflare.md, and key-inventory notes to machine-auth.md and vault.md (#1571)
+- Narrows nginx.md's source-basis sentence so that it excepts the post-quantum note's release-1.31.10 links (#1571)
+- Adds item 12 to the README verification checklist with its README.sources.md entry and site checklist row, and a key exchange line to controls-reference.md (#1571)
+- Wires post-quantum.md into the README guide index, site/llms.txt, the llms-full build list, the export allowlist, the version-basis list and .aiqt/gensrc.json (#1571)
+- Adds post-quantum.md's tools/guide_quality.tsv row and types it as cross-cutting in tools/gen_guide_quality.py (#1571)
 - ray.md moves its Ray citations from ray-2.58.0 to ray-2.58.2 and its KubeRay chart citation from v1.7.0 to v1.7.3, with new source IDs. The historical loopback GCS observation stays tied to Ray 2.58.0. Cited line ranges are unchanged, and the updated base Dockerfile and chart values keep the cited settings (#1570)
 - Re-pins the Node.js API citations in `nodejs.md` to v26.14.0, updates four line ranges, and rekeys all eight source IDs (#1569)
 - search-engines.md moves its Meilisearch release reference and citations from v1.53.2 to v1.53.3, the newest 1.53.x tag, with new source IDs. The loopback demonstration stays tied to v1.53.2. The cited `option.rs` and `Dockerfile` are byte-identical across the two tags (#1568)

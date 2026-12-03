@@ -47,6 +47,8 @@ sudo systemctl reload caddy
 
 That is the whole certificate setup: certificates come from Let's Encrypt or ZeroSSL and renew automatically. Two things automatic HTTPS does not do on its own: it does not send HSTS (the `header Strict-Transport-Security` line above adds it, so a browser stays on HTTPS after the first visit rather than being downgradable before the redirect). The second thing is that automatic HTTPS, on its own, does not trust client-supplied `X-Forwarded-*` headers (Caddy ignores them by default to prevent spoofing; if Caddy runs behind a CDN or another proxy, set `trusted_proxies` so it honours them).
 
+Post-quantum key exchange: Caddy v2.11.9's `go.mod` declares `go 1.26.0` ([go.mod](https://github.com/caddyserver/caddy/blob/v2.11.9/go.mod#L3)), and Go's `crypto/tls` default includes hybrid ML-KEM key exchanges, from Go 1.24 and 1.26, when `CurvePreferences` is empty ([CurvePreferences](https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L807-L821)). As this guide's reading, the `go.mod` line does not show which toolchain built your binary or whether Caddy leaves that list empty, so confirm both and keep `tlsmlkem=0` and `tlssecpmlkem=0` out of its `GODEBUG` environment; [post-quantum.md](post-quantum.md) has the details.
+
 ## 2. Internal hosts without a public domain
 
 `tls internal` makes Caddy issue from its own local CA instead of a public one:
@@ -355,6 +357,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Cloudflare Access JWT validation (pinned commit c896795b8e8bab68d05ae78d64c9cbcda1fdb104, checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json.mdx#L15-L17
 - Cloudflare Tunnel `access` setting, `cloudflared` validating the Access JWT (pinned commit c896795b8e8bab68d05ae78d64c9cbcda1fdb104, checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/partials/cloudflare-one/tunnel/origin-parameters.mdx#L196-L215
 - Docker networking documentation at 4e9a5751518ed8223a8dcde53693badddd72604f (container loopback, host namespace sharing, and the `--network container:` loopback example; the Linux bridge/host distinction above is inferred from these documented namespace semantics). Sources for this item (1 of 2): https://github.com/docker/docs/blob/4e9a5751518ed8223a8dcde53693badddd72604f/content/manuals/engine/network/_index.md#L286 and https://github.com/docker/docs/blob/4e9a5751518ed8223a8dcde53693badddd72604f/content/manuals/engine/network/drivers/host.md#L11-L13. Sources for this item (2 of 2): https://github.com/docker/docs/blob/4e9a5751518ed8223a8dcde53693badddd72604f/content/manuals/engine/network/_index.md#L302-L325
+- Caddy go.mod go directive, at v2.11.9, and Go crypto/tls CurvePreferences, at go1.27.4 (checked December 2026): https://github.com/caddyserver/caddy/blob/v2.11.9/go.mod#L3 ; https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L807-L821
 
 
 <!-- version-basis:start -->
@@ -427,7 +430,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-27",
   "documentation_checked": "2026-09",
-  "body_sha256": "bfdaa6740a534811ec9c9674d646d769ebc4d553bc6a2caca8cc021f3a305b6b",
+  "body_sha256": "10f4c8af8613344a7f89dac828b4c0caf59655a1398473ef714c580f5330de06",
   "components": {
     "admin": {
       "name": "Caddy admin source",

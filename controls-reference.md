@@ -89,6 +89,9 @@ it. Nothing here is product-specific; every example is a pattern, not a flag.
   deployment configs and scripts for verification-off patterns such as `verify=false`,
   `insecure`, or `-k`, and justify or remove each hit. Confirm the plain-HTTP port redirects or
   is closed. Inspect proxy-to-app and app-to-dependency connections, not just the front door.
+  Where the stack offers it, confirm that TLS and SSH key exchange use a hybrid post-quantum
+  group (recommended) or a pure ML-KEM one (an approved option), with no home-made combiner
+  and no classical-only list pinned; [post-quantum.md](post-quantum.md) gives the checks.
 
 ## 7. File and path access
 

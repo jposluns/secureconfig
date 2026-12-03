@@ -77,6 +77,8 @@ Two cautions. GitHub documents an immutable default `sub` format that includes o
 
 API keys, client secrets, and client-certificate keys that cannot be federated away go in a secret manager or the platform's own store ([secrets.md](secrets.md)). Secret manager choices start with AWS Secrets Manager (https://aws.amazon.com/secrets-manager/), Google Cloud Secret Manager (https://docs.cloud.google.com/secret-manager/docs/overview), and Azure Key Vault (https://azure.microsoft.com/en-us/products/key-vault). The list continues with HashiCorp Vault ([vault.md](vault.md); https://developer.hashicorp.com/vault) or OpenBao, its open-source fork under the Linux Foundation (https://openbao.org/), Infisical (https://infisical.com/), and Doppler (https://www.doppler.com/). The list ends with 1Password Secrets Automation (https://www.1password.dev/secrets-automation) and Bitwarden Secrets Manager (https://bitwarden.com/products/secrets-manager/). As this guide's advice, the workload should authenticate to the store with its platform identity (an instance role, a managed identity, or the federation above) where the selected store and workload support it, so access need not depend on one more long-lived bootstrap key; otherwise protect the store credential as a machine secret.
 
+Post-quantum signatures, information only: Go 1.27 adds ML-DSA keys and signatures to `crypto/x509` and ML-DSA signature schemes for TLS 1.3 to `crypto/tls` ([Go 1.27 release notes](https://go.dev/doc/go1.27)), and nothing in this guide changes yet. Inventory the RSA and ECC keys behind API token and JWT signing, client certificates and CAs, with each key's algorithm, size and owner, as [post-quantum.md](post-quantum.md) describes.
+
 ## Verify
 
 - REASONED: environment-scoping comparison per the guide's cited RFC 6750 bearer token usage, with the expected 401 or 403 in production and success in staging stated in this item; no staging and production API deployment is available in the authoring environment, so no request reached a service. At marking time the command, in an earlier form that named api.example.com, passed bash -n (Bash 5.3.9) and ShellCheck 0.11.0 with no diagnostics, and run against a stub curl from a mode-0600 header file holding a synthetic key, it passed the header file by name and the key did not appear in its arguments. The command now carries a `REPLACE_WITH_PRODUCTION_API_HOST` placeholder in place of that host, and the changed command has not been run. Put your production API's host name in place of `REPLACE_WITH_PRODUCTION_API_HOST` in the following command. A key issued to another client or environment is rejected: with the key in a mode-`0600` header file kept out of version control (never on the command line, per section 1), `curl -q -sS -o /dev/null -w '%{http_code}\n' -H @staging.header https://REPLACE_WITH_PRODUCTION_API_HOST/v1/status` against production returns `401` or `403`, never `200`. The same key does succeed in its own staging environment (so the denial is environment scoping, not a broken key or endpoint).
@@ -93,6 +95,7 @@ API keys, client secrets, and client-certificate keys that cannot be federated a
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
 
 - Docker image history command (image history and creation-command output), at 4e9a5751518ed8223a8dcde53693badddd72604f: https://github.com/docker/docs/blob/4e9a5751518ed8223a8dcde53693badddd72604f/data/cli/engine/docker_image_history.yaml#L1-L118
+- Go 1.27 release notes, ML-DSA in crypto/x509 and crypto/tls, at go1.27 (checked December 2026): https://go.dev/doc/go1.27
 - OAuth 2.0 client credentials grant (RFC 6749 section 4.4): https://datatracker.ietf.org/doc/html/rfc6749#section-4.4
 - OAuth 2.0 bearer token usage, TLS and URL rules (RFC 6750 sections 5.2 and 5.3): https://www.rfc-editor.org/info/rfc6750/
 - JWT profile for OAuth 2.0 access tokens (RFC 9068 section 4: validate signature, `iss`, `aud`, `exp`, and the `at+jwt` type): https://www.rfc-editor.org/rfc/rfc9068.html
@@ -252,7 +255,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-21",
   "documentation_checked": "2026-09",
-  "body_sha256": "72f4488bdf4f1c9b0deec0c98b3f1f75a9c27b551fa2958ce7eaa0b8a2736b1c",
+  "body_sha256": "6d03d46499d9af3b1eac53b5d03b0453acdbba120aeb93250f7d24a8317afed7",
   "components": {
     "oauth": {
       "name": "OAuth client credentials",

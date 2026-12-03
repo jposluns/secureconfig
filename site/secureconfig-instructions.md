@@ -97,6 +97,7 @@ Each guide in the index below is one Markdown file at the repository root. Fetch
 
 - `free-certificates.md`: Free publicly trusted certificates via ACME (Let's Encrypt, ZeroSSL), issuance, and automated renewal
 - `self-signed.md`: OpenSSL and mkcert certificates when a public CA is not an option, plus distributing trust to clients
+- `post-quantum.md`: Post-quantum key exchange for TLS and SSH (hybrid recommended, pure ML-KEM approved) in OpenSSL, Go, nginx, HAProxy, Caddy, Traefik, OpenSSH and cloudflared, plus an RSA and ECC key inventory
 - `cloudflare.md`: Cloudflare Tunnel and Zero Trust Access: authenticated external access with no open inbound ports
 - `tailscale.md`: Tailscale serve (tailnet-only) and funnel (public) with automatic TLS
 - `tunnels.md`: frp, WireGuard, and ssh -R, self-hosted tunnels when there is no public IP

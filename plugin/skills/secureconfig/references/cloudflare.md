@@ -65,6 +65,8 @@ ingress:
 
 Run with `cloudflared tunnel run myapp`, or install it as a service with `sudo cloudflared --config /home/user/.cloudflared/config.yml service install` (substitute your own home path) (pass `--config` explicitly: under `sudo`, `$HOME` is `/root`, so a bare `cloudflared service install` misses the config you wrote under your own home). The credentials JSON and the tunnel token are secrets: they let anyone publish services on your hostname, so keep them out of repositories.
 
+Post-quantum tunnel connections: cloudflared 2026.11.2 has a `--post-quantum` flag (alias `--pq`, environment variable `TUNNEL_POST_QUANTUM`) whose help text reads "When given creates an experimental post-quantum secure tunnel" ([flag definition](https://github.com/cloudflare/cloudflared/blob/2026.11.2/cmd/cloudflared/tunnel/cmd.go#L883-L888); [CLI test](https://github.com/cloudflare/cloudflared/blob/2026.11.2/component-tests/test_pq.py#L18)). By default it offers `X25519MLKEM768`, then the deprecated `P256Kyber768Draft00`, then the classical P-256 as a fallback, and with the flag it offers only those two post-quantum hybrid groups ([curve lists](https://github.com/cloudflare/cloudflared/blob/2026.11.2/crypto/curves.go#L18-L56); [strict mode](https://github.com/cloudflare/cloudflared/blob/2026.11.2/features/selector.go#L56-L66); [default mode](https://github.com/cloudflare/cloudflared/blob/2026.11.2/features/selector.go#L101-L107)). Its release notes list, under 2026.5.0, a change that adopts `X25519MLKEM768` for QUIC and HTTP/2 ([release notes](https://github.com/cloudflare/cloudflared/blob/2026.11.2/RELEASE_NOTES#L192-L211)); try the flag on one connector first, as [post-quantum.md](post-quantum.md) explains.
+
 ## 4. Add authentication with Access
 
 A tunnel publishes the app; Access is what makes it authenticated. In the Zero Trust dashboard:
@@ -384,6 +386,9 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - curl noproxy (pinned, checked October 2026): https://github.com/curl/curl/blob/curl-8_23_0/docs/cmdline-opts/noproxy.md#L18-L23
 - curl globoff (pinned, checked October 2026): https://github.com/curl/curl/blob/curl-8_23_0/docs/cmdline-opts/globoff.md#L17-L22
 - Cloudflare Authenticated Origin Pulls and tunnel incompatibility (pinned, checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/ssl/origin-configuration/authenticated-origin-pull/index.mdx#L16-L26
+- cloudflared post-quantum flag and its component test, at 2026.11.2 (checked December 2026): https://github.com/cloudflare/cloudflared/blob/2026.11.2/cmd/cloudflared/tunnel/cmd.go#L883-L888 ; https://github.com/cloudflare/cloudflared/blob/2026.11.2/component-tests/test_pq.py#L18
+- cloudflared default and strict curve lists, at 2026.11.2 (checked December 2026): https://github.com/cloudflare/cloudflared/blob/2026.11.2/crypto/curves.go#L18-L56 ; https://github.com/cloudflare/cloudflared/blob/2026.11.2/features/selector.go#L56-L66 ; https://github.com/cloudflare/cloudflared/blob/2026.11.2/features/selector.go#L101-L107
+- cloudflared 2026.5.0 release note for X25519MLKEM768, at 2026.11.2 (checked December 2026): https://github.com/cloudflare/cloudflared/blob/2026.11.2/RELEASE_NOTES#L192-L211
 
 
 <!-- version-basis:start -->
@@ -445,7 +450,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-18",
   "documentation_checked": "2026-09",
-  "body_sha256": "2e723ae0c65bc4dafc2c03951814615349b05212d3c01438588c62557abb5cc5",
+  "body_sha256": "af5272c852b9bdbfce1fe3b4b8c0a8d69bb022f1e09490028a1e9a1142eb7ab3",
   "components": {
     "token-file": {
       "name": "cloudflared token-file minimum",
