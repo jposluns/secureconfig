@@ -23,9 +23,12 @@ Each new or changed bullet has at most 3 sentences of at most 25 words each, as
 `VERSION` holds. Older bullets are rewritten to that rule in batches. The detail a rewrite
 drops is not archived; it stays in git history and pull request bodies.
 
-## 2026-12-02
+## 2026-12-03
 
 - open-webui.md no longer says signing-key rotation invalidates login tokens at its pinned commit. It now cites v0.13.5 `utils/auth.py` lines 47 and 235 to 244, where one key signs and verifies tokens, and says the pin is unchecked. The key-persistence claim and its Verify row say the same (#1565)
+
+## 2026-12-02
+
 - n8n.md moves its n8n citations from n8n@2.50.6 to the n8n@3.4.2 tag, with new line ranges and source IDs. It drops the removed Function, Function Item, AI Transform, Item Lists v3 and LangChain Code sources. It notes the 3.0 storage directory rename, the Execute Sub-workflow source removal and that `$evaluateExpression` throws in Code (#1564)
 - The licence page gains one credit, linking the template's served `NOTICE.md`, for the template's fonts and its GitHub, LinkedIn and ORCID marks. It names the fonts' SIL Open Font License 1.1 and says the marks are outside the Apache License 2.0 grant. No other template term is restated (#1563)
 - open-webui.md section 5 now states what `ENABLE_PLUGINS=false` turns off at v0.13.5: Tools, Functions, OpenAPI and MCP tool servers, and terminals. Built-in tools other than `create_tool`, and the handlers that save Tool and Function code, do not check it. The plugin-scope claim, the Plugin execution Verify row and twelve new v0.13.5 Sources items follow (#1562)
