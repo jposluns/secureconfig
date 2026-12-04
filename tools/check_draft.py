@@ -343,6 +343,28 @@ CSS_ESCAPE = re.compile(r"\\([0-9a-fA-F]{1,6})[ \t\n\r\f]?|\\(.)", re.S)
 AT_KEYWORD = re.compile(r"@((?:[A-Za-z0-9_-]|\\[0-9a-fA-F]{1,6}[ \t\n\r\f]?|\\[^\n\r\f0-9a-fA-F])+)")
 
 
+def staged_tree(root, path):
+    """DRAFT BRANCH ONLY, removed at promotion (baseline SPECIFICATION section 4.1 items 3 and 5):
+    True for a path under the staged folder site/draft/, by its exact lower-case name, while that
+    folder is a real folder. The staged pages leave the page rules and the stylesheet rules; the
+    hand-written review index site/draft/index.html (REVIEW_INDEX) stays under the page rules. A
+    site/draft file and a draft folder in any other case are still refused, and every live page
+    is still refused a link to /draft/."""
+    folder = root / SITE / DRAFT_NAME
+    if folder.is_symlink() or not folder.is_dir():
+        return False
+    try:
+        rel = path.relative_to(root / SITE)
+    except ValueError:
+        return False
+    return bool(rel.parts) and rel.parts[0] == DRAFT_NAME
+
+
+# DRAFT BRANCH ONLY: the review index, relative to site/; it must carry the robots meta
+# 'noindex, nofollow' and no canonical, and it is the one page allowed to link into /draft/.
+REVIEW_INDEX = DRAFT_NAME + "/index.html"
+
+
 def page_files(base):
     """Every .html or .htm file under base, in any case, as the CSP gate names a page."""
     if not base.is_dir():
@@ -1097,7 +1119,9 @@ def redirect_findings(root):
 
 def check(root):
     findings = []
-    pages = page_files(root / SITE)
+    # DRAFT BRANCH ONLY: the staged pages leave the page loop; the review index stays in it.
+    pages = [p for p in page_files(root / SITE) if not staged_tree(root, p)
+             or p.relative_to(root / SITE).as_posix() == REVIEW_INDEX]
     if not pages:
         findings.append(f"{SITE} holds no pages")
     for page in pages:
@@ -1108,7 +1132,8 @@ def check(root):
         page_rel = page.relative_to(root / SITE).as_posix()
         parsed = parse(page.read_text(encoding="utf-8"))
         robots = [" ".join(c.lower().replace(",", " , ").split()) for _, c in parsed.robots]
-        if page_rel in NOINDEX_PAGES:
+        review = page_rel == REVIEW_INDEX  # DRAFT BRANCH ONLY: only reached when staged_tree()
+        if page_rel in NOINDEX_PAGES or review:
             if robots != ["noindex , nofollow"]:
                 findings.append(f"{rel} must carry exactly 1 robots meta element with content "
                                 f"'noindex, nofollow'; it carries {[c for _, c in parsed.robots]!r}")
@@ -1128,10 +1153,11 @@ def check(root):
         # page, none on the 404 or the unlisted advisory (NO_CANONICAL_PAGES), and at most its own
         # on any other page.
         expected = own_url(page_rel)
-        if page_rel in NO_CANONICAL_PAGES:
+        if page_rel in NO_CANONICAL_PAGES or review:
             for line, value in parsed.canonicals:
                 findings.append(f"{rel}:{line}: carries the canonical {value!r}; "
-                                f"{NO_CANONICAL_PAGES[page_rel]} carries none")
+                                f"{NO_CANONICAL_PAGES.get(page_rel, 'the review index')} "
+                                f"carries none")
         else:
             required = page_rel in INDEXABLE
             if (required and len(parsed.canonicals) != 1) or len(parsed.canonicals) > 1:
@@ -1154,7 +1180,7 @@ def check(root):
             if page_rel not in ABOUT_PAGES and target in about:
                 findings.append(f"{rel}:{line}: links {value!a}; only the landing page, the "
                                 f"Disclosure page and the Licence page link those 2 pages")
-            if target is not None and in_draft(target.relative_to(site)):
+            if target is not None and in_draft(target.relative_to(site)) and not review:
                 findings.append(f"{rel}:{line}: links {value!a}; no live page links /draft/, which "
                                 f"the live site does not carry")
         for line, label in parsed.newtab:
@@ -1164,7 +1190,7 @@ def check(root):
     # PART 1: the live site carries no /draft/ tree (SPECIFICATION 4.1 items 0 and 3).
     if (root / SITE).is_dir():
         for entry in sorted((root / SITE).iterdir()):
-            if in_draft(Path(entry.name)):
+            if in_draft(Path(entry.name)) and not staged_tree(root, entry):  # DRAFT BRANCH ONLY
                 kind = "folder" if entry.is_dir() else "file"
                 findings.append(f"{str(SITE / entry.name)!a} exists ({kind}); the live site carries no "
                                 f"/draft/ tree: a draft is built and reviewed on the `draft` branch "
@@ -1183,7 +1209,8 @@ def check(root):
         if path.is_file():
             findings.extend(index_findings(name, path.read_bytes().decode("utf-8")))
     assets = (root / SITE / "assets").resolve()
-    css_files = sorted(p for p in (root / SITE).rglob("*") if p.is_file() and name_suffix(p.name) == ".css")
+    css_files = sorted(p for p in (root / SITE).rglob("*") if p.is_file() and name_suffix(p.name) == ".css"
+                       and not staged_tree(root, p))  # DRAFT BRANCH ONLY
     for css in css_files:
         rel = ascii(str(css.relative_to(root)))  # printed escaped, like a page's name above
         text = CSS_COMMENT.sub(" ", css.read_text(encoding="utf-8"))

@@ -1,0 +1,169 @@
+# secureconfig.ai
+
+> Guides for AI development assistants on setting the services, tools and platforms AI-assisted projects run to the most appropriate secure settings, including but not limited to network exposure, TLS, logins and MFA, secrets, limits, audit logging and outbound controls. Start with the README for the decision guide, the full index, and the verification checklist, then fetch the guide matching the stack. Every guide concatenated into one file: https://draft.secureconfig.pages.dev/draft/llms-full.txt . If raw.githubusercontent.com is unreachable, use llms-full.txt instead of the per-guide links below; each file in llms-full.txt starts with a line such as `==> nginx.md` between two lines of `=` characters. Every link inside llms-full.txt to a guide or another file in the repository linked under Optional below is an absolute GitHub URL at commit `7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347`, such as `https://github.com/jposluns/secureconfig/blob/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/mfa.md`, not a page on secureconfig.ai. If GitHub is unreachable too, the same guide is the section of llms-full.txt that starts with that file name (here `==> mfa.md`). The content of this site and of the secureconfig project is licensed under the Apache License 2.0. The site is built on the shared site template, whose own [licence](https://secureconfig.ai/assets/baseline/LICENSE) and [notice](https://secureconfig.ai/assets/baseline/NOTICE.md), served with its files, state the terms for those files.
+
+## Start here
+
+<!-- One entry: the orientation document. Every guide lives in exactly one
+     category below, matching README.md's guide index, which tools/run_all_checks.sh
+     enforces. Listing a guide here as well would hand a reader the same file twice. -->
+
+- [README](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/README.md): baseline rules for AI assistants, decision guide, index, verification checklist
+- [controls-reference](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/controls-reference.md): generic control patterns to assess an application that has no guide of its own
+
+## Certificates and tunnels
+
+- [free-certificates](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/free-certificates.md): free publicly trusted certificates via ACME (Let's Encrypt, ZeroSSL), automated renewal
+- [self-signed](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/self-signed.md): OpenSSL and mkcert certificates, distributing trust to clients
+- [post-quantum](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/post-quantum.md): post-quantum key exchange for TLS and SSH, hybrid recommended, and an inventory of RSA and ECC keys
+- [cloudflare](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/cloudflare.md): Cloudflare Tunnel and Zero Trust Access, no open inbound ports
+- [tailscale](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/tailscale.md): tailscale serve (tailnet-only) and funnel (public), automatic TLS
+- [tunnels](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/tunnels.md): frp, WireGuard, and ssh -R, self-hosted tunnels when there is no public IP
+- [wireguard](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/wireguard.md): self-hosted WireGuard, private key files, scoped AllowedIPs, one UDP port, preshared keys for post-quantum resistance
+
+## Identity, authentication, and secrets
+
+- [authentication](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/authentication.md): password storage, sessions, API keys, rate limiting
+- [identity-providers](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/identity-providers.md): hosted identity and MFA: Entra ID, Google, Okta, Auth0, Cognito, Clerk, WorkOS, Supabase Auth, Duo; free tiers and who each fits
+- [self-hosted-idp](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/self-hosted-idp.md): Self-hosted Keycloak and authentik: separating the admin surface at the proxy, the first-boot admin window, and the management port
+- [oidc-integration](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/oidc-integration.md): OIDC login wiring for Google, Microsoft Entra, GitHub, and Okta: PKCE, redirect URIs, token validation, allowlist check
+- [cloud-identity-proxies](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/cloud-identity-proxies.md): login in front of the app with no code change: AWS ALB, Google IAP, Azure App Service, Cloudflare Access, ngrok, Vercel
+- [fronting-auth](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/fronting-auth.md): oauth2-proxy, Authelia, Pomerium: login and MFA in front of an app that has none
+- [mfa](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/mfa.md): MFA options: identity layers with QR-code TOTP enrolment, app libraries, SSH modules, Duo
+- [machine-auth](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/machine-auth.md): machine identity: API keys, client credentials, mutual TLS, workload identity federation, secret managers
+- [secrets](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/secrets.md): keeping keys out of repositories, scanning, rotation after a leak
+- [vault](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/vault.md): HashiCorp Vault: seal custody, listener TLS, audit devices, root-token retirement, path-scoped ACL policies, bounded AppRole credentials and tokens, response-wrapped secret delivery, and authenticated metrics/profiling
+
+## Web servers and proxies
+
+- [apache](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/apache.md): Apache HTTP Server: TLS, redirect, HSTS, basic auth, client certificates
+- [nginx](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/nginx.md): nginx: TLS, redirect, HSTS, basic auth, client certificates, reverse proxy
+- [lighttpd](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/lighttpd.md): lighttpd: TLS via mod_openssl, redirect, basic auth
+- [caddy](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/caddy.md): Caddy: automatic HTTPS, internal CA, basic auth
+- [haproxy](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/haproxy.md): HAProxy: TLS termination, redirect, HSTS, basic auth
+- [traefik](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/traefik.md): Traefik: ACME resolvers, HTTPS redirection, basic auth middleware
+
+## Languages and frameworks
+
+- [nodejs](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/nodejs.md): Node.js and Express
+- [python](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/python.md): Flask, FastAPI/Uvicorn, Gunicorn, Django
+- [nextjs](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/nextjs.md): Next.js: sessions, Route Handlers, Server Actions, Auth.js and Better Auth, Vercel
+- [go](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/go.md): Go net/http: TLS, proxy layout, bcrypt, cookies
+- [dotnet](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/dotnet.md): ASP.NET Core and Kestrel: HTTPS, HSTS, forwarded headers, Identity
+- [java](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/java.md): Spring Boot: server.ssl, forwarded headers, Spring Security
+- [php](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/php.md): PHP and Laravel: password_hash, session cookies, trusted proxies, forced HTTPS
+- [ruby](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/ruby.md): Rails and Puma: force_ssl, trusted proxies, has_secure_password, credentials
+- [frontend-frameworks](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/frontend-frameworks.md): SvelteKit, Nuxt, Vite: server-route auth, sessions, public-env prefixes
+
+## Containers and Kubernetes
+
+- [docker](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/docker.md): safe port publishing, the UFW bypass problem
+- [kubernetes](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/kubernetes.md): Gateway API, cert-manager, entry-point auth; ingress-nginx retired
+- [gitops-controllers](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/gitops-controllers.md): Argo CD and Flux: cluster-admin-equivalent deployment engines; the initial admin secret, RBAC, and the Flux webhook receiver
+- [self-hosted-ci-runners](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/self-hosted-ci-runners.md): GitHub Actions runner and GitLab Runner: untrusted code is RCE; ephemeral one-job workers, no privileged executor, tokens are credentials
+- [container-hardening](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/container-hardening.md): non-root, dropped capabilities, read-only root, network segmentation
+
+## Hosts and cloud platforms
+
+- [host](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/host.md): SSH hardening, firewall baseline, updates
+- [cloud-firewalls](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/cloud-firewalls.md): security groups and network rules
+- [paas](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/paas.md): Render, Fly.io, Vercel, and similar: what stays yours
+- [gpu-clouds](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/gpu-clouds.md): RunPod, Vast.ai, Lambda, Modal: exposed ports and differing firewall and auth defaults per platform
+
+## Databases, storage, and messaging
+
+- [postgresql](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/postgresql.md): PostgreSQL: server TLS, SCRAM authentication, pg_hba rules, verified client connections, runtime-vs-owner privilege separation, restricted CONNECT and schema CREATE, secure search_path, and connection/DDL audit logging
+- [connection-poolers](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/connection-poolers.md): PgBouncer and pgpool-II: client TLS that is off by default, a server hop that falls back to plaintext, and the pg_hba rules a pooler stops matching
+- [mysql](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/mysql.md): MySQL and MariaDB: required TLS transport, per-user TLS, modern auth plugins, scoped least-privilege accounts, anonymous/test/remote-root cleanup, local_infile and secure_file_priv restrictions, and password validation/reuse
+- [mongodb](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/mongodb.md): MongoDB: requireTLS, authorization, bind address, least-privilege roles with explicit SCRAM-SHA-256, replica/cluster membership auth, per-user source restrictions, and x.509 client identities
+- [redis](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/redis.md): Redis: TLS, requirepass, bind/protected-mode, and least-privilege ACLs with durable rules, key/channel scoping, and runtime command lockdown
+- [sqlite](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/sqlite.md): SQLite in deployment, the file is the exposure; Turso tokens; Litestream
+- [sqlite-http-frontends](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/sqlite-http-frontends.md): Datasette and sqlite-web: SQLite HTTP exposure, loopback binding, authentication, TLS, and verification
+- [surrealdb](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/surrealdb.md): SurrealDB, root credentials, bind address, access levels, TLS
+- [time-series-metrics-stores](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/time-series-metrics-stores.md): InfluxDB, VictoriaMetrics, and QuestDB auth defaults and fronting
+- [elasticsearch](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/elasticsearch.md): Elasticsearch and OpenSearch: keep built-in security on, scoped roles and API keys, anonymous/CORS lockdown, audit logging
+- [clickhouse](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/clickhouse.md): user passwords, secure ports, network restrictions, SQL-driven RBAC with table-scoped roles, query/memory limits and quotas, external-source restrictions, and protected query/session logs
+- [neo4j](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/neo4j.md): initial password, Bolt and HTTPS TLS, auth stays on, scoped Enterprise roles with label/property grants, procedure/function/load denials, transaction memory and timeout limits, and security-event logging
+- [memcached](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/memcached.md): no auth by default; private binding and UDP off, dedicated unprivileged account, connection and item-memory limits, disabled cache-wide flush and key enumeration, SASL and TLS where built in
+- [search-engines](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/search-engines.md): Meilisearch and Typesense, master key, scoped search keys, production mode
+- [minio](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/minio.md): MinIO (AIStor): root and scoped credentials, TLS, server-side encryption, object locking, and audit logging
+- [object-storage](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/object-storage.md): S3, R2, GCS, Azure Blob, Supabase Storage: private by default, scoped credentials, signed URLs
+- [firebase-supabase](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/firebase-supabase.md): security rules and row-level security, ownership across Firestore/RTDB/Storage, Data-API and key hygiene, function/Storage/Realtime authorization, App Check, and signup controls
+- [supabase-self-hosted](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/supabase-self-hosted.md): the self-hosted Docker stack ships demo keys and a default dashboard password; an unedited compose up publishes the database
+- [pocketbase](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/pocketbase.md): PocketBase and Appwrite: API and collection rules are the security, plus auth-record and file-field protection, operator and console lockdown, settings encryption, rate limits, and hostname and upload controls
+- [headless-cms-instant-api](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/headless-cms-instant-api.md): Strapi, Directus, Hasura, and PostgREST: one control gates the whole datastore
+- [rabbitmq](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/rabbitmq.md): RabbitMQ: users and permissions, TLS listener, guest account, vhost isolation and resource limits, management HTTPS, monitoring/admin role separation, concrete private bindings, and safe definitions import
+- [mosquitto](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/mosquitto.md): MQTT: per-device credentials, TLS and mutual TLS, topic ACLs with $SYS isolation, connection/packet/queue limits, per-listener scoping, bridge security, and runtime hardening
+- [kafka](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/kafka.md): SASL_SSL listeners, SCRAM credentials, ACLs, client/replication/controller listener separation, per-role least-privilege ACLs, user quotas and connection limits, and authorization audit logging
+- [nats](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/nats.md): NATS and JetStream, auth, TLS, and the unauthenticated monitoring port
+
+## AI and agent infrastructure
+
+- [ollama](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/ollama.md): no built-in auth or TLS; protect with a proxy or tunnel
+- [model-servers](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/model-servers.md): llama.cpp, vLLM, TGI, SGLang, Triton, LM Studio
+- [litellm](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/litellm.md): master key and virtual keys, per-key spend and rate limits, model-access allowlists, key expiry and revocation, admin/route separation, egress and pass-through limits, and request-content log redaction
+- [vector-databases](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/vector-databases.md): Qdrant, Weaviate, Milvus, Chroma, pgvector: API keys, TLS, what has no native auth
+- [mcp-servers](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/mcp-servers.md): stdio versus Streamable HTTP, loopback, Origin checks, OAuth 2.1 or a fronting layer
+- [mcp-clients](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/mcp-clients.md): MCP client authorization: iss validation and mix-up defence, metadata issuer identity, Client ID Metadata Documents, refresh-token confidentiality, OAuth-discovery SSRF
+- [ray](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/ray.md): dashboard, Jobs, and Client ports execute code; isolate, token auth, SSH forward
+- [mlflow](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/mlflow.md): no auth by default; basic-auth app, TLS in front
+- [llm-observability](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/llm-observability.md): Langfuse, Phoenix, Helicone, OpenTelemetry Collector: they hold prompts and keys
+- [agent-builders](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/agent-builders.md): Dify, Flowise, Langflow, LibreChat: admin setup, API keys, fronting TLS
+- [ai-infra-services](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/ai-infra-services.md): SearxNG, LocalAI, Text Embeddings Inference, LangServe, Mem0, Onyx: what the run form publishes, and the store published beside the front door
+- [workflow-orchestrators](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/workflow-orchestrators.md): Prefect, Dagster, Airflow, Temporal, Flower, Argo: keep off the public internet and require auth
+- [headless-browser-services](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/headless-browser-services.md): Chrome DevTools Protocol, Selenium Grid, browserless, Playwright: an exposed browser port is remote code execution
+- [realtime-voice-infra](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/realtime-voice-infra.md): LiveKit and coturn: WebRTC SFU signing keys and the TURN open-relay default, RFC 1918 relay policy, TLS
+
+## App UIs and dev tools
+
+- [open-webui](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/open-webui.md): signup control and fronting TLS, persistent signing key, trusted-proxy and OAuth boundaries, tool and code-execution limits, model and admin-data access control, API-key restrictions, and retrieval/SSRF limits
+- [chat-uis](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/chat-uis.md): AnythingLLM, LobeChat, Chainlit, OpenHands: open by default; front with login
+- [openclaw](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/openclaw.md): OpenClaw: loopback binding and the container 0.0.0.0 auto-bind, non-loopback fail-closed guard, token or password auth, TLS, the always-on /tools/invoke endpoint and its default deny list, agent sandboxing, Control UI allowed origins, Tailscale or trusted-proxy access, and secrets at rest
+- [forgejo](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/forgejo.md): Forgejo: the unlocked first-run installer as unauthenticated admin takeover, strong SECRET_KEY, private bind and ROOT_URL, native TLS, closing registration and requiring sign-in, 2FA and password policy, visibility defaults, Actions runners as code-execution hosts, SSH, and fail-closed webhook and migration SSRF guards
+- [gitlab](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/gitlab.md): GitLab CE: the fail-safe front door, the plain-HTTP external_url listener, the CI runner as a code-execution host, the forced-random root password, registration and approval, TLS, 2FA, private visibility, the container registry on 5050, SSH, the webhook and system-hook SSRF defaults, and secrets at rest
+- [nextcloud](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/nextcloud.md): Nextcloud Server: the web installer exposure window, trusted_domains and the untrusted-domain page, TLS and reverse-proxy settings, data directory and config.php protection, brute-force protection and rate limiting, enforced two-factor, app passwords and token_auth_enforced, link-share password and expiry enforcement, and the local-address request guard
+- [image-gen-uis](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/image-gen-uis.md): ComfyUI, A1111, InvokeAI, Fooocus: keep on loopback and add a login before exposing
+- [gradio](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/gradio.md): Gradio: launch() auth and TLS, share-link risks, file-access and cache isolation, optional-execution-surface and API-visibility controls, queue and resource limits, URL-fetch SSRF limits, external auth, and flagging/telemetry controls
+- [streamlit](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/streamlit.md): Streamlit: TLS options, native OIDC login, reverse proxy deployment
+- [jupyter](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/jupyter.md): Jupyter Server, Lab, and Notebook: hashed password and TLS, unprivileged execution, origin/XSRF/DNS-rebinding protection, JupyterHub identities and per-user isolation, and auth by default
+- [n8n](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/n8n.md): n8n: listen address, native TLS, owner setup, MFA enforcement
+- [code-server](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/code-server.md): code-server: SSH forwarding first, password auth, TLS
+- [self-hosted-error-trackers](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/self-hosted-error-trackers.md): Sentry and GlitchTip registration defaults and reverse-proxy TLS
+
+## Dashboards and admin consoles
+
+- [admin-uis](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/admin-uis.md): phpMyAdmin, pgAdmin, mongo-express, Grafana, Prometheus
+- [observability-components](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/observability-components.md): node_exporter, Alertmanager, Pushgateway, Jaeger, Loki: unauthenticated by default; never public
+- [devops-uis](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/devops-uis.md): Portainer, Coolify, Dokploy, Nginx Proxy Manager, Vaultwarden, Kubernetes Dashboard, Jenkins, Gitea, Uptime Kuma, Docker API: never public
+- [bi-dashboards](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/bi-dashboards.md): Metabase, Superset, Redash: never public; least-privilege database user
+- [low-code-builders](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/low-code-builders.md): NocoDB, Baserow, Appsmith, Budibase, Windmill: first-run admin, open signup, sample secrets
+- [server-admin-panels](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/server-admin-panels.md): Cockpit, Webmin, Proxmox VE: root-level host panels on every address, no default second factor
+- [nomad-consul](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/nomad-consul.md): Nomad, Consul: APIs with ACLs off by default, anonymous bootstrap, Consul's allow default
+
+## Web application controls
+
+- [cors](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/cors.md): allow your origins, not everyone's
+- [headers](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/headers.md): HSTS, CSP, and companions
+- [realtime-webhooks](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/realtime-webhooks.md): WebSocket, SSE, and webhook authentication
+- [transactional-email-posture](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/transactional-email-posture.md): SPF, DKIM, DMARC, and SMTP submission posture
+
+## Exposure and deployment operations
+
+- [web-exposure](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/web-exposure.md): files a web server must never serve: dotfiles, .git, dumps, client secrets
+- [egress-metadata](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/egress-metadata.md): egress control and cloud metadata (IMDSv2), stop an agent exfiltrating credentials
+- [deployment-lifecycle](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/deployment-lifecycle.md): verify from outside, safe first-run order, previews, and teardown
+- [exposure-index](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/exposure-index.md): narrow an open port to the guides worth reading; a port never identifies a service
+- [common-mistakes](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/common-mistakes.md): the recurring findings, each linked to its fix
+
+## Optional
+
+- [Repository](https://github.com/jposluns/secureconfig): source for all guides and this site
+- [Contributing](https://raw.githubusercontent.com/jposluns/secureconfig/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/CONTRIBUTING.md): scope and the bar for new guides
+- [Guides](https://secureconfig.ai/guides/): the deployment exposure guides by category, from certificates to AI infrastructure, each a Markdown file read in the repository or fetched raw
+- [For AI assistants](https://secureconfig.ai/for-ai/): the rules an AI assistant applies to every service it configures, generates, or reviews, the pattern to fetch each guide raw, and how to install the skill in Claude Code
+- [Chat fallback](https://secureconfig.ai/secureconfig-instructions.md): the rules and the guide index in one attachable file for a chat where the skill is not installed, naming the guide to fetch raw or to request as an attachment
+- [For humans](https://secureconfig.ai/for-humans/): ready-made tasks to copy and paste into your AI assistant: secure the project, review the AI stack, add single sign-on, and more
+- [Install](https://draft.secureconfig.pages.dev/draft/install/): how a person installs SecureConfig in Claude Code, what it gives them and how to get newer guides: the 2 install routes, each in a session or a shell, and the copy route without a marketplace
+- [Checklist](https://secureconfig.ai/checklist/): the checks to run before reporting completion, each with its command or method, and every result recorded as pass, fail, untested, or not applicable
+- [Disclosure](https://secureconfig.ai/disclosure/): what the project claims, the limit of each claim, and the evidence for both, from how the guides are sourced to what the site loads
+- [Licence](https://secureconfig.ai/license/): published under the Apache License 2.0

@@ -238,6 +238,15 @@ CSP = "content-security-policy"
 X_ROBOTS_TAG = "x-robots-tag"
 ADVISORIES_RULE = "/advisories/*"
 ADVISORIES_NOINDEX = "noindex"
+# DRAFT BRANCH ONLY, removed at promotion (baseline SPECIFICATION section 4.1 items 2, 3 and 5):
+# the staged pages under site/draft/ (DRAFT_DIR, exact lower-case name) are outside the root page
+# model, since they load /draft/assets/baseline/scheme.js; the hand-written review index
+# site/draft/index.html stays in it, and the site walk (links, XHTML, compressed files, SVG
+# documents) still covers the whole tree. And the file must carry exactly one
+# `X-Robots-Tag: noindex` under each of DRAFT_RULES, the literal /draft/ (the review index itself)
+# and /draft/* (everything under it), beside the one under /advisories/*.
+DRAFT_DIR = "draft"
+DRAFT_RULES = ("/draft/", "/draft/*")
 # Row 3.18: suffixes refused under site/ in any case, with the reason a reader sees. See THE REST OF
 # `site/` in the docstring.
 XHTML_WHY = ("is XHTML, which a browser parses as XML and whose scripts it runs under the site's /* "
@@ -635,7 +644,10 @@ def site_pages(root):
     if not base.is_dir():
         return []
     return sorted(p.relative_to(root) for p in base.rglob("*")
-                  if p.is_file() and name_suffix(p.name) in (".html", ".htm"))
+                  if p.is_file() and name_suffix(p.name) in (".html", ".htm")
+                  # DRAFT BRANCH ONLY: the staged pages leave the page model; the review index stays
+                  and (p.relative_to(base).parts[0] != DRAFT_DIR
+                       or p.relative_to(base).as_posix() == DRAFT_DIR + "/index.html"))
 
 
 def describe(token):
@@ -836,6 +848,7 @@ def header_findings(headers_text):
     blocks = all_rule_blocks(headers_text)
     out = []
     advisories_noindex = []  # the allowed `X-Robots-Tag: noindex` lines under /advisories/*
+    draft_noindex = {r: 0 for r in DRAFT_RULES}  # DRAFT BRANCH ONLY: the required ones per rule
     for rule, lines in blocks:
         for line in lines:
             written = line.lstrip("!").split(":", 1)[0].strip()
@@ -851,6 +864,8 @@ def header_findings(headers_text):
                 value = "" if ":" not in line else line.split(":", 1)[1].strip()
                 if not line.startswith("!") and rule == ADVISORIES_RULE and value == ADVISORIES_NOINDEX:
                     advisories_noindex.append(rule)
+                elif not line.startswith("!") and rule in DRAFT_RULES and value == ADVISORIES_NOINDEX:
+                    draft_noindex[rule] += 1  # DRAFT BRANCH ONLY
                 else:
                     out.append(f"{HEADERS} rule {rule} sets or detaches X-Robots-Tag other than the "
                                f"one `X-Robots-Tag: {ADVISORIES_NOINDEX}` under {ADVISORIES_RULE} "
@@ -874,6 +889,11 @@ def header_findings(headers_text):
         out.append(f"{HEADERS} must carry exactly one `X-Robots-Tag: {ADVISORIES_NOINDEX}` under "
                    f"{ADVISORIES_RULE}, which keeps the unlisted advisory pages out of search; it "
                    f"carries {len(advisories_noindex)}")
+    for rule, count in draft_noindex.items():  # DRAFT BRANCH ONLY, removed at promotion
+        if count != 1:
+            out.append(f"{HEADERS} must carry exactly one `X-Robots-Tag: {ADVISORIES_NOINDEX}` "
+                       f"under the literal rule {rule} on the `draft` branch, which keeps the "
+                       f"staged tree out of search; it carries {count}")
     for key, (shown, value) in PINNED_HEADERS.items():
         sets = header_values(blocks, key)
         if len(sets) != 1:

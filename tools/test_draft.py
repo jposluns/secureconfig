@@ -146,7 +146,7 @@ def fixture():
         site, downloads = ROOT / "site", ROOT / "site" / "downloads"
         shutil.copytree(site, d / "site", ignore=lambda at, names: (
             names if Path(at) == downloads else
-            ["llms-full.txt"] if Path(at) == site else []))
+            ["llms-full.txt", "draft"] if Path(at) == site else []))  # DRAFT BRANCH ONLY: "draft"
         for zip_file in sorted(downloads.iterdir()) if downloads.is_dir() else ():
             (d / "site" / "downloads" / zip_file.name).write_bytes(b"zip bytes\n")
         (d / "site" / "llms-full.txt").write_bytes(CORPUS_EXCERPT)
@@ -565,11 +565,33 @@ CASES = [
      "'site/advisories/n8n.html' carries a robots meta element", 1),
     # The live site carries no draft tree (SPECIFICATION 4.1 items 0 and 3), in any case and
     # whatever it holds; a folder whose name only begins with draft is not the tree.
-    ("a site/draft/ folder holding a page", write("site/draft/index.html", PLAIN),
-     f"'site/draft' exists (folder); {NO_TREE}", 1),
-    ("a site/draft/ folder holding no page, only a stylesheet",
-     write("site/draft/assets/baseline/baseline.css", "p{}\n"),
-     f"'site/draft' exists (folder); {NO_TREE}", 1),
+    # DRAFT BRANCH ONLY, restored at promotion: the staged folder site/draft/, by its exact name,
+    # is admitted; its review index stays under the page rules (robots meta, no canonical, URLs,
+    # new-tab hint) and alone may link into /draft/; every other spelling and a site/draft file
+    # are still refused below, and a live page linking /draft/ still fails.
+    ("the draft branch's review index, noindex",
+     write("site/draft/index.html", PLAIN.replace('<meta charset="utf-8">',
+                                                  '<meta charset="utf-8">\n' + META)),
+     "12 pages are self-contained", 0),
+    ("the review index without its robots meta", write("site/draft/index.html", PLAIN),
+     "'site/draft/index.html' must carry exactly 1 robots meta element", 1),
+    ("the review index with a canonical",
+     write("site/draft/index.html", PLAIN.replace(
+         '<meta charset="utf-8">', '<meta charset="utf-8">\n' + META
+         + '\n<link rel="canonical" href="https://secureconfig.ai/draft/">')),
+     "the review index carries none", 1),
+    ("the review index linking a missing staged page",
+     write("site/draft/index.html", PLAIN.replace(
+         '<meta charset="utf-8">', '<meta charset="utf-8">\n' + META).replace(
+         "<p>x</p>", '<p><a href="/draft/nowhere/">x</a></p>')), "names no file", 1),
+    ("a staged page under site/draft/, outside the page rules",
+     write("site/draft/checklist/index.html", PLAIN), OK_LINE, 0),
+    ("the staged folder holding only a stylesheet",
+     write("site/draft/assets/baseline/baseline.css", "p{}\n"), OK_LINE, 0),
+    ("a live page linking the review index",
+     lambda d: (write("site/draft/index.html", PLAIN.replace(
+         '<meta charset="utf-8">', '<meta charset="utf-8">\n' + META))(d), link("/draft/")(d)),
+     LINKS_DRAFT, 1),
     ("a site/Draft/ folder in another case", write("site/Draft/notes.txt", "x\n"),
      f"'site/Draft' exists (folder); {NO_TREE}", 1),
     ("a site/draft file", write("site/draft", "x\n"), f"'site/draft' exists (file); {NO_TREE}", 1),
@@ -1125,6 +1147,17 @@ def staged():
         for cmd in ([build, "--check", "--base", "/draft/", "--out", "site/draft"],
                     [build, "--check"],
                     [str(d / "tools" / "check_draft.py"), "--root", str(d)]):
+            if cmd[1:2] == ["--check"] and len(cmd) == 2:
+                # DRAFT BRANCH ONLY: the review layout before the root checks, as the plan lays it
+                # out: the baseline files copied, the staged home moved to home/, a review index.
+                staged_dir = d / "site" / "draft"
+                shutil.copytree(d / "site" / "assets" / "baseline",
+                                staged_dir / "assets" / "baseline")
+                (staged_dir / "home").mkdir()
+                (staged_dir / "index.html").rename(staged_dir / "home" / "index.html")
+                (staged_dir / "index.html").write_text(PLAIN.replace(
+                    '<meta charset="utf-8">', '<meta charset="utf-8">\n' + META).replace(
+                    "<p>x</p>", '<p><a href="/draft/home/">x</a></p>'), encoding="utf-8")
             r = subprocess.run([sys.executable, "-I", "-B", *cmd], capture_output=True, text=True,
                                timeout=120)
             out.append((r.returncode, (r.stdout + r.stderr).strip()))
@@ -1157,7 +1190,10 @@ def main():
     # accepts it as it stands.
     r = subprocess.run([sys.executable, "-I", "-B", str(TOOLS / "check_draft.py"), "--root",
                         str(ROOT)], capture_output=True, text=True, timeout=60)
-    if r.returncode or OK_LINE not in r.stdout:
+    # DRAFT BRANCH ONLY: the committed review index is the 12th page the gate reads.
+    real_ok = ("12 pages are self-contained" if (ROOT / "site" / "draft" / "index.html").is_file()
+               else OK_LINE)
+    if r.returncode or real_ok not in r.stdout:
         failures.append(f"the real site/ was refused: exit {r.returncode}: "
                         f"{(r.stdout + r.stderr).strip()!r}")
     # Each SINGLE_FORM and NEW_FORMS line is caught by its own PART 3 form alone, on its line.
@@ -1207,10 +1243,13 @@ def main():
     if s or "match a fresh build (base /draft/)" not in sout:
         failures.append(f"the staging form --base /draft/ --out site/draft did not pass its own "
                         f"--check: {sout!r}")
-    if c != 1 or "'site/draft/index.html' is not a page this build writes" not in cout:
-        failures.append(f"the root --check accepted a staged draft tree under site/draft/: {cout!r}")
-    if g != 1 or f"'site/draft' exists (folder); {NO_TREE}" not in gout:
-        failures.append(f"the gate accepted a staged draft tree under site/draft/: {gout!r}")
+    # DRAFT BRANCH ONLY, restored at promotion: the root --check and this gate admit the review
+    # layout under the exact site/draft/. This scratch copy holds no published files, so the gate
+    # still reports the root pages' links to them; no finding may name site/draft.
+    if c or "match a fresh build (base /)" not in cout:
+        failures.append(f"the root --check refused the draft branch's staged site/draft/: {cout!r}")
+    if "site/draft" in gout:
+        failures.append(f"the gate refused the draft branch's review layout: {gout!r}")
     if failures:
         for f in failures:
             print(f"  FAIL  {f}")
@@ -1221,7 +1260,7 @@ def main():
           f"site among them), {len(ASCII_CASES)} refusals printed escaped on an ASCII stdout, "
           f"2 generated-page cases (a Unicode host refused, a site.css accepted by the build "
           f"and the gate), and the staging form built beside the root pages (its own --check "
-          f"passes; the root --check and the gate refuse the draft tree)")
+          f"passes; on the draft branch the root --check and the gate admit its review layout)")
     return 0
 
 

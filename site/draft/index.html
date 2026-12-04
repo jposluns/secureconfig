@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en" class="site-secureconfig">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Drafts for approval | SecureConfig.ai</title>
+<link rel="icon" href="/assets/baseline/logos/secureconfig-favicon.svg" type="image/svg+xml">
+<script data-cfasync="false" src="/assets/baseline/scheme.js"></script>
+<link rel="stylesheet" href="/assets/baseline/fonts.css">
+<link rel="stylesheet" href="/assets/baseline/palettes.css">
+<link rel="stylesheet" href="/assets/baseline/baseline.css">
+</head>
+<body>
+<main id="main-content">
+<div class="wrap"><div class="doc">
+<h1>Drafts for approval</h1>
+<h2>To review: pull requests 1572 to 1581 together, at commit 7a1ad87c</h2>
+<p>Commit 7a1ad87c merges the 10 pull requests, each at the head listed below, onto main at 45c9390b. Beyond their own changes, it sets VERSION, the plugin version and CHANGELOG.md for the combination and regenerates the generated files.</p>
+<h2>Guides and README (open on GitHub at commit 7a1ad87c)</h2>
+<ul>
+<li><a href="https://github.com/jposluns/secureconfig/blob/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/free-certificates.md" target="_blank" rel="noopener noreferrer">free-certificates.md<span class="vh"> (opens in a new tab)</span></a>: #1572 at 6ba1784e cites OpenSSL 4.1.1, Certbot 5.10.0, curl 8.23.0 and BIND 9.20.31.</li>
+<li><a href="https://github.com/jposluns/secureconfig/blob/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/go.md" target="_blank" rel="noopener noreferrer">go.md<span class="vh"> (opens in a new tab)</span></a>: #1573 at 3d306225 cites go1.27.4 and adds a post-quantum TLS section.</li>
+<li><a href="https://github.com/jposluns/secureconfig/blob/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/tailscale.md" target="_blank" rel="noopener noreferrer">tailscale.md<span class="vh"> (opens in a new tab)</span></a>: #1574 at 76a3f283 cites Tailscale 1.106.3 and its hybrid ML-KEM handshake, and #1580 adds a line pointing to wireguard.md. Its body_sha256 is rebound for this combination on the draft only; neither pull request carries that digest.</li>
+<li><a href="https://github.com/jposluns/secureconfig/blob/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/python.md" target="_blank" rel="noopener noreferrer">python.md<span class="vh"> (opens in a new tab)</span></a>: #1575 at e06ac1e2 cites CPython 3.15.2 and OpenSSL 4.1.1, with post-quantum TLS calls.</li>
+<li><a href="https://github.com/jposluns/secureconfig/blob/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/host.md" target="_blank" rel="noopener noreferrer">host.md<span class="vh"> (opens in a new tab)</span></a>: #1576 at 4e6a4132 cites OpenSSH 10.6p2 and its post-quantum key exchange defaults.</li>
+<li><a href="https://github.com/jposluns/secureconfig/blob/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/nginx.md" target="_blank" rel="noopener noreferrer">nginx.md<span class="vh"> (opens in a new tab)</span></a>: #1577 at 9f791e72 cites nginx 1.31.10.</li>
+<li><a href="https://github.com/jposluns/secureconfig/blob/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/cloudflare.md" target="_blank" rel="noopener noreferrer">cloudflare.md<span class="vh"> (opens in a new tab)</span></a>: #1578 at c10fb294 cites cloudflared 2026.11.2 and its post-quantum tunnel modes.</li>
+<li><a href="https://github.com/jposluns/secureconfig/blob/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/haproxy.md" target="_blank" rel="noopener noreferrer">haproxy.md<span class="vh"> (opens in a new tab)</span></a>: #1579 at f4070e47 cites HAProxy 3.5.0.</li>
+<li><a href="https://github.com/jposluns/secureconfig/blob/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/wireguard.md" target="_blank" rel="noopener noreferrer">wireguard.md<span class="vh"> (opens in a new tab)</span></a>: #1580 at 3131d055 adds this new guide, for self-hosted WireGuard with a preshared key.</li>
+<li><a href="https://github.com/jposluns/secureconfig/blob/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/tunnels.md" target="_blank" rel="noopener noreferrer">tunnels.md<span class="vh"> (opens in a new tab)</span></a>: #1580 adds a line pointing to wireguard.md.</li>
+<li><a href="https://github.com/jposluns/secureconfig/blob/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/exposure-index.md" target="_blank" rel="noopener noreferrer">exposure-index.md<span class="vh"> (opens in a new tab)</span></a>: #1580 cites wireguard.md on 51820/UDP.</li>
+<li><a href="https://github.com/jposluns/secureconfig/blob/7a1ad87cf93b6dd1eec58fbfa8e6d9699c912347/README.md" target="_blank" rel="noopener noreferrer">README.md<span class="vh"> (opens in a new tab)</span></a>: #1580 lists wireguard.md and counts 108 guides.</li>
+</ul>
+<h2>Site pages and files (staged at /draft/)</h2>
+<ul>
+<li><a href="/draft/install/">Install page</a>: #1581 at 70f48f6a adds this new page, with the 2 install routes in a session or a shell and the copy route without a marketplace.</li>
+<li><a href="/draft/home/">Home page</a>: the guides card reads 108 guides instead of 107, and the staged home is at /draft/home/ because this list holds /draft/.</li>
+<li><a href="/draft/guides/">Guides list</a>: 108 guides with a new wireguard entry, and one category&rsquo;s count goes from 6 to 7.</li>
+<li><a href="/draft/disclosure/">Disclosure</a>: 106 of the 108 guides are listed for the version-basis check (was 105 of 107), and the copy buttons appear on 3 pages instead of 2.</li>
+<li><a href="/draft/quality/">Quality matrix</a>: 108 guides scored, with a new wireguard.md row.</li>
+<li><a href="/draft/for-ai/">For AI assistants</a>: a new sentence links to the Install page.</li>
+<li><a href="/draft/for-humans/">For humans</a>: a new sentence links to the Install page for people who use Claude Code.</li>
+<li><a href="/draft/llms.txt">llms.txt</a>: 2 new lines, for the wireguard guide and the Install page, with every guide fetch link pinned to commit 7a1ad87c.</li>
+<li><a href="/draft/llms-full.txt">llms-full.txt</a>: the corpus with every guide these pull requests change and the new wireguard guide, with its links into this repository pinned to commit 7a1ad87c.</li>
+<li><a href="/draft/secureconfig-instructions.md">Chat instructions file</a>: wireguard.md added to its guide index, with its links pinned to commit 7a1ad87c and its index and corpus links pointing at the staged copies above.</li>
+<li><a href="/sitemap.xml">sitemap.xml</a>: the gated sitemap records the final lastmod dates and adds the /install/ entry.</li>
+</ul>
+<p>The sitemap is the draft deployment&rsquo;s root copy. Every other page above is the staged build at base /draft/; the Checklist, Licence, 404 and advisory pages did not change. The pull requests also update the plugin&rsquo;s copies of the guides, CHANGELOG.md, VERSION and the build and quality tooling; those are not pages and are not listed. Nothing here reaches the live site until each pull request is approved and merged through main&rsquo;s gates.</p>
+</div></div>
+</main>
+</body>
+</html>

@@ -663,6 +663,111 @@ def out_cases():
     return failures, count
 
 
+# DRAFT BRANCH ONLY, removed at promotion: --draft-review on a scratch copy of the builder's
+# sources. Each case changes the written review tree one way: (case, change, exit, text).
+REVIEW_REF = "0" * 39 + "1"
+REVIEW_CASES = (
+    ("a copied baseline file removed", ("rm", "assets/baseline/scheme.js"), 1,
+     "assets/baseline/scheme.js' is missing"),
+    ("a copied baseline file changed", ("put", "assets/baseline/baseline.css", b"p{}\n"), 1,
+     "assets/baseline/baseline.css' differs"),
+    ("an extra file under assets/baseline/", ("put", "assets/baseline/extra.js", b"x\n"), 1,
+     "extra.js' is not a file of the review tree"),
+    ("an extra assets/site.css", ("put", "assets/site.css", b"p{}\n"), 1,
+     "assets/site.css' is not a file of the review tree"),
+    ("an extra page", ("put", "notes/index.html", b"<p>x</p>\n"), 1,
+     "notes/index.html' is not a file of the review tree"),
+    ("the review index removed", ("rm", "index.html"), 1, "draft/index.html' is missing"),
+    ("an entry dropped from the review index", ("edit", "index.html", b"<li>", b"<li hidden>"), 1,
+     "draft/index.html' differs"),
+    ("the staged home removed", ("rm", "home/index.html"), 1, "home/index.html' is missing"),
+    ("commit.txt with a CRLF", ("put", "commit.txt", (REVIEW_REF + "\r\n").encode()), 1,
+     "commit.txt' differs"),
+    ("commit.txt removed", ("rm", "commit.txt"), 2, "cannot read site/draft/commit.txt"),
+    ("llms-full.txt changed", ("put", "llms-full.txt", b"x\n"), 1, "llms-full.txt' differs"),
+    ("the instructions file removed", ("rm", "secureconfig-instructions.md"), 1,
+     "secureconfig-instructions.md' is missing"),
+)
+
+
+def draft_review_cases():
+    """(failures, count) for --draft-review (DRAFT BRANCH ONLY) on a scratch copy of the builder's
+    sources, the review index template and the 3 text files: the written tree passes its check,
+    and each REVIEW_CASES change, a --blob-ref other than commit.txt, a short ref, another --out
+    and a write with no ref each fail."""
+    failures, count = [], 0
+    d = Path(tempfile.mkdtemp())
+    try:
+        for rel in ("scripts/build-site.py", "tools/check_csp_hashes.py", "tools/gen_hosted.py",
+                    "tools/_archives.py", "tools/_reason.py", "site-src/content.json",
+                    "site-src/draft-batch-index.html", "README.md", "tools/version_basis_guides.txt",
+                    "tools/guide_quality.tsv", "site/llms.txt", "site/llms-full.txt",
+                    "site/secureconfig-instructions.md"):
+            (d / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / rel, d / rel)
+        shutil.copytree(ROOT / "site" / "assets", d / "site" / "assets")
+        build = [sys.executable, "-I", "-B", str(d / "scripts" / "build-site.py")]
+        staged = ["--base", "/draft/", "--out", "site/draft"]
+        tree = d / "site" / "draft"
+
+        def run_case(label, args, status, want):
+            nonlocal count
+            count += 1
+            r = subprocess.run(build + args, capture_output=True, text=True, timeout=120)
+            text = (r.stdout + r.stderr).strip()
+            if r.returncode != status or want not in text or "Traceback" in text:
+                failures.append(f"--draft-review, {label}: expected exit {status} with {want!r}, "
+                                f"got {r.returncode} {text!r}")
+
+        run_case("a write with no --blob-ref", staged + ["--draft-review"], 2, "needs --blob-ref")
+        run_case("the review tree written", staged + ["--draft-review", "--blob-ref", REVIEW_REF],
+                 0, "the review tree at")
+        check = ["--check", *staged, "--draft-review"]
+        run_case("the written tree", check + ["--blob-ref", REVIEW_REF], 0,
+                 "and it holds no other")
+        # The staged llms.txt sends a reader to the staged Install page and corpus; the root
+        # site/llms.txt keeps its production links.
+        count += 1
+        for label, text, present, absent in (
+                ("the staged llms.txt", (tree / "llms.txt").read_text(encoding="utf-8"),
+                 ("[Install](https://draft.secureconfig.pages.dev/draft/install/)",
+                  "https://draft.secureconfig.pages.dev/draft/llms-full.txt"),
+                 ("https://secureconfig.ai/install/", "https://secureconfig.ai/llms-full.txt")),
+                ("the root site/llms.txt", (d / "site" / "llms.txt").read_text(encoding="utf-8"),
+                 ("[Install](https://secureconfig.ai/install/)",
+                  "https://secureconfig.ai/llms-full.txt"),
+                 ("draft.secureconfig.pages.dev",))):
+            for want in present:
+                if want not in text:
+                    failures.append(f"--draft-review, {label}: lacks {want!r}")
+            for unwanted in absent:
+                if unwanted in text:
+                    failures.append(f"--draft-review, {label}: still holds {unwanted!r}")
+        run_case("a --blob-ref other than commit.txt", check + ["--blob-ref", "0" * 40], 2,
+                 "--blob-ref differs from site/draft/commit.txt")
+        run_case("a short --blob-ref", check + ["--blob-ref", REVIEW_REF[:8]], 2,
+                 "--blob-ref differs")
+        run_case("another --out", ["--check", "--base", "/draft/", "--out", "site/other",
+                                   "--draft-review"], 2, "needs --base /draft/ and --out site/draft")
+        backup = d / "backup"
+        shutil.copytree(tree, backup)
+        for label, change, status, want in REVIEW_CASES:
+            path = tree / change[1]
+            if change[0] == "rm":
+                path.unlink()
+            elif change[0] == "put":
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(change[2])
+            else:
+                path.write_bytes(path.read_bytes().replace(change[2], change[3], 1))
+            run_case(label, check, status, want)
+            shutil.rmtree(tree)
+            shutil.copytree(backup, tree)
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    return failures, count
+
+
 def main():
     failures = []
     try:
@@ -1327,6 +1432,8 @@ def main():
     failures += name_cases()
     more, out_count = out_cases()
     failures += more
+    more, review_count = draft_review_cases()  # DRAFT BRANCH ONLY
+    failures += more
 
     if failures:
         for f in failures:
@@ -1369,6 +1476,10 @@ def main():
     print(f"  ok    {out_count} --check runs on an --out folder whose name carries a newline and a "
           f"forged ok line, an ESC and a byte that is not UTF-8, each printing the paths that "
           f"hold the folder escaped")
+    print(f"  ok    {review_count} --draft-review cases (DRAFT BRANCH ONLY): the written review "
+          f"tree passes its check, and a missing, changed or extra file of it fails, as does a "
+          f"--blob-ref other than its commit.txt, a short ref, another --out or a write with no "
+          f"ref")
     if os.geteuid() == 0:
         print("  note  run as root, so the 3 unlistable downloads/ cases were skipped")
     return 0
