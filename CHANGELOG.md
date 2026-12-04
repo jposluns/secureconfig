@@ -23,6 +23,10 @@ Each new or changed bullet has at most 3 sentences of at most 25 words each, as
 `VERSION` holds. Older bullets are rewritten to that rule in batches. The detail a rewrite
 drops is not archived; it stays in git history and pull request bodies.
 
+## 2026-12-04
+
+- Adds a human Install page at /install/: what installing gives, how to get newer guides, and the README.md install routes, shared catalogue first. The For AI and For humans pages link to it, and the Disclosure page now says copy buttons appear on 3 pages. The sitemap, llms.txt, export allowlist, link check, page gates and install-command tests now cover the page (#1581)
+
 ## 2026-12-03
 
 - Adds post-quantum.md, on turning on and confirming post-quantum key exchange for OpenSSL, Go, nginx, HAProxy, Caddy, Traefik, OpenSSH and cloudflared, with hybrid key exchange recommended. Signatures and certificates are inventory only, its Verify steps are REASONED, and cloudflared's connector-to-edge group stays unverified (#1571)
