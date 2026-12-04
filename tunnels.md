@@ -76,6 +76,8 @@ That rule assumes a base chain hooked to `forward` already exists in table `inet
 
 By default WireGuard "tries to be as silent as possible when not being used," so the only inbound port a firewall needs to open is the single WireGuard UDP `ListenPort`; everything else on the host stays closed per [host.md](host.md).
 
+[wireguard.md](wireguard.md) covers a self-hosted WireGuard deployment in full, including key file permissions and a preshared key on every peer for post-quantum resistance.
+
 ## ssh -R (remote forwarding)
 
 `ssh -R 8080:localhost:3000 user@server` is the quickest ad-hoc self-hosted tunnel: it asks the server to forward connections to its own port 8080 back through your SSH session to your `localhost:3000`. Whether that published port is a private convenience or an open door is decided on the server by `GatewayPorts` in `sshd_config`, not by the client.
@@ -355,7 +357,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-05",
   "documentation_checked": "2026-09",
-  "body_sha256": "f7fbd5b0e0f50a8ecb4c1ebe9a9dc2ca9cc280d381e21632adfdf1a45f5dfa74",
+  "body_sha256": "023420c11a0b7faca5692c94a9876208701bd92ec848a3496dc2e8fc334c92f8",
   "components": {
     "frps": {
       "name": "frps source",
