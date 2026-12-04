@@ -65,7 +65,7 @@ nats.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	eed4d03059786fb32a3f7c9108b173dd02
 neo4j.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	35c44916c38978208779a42d4cbca6970e44d17abc31135923dd173ae2a74f4b	2026-11-10	tool	current
 nextcloud.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	be3c70deecd659208377c2d5b8653487879b4342031bb4c63dd669b211a25b2a	2026-12-02	tool	current
 nextjs.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	5e089ab3ae55262f302c9f4c7686dd65f39525bee6d1d1aeb4dc0d88f2f48652	2026-11-10	tool	current
-nginx.md	S	PARTIAL(M1)	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	455cb6f9c385d1da1238650205983c594ee9e12561eead1701d421db03eb9507	2026-11-10	tool	current
+nginx.md	S	PARTIAL(M1)	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	c7c2282ba6f6e209726a458271c59b4f850af2631e8171409048fb2f553fb120	2026-11-10	tool	current
 nodejs.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	84cb06532806fe8159af314f57a3dc1f1160fd3d81aa80a74760f4320e6879a9	2026-11-10	tool	current
 nomad-consul.md	C	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	9c084864d2db7e6c749cf6bed4f6a9b39b086e3e9cf899b8d2694148a295e8cf	2026-11-10	tool	current
 object-storage.md	C	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	86f6eae634af8b17f497d16fc976f74cd176eb5a82aebcd8b3b826e7b3fa7b62	2026-11-10	tool	current
