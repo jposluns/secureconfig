@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-04
 
+- host.md re-pins its OpenSSH citations from V_9_9_P2 to V_10_6_P2, moving four line ranges and rekeying source IDs; the 8.1 and 8.2 `Include` citations stay. It rewrites the post-quantum key exchange note and tells readers on PAM-disabled builds to run 10.6p2 or later. Its two SSH login checks now pass `-o ControlPath=none` so they cannot reuse an open session (#1576)
 - `python.md` moves its `openssl-4.0.3` citations to `openssl-4.1.1`, shifts the `SSL_CTX_load_verify_locations.pod` range to lines 39 to 51, and keeps the build-pinned `openssl-3.5.9` citations unchanged. Section 4 adds post-quantum TLS guidance and cites the OpenSSL group list for default key shares. Six `openssl-4.1.1` `Sources` items and a `post-quantum-tls` claim are updated or added, with rekeyed source IDs (#1575)
 - `python.md` re-pins its CPython citations to v3.15.2, updates the line ranges, and rekeys the source IDs. Section 4 documents the TLS group APIs introduced in Python 3.15. Section 6 adds a REASONED check that prints the negotiated group (#1575)
 - tailscale.md moves its recorded Tailscale client basis from v1.52 to v1.106.3, rechecks its five docs pages and serve flags, and adds new source IDs. A new section covers the ML-KEM-768 hybrid WireGuard handshake, its conditions and its limits. It tells readers to run 1.106.3 or later, citing TS-2026-019 (#1574)
