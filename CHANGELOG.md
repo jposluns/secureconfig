@@ -33,6 +33,7 @@ drops is not archived; it stays in git history and pull request bodies.
 - `python.md` re-pins its CPython citations to v3.15.2, updates the line ranges, and rekeys the source IDs. Section 4 documents the TLS group APIs introduced in Python 3.15. Section 6 adds a REASONED check that prints the negotiated group (#1575)
 - host.md re-pins its OpenSSH citations from V_9_9_P2 to V_10_6_P2, moving four line ranges and rekeying source IDs; the 8.1 and 8.2 `Include` citations stay. It rewrites the post-quantum key exchange note and tells readers on PAM-disabled builds to run 10.6p2 or later. Its two SSH login checks now pass `-o ControlPath=none` so they cannot reuse an open session (#1576)
 - Re-pins `nginx.md` to `release-1.31.10`, updates twelve moved or changed ranges and the tree link, rekeys fourteen `nginx-source` IDs, and adds three `ssl_ecdh_curve` citations. Qualifies `add_header` inheritance with `add_header_inherit` (`on`, `off`, `merge`) and updates the `ssl_verify_client` check for `ssl_trusted_certificate`. Says hybrid key exchange is recommended, not required, and classical is exposed; updates advisory notes and sets a CVE-2026-97629 ticket-rotation floor (#1577)
+- cloudflare.md moves its cloudflared citations from 2026.9.3 to 2026.11.2 with new source IDs and extends its existing post-quantum note for the tunnel. The cited README lines and `common_service.go` are identical across the two tags. It also cites the 2026.10.0 and 2026.11.0 security fixes and adds the `pq-kex` and `release-fixes` claims (#1578)
 
 ## 2026-12-03
 
