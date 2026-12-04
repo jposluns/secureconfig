@@ -25,7 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-04
 
-- cloudflare.md moves its cloudflared citations from 2026.9.3 to 2026.11.2 with new source IDs and adds a post-quantum key exchange paragraph for the tunnel. The cited README lines and `common_service.go` are identical across the two tags. It also cites the 2026.10.0 and 2026.11.0 security fixes and links post-quantum.md (#1578)
+- cloudflare.md moves its cloudflared citations from 2026.9.3 to 2026.11.2 with new source IDs and extends its existing post-quantum note for the tunnel. The cited README lines and `common_service.go` are identical across the two tags. It also cites the 2026.10.0 and 2026.11.0 security fixes and adds the `pq-kex` and `release-fixes` claims (#1578)
 
 ## 2026-12-03
 

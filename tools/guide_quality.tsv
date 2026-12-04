@@ -11,7 +11,7 @@ chat-uis.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	8c1366bb1884c877053bed70c26e860bc9880cfc
 clickhouse.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	c3757c830ca936e3ae15d9ac7a4b8cf790aa093085dbce0ba09e69dc98349c9c	2026-11-10	tool	current
 cloud-firewalls.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	42fc0f36e4ea624596fa9622e97a2d47085460d9715e3ad69296d21ab7e8ba39	2026-11-10	tool	current
 cloud-identity-proxies.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	f8ed088434bd7254c08a1c48fbe05ef49cf1b1e22d38d6be9f8815e0dbc6ec7a	2026-11-10	tool	current
-cloudflare.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	02896c9cdcc03349e770b3840bb9f545aa948857e95321f3c0e2b9d216fc7200	2026-11-10	tool	current
+cloudflare.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	b1ab0f35e4ac9399a66d9f1eb95b44e076661df6d7f845afce4966b08c5d3cbe	2026-11-10	tool	current
 code-server.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	1f493a82f578e8b448e253c9654c819c4722221e97c7571557c548d513a5c457	2026-11-10	tool	current
 common-mistakes.md	K	P	n/a	?	n/a	n/a	n/a	?	?	n/a	?	SOLID	b4a22108842595f276f0bbbcd8b43a3677e71ad3a3cbd1d5116fd0789cbdd7ad	2026-11-10	tool	current
 connection-poolers.md	C	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	36bbd72253c2d2d2e77f994aa19168759ad65ce6500cd6613ed98aac016675da	2026-11-10	tool	current
