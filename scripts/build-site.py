@@ -796,9 +796,11 @@ class Builder:
                        for n, c in items)
         return f'<div class="wide"><div class="figures">{figs}</div></div>'
 
-    def copyblock(self, pid, text):
+    def copyblock(self, pid, text, name=None):
+        # name, where given, tells several Copy buttons apart by their accessible names.
+        label = f' aria-label="{attr("Copy: " + name)}"' if name else ""
         return (f'<pre id="{pid}" class="hascopy"><button class="copy" type="button" '
-                f'data-copy="{pid}" hidden>Copy</button>{esc(text)}</pre>')
+                f'data-copy="{pid}"{label} hidden>Copy</button>{esc(text)}</pre>')
 
     # ---- pages ----
     def home(self):
@@ -875,7 +877,7 @@ class Builder:
         for key, _, _ in INSTALL_FENCES:
             body += [f'<p>{self.inline(inst[key]["text"])}</p>',
                      f'<p class="lbl blk">{esc(INSTALL_LABELS[key])}</p>',
-                     self.copyblock(install_id(key), self.install[key])]
+                     self.copyblock(install_id(key), self.install[key], INSTALL_LABELS[key])]
         body += [f'<p>{self.inline(inst["copy"]["text"])}</p>',
                  f'<p>{self.inline(inst["always"]["text"])}</p>', self.next_block(a["next"])]
         return self.page("For AI assistants", "for-ai/",
@@ -913,7 +915,7 @@ class Builder:
             for key in keys:
                 out += [f'<p>{self.inline(p[key]["text"])}</p>',
                         f'<p class="lbl blk">{esc(INSTALL_LABELS[key])}</p>',
-                        self.copyblock(install_id(key), self.install[key])]
+                        self.copyblock(install_id(key), self.install[key], INSTALL_LABELS[key])]
             return out
 
         body = [f'<p class="meta">{self.inline(p["meta"]["text"])}</p>',

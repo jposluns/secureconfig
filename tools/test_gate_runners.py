@@ -276,7 +276,7 @@ OVERFLOW_USAGE = "  FAIL  check_overflow.js exited 2, a usage error; the pages a
 OVERFLOW_MISSING = "  FAIL  the overflow check's page list names page(s) with no generated file:"
 OVERFLOW_UNLISTED = "  FAIL  the overflow check's page list does not name the generated page(s)"
 OVERFLOW_ANY_FAIL = "  FAIL  "
-OVERFLOW_PASS = "RESULT: pass (9 pages, 72 cases, 0 failing)"
+OVERFLOW_PASS = "RESULT: pass (10 pages, 80 cases, 0 failing)"
 EXIT_TRAP = "the EXIT trap set before the section ran"
 # The stand-in node: it records its arguments, answers the Chromium check with STANDIN_BROWSER, and
 # otherwise records its PID and becomes the stand-in check body.

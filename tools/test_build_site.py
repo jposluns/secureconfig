@@ -788,6 +788,7 @@ def main():
     install = builder.c["for_ai"]["install"]
     keys = [key for key, _, _ in build_site.INSTALL_FENCES]
     pids = {key: build_site.install_id(key) for key in keys}
+    copy_names = build_site.INSTALL_LABELS
     if len(keys) != 4 or sorted(builder.install) != sorted(keys):
         failures.append(f"the build reads the install blocks {sorted(builder.install)!r}, where "
                         f"the page needs exactly 4, 1 route in 1 form each")
@@ -795,7 +796,7 @@ def main():
         if "commands" in install[key]:
             failures.append(f"site-src/content.json for_ai.install.{key} carries commands; they "
                             f"come from README.md only")
-        if for_ai.count(builder.copyblock(pid, builder.install[key])) != 1:
+        if for_ai.count(builder.copyblock(pid, builder.install[key], copy_names[key])) != 1:
             failures.append(f"for-ai/index.html does not carry the {key} install commands once "
                             f"in the copy block {pid}")
         if builder.install[key].count("marketplace add ") != 1:
@@ -809,7 +810,8 @@ def main():
     # the shared catalogue first, then this repository's, in a session, then both in a shell.
     human = pages["install/index.html"]
     human_keys = ("shared_session", "project_session", "shared_shell", "project_shell")
-    human_blocks = [builder.copyblock(pids[key], builder.install[key]) for key in human_keys]
+    human_blocks = [builder.copyblock(pids[key], builder.install[key], copy_names[key])
+                    for key in human_keys]
     if (human.count('<pre id="install-') != 4
             or any(human.count(blk) != 1 for blk in human_blocks)):
         failures.append("install/index.html does not carry each README install copy block "
@@ -996,10 +998,11 @@ def main():
                 continue
             for name, page in (("for-ai/index.html", built.for_ai()),
                                ("install/index.html", built.install_page())):
-                if built.install[key] != want or page.count(built.copyblock(pids[key], want)) != 1:
+                if (built.install[key] != want
+                        or page.count(built.copyblock(pids[key], want, copy_names[key])) != 1):
                     failures.append(f"install source, {desc}: {name} does not carry the README's "
                                     f"{key} block {want!r} once, in its copy block")
-                if built.copyblock(pids[key], builder.install[key]) in page:
+                if built.copyblock(pids[key], builder.install[key], copy_names[key]) in page:
                     failures.append(f"install source, {desc}: {name} still carries the {key} "
                                     f"commands the README no longer shows")
 

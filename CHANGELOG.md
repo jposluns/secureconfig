@@ -25,7 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-04
 
-- Adds a human Install page at /install/: what installing gives, how to get newer guides, and the README.md install routes, shared catalogue first. The For AI and For humans pages link to it, and the Disclosure page now says copy buttons appear on 3 pages. The sitemap, llms.txt, export allowlist, link check, page gates and install-command tests now cover the page (#1581)
+- Adds a human Install page at /install/: what installing gives, how to get newer guides, and the README.md install routes, shared catalogue first. The For AI and For humans pages link to it, and the Disclosure page now says copy buttons appear on 3 pages. Each install Copy button names its route to screen readers, and the sitemap, llms.txt, export allowlist, link check, page gates and tests cover the page (#1581)
 
 ## 2026-12-03
 
