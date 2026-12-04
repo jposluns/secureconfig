@@ -3182,7 +3182,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-12-03",
   "documentation_checked": "2026-09",
-  "body_sha256": "435ec26655e945a45c2f86311c142f2ad35e016cbafdf0ab3254a18389434685",
+  "body_sha256": "92d8f61bb9acca05875e7dbbf73c3a58f845a7828425d7916ccdbdb1e6ecb98e",
   "components": {
     "cli": {
       "name": "Tailscale client",
