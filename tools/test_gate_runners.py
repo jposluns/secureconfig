@@ -261,7 +261,7 @@ PALETTE_CASES = (
 # The overflow section of tools/run_all_checks.sh, to the next section, and its page list.
 OVERFLOW_SECTION = re.compile(r"^# section: overflow\n.*?(?=^# section: )", re.M | re.S)
 OVERFLOW_LIST = re.compile(r"^overflow_pages=\(([^)\n]*)\)$", re.M)
-OVERFLOW_OK = "  ok    check_overflow.js: the 9 site pages pass at every default width in both schemes"
+OVERFLOW_OK = "  ok    check_overflow.js: the 10 site pages pass at every default width in both schemes"
 OVERFLOW_SKIP = ("  SKIP  node, the playwright package or its headless Chromium shell was not found; "
                  "overflow check not run.")
 OVERFLOW_REQUIRED = ("  FAIL  check_overflow.js needs node, the playwright package and its headless "

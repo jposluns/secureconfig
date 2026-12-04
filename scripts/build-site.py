@@ -9,8 +9,8 @@ Usage:
 
 Every page is generated from this repository's sources with the markup of the baseline's reference
 pages (SPECIFICATION.md section 7): README.md for the guide index, the 10 rules and the checklist
-count, and the Claude Code install commands on the For AI assistants page; site-src/content.json
-for the page copy, each entry with its source; and
+count, and the Claude Code install commands on the For AI assistants and Install pages;
+site-src/content.json for the page copy, each entry with its source; and
 tools/version_basis_guides.txt for 1 count on the Disclosure page. Counts are computed, so a new
 guide or rule makes `--check` report the pages stale. Internal links and assets take the base path
 (`/` since promotion; `/draft/` builds the staging form). The live site carries no /draft/ page
@@ -113,10 +113,11 @@ README = Path("README.md")
 VERSIONED = Path("tools") / "version_basis_guides.txt"
 QUALITY_TSV = Path("tools") / "guide_quality.tsv"
 # The README section that is the only source of the install commands on the For AI assistants
-# page, and its 4 fenced blocks in order: (key, info string, the start of every line). Each block
-# is 1 route in 1 form, so that its Copy button copies 1 route: this repository's marketplace in a
-# session and in a shell, then the shared catalogue's in the same 2 forms. The key names the
-# block's entry in site-src/content.json (the sentence before it) and its copy block id.
+# and Install pages, and its 4 fenced blocks in order: (key, info string, the start of every
+# line). Each block is 1 route in 1 form, so that its Copy button copies 1 route: this
+# repository's marketplace in a session and in a shell, then the shared catalogue's in the same
+# 2 forms. The key names the block's entry in site-src/content.json (the sentence before it)
+# and its copy block id.
 INSTALL = "## Install in Claude Code"
 INSTALL_FENCES = (("project_session", "text", "/plugin "), ("project_shell", "bash", "claude plugin "),
                   ("shared_session", "text", "/plugin "), ("shared_shell", "bash", "claude plugin "))
@@ -135,7 +136,7 @@ INSTALL_MARKETPLACES = {"jposluns/secureconfig": "secureconfig", "jposluns/plugi
 # An owner/repo, or its GitHub URL, as a `marketplace add` argument.
 GITHUB_REPO = re.compile(r"(?:https?://(?:www\.)?github\.com/)?([\w.-]+)/([\w.-]+?)(?:\.git)?/?",
                          re.ASCII | re.IGNORECASE)
-# The label the For AI assistants page sets above each block.
+# The label the For AI assistants and Install pages set above each block.
 INSTALL_LABELS = {"project_session": "This repository, in a session",
                   "project_shell": "This repository, in a shell",
                   "shared_session": "Shared catalogue, in a session",
@@ -261,6 +262,9 @@ CONTENT_SCHEMA = {
                "next": NEXT},
     "for_humans": {"description": TEXT, "meta": TEXT,
                    "tasks": [{"id": str, "title": str, "prompt": str}], "next": NEXT},
+    "install": {**{key: TEXT for key in ("description", "h1", "meta", "routes", "shell", "copy",
+                                         *(fence[0] for fence in INSTALL_FENCES))},
+                "next": NEXT},
     "checklist": {"description": TEXT, "meta": TEXT, "scope": TEXT, "rule": TEXT,
                   "rows": [Either("code", {"quote": str, "check": str, "code": str},
                                   {"quote": str, "check": str, "method": str})],
@@ -895,6 +899,33 @@ class Builder:
                          self.doc("For humans", "Ready-made tasks for your assistant", rail, body),
                          scripts=("copy.js", "rail.js"), **self.indexable("for_humans", "for-humans/"))
 
+    def install_page(self):
+        # The human install page at /install/ (D-455: a page for a person, with the machine-facing
+        # detail left on the For AI assistants page and in README.md). It carries the same 4
+        # README blocks as the For AI assistants page, 1 copy block each, in this page's order:
+        # each route in a session, the shared catalogue first, then the same 2 routes in a shell.
+        p = self.c["install"]
+        session = ("shared_session", "project_session")
+        shell = ("shared_shell", "project_shell")
+
+        def blocks(keys):
+            out = []
+            for key in keys:
+                out += [f'<p>{self.inline(p[key]["text"])}</p>',
+                        f'<p class="lbl blk">{esc(INSTALL_LABELS[key])}</p>',
+                        self.copyblock(install_id(key), self.install[key])]
+            return out
+
+        body = [f'<p class="meta">{self.inline(p["meta"]["text"])}</p>',
+                '<p class="lbl sec">In a session</p>', '<h2 id="session">In a Claude Code session</h2>',
+                f'<p>{self.inline(p["routes"]["text"])}</p>', *blocks(session),
+                '<p class="lbl sec">In a shell</p>', '<h2 id="shell">From a shell</h2>',
+                f'<p>{self.inline(p["shell"]["text"])}</p>', *blocks(shell),
+                '<p class="lbl sec">No marketplace</p>', '<h2 id="copy">Without a marketplace</h2>',
+                f'<p>{self.inline(p["copy"]["text"])}</p>', self.next_block(p["next"])]
+        return self.page("Install", "install/", self.doc("Install", p["h1"]["text"], self.rail(), body),
+                         scripts=("copy.js",), **self.indexable("install", "install/"))
+
     def checklist(self):
         c = self.c["checklist"]
         rows = []
@@ -1083,6 +1114,7 @@ class Builder:
         # instruction): noindex, no canonical, linked from nowhere, and in no index or menu.
         pages = {"index.html": self.home(), "guides/index.html": self.guides(),
                  "for-ai/index.html": self.for_ai(), "for-humans/index.html": self.for_humans(),
+                 "install/index.html": self.install_page(),
                  "checklist/index.html": self.checklist(), "disclosure/index.html": self.disclosure(),
                  "license/index.html": self.license(), "404.html": self.notfound(),
                  "quality/index.html": self.quality(), ADVISORY_PAGE: self.advisory()}
