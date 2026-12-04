@@ -25,7 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-04
 
-- `haproxy.md` moves from HAProxy 3.0 to 3.5.0 with the 3.4 LTS note, 3.5 manual links, `v3.5.0` `doc/configuration.txt` citations and rekeyed source IDs. It updates `stick-table` `type ipv4`/`ipv6` guidance, `chroot` `auto` and default `opportunistic` behavior, and the `stats admin` CSRF warning. A new paragraph recommends, without requiring, hybrid post-quantum key exchange via `curves` and links `post-quantum.md` (#1579)
+- `haproxy.md` moves from HAProxy 3.0 to 3.5.0 with the 3.4 LTS note, 3.5 manual links, `v3.5.0` `doc/configuration.txt` citations and rekeyed source IDs. It updates `stick-table` `type ipv4`/`ipv6` guidance, `chroot` `auto` and default `opportunistic` behavior, and the `stats admin` CSRF warning. Its existing post-quantum paragraph now recommends, without requiring, hybrid key exchange via `curves`, calls pure ML-KEM an approved option, and absorbs the `pqc-kex` claim (#1579)
 
 ## 2026-12-03
 
