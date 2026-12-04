@@ -23,6 +23,10 @@ Each new or changed bullet has at most 3 sentences of at most 25 words each, as
 `VERSION` holds. Older bullets are rewritten to that rule in batches. The detail a rewrite
 drops is not archived; it stays in git history and pull request bodies.
 
+## 2026-12-04
+
+- Re-pins `nginx.md` to `release-1.31.10`, updates twelve moved or changed ranges and the tree link, rekeys fourteen `nginx-source` IDs, and adds five `ssl_ecdh_curve` citations. Qualifies `add_header` inheritance with `add_header_inherit` (`on`, `off`, `merge`) and updates the `ssl_verify_client` check for `ssl_trusted_certificate`. Recommends hybrid key exchange via `post-quantum.md`, documents `ssl_ecdh_curve` `auto`, updates advisory notes and sets a CVE-2026-97629 floor for ticket rotation (#1577)
+
 ## 2026-12-03
 
 - Adds post-quantum.md, on turning on and confirming post-quantum key exchange for OpenSSL, Go, nginx, HAProxy, Caddy, Traefik, OpenSSH and cloudflared, with hybrid key exchange recommended. Signatures and certificates are inventory only, its Verify steps are REASONED, and cloudflared's connector-to-edge group stays unverified (#1571)
