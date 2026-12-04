@@ -261,7 +261,7 @@ PALETTE_CASES = (
 # The overflow section of tools/run_all_checks.sh, to the next section, and its page list.
 OVERFLOW_SECTION = re.compile(r"^# section: overflow\n.*?(?=^# section: )", re.M | re.S)
 OVERFLOW_LIST = re.compile(r"^overflow_pages=\(([^)\n]*)\)$", re.M)
-OVERFLOW_OK = "  ok    check_overflow.js: the 9 site pages pass at every default width in both schemes"
+OVERFLOW_OK = "  ok    check_overflow.js: the 10 site pages pass at every default width in both schemes"
 OVERFLOW_SKIP = ("  SKIP  node, the playwright package or its headless Chromium shell was not found; "
                  "overflow check not run.")
 OVERFLOW_REQUIRED = ("  FAIL  check_overflow.js needs node, the playwright package and its headless "
@@ -340,11 +340,16 @@ OVERFLOW_CASES = (
      [OVERFLOW_ANY_FAIL]),
     ("an unlisted section page", "exit 0", 0, True, "", [], ["site/extra/index.html"], True, True,
      [f"{OVERFLOW_UNLISTED} site/extra/index.html", OVERFLOW_OK], [OVERFLOW_MISSING]),
-    # The live site carries no /draft/ page (baseline SPECIFICATION 4.1 item 0), so the list does
-    # not name one and a page under site/draft/ is unlisted.
-    ("a site/draft/ page, which the list does not name", "exit 0", 0, True, "", [],
-     ["site/draft/index.html"], True, True,
-     [f"{OVERFLOW_UNLISTED} site/draft/index.html", OVERFLOW_OK], [OVERFLOW_MISSING]),
+    # DRAFT BRANCH ONLY, restored at promotion: the list names the review index /draft/, so a
+    # missing one fails; the other staged pages under the exact site/draft/ are pruned, and a
+    # draft folder in any other case is still searched, so its page is unlisted.
+    ("no review index file, /draft/", "exit 0", 0, True, "", ["site/draft/index.html"], [], True,
+     False, [f"{OVERFLOW_MISSING} site/draft/index.html;"], [OVERFLOW_OK, OVERFLOW_SKIP]),
+    ("a staged page under site/draft/, pruned", "exit 0", 0, True, "", [],
+     ["site/draft/checklist/index.html"], False, True, [OVERFLOW_OK], [OVERFLOW_ANY_FAIL]),
+    ("a site/Draft/ page in another case, which the list does not name", "exit 0", 0, True, "", [],
+     ["site/Draft/index.html"], True, True,
+     [f"{OVERFLOW_UNLISTED} site/Draft/index.html", OVERFLOW_OK], [OVERFLOW_MISSING]),
     ("unlisted nested and top-level pages", "exit 0", 0, True, "", [],
      ["site/guides/aws/index.html", "site/notes.HTM"], True, True,
      [f"{OVERFLOW_UNLISTED} site/guides/aws/index.html site/notes.HTM", OVERFLOW_OK],

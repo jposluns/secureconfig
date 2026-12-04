@@ -142,6 +142,30 @@ INSTALL_LABELS = {"project_session": "This repository, in a session",
                   "shared_shell": "Shared catalogue, in a shell"}
 COPIED = "assets/baseline/"  # the copied template files, which this build does not write
 SITE_CSS = "assets/site.css"  # the optional per-site constants file (baseline README), hand-written
+# DRAFT BRANCH ONLY, removed at promotion (baseline SPECIFICATION section 4.1 items 3 and 5): the
+# review tree the `draft` branch keeps under site/draft/. A root --check of the repository's own
+# site/ skips that 1 folder by its exact lower-case name (any other spelling, such as Draft/, and
+# a draft/ folder under any other --out are still refused). --blob-ref pins every repository link
+# on the staged pages to the reviewed commit. --draft-review, given only with --base /draft/ and
+# --out site/draft, writes (without --check) or checks (with --check) the whole review tree that
+# review_tree() names: the staged pages with the home at DRAFT_HOME (moved there so the review
+# index can hold /draft/), the review index rendered from DRAFT_TEMPLATE, DRAFT_REF, the 3 text
+# files of DRAFT_COPIES with this repository's links pinned to the reviewed commit, and every file
+# of site/assets/baseline/. The check compares every one byte for byte and refuses any other file.
+DRAFT_DIR = "draft/"
+DRAFT_BASE = "/draft/"
+DRAFT_INDEX = "index.html"
+DRAFT_HOME = "home/index.html"
+DRAFT_TEMPLATE = Path("site-src") / "draft-1571-index.html"  # @PR_HEAD@ and @PR_SHORT@ filled in
+DRAFT_COPIES = {"llms.txt": "site/llms.txt", "llms-full.txt": "site/llms-full.txt",
+                "secureconfig-instructions.md": "site/secureconfig-instructions.md"}
+DRAFT_REF = "commit.txt"  # the reviewed commit, 40 hex digits and a newline, in the review tree
+# In the staged corpus and instructions file only, their links to the live index and corpus point
+# at the staged copies instead, so a reader of the draft never falls back to the live guides.
+DRAFT_STAGED = (("https://secureconfig.ai/llms-full.txt",
+                 "https://draft.secureconfig.pages.dev/draft/llms-full.txt"),
+                ("https://secureconfig.ai/llms.txt", "https://draft.secureconfig.pages.dev/draft/llms.txt"))
+COMMIT = re.compile(r"[0-9a-f]{40}")
 # The files the root holds beside the pages and the copied template files; a root --check refuses
 # every other file, so a stray file cannot ship unnoticed.
 PUBLISHED = (".well-known/security.txt", "_headers", "apple-touch-icon.png", "favicon.ico",
@@ -1285,13 +1309,98 @@ def hosted_problems(out):
     return problems
 
 
+def pin_review_refs(text, ref):
+    """DRAFT BRANCH ONLY, removed at promotion: text with this repository's raw, blob and tree
+    links on main, the corpus's <default-branch> raw pattern and its `.../main/nginx.md` example
+    pinned to the reviewed commit ref, and each statement that those links are on the `main`
+    branch reworded to name the commit. Used on every staged page and plain-text copy whenever
+    --blob-ref is given, and on the 3 text files of the review tree."""
+    raw = "https://raw.githubusercontent.com/jposluns/secureconfig/"
+    for old, new in ((raw + "<default-branch>/", raw + ref + "/"),
+                     (raw + "main/", raw + ref + "/"),
+                     (REPO + "/blob/main/", REPO + "/blob/" + ref + "/"),
+                     (REPO + "/tree/main/", REPO + "/tree/" + ref + "/"),
+                     ("`.../main/nginx.md`", f"`.../{ref}/nginx.md`"),
+                     ("on the `main` branch", f"at commit `{ref}`")):
+        text = text.replace(old, new)
+    return text
+
+
+def review_tree(written, ref):
+    """DRAFT BRANCH ONLY, removed at promotion: every file of the review tree under site/draft/,
+    by path, as bytes. The staged pages and plain-text copy (written) with the home moved to
+    DRAFT_HOME; the review index rendered from DRAFT_TEMPLATE at the reviewed commit; DRAFT_REF;
+    the 3 text files pinned to the commit by pin_review_refs() (and, in the corpus and the
+    instructions file, the index and corpus links pointed at the staged copies, DRAFT_STAGED);
+    and every file of
+    site/assets/baseline/. Raises SourceError when the template is unreadable or keeps a
+    placeholder, and OSError when a source cannot be read."""
+    tree = {name: text.encode("utf-8") for name, text in written.items()}
+    tree[DRAFT_HOME] = tree.pop(DRAFT_INDEX)
+    try:
+        page = (ROOT / DRAFT_TEMPLATE).read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as exc:
+        raise SourceError(f"{DRAFT_TEMPLATE} cannot be read: {exc}")
+    page = page.replace("@PR_HEAD@", ref).replace("@PR_SHORT@", ref[:8])
+    if "@PR_" in page:
+        raise SourceError(f"{DRAFT_TEMPLATE} keeps a placeholder other than @PR_HEAD@ or @PR_SHORT@")
+    tree[DRAFT_INDEX] = page.encode("utf-8")
+    tree[DRAFT_REF] = (ref + "\n").encode("ascii")
+    for rel, source in DRAFT_COPIES.items():
+        text = pin_review_refs((ROOT / source).read_bytes().decode("utf-8"), ref)
+        if rel in ("llms-full.txt", "secureconfig-instructions.md"):
+            for old, new in DRAFT_STAGED:
+                text = text.replace(old, new)
+        tree[rel] = text.encode("utf-8")
+    src = ROOT / "site" / COPIED
+    if not src.is_dir():
+        raise OSError(f"site/{COPIED} is not a folder")
+    for path in sorted(src.rglob("*")):
+        if path.is_file():
+            tree[COPIED + path.relative_to(src).as_posix()] = path.read_bytes()
+    return tree
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--base", default="/")
     ap.add_argument("--out", type=Path)
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--list-inputs", action="store_true")
+    ap.add_argument("--blob-ref")  # DRAFT BRANCH ONLY: the reviewed commit, 40 hex digits
+    ap.add_argument("--draft-review", action="store_true")  # DRAFT BRANCH ONLY
     args = ap.parse_args(argv)
+    # DRAFT BRANCH ONLY: both options are refused outside the staged build of this repository.
+    # Writing the review tree takes the commit from --blob-ref; checking it reads the commit from
+    # DRAFT_REF in the tree (so the Pages build needs no commit written into it), and a --blob-ref
+    # given with --check must equal it.
+    draft_out = (args.out is not None
+                 and (ROOT / args.out).resolve() == (ROOT / "site" / "draft").resolve())
+    if args.draft_review:
+        if args.base != DRAFT_BASE or not draft_out:
+            print(f"  FAIL  --draft-review needs --base {DRAFT_BASE} and --out site/draft")
+            return 2
+        if args.check:
+            try:
+                ref = (ROOT / "site" / "draft" / DRAFT_REF).read_text(encoding="ascii").strip()
+            except (OSError, UnicodeError) as exc:
+                print(f"  FAIL  --draft-review cannot read site/draft/{DRAFT_REF}: {exc}")
+                return 2
+            if args.blob_ref not in (None, ref):
+                print(f"  FAIL  --blob-ref differs from site/draft/{DRAFT_REF}")
+                return 2
+            args.blob_ref = ref
+        elif args.blob_ref is None:
+            print("  FAIL  writing the review tree needs --blob-ref, the reviewed commit")
+            return 2
+    if args.blob_ref is not None:
+        if args.base != DRAFT_BASE or not COMMIT.fullmatch(args.blob_ref):
+            print(f"  FAIL  --blob-ref takes a full 40-digit lower-case commit and only --base "
+                  f"{DRAFT_BASE}")
+            return 2
+        global BLOB
+        BLOB = REPO + "/blob/" + args.blob_ref + "/"
+    review = args.draft_review
     try:
         b = Builder(args.base)
         if args.list_inputs:
@@ -1308,12 +1417,24 @@ def main(argv=None):
     out = args.out or Path("site") / args.base.lstrip("/")
     out = out if out.is_absolute() else ROOT / out
     written = {**pages, **texts}  # every file this build writes, pages and plain-text copies
+    if args.blob_ref is not None:  # DRAFT BRANCH ONLY: e.g. the For AI raw pattern, at the commit
+        written = {name: pin_review_refs(text, args.blob_ref) for name, text in written.items()}
+    # DRAFT BRANCH ONLY: in review mode the expected files are the whole review tree, as bytes.
+    try:
+        expected = (review_tree(written, args.blob_ref) if review
+                    else {name: text.encode("utf-8") for name, text in written.items()})
+    except SourceError as exc:
+        print(f"  FAIL  {exc}")
+        return 2
+    except (OSError, UnicodeError) as exc:
+        print(f"  FAIL  cannot read the review tree's sources: {exc}")
+        return 2
     if args.check:
         problems = []
-        for name, text in written.items():
+        for name, data in expected.items():  # DRAFT BRANCH ONLY: expected, as bytes
             path = out / name
             try:
-                if path.read_bytes() != text.encode("utf-8"):
+                if path.read_bytes() != data:
                     problems.append((name, " differs from a fresh build"))
             except FileNotFoundError:
                 problems.append((name, " is missing"))
@@ -1337,6 +1458,13 @@ def main(argv=None):
         if out.is_dir():
             for path in sorted(p for p in out.rglob("*") if not p.is_dir()):
                 rel = path.relative_to(out).as_posix()
+                if (args.base == "/" and out.resolve() == (ROOT / "site").resolve()
+                        and rel.startswith(DRAFT_DIR)):
+                    continue  # DRAFT BRANCH ONLY: the review tree, held by --draft-review
+                if review:  # DRAFT BRANCH ONLY: the review tree holds no file it does not name
+                    if rel not in expected:
+                        problems.append((rel, " is not a file of the review tree"))
+                    continue
                 if rel in written or rel.startswith(COPIED) or rel == SITE_CSS:
                     continue
                 if name_suffix(path.name) in (".html", ".htm"):
@@ -1371,14 +1499,17 @@ def main(argv=None):
                       f"rerun python3 -I -B scripts/build-site.py")
             return 1
         print(f"  ok    the {len(pages)} pages and {len(texts)} plain-text copy under "
-              f"{str(shown)!a} match a fresh build (base {args.base})")
+              f"{str(shown)!a} match a fresh build (base {args.base})"
+              + (f"; all {len(expected)} files of the review tree at {args.blob_ref} match byte "
+                 f"for byte, and it holds no other" if review else ""))  # DRAFT BRANCH ONLY
         return 0
-    for name, text in written.items():
+    for name, data in expected.items():  # DRAFT BRANCH ONLY: expected, as bytes
         path = out / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(text.encode("utf-8"))
+        path.write_bytes(data)
     print(f"  ok    wrote {len(pages)} pages and {len(texts)} plain-text copy under {out} "
-          f"(base {args.base})")
+          f"(base {args.base})"
+          + (f"; the review tree at {args.blob_ref}, {len(expected)} files" if review else ""))
     return 0
 
 

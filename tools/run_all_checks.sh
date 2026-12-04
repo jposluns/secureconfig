@@ -2749,7 +2749,11 @@ echo "== no site page scrolls sideways at the template's widths =="
 # would answer its path with a directory listing. Every other .html or .htm file under site/ (in any
 # case, at any depth, outside assets/, whose files scripts/build-site.py does not write) that is not
 # a listed page fails, so a new page cannot go unchecked.
-overflow_pages=(/ /advisories/n8n-2026-11-07-jposluns.html /checklist/ /disclosure/ /for-ai/ /for-humans/ /guides/ /license/ /quality/)
+# DRAFT BRANCH ONLY, removed at promotion (baseline SPECIFICATION section 4.1 items 3 and 5): the
+# hand-written review index /draft/ is listed and overflow-checked like any page, and the other
+# staged pages under site/draft/ (exact lower-case name) are pruned from the unlisted-page search
+# below; a draft folder in any other case is still searched, so its pages are unlisted and fail.
+overflow_pages=(/ /advisories/n8n-2026-11-07-jposluns.html /checklist/ /disclosure/ /draft/ /for-ai/ /for-humans/ /guides/ /license/ /quality/)
 overflow_missing=""
 for overflow_path in "${overflow_pages[@]}"; do
   # A folder path (ending with /) names its index.html; the one non-folder page, the unlisted
@@ -2773,7 +2777,7 @@ while IFS= read -r -d '' overflow_page; do
     *" $overflow_path "*) ;;
     *) overflow_unlisted+=" $overflow_page" ;;
   esac
-done < <(find site -path site/assets -prune -o -type f \( -iname '*.html' -o -iname '*.htm' \) ! -path site/404.html -print0 | sort -z)
+done < <(find site -path site/assets -prune -o -path site/draft -prune -o -type f \( -iname '*.html' -o -iname '*.htm' \) ! -path site/404.html -print0 | sort -z)
 if [ -n "$overflow_unlisted" ]; then
   bad "the overflow check's page list does not name the generated page(s)$overflow_unlisted"
 fi

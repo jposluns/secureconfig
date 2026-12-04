@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en" class="site-secureconfig">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Drafts for approval | SecureConfig.ai</title>
+<link rel="icon" href="/assets/baseline/logos/secureconfig-favicon.svg" type="image/svg+xml">
+<script data-cfasync="false" src="/assets/baseline/scheme.js"></script>
+<link rel="stylesheet" href="/assets/baseline/fonts.css">
+<link rel="stylesheet" href="/assets/baseline/palettes.css">
+<link rel="stylesheet" href="/assets/baseline/baseline.css">
+</head>
+<body>
+<main id="main-content">
+<div class="wrap"><div class="doc">
+<h1>Drafts for approval</h1>
+<h2>To review: pull request 1571, the post-quantum guide, at commit ffa8b0f8</h2>
+<ul>
+<li><a href="https://github.com/jposluns/secureconfig/blob/ffa8b0f82f8fce705caaaf279b0777c5fcf1831e/post-quantum.md" target="_blank" rel="noopener noreferrer">Post-quantum guide<span class="vh"> (opens in a new tab)</span></a>: new guide. Covers post-quantum TLS and SSH key exchange (hybrid recommended, pure ML-KEM approved) in OpenSSL, Go, nginx, HAProxy, Caddy, Traefik, OpenSSH and cloudflared, and inventories existing RSA and ECC keys. Opens rendered on GitHub at the reviewed commit.</li>
+<li><a href="https://github.com/jposluns/secureconfig/blob/ffa8b0f82f8fce705caaaf279b0777c5fcf1831e/caddy.md" target="_blank" rel="noopener noreferrer">caddy.md<span class="vh"> (opens in a new tab)</span></a>: records the Go 1.26.0 declaration in Caddy 2.11.9&rsquo;s go.mod and when Go&rsquo;s default TLS groups include hybrid ML-KEM.</li>
+<li><a href="https://github.com/jposluns/secureconfig/blob/ffa8b0f82f8fce705caaaf279b0777c5fcf1831e/cloudflare.md" target="_blank" rel="noopener noreferrer">cloudflare.md<span class="vh"> (opens in a new tab)</span></a>: documents cloudflared&rsquo;s preferred and strict post-quantum tunnel modes.</li>
+<li><a href="https://github.com/jposluns/secureconfig/blob/ffa8b0f82f8fce705caaaf279b0777c5fcf1831e/controls-reference.md" target="_blank" rel="noopener noreferrer">controls-reference.md<span class="vh"> (opens in a new tab)</span></a>: adds a transport check for negotiated hybrid or pure ML-KEM groups where supported.</li>
+<li><a href="https://github.com/jposluns/secureconfig/blob/ffa8b0f82f8fce705caaaf279b0777c5fcf1831e/haproxy.md" target="_blank" rel="noopener noreferrer">haproxy.md<span class="vh"> (opens in a new tab)</span></a>: documents HAProxy 3.5&rsquo;s TLS group settings and the need to verify build support.</li>
+<li><a href="https://github.com/jposluns/secureconfig/blob/ffa8b0f82f8fce705caaaf279b0777c5fcf1831e/host.md" target="_blank" rel="noopener noreferrer">host.md<span class="vh"> (opens in a new tab)</span></a>: records OpenSSH 10.6p2&rsquo;s default hybrid exchange and weak-crypto warnings.</li>
+<li><a href="https://github.com/jposluns/secureconfig/blob/ffa8b0f82f8fce705caaaf279b0777c5fcf1831e/machine-auth.md" target="_blank" rel="noopener noreferrer">machine-auth.md<span class="vh"> (opens in a new tab)</span></a>: adds a Go 1.27 ML-DSA note and an inventory of existing signing and certificate keys.</li>
+<li><a href="https://github.com/jposluns/secureconfig/blob/ffa8b0f82f8fce705caaaf279b0777c5fcf1831e/nginx.md" target="_blank" rel="noopener noreferrer">nginx.md<span class="vh"> (opens in a new tab)</span></a>: explains how nginx 1.31.10 inherits <code>ssl_ecdh_curve</code> and when <code>auto</code> leaves OpenSSL&rsquo;s defaults in place.</li>
+<li><a href="https://github.com/jposluns/secureconfig/blob/ffa8b0f82f8fce705caaaf279b0777c5fcf1831e/traefik.md" target="_blank" rel="noopener noreferrer">traefik.md<span class="vh"> (opens in a new tab)</span></a>: records the Go 1.27.0 declaration in Traefik 3.8.0&rsquo;s go.mod and when Go&rsquo;s default TLS groups include hybrid ML-KEM.</li>
+<li><a href="https://github.com/jposluns/secureconfig/blob/ffa8b0f82f8fce705caaaf279b0777c5fcf1831e/vault.md" target="_blank" rel="noopener noreferrer">vault.md<span class="vh"> (opens in a new tab)</span></a>: adds an inventory of RSA and ECC keys Vault holds or issues.</li>
+<li><a href="https://github.com/jposluns/secureconfig/blob/ffa8b0f82f8fce705caaaf279b0777c5fcf1831e/README.md#verification-checklist" target="_blank" rel="noopener noreferrer">README.md<span class="vh"> (opens in a new tab)</span></a>: checklist item 12 set out in full with what it rests on, a post-quantum.md row in the guide index, and 107 guides instead of 106.</li>
+<li><a href="https://github.com/jposluns/secureconfig/blob/ffa8b0f82f8fce705caaaf279b0777c5fcf1831e/README.sources.md" target="_blank" rel="noopener noreferrer">README.sources.md<span class="vh"> (opens in a new tab)</span></a>: new entry 12, the OpenSSL 4.1.1 and OpenSSH 10.6p2 manual sources behind checklist item 12.</li>
+<li><a href="/draft/checklist/">Checklist</a>: new item 12, post-quantum key exchange confirmed on a new connection where the stack offers it; the heading and descriptions now say 12 checks instead of 11.</li>
+<li><a href="/draft/guides/">Guides list</a>: post-quantum added under Certificates and tunnels (5 to 6 guides); the totals read 107 guides and 12 verification checks. Every guide link on this staged page opens the file at the reviewed commit.</li>
+<li><a href="/draft/home/">Home page</a>: the guides card reads 107 guides and the checklist card 12 checks. The staged home is at /draft/home/ because this list holds /draft/.</li>
+<li><a href="/draft/for-ai/">For AI assistants</a>: the Next box reads 12 checks instead of 11.</li>
+<li><a href="/draft/disclosure/">Disclosure</a>: entry 3 reads 12 checks; entry 4 reads 105 of the 107 guides listed for the version-basis check (was 104 of 106).</li>
+<li><a href="/draft/quality/">Quality matrix</a>: 107 guides scored, all SOLID, with a new post-quantum.md row.</li>
+<li><a href="/draft/llms.txt">llms.txt</a>: 1 new line for the post-quantum guide. In this staged copy every guide fetch link is pinned to commit ffa8b0f8, so the new guide&rsquo;s link works before the merge.</li>
+<li><a href="/draft/llms-full.txt">llms-full.txt</a>: the corpus adds the post-quantum guide and updates the companion notes, guide index and verification checklist (710 lines added, 25 removed against main). In this staged copy its links into this repository are pinned to commit ffa8b0f8.</li>
+<li><a href="/draft/secureconfig-instructions.md">Chat instructions file</a>: post-quantum.md added to its guide index. In this staged copy its guide fetch links are pinned to commit ffa8b0f8, and its links to the index and the corpus (its fallback) point at the staged llms.txt and llms-full.txt above.</li>
+<li><a href="/sitemap.xml">sitemap.xml</a>: 5 lastmod dates move to 2026-12-03 (home, guides, for-ai, checklist and disclosure).</li>
+</ul>
+<p>The sitemap is the draft deployment&rsquo;s root copy. The guide, its companion notes and the 2 README files open at the reviewed commit on GitHub. Every other page above is the staged build at base /draft/; the other staged pages (For humans, Licence, the 404 and the advisory) did not change. The pull request also updates the plugin&rsquo;s copies of the 10 guides above (identical to them), CHANGELOG.md, VERSION and the build and quality tooling; those are not pages and are not listed. Nothing here reaches the live site until it is approved.</p>
+</div></div>
+</main>
+</body>
+</html>

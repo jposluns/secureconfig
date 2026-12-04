@@ -26,6 +26,8 @@ fi
 python3 -I -B tools/check_baseline_pin.py
 python3 -I -B .baseline/check_palette.py --site secureconfig --palettes site/assets/baseline/palettes.css
 python3 -I -B scripts/build-site.py --check
+# DRAFT BRANCH ONLY, removed at promotion: the review tree under site/draft/ is complete and current.
+python3 -I -B scripts/build-site.py --check --base /draft/ --out site/draft --draft-review
 python3 -I -B tools/check_draft.py
 python3 -I -B tools/check_hosted.py
 python3 -I -B tools/check_csp_hashes.py
