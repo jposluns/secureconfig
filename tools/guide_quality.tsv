@@ -106,5 +106,5 @@ tunnels.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	1a6c2562e9399eb5e4a78413fece413
 vault.md	S	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	d946bc6552c6ad881121cfa6df28a713ec42313c1e9f9db4b9e074e17c102fd4	2026-11-10	tool	current
 vector-databases.md	C	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	ad173a3524f8475e5920010f8598fd879b0a268f3176f9606758775a695e82d0	2026-11-10	tool	current
 web-exposure.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	bc3405c464f43bf72feb26034f50f364e722ddde4d60309ee996b6b3870f7a6f	2026-11-10	tool	current
-wireguard.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	9202193748d49438fe5c96e0f0621a9258e96aac4d8f5f7ac2b43661fa763cd4	2026-12-04	tool	current
+wireguard.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	289127d1b348494572669a253ef2f92c1805fd57992aae7323684fc6ae015df5	2026-12-04	tool	current
 workflow-orchestrators.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	9071b6347f833ff6debbcc7f637b3ee25d77c265f1a44aaf64630dfe395db7b7	2026-11-10	tool	current

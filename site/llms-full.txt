@@ -3823,7 +3823,7 @@ REASONED: following block; checks ownership and mode bits on regular files under
 )
 ```
 
-REASONED: following block; checks whether each peer reports a preshared-key entry; no WireGuard listener or tunnel is approved in the authoring environment. The cited wg(8) and `show.c` show that `WG_HIDE_KEYS=always` masks keys in pretty output. The block exits 1 if a peer lacks that entry, 0 if each peer reports it, and 3 if the read fails, there are no peers, or a preshared-key row is unrecognised and no peer lacks the entry. The check verifies reported presence. Use step 4 to provision matching keys on both ends. The cited sources do not show whether a peer set to the all-zero key reports that entry. Do not use `wg show wg0 preshared-keys` or `wg showconf wg0` for verification or diagnostics, and let their output reach no terminal, file or log. The cited `show.c` and `showconf.c` show that these forms emit keys in cleartext.
+REASONED: following block; checks whether each peer reports a preshared-key entry; no WireGuard listener or tunnel is approved in the authoring environment. The cited wg(8) and `show.c` show that `WG_HIDE_KEYS=always` masks keys in pretty output. The block exits 1 if a peer lacks that entry, 0 if each peer reports it, and 3 if the read fails, there are no peers, or a preshared-key row is unrecognized and no peer lacks the entry. The check verifies reported presence. Use step 4 to provision matching keys on both ends. The cited sources do not show whether a peer set to the all-zero key reports that entry. Do not use `wg show wg0 preshared-keys` or `wg showconf wg0` for verification or diagnostics, and let their output reach no terminal, file or log. The cited `show.c` and `showconf.c` show that these forms emit keys in cleartext.
 
 ```bash
 (
@@ -3836,7 +3836,7 @@ REASONED: following block; checks whether each peer reports a preshared-key entr
       if (peer && !hidden) { print "peer " peer ": no masked preshared-key entry"; missing = 1 }
     }
     /^peer: / { finish_peer(); peer++; hidden = 0; next }
-    /^  preshared key:/ { if (peer) hidden = 1; if ($0 != "  preshared key: (hidden)") { print "peer " peer ": unrecognised preshared-key row"; odd = 1 } }
+    /^  preshared key:/ { if (peer) hidden = 1; if ($0 != "  preshared key: (hidden)") { print "peer " peer ": unrecognized preshared-key row"; odd = 1 } }
     END { finish_peer(); if (!peer) exit 3; exit (missing ? 10 : (odd ? 3 : 0)) }
   '
   set -- "${PIPESTATUS[0]}" "${PIPESTATUS[1]}"
@@ -3888,7 +3888,7 @@ REASONED: following block; the listening port, from wg(8)'s `show <interface> li
   for tool in sudo wg awk; do
     command -v "$tool" >/dev/null || { echo "required tool missing: $tool"; exit 2; }
   done
-  sudo wg show wg0 listen-port | LC_ALL=C awk -v want="$1" 'NR == 1 && /^[0-9]+$/ { got = $0 } END { if (NR != 1 || got == "") exit 3; print "listen-port " got; exit (got == want ? 0 : 1) }'
+  sudo wg show wg0 listen-port | LC_ALL=C awk -v want="$1" 'NR == 1 && /^[[:digit:]]+$/ { got = $0 } END { if (NR != 1 || got == "") exit 3; print "listen-port " got; exit (got == want ? 0 : 1) }'
   set -- "${PIPESTATUS[0]}" "${PIPESTATUS[1]}"
   [ "$1" -eq 0 ] || { echo "sudo wg show wg0 listen-port failed; inconclusive"; exit 3; }
   case "$2" in
@@ -3956,7 +3956,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-12-03",
   "documentation_checked": "2026-12",
-  "body_sha256": "9202193748d49438fe5c96e0f0621a9258e96aac4d8f5f7ac2b43661fa763cd4",
+  "body_sha256": "289127d1b348494572669a253ef2f92c1805fd57992aae7323684fc6ae015df5",
   "components": {
     "wg-tools": {
       "name": "wireguard-tools source and manuals",
