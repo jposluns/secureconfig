@@ -23,6 +23,10 @@ Each new or changed bullet has at most 3 sentences of at most 25 words each, as
 `VERSION` holds. Older bullets are rewritten to that rule in batches. The detail a rewrite
 drops is not archived; it stays in git history and pull request bodies.
 
+## 2026-12-04
+
+- tailscale.md moves its recorded Tailscale client basis from v1.52 to v1.106.3, rechecks its five docs pages and serve flags, and adds new source IDs. A new section covers the ML-KEM-768 hybrid WireGuard handshake, its conditions and its limits. It tells readers to run 1.106.3 or later, citing TS-2026-019 (#1574)
+
 ## 2026-12-03
 
 - Adds post-quantum.md, on turning on and confirming post-quantum key exchange for OpenSSL, Go, nginx, HAProxy, Caddy, Traefik, OpenSSH and cloudflared, with hybrid key exchange recommended. Signatures and certificates are inventory only, its Verify steps are REASONED, and cloudflared's connector-to-edge group stays unverified (#1571)
