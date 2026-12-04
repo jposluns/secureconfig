@@ -2341,7 +2341,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against cloudflared token-file minimum 2025.4.0, cloudflared service installer 2026.9.3, cloudflared README 2026.9.3, curl command-line options curl-8_23_0, and cloudflared post-quantum source and release notes 2026.11.2; 1 further source is pinned to a commit and 2 carry no recorded version. Metadata reviewed 2026-10-18; documentation checked September 2026. The guide records 31 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against cloudflared token-file minimum 2025.4.0, cloudflared service installer 2026.11.2, cloudflared README 2026.11.2, cloudflared post-quantum key exchange 2026.11.2, cloudflared release notes 2026.11.2, curl command-line options curl-8_23_0, and cloudflared post-quantum source and release notes 2026.11.2; 1 further source is pinned to a commit and 2 carry no recorded version. Metadata reviewed 2026-12-03; documentation checked September 2026. The guide records 33 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -2388,7 +2388,7 @@ ingress:
 
 Run with `cloudflared tunnel run myapp`, or install it as a service with `sudo cloudflared --config /home/user/.cloudflared/config.yml service install` (substitute your own home path) (pass `--config` explicitly: under `sudo`, `$HOME` is `/root`, so a bare `cloudflared service install` misses the config you wrote under your own home). The credentials JSON and the tunnel token are secrets: they let anyone publish services on your hostname, so keep them out of repositories.
 
-Post-quantum tunnel connections: cloudflared 2026.11.2 has a `--post-quantum` flag (alias `--pq`, environment variable `TUNNEL_POST_QUANTUM`) whose help text reads "When given creates an experimental post-quantum secure tunnel" ([flag definition](https://github.com/cloudflare/cloudflared/blob/2026.11.2/cmd/cloudflared/tunnel/cmd.go#L883-L888); [CLI test](https://github.com/cloudflare/cloudflared/blob/2026.11.2/component-tests/test_pq.py#L18)). With the post-quantum option disabled it uses prefer mode and configures `X25519MLKEM768`, then the deprecated `P256Kyber768Draft00`, then the classical P-256 as a fallback ([curve lists](https://github.com/cloudflare/cloudflared/blob/2026.11.2/crypto/curves.go#L18-L56); [default mode](https://github.com/cloudflare/cloudflared/blob/2026.11.2/features/selector.go#L101-L107)). Enabling the option through `--post-quantum`, `--pq` or `TUNNEL_POST_QUANTUM` selects strict mode, whose configured list holds only the first two entries ([strict mode](https://github.com/cloudflare/cloudflared/blob/2026.11.2/features/selector.go#L56-L66)). These are configured preferences, which cloudflared assigns to Go's `tls.Config.CurvePreferences` ([assignment](https://github.com/cloudflare/cloudflared/blob/2026.11.2/crypto/curves.go#L67-L78)); [post-quantum.md](https://github.com/jposluns/secureconfig/blob/main/post-quantum.md) section 6 explains how Go 1.27.4 applies that list and why the group a connector negotiates stays unverified. Its release notes list, under 2026.5.0, a change that adopts `X25519MLKEM768` for QUIC and HTTP/2 ([release notes](https://github.com/cloudflare/cloudflared/blob/2026.11.2/RELEASE_NOTES#L192-L211)); try the flag on one connector first, as [post-quantum.md](https://github.com/jposluns/secureconfig/blob/main/post-quantum.md) explains.
+Post-quantum key exchange: guide advice is that hybrid key exchange is recommended, not required, for the `cloudflared`-to-edge connection; see [post-quantum.md](https://github.com/jposluns/secureconfig/blob/main/post-quantum.md). cloudflared 2026.11.2 has a `--post-quantum` flag (alias `--pq`, environment variable `TUNNEL_POST_QUANTUM`) whose help text reads "When given creates an experimental post-quantum secure tunnel" ([flag definition](https://github.com/cloudflare/cloudflared/blob/2026.11.2/cmd/cloudflared/tunnel/cmd.go#L883-L888); [CLI test](https://github.com/cloudflare/cloudflared/blob/2026.11.2/component-tests/test_pq.py#L18)). With the post-quantum option disabled it uses prefer mode and configures `X25519MLKEM768`, then the deprecated `P256Kyber768Draft00`, then the classical P-256 as a fallback ([curve lists](https://github.com/cloudflare/cloudflared/blob/2026.11.2/crypto/curves.go#L18-L56); [default mode](https://github.com/cloudflare/cloudflared/blob/2026.11.2/features/selector.go#L101-L107)). Enabling the option through `--post-quantum`, `--pq` or `TUNNEL_POST_QUANTUM` selects strict mode, whose configured list holds only the first two entries ([strict mode](https://github.com/cloudflare/cloudflared/blob/2026.11.2/features/selector.go#L56-L66)). This curve selection applies only to the tunnel hop from `cloudflared` to Cloudflare's edge. These are configured preferences, which cloudflared assigns to Go's `tls.Config.CurvePreferences` ([assignment](https://github.com/cloudflare/cloudflared/blob/2026.11.2/crypto/curves.go#L67-L78)); [post-quantum.md](https://github.com/jposluns/secureconfig/blob/main/post-quantum.md) section 6 explains how Go 1.27.4 applies that list and why the group a connector negotiates stays unverified. Its release notes list, under 2026.5.0, a change that adopts `X25519MLKEM768` for QUIC and HTTP/2 ([release notes](https://github.com/cloudflare/cloudflared/blob/2026.11.2/RELEASE_NOTES#L192-L211)); try the flag on one connector first, as [post-quantum.md](https://github.com/jposluns/secureconfig/blob/main/post-quantum.md) explains. Run the newest release. The 2026.10.0 and 2026.11.0 release notes list security fixes VULN-141859 ("Normalize request path when using access rules") and VULN-170057 ("Don't bypass access with matrix parameters"). Newest is not the same as safe, so check advisories for the exact version you run, including the newest release.
 
 ## 4. Add authentication with Access
 
@@ -2687,7 +2687,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - cloudflared releases: https://github.com/cloudflare/cloudflared
 - Cloudflare Zero Trust plans (rolling; the cited page did not state a user limit; check current plan limits, including the free plan's, with Cloudflare, checked October 2026): https://www.cloudflare.com/plans/zero-trust-services/
 - Cloudflare Quick Tunnels (temporary URL, access by URL without allowed-mail, email PIN option and testing/development use; pinned commit c896795b8e8bab68d05ae78d64c9cbcda1fdb104, lines 13-42, checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/tunnel/get-started/quick-tunnels/index.mdx#L13-L42
-- cloudflared TryCloudflare testing note (pinned tag 2026.9.3, lines 50-52, checked October 2026): https://github.com/cloudflare/cloudflared/blob/2026.9.3/README.md#L50-L52
+- cloudflared TryCloudflare testing note (pinned tag 2026.11.2, lines 50-52, checked December 2026): https://github.com/cloudflare/cloudflared/blob/2026.11.2/README.md#L50-L52
 - Authenticated Origin Pulls (the origin must validate the client certificate; shared vs zone-level cert): https://developers.cloudflare.com/ssl/origin-configuration/authenticated-origin-pull/
 - Cloudflare IP ranges (origin firewall allowlist): https://www.cloudflare.com/ips/
 - cloudflared as a Linux service (pass --config under sudo): https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/local-management/as-a-service/linux/
@@ -2696,7 +2696,13 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - curl manual (stdin headers, output, redirect reporting and write-out variables): https://curl.se/docs/manpage.html
 - cloudflared run parameters (`--token-file`, requires 2025.4.0 or later): https://developers.cloudflare.com/tunnel/reference/run-parameters/#token-file
 - Tunnel tokens (retrieving the token from the dashboard installation command without running it): https://developers.cloudflare.com/tunnel/reference/tunnel-tokens/
-- cloudflared 2026.9.3 service installer (runs `tunnel run --token-file`): https://github.com/cloudflare/cloudflared/blob/2026.9.3/cmd/cloudflared/common_service.go
+- cloudflared 2026.11.2 service installer (runs `tunnel run --token-file`): https://github.com/cloudflare/cloudflared/blob/2026.11.2/cmd/cloudflared/common_service.go
+- cloudflared post-quantum curve lists and edge-facing scope (prefer: X25519MLKEM768, P256Kyber768Draft00, then P-256; strict: post-quantum only; pinned tag 2026.11.2, lines 25-37): https://github.com/cloudflare/cloudflared/blob/2026.11.2/crypto/curves.go#L25-L37
+- cloudflared post-quantum mode constants (`--post-quantum` selects hybrid-only strict mode; pinned tag 2026.11.2, lines 52-58): https://github.com/cloudflare/cloudflared/blob/2026.11.2/features/features.go#L52-L58
+- cloudflared post-quantum mode selection (`pq` selects `PostQuantumStrict`, default `PostQuantumPrefer`; pinned tag 2026.11.2, lines 56-107): https://github.com/cloudflare/cloudflared/blob/2026.11.2/features/selector.go#L56-L107
+- cloudflared `--post-quantum` tunnel flag (`cfdflags.PostQuantum`, alias `pq`, usage text "experimental"; pinned tag 2026.11.2, lines 883-888): https://github.com/cloudflare/cloudflared/blob/2026.11.2/cmd/cloudflared/tunnel/cmd.go#L883-L888
+- cloudflared edge TLS curve application (`EdgeTLSConfigs` for HTTP/2 and QUIC; pinned tag 2026.11.2, lines 509-591): https://github.com/cloudflare/cloudflared/blob/2026.11.2/supervisor/tunnel.go#L509-L591
+- cloudflared release notes 2026.10.0 to 2026.11.0 (VULN-141859 and VULN-170057; pinned tag 2026.11.2, lines 12-62): https://github.com/cloudflare/cloudflared/blob/2026.11.2/RELEASE_NOTES#L12-L62
 - Cloudflare Access JWT signature, issuer and application audience validation (pinned commit c896795b8e8bab68d05ae78d64c9cbcda1fdb104, checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json.mdx#L154-L157
 - Cloudflare Tunnel origin caPool trust and noTLSVerify behavior (pinned commit c896795b8e8bab68d05ae78d64c9cbcda1fdb104, checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/partials/cloudflare-one/tunnel/origin-parameters.mdx#L51-L67
 - Cloudflare Full (strict) origin certificate requirements (pinned commit c896795b8e8bab68d05ae78d64c9cbcda1fdb104, checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/ssl/origin-configuration/ssl-modes/full-strict.mdx#L29-L33
@@ -2729,8 +2735,10 @@ DEMONSTRATED refers to historical evidence in this guide; REASONED records sourc
 Components (recorded basis):
 
 - token-file: cloudflared token-file minimum (2025.4.0)
-- installer: cloudflared service installer (2026.9.3)
-- cloudflared-readme: cloudflared README (2026.9.3)
+- installer: cloudflared service installer (2026.11.2)
+- cloudflared-readme: cloudflared README (2026.11.2)
+- pq: cloudflared post-quantum key exchange (2026.11.2)
+- release-notes: cloudflared release notes (2026.11.2)
 - cf: Cloudflare Zero Trust (unknown)
 - cf-docs: Cloudflare documentation (c896795b8e8bab68d05ae78d64c9cbcda1fdb104)
 - curl: curl manual (unknown)
@@ -2768,15 +2776,17 @@ Claims (full source mapping in the JSON block below):
 - verify-aop (REASONED; cf, cf-docs, curl, curl-opts): On direct 443 with the origin server CA trusted, a missing-client-certificate refusal indicates AOP only from an independently confirmed origin address; an unconfirmed address's refusal or reply needs mapping confirmation before a fixed or exposed verdict. A firewall drop is inconclusive in this probe; effective inbound policy establishes isolation (this guide's assessment of probe outcomes).
 - verify-http (REASONED; cf, curl): Externally, on no-tunnel port 80 for a known app route, an explicit refusal or a canonical HTTPS redirect without app content from the confirmed origin address supports the fixed state if the route's service-token GET succeeds; app content from that address is exposure. No reply is inconclusive; unconfirmed-address content is not exposure until mapped (this guide's assessment of probe outcomes).
 - token-file (REASONED; token-file, cf): cloudflared 2025.4.0 or later supports tunnel run --token-file /absolute/path/to/token; restrict the file to the service account with mode 0600 on Linux/macOS or a restricted Windows ACL.
-- token-install-argv (REASONED; installer, token-file): Guide advice: avoid cloudflared service install &lt;TOKEN&gt;. The token is exposed on the installer argv, even though the cited 2026.9.3 installer runs the service with --token-file.
+- token-install-argv (REASONED; installer, token-file): Guide advice: avoid cloudflared service install &lt;TOKEN&gt;. The token is exposed on the installer argv, even though the cited 2026.11.2 installer runs the service with --token-file.
 - pqc-tunnel (REASONED; cloudflared-pqc): cloudflared 2026.11.2 configures X25519MLKEM768, P256Kyber768Draft00 and P-256 in prefer mode. Enabling --post-quantum, --pq or TUNNEL_POST_QUANTUM selects strict mode, whose list omits P-256. The connector assigns the list to Go's CurvePreferences, and post-quantum.md covers how Go applies it. The 2026.5.0 release notes record adoption of X25519MLKEM768 for QUIC and HTTP/2.
+- pq-kex (REASONED; pq): Default to the edge: hybrid X25519MLKEM768, draft P256Kyber768Draft00, then P-256. Experimental --post-quantum (--pq) offers only the two hybrids, no P-256 fallback. Guide advice: hybrid recommended, not required.
+- release-fixes (REASONED; release-notes): Guide advice: run the newest cloudflared release; the 2026.10.0 and 2026.11.0 release notes list security fixes VULN-141859 and VULN-170057. Newest is not the same as safe; check advisories for the exact version.
 
 ````json
 {
   "schema": 1,
-  "checked": "2026-10-18",
+  "checked": "2026-12-03",
   "documentation_checked": "2026-09",
-  "body_sha256": "3d41f18558db9ac550bb4b5796163905b47e411490293db867bbb2c4fbce8e24",
+  "body_sha256": "02896c9cdcc03349e770b3840bb9f545aa948857e95321f3c0e2b9d216fc7200",
   "components": {
     "token-file": {
       "name": "cloudflared token-file minimum",
@@ -2787,16 +2797,34 @@ Claims (full source mapping in the JSON block below):
     },
     "installer": {
       "name": "cloudflared service installer",
-      "basis": "2026.9.3",
+      "basis": "2026.11.2",
       "sources": {
-        "sbe50314c5b92": "https://github.com/cloudflare/cloudflared/blob/2026.9.3/cmd/cloudflared/common_service.go"
+        "s211822d399be": "https://github.com/cloudflare/cloudflared/blob/2026.11.2/cmd/cloudflared/common_service.go"
       }
     },
     "cloudflared-readme": {
       "name": "cloudflared README",
-      "basis": "2026.9.3",
+      "basis": "2026.11.2",
       "sources": {
-        "s64bea39fdaff": "https://github.com/cloudflare/cloudflared/blob/2026.9.3/README.md#L50-L52"
+        "s12b7152d51f1": "https://github.com/cloudflare/cloudflared/blob/2026.11.2/README.md#L50-L52"
+      }
+    },
+    "pq": {
+      "name": "cloudflared post-quantum key exchange",
+      "basis": "2026.11.2",
+      "sources": {
+        "s57af4897f9bc": "https://github.com/cloudflare/cloudflared/blob/2026.11.2/crypto/curves.go#L25-L37",
+        "se0c31b72740c": "https://github.com/cloudflare/cloudflared/blob/2026.11.2/features/features.go#L52-L58",
+        "sed03a70f97ed": "https://github.com/cloudflare/cloudflared/blob/2026.11.2/features/selector.go#L56-L107",
+        "s41a951993090": "https://github.com/cloudflare/cloudflared/blob/2026.11.2/cmd/cloudflared/tunnel/cmd.go#L883-L888",
+        "s77df96f0cd72": "https://github.com/cloudflare/cloudflared/blob/2026.11.2/supervisor/tunnel.go#L509-L591"
+      }
+    },
+    "release-notes": {
+      "name": "cloudflared release notes",
+      "basis": "2026.11.2",
+      "sources": {
+        "s1092e0681647": "https://github.com/cloudflare/cloudflared/blob/2026.11.2/RELEASE_NOTES#L12-L62"
       }
     },
     "cf": {
@@ -2877,7 +2905,7 @@ Claims (full source mapping in the JSON block below):
     "loopback": {"text": "Guide advice: bind the same-host app to 127.0.0.1 so direct public requests cannot bypass Access.", "components": ["cf"], "sources": ["cf:s160a7accb558"], "status": "REASONED"},
     "jwt": {"text": "Validate Cf-Access-Jwt-Assertion signature, issuer and application audience; origin reachability, SSRF and another route can bypass the front door.", "components": ["cf", "cf-docs"], "sources": ["cf:s536e61cfd1d0", "cf-docs:sc4628a1320d3"], "status": "REASONED"},
     "route-coverage": {"text": "Every added tunnel hostname/path needs an Access application and policy, including coverage by a wildcard application.", "components": ["cf"], "sources": ["cf:s536e61cfd1d0"], "status": "REASONED"},
-    "quick": {"text": "Quick trycloudflare.com tunnels without --allowed-mail let anyone with the URL access the service; Cloudflare describes them as temporary and for testing and development, not production.", "components": ["cf", "cf-docs", "cloudflared-readme"], "sources": ["cf:s536e61cfd1d0", "cf:s58da5534d71a", "cf-docs:sd114b2a04351", "cloudflared-readme:s64bea39fdaff"], "status": "REASONED"},
+    "quick": {"text": "Quick trycloudflare.com tunnels without --allowed-mail let anyone with the URL access the service; Cloudflare describes them as temporary and for testing and development, not production.", "components": ["cf", "cf-docs", "cloudflared-readme"], "sources": ["cf:s536e61cfd1d0", "cf:s58da5534d71a", "cf-docs:sd114b2a04351", "cloudflared-readme:s12b7152d51f1"], "status": "REASONED"},
     "remote-origin": {"text": "A remote origin needs HTTPS and a firewall allowing only the cloudflared host; TLS alone does not restrict callers.", "components": ["cf"], "sources": ["cf:s536e61cfd1d0", "cf:s160a7accb558"], "status": "REASONED"},
     "origin-ca": {"text": "Use originRequest.caPool for a self-signed origin; noTLSVerify discards server authentication.", "components": ["cf", "cf-docs"], "sources": ["cf:s536e61cfd1d0", "cf-docs:sa102d58fd878"], "status": "REASONED"},
     "full-strict": {"text": "Full (strict) with an Origin CA certificate authenticates the origin to Cloudflare, not callers; browsers do not trust that certificate directly.", "components": ["cf", "cf-docs"], "sources": ["cf:sbe2ecd154061", "cf-docs:sf8ae935ddb55", "cf-docs:s4a635dc9bd32"], "status": "REASONED"},
@@ -2891,8 +2919,10 @@ Claims (full source mapping in the JSON block below):
     "verify-aop": {"text": "On direct 443 with the origin server CA trusted, a missing-client-certificate refusal indicates AOP only from an independently confirmed origin address; an unconfirmed address's refusal or reply needs mapping confirmation before a fixed or exposed verdict. A firewall drop is inconclusive in this probe; effective inbound policy establishes isolation (this guide's assessment of probe outcomes).", "components": ["cf", "cf-docs", "curl", "curl-opts"], "sources": ["cf:sbe2ecd154061", "curl:s2b2686afaf41", "cf-docs:s4a635dc9bd32", "curl-opts:s508454c45cf1", "curl-opts:s511177850f9e", "cf-docs:s78f4d7c15ff5"], "status": "REASONED"},
     "verify-http": {"text": "Externally, on no-tunnel port 80 for a known app route, an explicit refusal or a canonical HTTPS redirect without app content from the confirmed origin address supports the fixed state if the route's service-token GET succeeds; app content from that address is exposure. No reply is inconclusive; unconfirmed-address content is not exposure until mapped (this guide's assessment of probe outcomes).", "components": ["cf", "curl"], "sources": ["cf:sbe2ecd154061", "curl:s2b2686afaf41"], "status": "REASONED", "verify": [4]},
     "token-file": {"text": "cloudflared 2025.4.0 or later supports tunnel run --token-file /absolute/path/to/token; restrict the file to the service account with mode 0600 on Linux/macOS or a restricted Windows ACL.", "components": ["token-file", "cf"], "sources": ["token-file:sde222f01d112", "cf:sd043afad3d8a"], "status": "REASONED"},
-    "token-install-argv": {"text": "Guide advice: avoid cloudflared service install <TOKEN>. The token is exposed on the installer argv, even though the cited 2026.9.3 installer runs the service with --token-file.", "components": ["installer", "token-file"], "sources": ["installer:sbe50314c5b92", "token-file:sde222f01d112"], "status": "REASONED"},
-    "pqc-tunnel": {"text": "cloudflared 2026.11.2 configures X25519MLKEM768, P256Kyber768Draft00 and P-256 in prefer mode. Enabling --post-quantum, --pq or TUNNEL_POST_QUANTUM selects strict mode, whose list omits P-256. The connector assigns the list to Go's CurvePreferences, and post-quantum.md covers how Go applies it. The 2026.5.0 release notes record adoption of X25519MLKEM768 for QUIC and HTTP/2.", "components": ["cloudflared-pqc"], "sources": ["cloudflared-pqc:s41a951993090", "cloudflared-pqc:sf3baae6874d1", "cloudflared-pqc:sd5f7bc23b5f7", "cloudflared-pqc:s99916e720763", "cloudflared-pqc:sdbe576dc3d67", "cloudflared-pqc:s8c3966d425b5", "cloudflared-pqc:s4dc640047243"], "status": "REASONED"}
+    "token-install-argv": {"text": "Guide advice: avoid cloudflared service install <TOKEN>. The token is exposed on the installer argv, even though the cited 2026.11.2 installer runs the service with --token-file.", "components": ["installer", "token-file"], "sources": ["installer:s211822d399be", "token-file:sde222f01d112"], "status": "REASONED"},
+    "pqc-tunnel": {"text": "cloudflared 2026.11.2 configures X25519MLKEM768, P256Kyber768Draft00 and P-256 in prefer mode. Enabling --post-quantum, --pq or TUNNEL_POST_QUANTUM selects strict mode, whose list omits P-256. The connector assigns the list to Go's CurvePreferences, and post-quantum.md covers how Go applies it. The 2026.5.0 release notes record adoption of X25519MLKEM768 for QUIC and HTTP/2.", "components": ["cloudflared-pqc"], "sources": ["cloudflared-pqc:s41a951993090", "cloudflared-pqc:sf3baae6874d1", "cloudflared-pqc:sd5f7bc23b5f7", "cloudflared-pqc:s99916e720763", "cloudflared-pqc:sdbe576dc3d67", "cloudflared-pqc:s8c3966d425b5", "cloudflared-pqc:s4dc640047243"], "status": "REASONED"},
+    "pq-kex": {"text": "Default to the edge: hybrid X25519MLKEM768, draft P256Kyber768Draft00, then P-256. Experimental --post-quantum (--pq) offers only the two hybrids, no P-256 fallback. Guide advice: hybrid recommended, not required.", "components": ["pq"], "sources": ["pq:s57af4897f9bc", "pq:se0c31b72740c", "pq:sed03a70f97ed", "pq:s41a951993090", "pq:s77df96f0cd72"], "status": "REASONED"},
+    "release-fixes": {"text": "Guide advice: run the newest cloudflared release; the 2026.10.0 and 2026.11.0 release notes list security fixes VULN-141859 and VULN-170057. Newest is not the same as safe; check advisories for the exact version.", "components": ["release-notes"], "sources": ["release-notes:s1092e0681647"], "status": "REASONED"}
   }
 }
 ````

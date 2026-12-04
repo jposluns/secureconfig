@@ -23,6 +23,10 @@ Each new or changed bullet has at most 3 sentences of at most 25 words each, as
 `VERSION` holds. Older bullets are rewritten to that rule in batches. The detail a rewrite
 drops is not archived; it stays in git history and pull request bodies.
 
+## 2026-12-04
+
+- cloudflare.md moves its cloudflared citations from 2026.9.3 to 2026.11.2 with new source IDs and adds a post-quantum key exchange paragraph for the tunnel. The cited README lines and `common_service.go` are identical across the two tags. It also cites the 2026.10.0 and 2026.11.0 security fixes and links post-quantum.md (#1578)
+
 ## 2026-12-03
 
 - Adds post-quantum.md, on turning on and confirming post-quantum key exchange for OpenSSL, Go, nginx, HAProxy, Caddy, Traefik, OpenSSH and cloudflared, with hybrid key exchange recommended. Signatures and certificates are inventory only, its Verify steps are REASONED, and cloudflared's connector-to-edge group stays unverified (#1571)
