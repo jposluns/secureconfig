@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Tailscale CLI change v1.52 and curl option documentation 7.75.0; 2 further sources carry no recorded version. Metadata reviewed 2026-10-05; documentation checked September 2026. The guide records 18 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against Tailscale client v1.106.3 and curl option documentation 7.75.0; 1 further source is pinned to a commit and 2 carry no recorded version. Metadata reviewed 2026-12-03; documentation checked September 2026. The guide records 24 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -53,7 +53,18 @@ tailscale funnel 3000
 
 Serve for anything private (most things). Funnel or [cloudflare.md](cloudflare.md) for genuinely public services; Cloudflare Access adds managed login in front, which funnel does not, so prefer Access when the public service is for a defined set of people. Command syntax changed in Tailscale v1.52; on older clients consult `tailscale serve --help`.
 
-## 4. Verify
+## 4. Post-quantum key exchange between nodes
+
+Tailscale's v1.106.3 changelog says "WireGuard handshakes between supported peers include ML-KEM-768 (Noise IKhfs), protecting against store now, decrypt later post-quantum attacks." The wireguard-go fork that v1.106.3 builds with names that hybrid handshake `Noise_IKhfs+psk2_25519+MLKEM768_ChaChaPoly_BLAKE2s`, next to the classical `Noise_IKpsk2_25519_ChaChaPoly_BLAKE2s`. Hybrid key exchange is recommended here, not required.
+
+- For each peer, Tailscale v1.106.3 selects hybrid mode when the peer reports capability 152 or higher and lacks the control plane's temporary `disable-hybrid-handshakes` attribute. The client selects classical mode for a peer below 152. The fork rejects handshake messages that disagree with its configured mode for that peer.
+- In v1.106.3, neither `tailscale up` nor `tailscale set` has a flag for hybrid handshakes. On wireguard-go's verbose `Sending handshake initiation` and `Received handshake response` lines, `(hybrid)` marks a hybrid message and `(hybrid, retry)` marks a hybrid retry. Those two lines have no suffix for classical messages.
+- The changelog describes post-quantum protection for the peer-to-peer WireGuard key exchange.
+- Tailscale's Post-quantum cryptography concepts page (last validated May 2, 2025) predates this change and still says Tailscale cannot use ML-KEM in WireGuard directly. For Tailscale v1.106.3, use the changelog and source cited here.
+
+Run Tailscale 1.106.3 or later and check Tailscale's security bulletins for the exact version you deploy. TS-2026-019 affects the dedicated Kubernetes API server proxy in versions 1.96.0 through 1.106.2. If you run that proxy, make sure the proxy itself runs `tailscale/k8s-proxy` v1.106.3 or later. For post-quantum guidance across tools, see [post-quantum.md](post-quantum.md).
+
+## 5. Verify
 
 ```bash
 (                                                 # a subshell, so the exits below end only the subshell, not your shell
@@ -122,11 +133,26 @@ REASONED: preceding block; Serve status, allowed access, policy assertions and p
 
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
 
-- Tailscale serve (CLI syntax changed in v1.52): https://tailscale.com/docs/reference/tailscale-cli/serve
-- Tailscale funnel: https://tailscale.com/docs/features/tailscale-funnel
-- Tailscale ACL policy examples, for the default allow-all policy (`action` accept, `src` `*`, `dst` `*:*`) and scoping access from a source to a destination: https://tailscale.com/docs/reference/examples/acls
-- Tailscale serve identity headers, that binding the backend to localhost limits tampering to other services on the Serve device (it does not authenticate the calling process), that tagged-device traffic gets no identity headers, that Serve can forward granted app capabilities (v1.92 or later), and TLS certificates for the tailnet DNS name: https://tailscale.com/docs/features/tailscale-serve
-- Tailscale policy-file `tests`, that a policy file whose assertions fail is rejected, and the same page's statements that access rules deny access by default, that accept is the only possible ACL action and that each grant has an implied accept action: https://tailscale.com/docs/reference/syntax/policy-file#tests
+- Tailscale serve (CLI syntax changed in v1.52; rechecked for v1.106.3, checked December 2026): https://tailscale.com/docs/reference/tailscale-cli/serve
+- Tailscale v1.106.3 `serve` flags `--bg` and `--accept-app-caps` (pinned tag v1.106.3, checked December 2026): https://github.com/tailscale/tailscale/blob/v1.106.3/cmd/tailscale/cli/serve_v2.go#L241-L246
+- Tailscale funnel (checked December 2026): https://tailscale.com/docs/features/tailscale-funnel
+- Tailscale ACL policy examples, for the default allow-all policy (`action` accept, `src` `*`, `dst` `*:*`) and scoping access from a source to a destination (checked December 2026): https://tailscale.com/docs/reference/examples/acls
+- Tailscale serve identity headers, that binding the backend to localhost limits tampering to other services on the Serve device (it does not authenticate the caller), that tagged-device traffic gets none, that Serve can forward granted app capabilities (v1.92 or later), and TLS certificates for the tailnet DNS name (checked December 2026): https://tailscale.com/docs/features/tailscale-serve
+- Tailscale policy-file `tests`, that a policy file whose assertions fail is rejected, and the same page's statements that access rules deny access by default, that accept is the only possible ACL action and that each grant has an implied accept action (checked December 2026): https://tailscale.com/docs/reference/syntax/policy-file#tests
+- Tailscale changelog, the v1.106.3 entry on ML-KEM-768 in WireGuard handshakes and the TS-2026-019 fix (checked December 2026): https://tailscale.com/changelog
+- Tailscale v1.106.3 capability version 152, hybrid post-quantum handshakes (pinned tag v1.106.3, checked December 2026): https://github.com/tailscale/tailscale/blob/v1.106.3/tailcfg/tailcfg.go#L203-L204
+- Tailscale v1.106.3 temporary `disable-hybrid-handshakes` attribute (pinned tag v1.106.3, checked December 2026): https://github.com/tailscale/tailscale/blob/v1.106.3/tailcfg/nodecap/nodecap.go#L94-L101
+- Tailscale v1.106.3 per-peer hybrid handshake check (pinned tag v1.106.3, checked December 2026): https://github.com/tailscale/tailscale/blob/v1.106.3/ipn/ipnlocal/node_backend.go#L299-L301
+- Tailscale v1.106.3 wireguard-go fork requirement (pinned tag v1.106.3, checked December 2026): https://github.com/tailscale/tailscale/blob/v1.106.3/go.mod#L128
+- Tailscale v1.106.3 `tailscale up` flags, none for hybrid handshakes (pinned tag v1.106.3, checked December 2026): https://github.com/tailscale/tailscale/blob/v1.106.3/cmd/tailscale/cli/up.go
+- Tailscale v1.106.3 `tailscale set` flags, none for hybrid handshakes (pinned tag v1.106.3, checked December 2026): https://github.com/tailscale/tailscale/blob/v1.106.3/cmd/tailscale/cli/set.go
+- Tailscale wireguard-go a8c4fbf26d6c, the classical and hybrid Noise constructions (pinned commit a8c4fbf26d6c, checked December 2026): https://github.com/tailscale/wireguard-go/blob/a8c4fbf26d6c/device/noise-protocol.go#L53-L54
+- Tailscale wireguard-go a8c4fbf26d6c, verbose initiation suffixes `(hybrid)` and `(hybrid, retry)` (pinned commit a8c4fbf26d6c, checked December 2026): https://github.com/tailscale/wireguard-go/blob/a8c4fbf26d6c/device/send.go#L199-L208
+- Tailscale wireguard-go a8c4fbf26d6c, verbose response suffixes `(hybrid)` and `(hybrid, retry)` (pinned commit a8c4fbf26d6c, checked December 2026): https://github.com/tailscale/wireguard-go/blob/a8c4fbf26d6c/device/receive.go#L393-L401
+- Tailscale wireguard-go a8c4fbf26d6c rejects handshake initiations with the wrong mode (pinned commit a8c4fbf26d6c, checked December 2026): https://github.com/tailscale/wireguard-go/blob/a8c4fbf26d6c/device/noise-protocol.go#L534-L538
+- Tailscale wireguard-go a8c4fbf26d6c rejects handshake responses with the wrong mode (pinned commit a8c4fbf26d6c, checked December 2026): https://github.com/tailscale/wireguard-go/blob/a8c4fbf26d6c/device/noise-protocol.go#L742-L749
+- Tailscale post-quantum cryptography concepts page, last validated May 2, 2025, which predates the v1.106.3 change (checked December 2026): https://tailscale.com/docs/concepts/post-quantum-cryptography
+- Tailscale security bulletins, TS-2026-019 and the affected versions (checked December 2026): https://tailscale.com/security-bulletins
 - ss(8), the `sport` filter expression used above: https://manpages.ubuntu.com/manpages/noble/man8/ss.8.html
 - curl 7.75.0 write-out errormsg and exitcode (pinned tag curl-7_75_0, checked October 2026): https://github.com/curl/curl/blob/curl-7_75_0/docs/cmdline-opts/write-out.d#L32-L36
 - curl 7.75.0 write-out http_code (pinned tag curl-7_75_0, checked October 2026): https://github.com/curl/curl/blob/curl-7_75_0/docs/cmdline-opts/write-out.d#L48-L51
@@ -150,7 +176,8 @@ DEMONSTRATED refers to historical evidence in this guide; REASONED records sourc
 
 Components (recorded basis):
 
-- cli: Tailscale CLI change (v1.52)
+- cli: Tailscale client (v1.106.3)
+- wg: Tailscale wireguard-go fork (a8c4fbf26d6c)
 - ts: Tailscale documentation (unknown)
 - ss: ss (unknown)
 - curl: curl option documentation (7.75.0)
@@ -165,7 +192,7 @@ Claims (full source mapping in the JSON block below):
 - tagged (REASONED; ts): Serve does not populate identity headers for tagged-device traffic; authorize it another way, such as the app capabilities header, which carries only named capabilities the node was granted (--accept-app-caps, v1.92 or later) and for which Serve's docs advise a localhost-only backend, or reject it.
 - bind (REASONED; ts): Serve's docs advise a backend using identity headers to listen only on localhost, since a direct caller could forge them; use 127.0.0.1:3000, since the guide infers a wildcard app still answers directly on LAN/VPC addresses.
 - serve-tls (REASONED; ts): Serve automatically provisions HTTPS certificates for the machine's tailnet name.
-- background (REASONED; ts): --bg persists Serve in the background; without it the share ends with the session.
+- background (REASONED; ts, cli): For the node-local share shown here, --bg keeps Serve running in the background. With --service, background mode is the default.
 - funnel (REASONED; ts): tailscale funnel 3000 publishes the service to the internet at its ts.net hostname with TLS.
 - funnel-auth (REASONED; ts): Funnel adds no per-request authentication and its relay does not decrypt traffic; the app needs login and human MFA.
 - funnel-prerequisites (REASONED; ts): Funnel requires tailnet HTTPS certificates, a funnel node attribute and MagicDNS.
@@ -175,19 +202,43 @@ Claims (full source mapping in the JSON block below):
 - verify-allowed (REASONED; ts, curl): Serve status and an allowed-device request check the intended path; success occurs under both allow-all and scoped policy.
 - verify-policy (REASONED; ts): Policy tests must accept the intended identity and deny an excluded one; failed assertions reject the policy file.
 - verify-public (REASONED; ts): From a non-tailnet network Serve is unreachable and Funnel reachable; the funneled app must authenticate every request.
+- pq-handshake (REASONED; cli, wg, ts): From v1.106.3, WireGuard handshakes between supported peers include ML-KEM-768, the hybrid Noise IKhfs construction of Tailscale's wireguard-go fork.
+- pq-conditions (REASONED; cli, wg): Tailscale v1.106.3 selects hybrid mode per peer at capability 152 or higher unless the peer has the temporary disable-hybrid-handshakes attribute. Below 152 it selects classical mode. The fork rejects a handshake that differs from its configured mode for that peer.
+- pq-no-setting (REASONED; cli, wg): In v1.106.3, neither tailscale up nor tailscale set exposes a hybrid flag. The verbose initiation and response logs mark hybrid messages with (hybrid) or (hybrid, retry).
+- pq-scope (REASONED; ts): The v1.106.3 changelog describes post-quantum protection for the peer-to-peer WireGuard key exchange.
+- pq-docs-stale (REASONED; ts): Tailscale's Post-quantum cryptography concepts page, last validated May 2, 2025, predates the v1.106.3 change and still says Tailscale cannot use ML-KEM in WireGuard directly.
+- update-version (REASONED; ts): Run Tailscale 1.106.3 or later and check the security bulletins for your exact version. TS-2026-019 affects the dedicated Kubernetes API server proxy in 1.96.0 through 1.106.2. Run the k8s-proxy image at v1.106.3 or later if you use that proxy.
 
 ````json
 {
   "schema": 1,
-  "checked": "2026-10-05",
+  "checked": "2026-12-03",
   "documentation_checked": "2026-09",
-  "body_sha256": "347a1d2825b5bfe2748f17f12eb29f3933d5fb7350c717718278a2c31649280e",
+  "body_sha256": "c0fdc3dbd638a24e258161d701276f6de27755f14f5a29c39c3adc5c9267af37",
   "components": {
     "cli": {
-      "name": "Tailscale CLI change",
-      "basis": "v1.52",
+      "name": "Tailscale client",
+      "basis": "v1.106.3",
       "sources": {
-        "s5b9a9b15ae80": "https://tailscale.com/docs/reference/tailscale-cli/serve"
+        "s5b9a9b15ae80": "https://tailscale.com/docs/reference/tailscale-cli/serve",
+        "sf88c5305cda0": "https://github.com/tailscale/tailscale/blob/v1.106.3/cmd/tailscale/cli/serve_v2.go#L241-L246",
+        "s7b2026a1f333": "https://github.com/tailscale/tailscale/blob/v1.106.3/tailcfg/tailcfg.go#L203-L204",
+        "scddb85b57bf1": "https://github.com/tailscale/tailscale/blob/v1.106.3/tailcfg/nodecap/nodecap.go#L94-L101",
+        "s4b2255baac40": "https://github.com/tailscale/tailscale/blob/v1.106.3/ipn/ipnlocal/node_backend.go#L299-L301",
+        "s44c74d9d07ab": "https://github.com/tailscale/tailscale/blob/v1.106.3/go.mod#L128",
+        "s3ccaad73cc4e": "https://github.com/tailscale/tailscale/blob/v1.106.3/cmd/tailscale/cli/up.go",
+        "s588bf2b07ebf": "https://github.com/tailscale/tailscale/blob/v1.106.3/cmd/tailscale/cli/set.go"
+      }
+    },
+    "wg": {
+      "name": "Tailscale wireguard-go fork",
+      "basis": "a8c4fbf26d6c",
+      "sources": {
+        "sbaef1d2c3847": "https://github.com/tailscale/wireguard-go/blob/a8c4fbf26d6c/device/noise-protocol.go#L53-L54",
+        "s5b4fa040144b": "https://github.com/tailscale/wireguard-go/blob/a8c4fbf26d6c/device/send.go#L199-L208",
+        "s35c964213a51": "https://github.com/tailscale/wireguard-go/blob/a8c4fbf26d6c/device/receive.go#L393-L401",
+        "s129a125d0903": "https://github.com/tailscale/wireguard-go/blob/a8c4fbf26d6c/device/noise-protocol.go#L534-L538",
+        "s324f929abde3": "https://github.com/tailscale/wireguard-go/blob/a8c4fbf26d6c/device/noise-protocol.go#L742-L749"
       }
     },
     "ts": {
@@ -198,7 +249,10 @@ Claims (full source mapping in the JSON block below):
         "s43c0c1d7112d": "https://tailscale.com/docs/features/tailscale-funnel",
         "s42e5680f0b20": "https://tailscale.com/docs/reference/examples/acls",
         "s920d8d7db85b": "https://tailscale.com/docs/features/tailscale-serve",
-        "se137a82d9873": "https://tailscale.com/docs/reference/syntax/policy-file#tests"
+        "se137a82d9873": "https://tailscale.com/docs/reference/syntax/policy-file#tests",
+        "s238ac79c0fea": "https://tailscale.com/changelog",
+        "sa91711b35db7": "https://tailscale.com/docs/concepts/post-quantum-cryptography",
+        "s8be69ef1ae05": "https://tailscale.com/security-bulletins"
       }
     },
     "ss": {
@@ -231,7 +285,7 @@ Claims (full source mapping in the JSON block below):
     "tagged": {"text": "Serve does not populate identity headers for tagged-device traffic; authorize it another way, such as the app capabilities header, which carries only named capabilities the node was granted (--accept-app-caps, v1.92 or later) and for which Serve's docs advise a localhost-only backend, or reject it.", "components": ["ts"], "sources": ["ts:s920d8d7db85b"], "status": "REASONED"},
     "bind": {"text": "Serve's docs advise a backend using identity headers to listen only on localhost, since a direct caller could forge them; use 127.0.0.1:3000, since the guide infers a wildcard app still answers directly on LAN/VPC addresses.", "components": ["ts"], "sources": ["ts:s5b9a9b15ae80", "ts:s920d8d7db85b"], "status": "REASONED"},
     "serve-tls": {"text": "Serve automatically provisions HTTPS certificates for the machine's tailnet name.", "components": ["ts"], "sources": ["ts:s5b9a9b15ae80", "ts:s920d8d7db85b"], "status": "REASONED"},
-    "background": {"text": "--bg persists Serve in the background; without it the share ends with the session.", "components": ["ts"], "sources": ["ts:s5b9a9b15ae80"], "status": "REASONED"},
+    "background": {"text": "For the node-local share shown here, --bg keeps Serve running in the background. With --service, background mode is the default.", "components": ["ts", "cli"], "sources": ["ts:s5b9a9b15ae80", "cli:sf88c5305cda0"], "status": "REASONED"},
     "funnel": {"text": "tailscale funnel 3000 publishes the service to the internet at its ts.net hostname with TLS.", "components": ["ts"], "sources": ["ts:s43c0c1d7112d"], "status": "REASONED"},
     "funnel-auth": {"text": "Funnel adds no per-request authentication and its relay does not decrypt traffic; the app needs login and human MFA.", "components": ["ts"], "sources": ["ts:s43c0c1d7112d"], "status": "REASONED"},
     "funnel-prerequisites": {"text": "Funnel requires tailnet HTTPS certificates, a funnel node attribute and MagicDNS.", "components": ["ts"], "sources": ["ts:s43c0c1d7112d"], "status": "REASONED"},
@@ -240,7 +294,13 @@ Claims (full source mapping in the JSON block below):
     "verify-direct": {"text": "Probe from outside the host on the LAN/VPC: any HTTP reply proves bypass; failure alone does not prove loopback binding.", "components": ["ts", "curl"], "sources": ["ts:s5b9a9b15ae80", "ts:s920d8d7db85b", "curl:sc2888bc2b75b", "curl:sc6f836c27ed8", "curl:sc4ff20756ddd", "curl:see8bc6e3acb6", "curl:sb0b300176c5d", "curl:s72e21eeff9a4", "curl:s3b94eb9a9c12"], "status": "REASONED", "verify": [2]},
     "verify-allowed": {"text": "Serve status and an allowed-device request check the intended path; success occurs under both allow-all and scoped policy.", "components": ["ts", "curl"], "sources": ["ts:s5b9a9b15ae80", "ts:s42e5680f0b20", "curl:see8bc6e3acb6", "curl:sb0b300176c5d"], "status": "REASONED", "verify": [3]},
     "verify-policy": {"text": "Policy tests must accept the intended identity and deny an excluded one; failed assertions reject the policy file.", "components": ["ts"], "sources": ["ts:se137a82d9873"], "status": "REASONED"},
-    "verify-public": {"text": "From a non-tailnet network Serve is unreachable and Funnel reachable; the funneled app must authenticate every request.", "components": ["ts"], "sources": ["ts:s5b9a9b15ae80", "ts:s43c0c1d7112d"], "status": "REASONED"}
+    "verify-public": {"text": "From a non-tailnet network Serve is unreachable and Funnel reachable; the funneled app must authenticate every request.", "components": ["ts"], "sources": ["ts:s5b9a9b15ae80", "ts:s43c0c1d7112d"], "status": "REASONED"},
+    "pq-handshake": {"text": "From v1.106.3, WireGuard handshakes between supported peers include ML-KEM-768, the hybrid Noise IKhfs construction of Tailscale's wireguard-go fork.", "components": ["cli", "wg", "ts"], "sources": ["cli:s44c74d9d07ab", "wg:sbaef1d2c3847", "ts:s238ac79c0fea"], "status": "REASONED"},
+    "pq-conditions": {"text": "Tailscale v1.106.3 selects hybrid mode per peer at capability 152 or higher unless the peer has the temporary disable-hybrid-handshakes attribute. Below 152 it selects classical mode. The fork rejects a handshake that differs from its configured mode for that peer.", "components": ["cli", "wg"], "sources": ["cli:s7b2026a1f333", "cli:scddb85b57bf1", "cli:s4b2255baac40", "wg:s129a125d0903", "wg:s324f929abde3"], "status": "REASONED"},
+    "pq-no-setting": {"text": "In v1.106.3, neither tailscale up nor tailscale set exposes a hybrid flag. The verbose initiation and response logs mark hybrid messages with (hybrid) or (hybrid, retry).", "components": ["cli", "wg"], "sources": ["cli:s3ccaad73cc4e", "cli:s588bf2b07ebf", "cli:s4b2255baac40", "wg:s5b4fa040144b", "wg:s35c964213a51"], "status": "REASONED"},
+    "pq-scope": {"text": "The v1.106.3 changelog describes post-quantum protection for the peer-to-peer WireGuard key exchange.", "components": ["ts"], "sources": ["ts:s238ac79c0fea"], "status": "REASONED"},
+    "pq-docs-stale": {"text": "Tailscale's Post-quantum cryptography concepts page, last validated May 2, 2025, predates the v1.106.3 change and still says Tailscale cannot use ML-KEM in WireGuard directly.", "components": ["ts"], "sources": ["ts:sa91711b35db7", "ts:s238ac79c0fea"], "status": "REASONED"},
+    "update-version": {"text": "Run Tailscale 1.106.3 or later and check the security bulletins for your exact version. TS-2026-019 affects the dedicated Kubernetes API server proxy in 1.96.0 through 1.106.2. Run the k8s-proxy image at v1.106.3 or later if you use that proxy.", "components": ["ts"], "sources": ["ts:s8be69ef1ae05", "ts:s238ac79c0fea"], "status": "REASONED"}
   }
 }
 ````
