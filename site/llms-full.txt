@@ -3750,7 +3750,7 @@ Keep keys in files and pass file paths, never key strings: wg(8) says the `priva
 
 Each peer's `AllowedIPs` is both its routing and its access control. wg(8) defines it as the addresses "from which incoming traffic for this peer is allowed and to which outgoing traffic for this peer is directed", and `wg-quick` "infers all routes from the list of peers' allowed IPs". On a server, give each peer only its own tunnel address, a `/32` or `/128`, and keep the catch-all `0.0.0.0/0` or `::/0` for a client whose one peer is a full-tunnel gateway, as [tunnels.md](https://github.com/jposluns/secureconfig/blob/main/tunnels.md#wireguard) also says. `AllowedIPs` checks the source address of what a peer sends; it does not limit which destinations the peer reaches through a server that forwards traffic, which is what the forward-chain rule in tunnels.md is for.
 
-On a server, with every key read from a file:
+On a server with an existing wg0 interface, pass the private and preshared keys as files. Replace the peer public-key placeholder with the client's public key.
 
 ```bash
 wg set wg0 listen-port 51820 private-key /etc/wireguard/private.key
@@ -3887,7 +3887,7 @@ REASONED: following block; the listening port, from wg(8)'s `show <interface> li
   set -- "${PIPESTATUS[0]}" "${PIPESTATUS[1]}"
   [ "$1" -eq 0 ] || { echo "sudo wg show wg0 listen-port failed; inconclusive"; exit 3; }
   case "$2" in
-    0) echo "pass: wg0 listens on the port you set"; exit 0 ;;
+    0) echo "pass: wg0 reports the expected configured UDP port"; exit 0 ;;
     1) echo "finding: set ListenPort to the port your firewall opens (step 3)"; exit 1 ;;
     *) echo "no port read, or awk failed; inconclusive"; exit 3 ;;
   esac
@@ -3951,7 +3951,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-12-03",
   "documentation_checked": "2026-12",
-  "body_sha256": "569011ce2299099a814e05b6455919f3e73c409f357ba8e9c0ffb8ae7ab755d0",
+  "body_sha256": "b8041319e81467a1d0c87796a15ae4e9d20ed27066d99d917e704778417f3197",
   "components": {
     "wg-tools": {
       "name": "wireguard-tools source and manuals",
