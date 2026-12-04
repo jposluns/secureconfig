@@ -26,7 +26,7 @@ elasticsearch.md	C	P	?	?	?	P	?	?	PARTIAL(G1) ?(G2,G3)	?	?	SOLID	0de3c419a58a7cf7
 exposure-index.md	K	PARTIAL(M1)	n/a	?	n/a	n/a	n/a	?	?	n/a	?	SOLID	f09efcb971bb90b22eedf0354096678d932879a73b25c394d155b20216acaf06	2026-11-10	tool	current
 firebase-supabase.md	C	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	829972f50c48a36908b463707a4cba9b9689ddfbd1fddbdc8b6313acf0a46439	2026-11-10	tool	current
 forgejo.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	c46fbc3b03c051df87bbcaa9fd75509ab05cd9b38771548f65c3716c0c614143	2026-11-10	tool	current
-free-certificates.md	X	P	PARTIAL(A2,A4)	PARTIAL(B2,B3) ?(B1)	PARTIAL(C2,C4) ?(C3)	?(D2)	PARTIAL(E1,E2)	PARTIAL(F2) ?(F1)	PARTIAL(G2,G3) ?(G1)	P	?	SOLID	d00b2f09f4b3acf6e316c021094efc59bec2dbbbd9a960e5fc62212adcbf3f98	2026-11-25	claude+agy-reconciled	current
+free-certificates.md	X	P	PARTIAL(A2,A4)	PARTIAL(B2,B3) ?(B1)	PARTIAL(C2,C4) ?(C3)	?(D2)	PARTIAL(E1,E2)	PARTIAL(F2) ?(F1)	PARTIAL(G2,G3) ?(G1)	P	?	SOLID	1290936c55649173ba62e771236e67cdff3d60424b860d30db43e2c3b8365e31	2026-11-25	claude+agy-reconciled	current
 frontend-frameworks.md	C	P	PARTIAL(A1,A3,A4)	PARTIAL(B3,B4) ?(B1)	PARTIAL(C1,C4)	PARTIAL(D1) ?(D2)	PARTIAL(E1,E2)	PARTIAL(F2) ?(F1)	PARTIAL(G2) ?(G1)	PARTIAL(H2)	?	SOLID	b93fb2108c16c537a25a6c53c09f4b9f41753345f60df1d0ca8b585e08e261b2	2026-11-25	claude+agy-reconciled	current
 fronting-auth.md	X	P	?	?	?	P	?	?	?	?	?	SOLID	805c83e1cd4ada076c57d0b028e447c5e71db5288ca4ecef9d3cf2861913a880	2026-11-10	tool	current
 gitlab.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	7605fd0f8ed47deda937823f007d2775b59ec8fb0a2047131682af64e78b0244	2026-11-10	tool	current

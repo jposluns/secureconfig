@@ -893,7 +893,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - curl curl-8_23_0 normal certificate verification and `--insecure` (checked December 2026): https://github.com/curl/curl/blob/curl-8_23_0/docs/cmdline-opts/insecure.md#L21-L28
 - curl curl-8_23_0 exit code 60 (checked December 2026): https://github.com/curl/curl/blob/curl-8_23_0/docs/cmdline-opts/_EXITCODES.md#L125-L126
 - curl curl-8_23_0 CURLE_PEER_FAILED_VERIFICATION (60) (checked December 2026): https://github.com/curl/curl/blob/curl-8_23_0/docs/libcurl/libcurl-errors.md#L317-L321
-- curl curl-8_23_0 OpenSSL backend maps a failed chain or expiry check to CURLE_PEER_FAILED_VERIFICATION (checked December 2026): https://github.com/curl/curl/blob/curl-8_23_0/lib/vtls/openssl.c#L4236-L4243
+- curl curl-8_23_0 OpenSSL handshake maps a certificate verification error or an expired-certificate alert recognized by the build to CURLE_PEER_FAILED_VERIFICATION (checked December 2026): https://github.com/curl/curl/blob/curl-8_23_0/lib/vtls/openssl.c#L4236-L4243
 - curl curl-8_23_0 OpenSSL backend reports an unverified peer after the handshake as CURLE_PEER_FAILED_VERIFICATION (checked December 2026): https://github.com/curl/curl/blob/curl-8_23_0/lib/vtls/openssl.c#L4829-L4859
 - curl curl-8_23_0 OpenSSL backend maps a subject alternative name mismatch to CURLE_PEER_FAILED_VERIFICATION (checked December 2026): https://github.com/curl/curl/blob/curl-8_23_0/lib/vtls/openssl.c#L2135-L2137
 - curl curl-8_23_0 `--show-error` with `--silent` (checked December 2026): https://github.com/curl/curl/blob/curl-8_23_0/docs/cmdline-opts/show-error.md#L19-L19
@@ -1013,7 +1013,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-12-03",
   "documentation_checked": "2026-09",
-  "body_sha256": "d00b2f09f4b3acf6e316c021094efc59bec2dbbbd9a960e5fc62212adcbf3f98",
+  "body_sha256": "1290936c55649173ba62e771236e67cdff3d60424b860d30db43e2c3b8365e31",
   "components": {
     "le": {
       "name": "Let's Encrypt documentation",

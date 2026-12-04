@@ -25,8 +25,8 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-04
 
-- free-certificates.md moves its OpenSSL citations from 3.0 and openssl-3.0.22 to 4.1 and openssl-4.1.1, updates three line ranges, and rekeys six source IDs. The cited source lines, options and verify error codes hold unchanged, and `tools/guide_quality.tsv` marks the row stale. Verify prose and the `authentication` claim note exact-version advisory checks and point to `post-quantum.md` for recommended hybrid key exchange (#1572)
 - free-certificates.md moves its Certbot citations to v5.10.0, curl to curl-8_23_0 and BIND to v9.20.31, rekeys 41 source IDs and adds 13 sources. It names webroot advisory GHSA-9qv6-9g6h-3x7x, fixed in Certbot 5.10.0, and notes directory deploy hooks, ARI renewal timing and the Cloudflare library minimum. The observed `dig` 9.20.24 runs stay tied to that release (#1572)
+- free-certificates.md moves its OpenSSL citations from 3.0 and openssl-3.0.22 to 4.1 and openssl-4.1.1, updates three line ranges, and rekeys six source IDs. The cited source lines, options and verify error codes hold unchanged, and `tools/guide_quality.tsv` follows. Verify prose and the `authentication` claim note exact-version advisory checks and point to `post-quantum.md` for recommended hybrid key exchange (#1572)
 
 ## 2026-12-03
 
