@@ -18,11 +18,11 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against HAProxy 3.0, HAProxy http-after-response minimum 2.2+, OpenSSL password command 3.0, Certbot deploy hook documentation v2.3.0, and HAProxy 3.5 configuration manual v3.5.0; 1 further source is pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-10-05; documentation checked September 2026. The guide records 34 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against HAProxy 3.5.0, HAProxy http-after-response minimum 2.2+, OpenSSL password command 3.0, and Certbot deploy hook documentation v2.3.0; 1 further source is pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-12-03; documentation checked September 2026. The guide records 34 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
-HAProxy's public frontend, its stats interface, its runtime API, and any directly reachable backend are separate exposure surfaces; protect and verify each one you enable. These examples target a maintained HAProxy 3.0 installation; the post-quantum note in section 1 reads the HAProxy 3.5.0 manual.
+HAProxy's public frontend, its stats interface, its runtime API, and any directly reachable backend are separate exposure surfaces; protect and verify each one you enable. These examples target HAProxy 3.5.0 (released 2026-12-02, the newest stable branch as of December 2026). Newest is not the same as safe: HAProxy 3.5.0 is a new `.0` release. For long-term support, the conservative choice is HAProxy `3.4` LTS (`3.4.9` as of December 2026). Check vendor advisories for the exact version you deploy.
 
 Get a certificate first ([free-certificates.md](free-certificates.md) or [self-signed.md](self-signed.md)). This example combines the certificate chain and its matching private key in one PEM file (HAProxy also supports separately loaded keys):
 
@@ -50,8 +50,8 @@ With Certbot v2.3.0, run the concatenation and reload HAProxy after a successful
 ```haproxy
 global
     ssl-default-bind-options ssl-min-ver TLSv1.2
-    # Preserve the package's service hardening; for a root-started deployment, drop privileges and jail the
-    # workers (provision the account and an empty root-owned /var/lib/haproxy first).
+    # Preserve the package's service hardening; for a root-started deployment, drop privileges and set an
+    # explicit chroot (provision the account and an empty non-writable /var/lib/haproxy, or use chroot auto).
     user haproxy
     group haproxy
     chroot /var/lib/haproxy
@@ -75,9 +75,9 @@ backend app
     server app1 127.0.0.1:3000 check
 ```
 
-`ssl-min-ver` is available on maintained HAProxy 3.0. For explicit cipher lists, `ssl-default-bind-ciphers` configures TLS 1.2 and `ssl-default-bind-ciphersuites` configures TLS 1.3; the [Mozilla SSL Configuration Generator](https://ssl-config.mozilla.org/) is a policy source, not the authority for HAProxy syntax. `http-after-response` (HAProxy 2.2+) sets the HSTS header on HAProxy's own generated responses, such as the 401 and 413 below, which `http-response` would miss; add `includeSubDomains` only once every affected subdomain is served over HTTPS. The backend here is plaintext on loopback; for a remote backend, require and verify its certificate, for example `server app1 app.internal:443 ssl verify required ca-file /etc/ssl/certs/internal-ca.crt verifyhost app.internal check`.
+`ssl-min-ver` defaults to `TLSv1.2` in HAProxy 3.5.0; setting it explicitly in `global` keeps that floor visible. With sufficient privileges and `set-dumpable` unset, HAProxy 3.5.0 automatically applies `chroot opportunistic` when no `chroot` directive is set, which only warns if jailing fails as root; set an explicit `chroot /var/lib/haproxy` (empty and non-writable) or `chroot auto` (an anonymous empty read-only directory) so a failed jail does not degrade to a warning. For explicit cipher lists, `ssl-default-bind-ciphers` configures TLS 1.2 and `ssl-default-bind-ciphersuites` configures TLS 1.3; the [Mozilla SSL Configuration Generator](https://ssl-config.mozilla.org/) is a policy source, not the authority for HAProxy syntax. `http-after-response` (HAProxy 2.2+) sets the HSTS header on HAProxy's own generated responses, such as the 401 and 413 below, which `http-response` would miss; add `includeSubDomains` only once every affected subdomain is served over HTTPS. The backend here is plaintext on loopback; for a remote backend, require and verify its certificate, for example `server app1 app.internal:443 ssl verify required ca-file /etc/ssl/certs/internal-ca.crt verifyhost app.internal check`.
 
-Post-quantum key exchange: HAProxy 3.5.0 sets the TLS group list with `curves` on a `bind` line or `ssl-default-bind-curves` in the global section, as a colon-delimited list of names ([bind curves](https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L18714-L18720); [global default](https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L3698-L3703)). Its manual's example is `X25519:P-256` and it names no hybrid ML-KEM group, so confirm that your build accepts a name such as `X25519MLKEM768` before relying on it, and do not set a classical-only list; [post-quantum.md](post-quantum.md) gives the checks.
+For post-quantum TLS, hybrid key exchange is recommended, not required: pure ML-KEM key exchange is an approved option, not a defect, and classical-only key exchange is the exposed state. On builds with OpenSSL support, `curves` on a `bind` or `server` line takes a colon-delimited curve list, global `ssl-default-bind-curves` sets the default for binds, and global `ssl-default-server-curves` sets the default for servers. The 3.5.0 manual states no default for any of them; it gives `prime256v1` as the default named curve for the `bind` keyword `ecdhe`, which is ignored when `curves` is set, so set the curve list explicitly rather than rely on an unstated default. The HAProxy 3.5.0 manual names no hybrid group. Before relying on `X25519MLKEM768`, confirm that the linked TLS library accepts the name by running `haproxy -c -f /etc/haproxy/haproxy.cfg` on a configuration that lists it explicitly without a `?` prefix; a pass shows only that the library accepted the name when the configuration was checked. Then verify the negotiated group in a TLS handshake: a hybrid or pure ML-KEM group passes, a classical group is the exposed state, and a failed handshake or an absent or unrecognized group leaves the endpoint unverified. Do not set a classical-only list; [post-quantum.md](post-quantum.md) gives the checks.
 
 ## 2. Require authentication
 
@@ -128,19 +128,19 @@ http-request deny deny_status 413 if { req.body_size gt 10485760 }
 Limit each client's request rate as well. A stick table in `frontend web` counts requests per source address, and a client over the limit gets `429 Too Many Requests`:
 
 ```haproxy
-# add to `frontend web` from section 1, after the lines above
+# add to `frontend web` from section 1, after the lines above (use type ipv6, or ipv4; avoid type ip)
 stick-table type ipv6 size 100k expire 30s store http_req_rate(10s)
 http-request track-sc0 src
 http-request deny deny_status 429 if { sc_http_req_rate(0) gt 100 }
 ```
 
-The manual says a `type ip` table stores only IPv4 addresses, while `src` on a `type ipv6` table maps IPv4 addresses to their IPv6 equivalent, so this one table covers both. The rate counts every started request, valid or not, so requests the backend later refuses with 401 count too; 100 requests per 10 seconds is an example threshold to tune to your traffic. `expire` drops an entry 30 seconds after it was last refreshed by `track-sc0`. `src` is the TCP-level source address, not the address of a client behind a proxy: behind a CDN or another proxy, every client arrives from that proxy's address and shares one entry. There, `http-request set-src` placed before `track-sc0` can take the client address from the header your proxy sets; as this guide's assessment, apply it only to connections that come from that proxy, because any other client can send the same header and choose its own key.
+Section 11.1 of the 3.5.0 manual says `type ipv4` stores only IPv4 addresses and `type ip` (an alias for `ipv4` in 3.2+ that will mean `ipv6` in a future version) should be avoided in favor of `ipv4` or `ipv6`; `src` on a `type ipv6` table maps IPv4 addresses to their IPv6 equivalent, so this one table covers both. The rate counts every started request, valid or not, so requests the backend later refuses with 401 count too; 100 requests per 10 seconds is an example threshold to tune to your traffic. `expire` drops an entry 30 seconds after it was last refreshed by `track-sc0`. `src` is the TCP-level source address, not the address of a client behind a proxy: behind a CDN or another proxy, every client arrives from that proxy's address and shares one entry. There, `http-request set-src` placed before `track-sc0` can take the client address from the header your proxy sets; as this guide's assessment, apply it only to connections that come from that proxy, because any other client can send the same header and choose its own key.
 
 ## 4. The management plane: stats and the runtime API
 
 The stats page and the runtime API are separate from proxied traffic and easy to leave open. Inventory both in every loaded configuration, and leave each disabled unless needed.
 
-The stats page is disabled unless a configuration enables it (in a `frontend`, `listen`, `backend`, or `defaults`), and enabling it authenticates nothing on its own: an unauthenticated page leaks operational detail, and `stats admin` additionally lets a caller enable, disable, or drain backends. Inventory every loaded configuration, omit `stats admin` from a monitoring page, keep any admin page private, and reuse the hashed userlist rather than a cleartext `stats auth`:
+The stats page is disabled unless a configuration enables it (in a `frontend`, `listen`, `backend`, or `defaults`), and enabling it authenticates nothing on its own: an unauthenticated page leaks operational detail, and `stats admin` additionally lets a caller enable or disable individual servers. The 3.5.0 manual warns that `stats admin` POST requests are prone to CSRF. Checking `Origin` against `Host`, using `Referer` only when `Origin` is absent, provides partial protection. Inventory every loaded configuration, omit `stats admin` from a monitoring page, keep any admin page off public interfaces with restricted access, and reuse the hashed userlist rather than a cleartext `stats auth`:
 
 ```haproxy
 listen monitoring
@@ -375,7 +375,7 @@ every line after the first for your shell to run.
 )
 ```
 
-REASONED: per-client rate-limit check for section 3, from the cited HAProxy 3.0 configuration manual (`stick-table`, `track-sc0`, `sc_http_req_rate`, `deny_status`) and management guide (`show table`); no HAProxy deployment is available here; no run is recorded. From one test client, send the first block's no-credentials request (`curl -q -g -sS --noproxy '*' -o /dev/null -w '%{http_code}\n' "https://REPLACE_WITH_HOST/"`, with your host substituted inside the quotes) more than 100 times within 10 seconds. Exposed, with no rate rule: every answer stays 401. Fixed: once the client's rate passes the threshold, the answers turn 429. On the HAProxy machine, `printf 'show table web\n' | sudo socat - /run/haproxy/admin.sock` dumps the table held by `frontend web`, which should list an entry keyed by the test client's address with its `http_req_rate` counter; in the exposed state `printf 'show table\n' | sudo socat - /run/haproxy/admin.sock` lists no table named `web`. A 429 with no such entry came from another layer, such as a CDN or the application, and does not show this rule took effect; behind a CDN or proxy, the entry's key shows whether `set-src` supplied the client's address or the proxy's. A DNS, TLS or transport error is inconclusive, never a pass.
+REASONED: per-client rate-limit check for section 3, from the cited HAProxy 3.5.0 configuration manual (`stick-table`, `track-sc0`, `sc_http_req_rate`, `deny_status`) and management guide (`show table`); no HAProxy deployment is available here; no run is recorded. From one test client, send the first block's no-credentials request (`curl -q -g -sS --noproxy '*' -o /dev/null -w '%{http_code}\n' "https://REPLACE_WITH_HOST/"`, with your host substituted inside the quotes) more than 100 times within 10 seconds. With the entire section 3 rate-limit example omitted, every answer should stay 401. Fixed: once the client's rate passes the threshold, the answers turn 429. On the HAProxy machine, `printf 'show table web\n' | sudo socat - /run/haproxy/admin.sock` dumps the table held by `frontend web`, which should list an entry keyed by the test client's address with its `http_req_rate` counter; with the example omitted, `printf 'show table\n' | sudo socat - /run/haproxy/admin.sock` lists no table named `web`. Check the table promptly after the requests because entries can expire. A 429 without a matching entry is inconclusive. Behind a CDN or proxy, compare the key with the expected client and proxy addresses. A DNS, TLS or transport error is inconclusive, never a pass.
 
 ```bash
 # REASONED: runtime-socket checks follow the cited HAProxy management documentation; no HAProxy runtime is available.
@@ -413,16 +413,26 @@ REASONED: per-client rate-limit check for section 3, from the cited HAProxy 3.0 
 
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
 
-- HAProxy 3.0 Configuration Manual (`bind ssl crt`/`verify`, `ssl-default-bind-options`/`-ciphers`/`-ciphersuites`, `maxconn`, `req.body_size`, `http-request deny deny_status`, `http-after-response`, `timeout http-request`, `stats enable`/`auth`/`admin`, `user`/`group`/`chroot`, checked November 2026) (http-after-response: HAProxy 2.2+). The same Sources item also covers per-client rate limiting with `stick-table` `type ip`/`ipv6`, `size`, `expire` and `store http_req_rate`, `http-request track-sc0`, `sc_http_req_rate`, `src`, `http-request set-src` and `deny_status 429` (checked November 2026). The item's sources (1 of 1): https://docs.haproxy.org/3.0/configuration.html
-- HAProxy 3.0 Management Guide (runtime API over the `stats socket`, command levels, reload; `show table`, checked November 2026): https://docs.haproxy.org/3.0/management.html
-- HAProxy supported releases: https://www.haproxy.org/
+- HAProxy 3.5.0 Configuration Manual (`bind ssl crt`/`verify`, `ssl-default-bind-options`/`-ciphers`/`-ciphersuites`/`-curves`, `curves`, `maxconn`, `req.body_size`, `http-request deny deny_status`, `http-after-response`, `timeout http-request`, `stats enable`/`auth`/`admin`, `user`/`group`/`chroot`, checked December 2026) (http-after-response: HAProxy 2.2+). The same Sources item also covers per-client rate limiting with `stick-table` `type ipv4`/`ipv6` (avoiding `type ip`), `size`, `expire` and `store http_req_rate`, `http-request track-sc0`, `sc_http_req_rate`, `src`, `http-request set-src` and `deny_status 429` (checked December 2026). The item's sources (1 of 1): https://docs.haproxy.org/3.5/configuration.html
+- HAProxy 3.5.0 Management Guide (runtime API over the `stats socket`, command levels, reload; `show table`, checked December 2026): https://docs.haproxy.org/3.5/management.html
+- HAProxy 3.5.0 `chroot` (jail directory, `auto`, `opportunistic`, and default `chroot opportunistic`; checked December 2026): https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L2370-L2394
+- HAProxy 3.5.0 `ssl-default-bind-curves` and `ssl-default-server-curves` colon-delimited curve suites in `global`, with no stated default (checked December 2026): https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L3698-L3703, https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L3771-L3776
+- HAProxy 3.5.0 `curves` colon-delimited curve suite on `bind` and `server` (checked December 2026): https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L18714-L18720, https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L19953-L19960
+- HAProxy 3.5.0 `ecdhe` default named curve `prime256v1`, ignored when `curves` is set (checked December 2026): https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L18735-L18738
+- HAProxy 3.5.0 `crt` certificate cache and combined PEM loading, and `ssl-min-ver` default `TLSv1.2` (checked December 2026): https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L18466-L18553, https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L19234-L19238
+- HAProxy 3.5.0 `ssl-default-bind-ciphers` and `ssl-default-bind-ciphersuites` (checked December 2026): https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L3640-L3681
+- HAProxy 3.5.0 global and frontend `maxconn` concurrency limits (checked December 2026): https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L4306-L4328, https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L10568-L10598
+- HAProxy 3.5.0 `http-request deny` and `req.body_size` advertised length (checked December 2026): https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L16650-L16675, https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L29546-L29549
+- HAProxy 3.5.0 section 11.1 `stick-table` (`type ipv4`/`ipv6`, avoiding `type ip`, `size`, `expire`, `http_req_rate`; checked December 2026): https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L33455-L33530, https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L33815-L33823
+- HAProxy 3.5.0 `src` IPv4-to-IPv6 table mapping and `http-request set-src` (checked December 2026): https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L27296-L27315, https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L17813-L17838
+- HAProxy 3.5.0 `stats admin` state changes and CSRF warning (checked December 2026): https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L13808-L13866
+- HAProxy supported releases and security advisories (3.5 stable branch at 3.5.0, 3.4 LTS branch at 3.4.9; rolling page, checked December 2026): https://www.haproxy.org/
 - HAProxy statistics dashboard (`stats enable`/`auth`/`admin` capabilities): https://www.haproxy.com/documentation/haproxy-configuration-tutorials/alerts-and-monitoring/statistics/
 - Authelia HAProxy integration (MFA portal): https://www.authelia.com/integration/proxies/haproxy/
 - Mozilla SSL Configuration Generator (TLS policy, not HAProxy syntax): https://ssl-config.mozilla.org/
 - OpenSSL 3.0 `passwd -6` SHA-512 crypt and terminal prompting (checked October 2026): https://docs.openssl.org/3.0/man1/openssl-passwd/
 - Certbot v2.3.0 deploy hooks after successful renewal (checked October 2026): https://github.com/certbot/certbot/blob/v2.3.0/certbot/docs/using.rst#L659-L675
 - Cloudflare Access MFA documentation at c896795b8e8bab68d05ae78d64c9cbcda1fdb104, application or policy MFA (checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/policies/mfa-requirements.mdx#L35-L81
-- HAProxy 3.5.0 configuration manual, `curves` and `ssl-default-bind-curves`, at v3.5.0 (checked December 2026): https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L18714-L18720 ; https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L3698-L3703
 
 
 <!-- version-basis:start -->
@@ -438,22 +448,22 @@ DEMONSTRATED refers to historical evidence in this guide; REASONED records sourc
 
 Components (recorded basis):
 
-- haproxy: HAProxy (3.0)
+- haproxy: HAProxy (3.5.0)
 - hsts: HAProxy http-after-response minimum (2.2+)
 - docs: Supporting documentation (unknown)
 - openssl-cli: OpenSSL password command (3.0)
 - certbot-source: Certbot deploy hook documentation (v2.3.0)
 - cloudflare-source: Cloudflare Access MFA documentation (c896795b8e8bab68d05ae78d64c9cbcda1fdb104)
-- haproxy35: HAProxy 3.5 configuration manual (v3.5.0)
 
 Claims (full source mapping in the JSON block below):
 
-- scope (REASONED; haproxy, docs): Examples target a maintained HAProxy 3.0 installation and treat frontend, stats, runtime API and direct backend as separate surfaces.
+- scope (REASONED; haproxy, docs): Examples target HAProxy 3.5.0 (2026-12-02, newest stable; newest is not the same as safe: 3.5.0 is a new .0 release, 3.4 LTS is at 3.4.9, check advisories for your exact version) and treat frontend, stats, runtime API and direct backend as separate surfaces.
 - pem (REASONED; haproxy): Use matching chain/key in a combined PEM, built via a root-only temporary file and rename; separate key loading is also supported.
 - renewal (REASONED; haproxy, certbot-source): Rebuild the combined PEM and reload HAProxy after successful renewal using Certbot v2.3.0 --deploy-hook or an executable in /etc/letsencrypt/renewal-hooks/deploy (if the configuration directory is /etc/letsencrypt; certbot renew only).
-- tls (REASONED; haproxy): Frontend :443 loads the PEM with ssl and ssl-min-ver TLSv1.2; :80 redirects to HTTPS with 301.
+- tls (REASONED; haproxy): Frontend :443 loads the PEM with ssl and explicit ssl-min-ver TLSv1.2 (the 3.5.0 default); :80 redirects to HTTPS with 301.
 - ciphers (REASONED; haproxy, docs): ssl-default-bind-ciphers governs TLS 1.2 and -ciphersuites TLS 1.3; Mozilla is policy guidance, not HAProxy syntax authority.
-- privileges (REASONED; haproxy): Preserve service hardening; root-started workers drop to haproxy user/group and chroot into a provisioned root-owned directory.
+- post-quantum (REASONED; haproxy): Negotiated hybrid (recommended, not required) or pure ML-KEM (approved) passes, classical is exposed, and a failed handshake or missing or unrecognized group is unverified. 3.5.0 names no hybrid group or default curves list; on bind, curves overrides ecdhe (default prime256v1). Check X25519MLKEM768 at config time, verify the handshake group, set curves explicitly, and avoid classical-only lists.
+- privileges (REASONED; haproxy): Preserve service hardening; 3.5.0 applies chroot opportunistic by default when privileged without set-dumpable (warning on root failure), so drop to haproxy user/group and set explicit chroot /var/lib/haproxy (empty, non-writable) or chroot auto.
 - timeouts (REASONED; haproxy): Set connect 5s, client/server 30s and http-request 10s timeouts.
 - hsts (REASONED; haproxy, hsts): http-after-response (HAProxy 2.2+) covers generated 401/413 responses that http-response misses; includeSubDomains requires HTTPS on every affected subdomain.
 - backend (REASONED; haproxy): Example backend is plaintext 127.0.0.1:3000 with health checks. Guide advice: keep it private.
@@ -465,10 +475,10 @@ Claims (full source mapping in the JSON block below):
 - body-guard (REASONED; haproxy): No single request-body-size directive: req.body_size reads advertised Content-Length; deny_status 413 rejects values above 10485760 without buffering.
 - body-buffering (REASONED; haproxy): Guide advice: do not add http-buffer-request for this guard. It waits for a complete body or full request buffer.
 - chunked (REASONED; haproxy): Chunked req.body_size reflects available data, so this unbuffered guard does not meaningfully bound chunked uploads. Guide advice: enforce the real limit in the app.
-- rate-limit (REASONED; haproxy): A frontend stick-table type ipv6 (IPv4 sources map to IPv6) storing http_req_rate(10s), http-request track-sc0 src and deny_status 429 when sc_http_req_rate(0) exceeds 100 limit each client address; every started request counts, valid or not. The threshold is guide advice to tune; expire 30s drops idle entries.
+- rate-limit (REASONED; haproxy): A frontend stick-table type ipv6 (IPv4 sources map to IPv6; avoid legacy type ip in favor of ipv4 or ipv6) storing http_req_rate(10s), track-sc0 src and deny_status 429 above 100 limit each client; every started request counts. Tune the threshold; expire 30s drops idle entries.
 - rate-limit-proxy (REASONED; haproxy): src is the TCP-level source, not a client behind a proxy, so behind a CDN or proxy all clients share one key; http-request set-src can take the address from the header that proxy sets. Applying it only to connections from that proxy is this guide's assessment.
 - stats-default (REASONED; haproxy, docs): Stats is disabled until configured and enabling it adds no authentication. Guide advice: inventory every loaded config.
-- stats-admin (REASONED; haproxy, docs): stats admin permits backend enable/disable/drain; omit it for monitoring and keep any admin page private.
+- stats-admin (REASONED; haproxy, docs): stats admin can enable or disable individual servers. Its POST requests remain prone to CSRF despite checking Origin against Host and falling back to Referer if Origin is absent. Omit it for monitoring, keep it off public interfaces and restrict access.
 - stats-auth (REASONED; haproxy, docs): Bind the example stats listener to TLS 127.0.0.1:8404 at /stats and use hashed-userlist auth instead of cleartext stats auth.
 - runtime-default (REASONED; haproxy): Runtime API is not enabled by default; default command level is operator, and level admin grants authority rather than authentication.
 - runtime-isolation (REASONED; haproxy): Keep /run/haproxy/admin.sock a root-owned mode-600 Unix socket; HTTP stats auth does not protect an exposed runtime TCP socket.
@@ -476,33 +486,50 @@ Claims (full source mapping in the JSON block below):
 - verify-redirect (REASONED; haproxy): HTTP must return 301 with an HTTPS Location; transport/TLS/DNS errors are inconclusive.
 - verify-auth (REASONED; haproxy): On one protected resource, absent and wrong credentials yield 401 while valid credentials reach the expected app response; credentials travel via stdin.
 - verify-size (REASONED; haproxy): With valid credentials, 1M succeeds and 11M returns 413; remove only the deny rule in isolation to attribute refusal. These Content-Length probes do not test chunked bodies.
-- verify-rate (REASONED; haproxy): Repeat an unauthenticated request past the limit from one test client: without the rule every answer stays 401; with it, answers turn 429 and show table web lists the client's entry with its http_req_rate. A 429 with no such entry is not attributed to this rule.
+- verify-rate (REASONED; haproxy): Repeat an unauthenticated request past the limit from one test client: without the section 3 example every answer stays 401; with it, answers turn 429 and show table web, checked promptly since entries expire, lists the client's entry with its http_req_rate. A 429 with no matching entry is inconclusive.
 - verify-backend (REASONED; haproxy): Inventory all listeners: backend 3000 must be loopback-only even if frontend checks pass, and the runtime endpoint must not be TCP.
 - verify-stats (REASONED; haproxy, docs): Probe the 8404 stats listener itself via loopback with the certificate hostname: no credentials refused, valid credentials return statistics.
 - verify-mtls (REASONED; haproxy): With verify required, no/untrusted client certificates must fail TLS and trusted ones pass; readable cert/key controls avoid local errors, and Basic may still return 401.
 - verify-runtime (REASONED; haproxy): Check root/root mode 600 and root show info success versus nobody permission denial; reported admin command level is not proof of access control.
-- pqc-kex (REASONED; haproxy35): HAProxy 3.5.0 sets TLS groups with curves or ssl-default-bind-curves as a colon-delimited list and names no hybrid ML-KEM group in its manual, so confirm build support for X25519MLKEM768 and avoid classical-only lists.
 
 ````json
 {
   "schema": 1,
-  "checked": "2026-10-05",
+  "checked": "2026-12-03",
   "documentation_checked": "2026-09",
-  "body_sha256": "38e476879e49d9933f637238fb08f55885346279e53329fe7460ded0d789a299",
+  "body_sha256": "c850b32d91a27fa105e90c954b99a35e52cb4f41ab035da668dc21f0d7f4498a",
   "components": {
     "haproxy": {
       "name": "HAProxy",
-      "basis": "3.0",
+      "basis": "3.5.0",
       "sources": {
-        "s5792e6ff4990": "https://docs.haproxy.org/3.0/configuration.html",
-        "s9c32621d6493": "https://docs.haproxy.org/3.0/management.html"
+        "sf1df5329f055": "https://docs.haproxy.org/3.5/configuration.html",
+        "sad61a0c3bb1c": "https://docs.haproxy.org/3.5/management.html",
+        "s3b03953e76ea": "https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L2370-L2394",
+        "s2a6f392f8c59": "https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L3640-L3681",
+        "s6116563a9cfb": "https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L3698-L3703",
+        "s76a50eecb14a": "https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L3771-L3776",
+        "s69e537cd810b": "https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L4306-L4328",
+        "sb3710877091c": "https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L10568-L10598",
+        "sdf0291d77e10": "https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L13808-L13866",
+        "s17414af932d1": "https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L16650-L16675",
+        "s4bd0937d3314": "https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L17813-L17838",
+        "s55f23394de5c": "https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L18466-L18553",
+        "s6a833a356100": "https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L18714-L18720",
+        "s7bb5fbbc8a40": "https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L18735-L18738",
+        "s4a97c0e2d6b3": "https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L19234-L19238",
+        "s3d8ea23c1e33": "https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L19953-L19960",
+        "s63665034c0bd": "https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L27296-L27315",
+        "sb0d8167948d9": "https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L29546-L29549",
+        "s235db1b49db9": "https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L33455-L33530",
+        "s4d9aab477241": "https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L33815-L33823"
       }
     },
     "hsts": {
       "name": "HAProxy http-after-response minimum",
       "basis": "2.2+",
       "sources": {
-        "s5792e6ff4990": "https://docs.haproxy.org/3.0/configuration.html"
+        "sf1df5329f055": "https://docs.haproxy.org/3.5/configuration.html"
       }
     },
     "docs": {
@@ -535,51 +562,43 @@ Claims (full source mapping in the JSON block below):
       "sources": {
         "sdcac732541da": "https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/policies/mfa-requirements.mdx#L35-L81"
       }
-    },
-    "haproxy35": {
-      "name": "HAProxy 3.5 configuration manual",
-      "basis": "v3.5.0",
-      "sources": {
-        "s6a833a356100": "https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L18714-L18720",
-        "s6116563a9cfb": "https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L3698-L3703"
-      }
     }
   },
   "claims": {
-    "scope": {"text": "Examples target a maintained HAProxy 3.0 installation and treat frontend, stats, runtime API and direct backend as separate surfaces.", "components": ["haproxy", "docs"], "sources": ["haproxy:s5792e6ff4990", "haproxy:s9c32621d6493", "docs:s2be90eb936bd"], "status": "REASONED"},
-    "pem": {"text": "Use matching chain/key in a combined PEM, built via a root-only temporary file and rename; separate key loading is also supported.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED"},
-    "renewal": {"text": "Rebuild the combined PEM and reload HAProxy after successful renewal using Certbot v2.3.0 --deploy-hook or an executable in /etc/letsencrypt/renewal-hooks/deploy (if the configuration directory is /etc/letsencrypt; certbot renew only).", "components": ["haproxy", "certbot-source"], "sources": ["haproxy:s5792e6ff4990", "haproxy:s9c32621d6493", "certbot-source:sd39028a759a7"], "status": "REASONED"},
-    "tls": {"text": "Frontend :443 loads the PEM with ssl and ssl-min-ver TLSv1.2; :80 redirects to HTTPS with 301.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED"},
-    "ciphers": {"text": "ssl-default-bind-ciphers governs TLS 1.2 and -ciphersuites TLS 1.3; Mozilla is policy guidance, not HAProxy syntax authority.", "components": ["haproxy", "docs"], "sources": ["haproxy:s5792e6ff4990", "docs:s529b0eabe2ed"], "status": "REASONED"},
-    "privileges": {"text": "Preserve service hardening; root-started workers drop to haproxy user/group and chroot into a provisioned root-owned directory.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED"},
-    "timeouts": {"text": "Set connect 5s, client/server 30s and http-request 10s timeouts.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED"},
-    "hsts": {"text": "http-after-response (HAProxy 2.2+) covers generated 401/413 responses that http-response misses; includeSubDomains requires HTTPS on every affected subdomain.", "components": ["haproxy", "hsts"], "sources": ["haproxy:s5792e6ff4990", "hsts:s5792e6ff4990"], "status": "REASONED"},
-    "backend": {"text": "Example backend is plaintext 127.0.0.1:3000 with health checks. Guide advice: keep it private.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED"},
-    "remote-backend": {"text": "Remote TLS backends require certificate verification, a trusted CA and verifyhost matching the backend name.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED"},
-    "basic": {"text": "Use a crypt(3)-hashed userlist and http_auth condition; $6$ works on glibc Linux, while insecure-password stores plaintext.", "components": ["haproxy", "openssl-cli"], "sources": ["haproxy:s5792e6ff4990", "openssl-cli:s3b2ccc45875a"], "status": "REASONED"},
-    "mtls": {"text": "For machine access, bind verify required with ca-file requires trusted client certificates.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED"},
+    "scope": {"text": "Examples target HAProxy 3.5.0 (2026-12-02, newest stable; newest is not the same as safe: 3.5.0 is a new .0 release, 3.4 LTS is at 3.4.9, check advisories for your exact version) and treat frontend, stats, runtime API and direct backend as separate surfaces.", "components": ["haproxy", "docs"], "sources": ["haproxy:sf1df5329f055", "haproxy:sad61a0c3bb1c", "docs:s2be90eb936bd"], "status": "REASONED"},
+    "pem": {"text": "Use matching chain/key in a combined PEM, built via a root-only temporary file and rename; separate key loading is also supported.", "components": ["haproxy"], "sources": ["haproxy:sf1df5329f055", "haproxy:s55f23394de5c"], "status": "REASONED"},
+    "renewal": {"text": "Rebuild the combined PEM and reload HAProxy after successful renewal using Certbot v2.3.0 --deploy-hook or an executable in /etc/letsencrypt/renewal-hooks/deploy (if the configuration directory is /etc/letsencrypt; certbot renew only).", "components": ["haproxy", "certbot-source"], "sources": ["haproxy:sf1df5329f055", "haproxy:sad61a0c3bb1c", "certbot-source:sd39028a759a7"], "status": "REASONED"},
+    "tls": {"text": "Frontend :443 loads the PEM with ssl and explicit ssl-min-ver TLSv1.2 (the 3.5.0 default); :80 redirects to HTTPS with 301.", "components": ["haproxy"], "sources": ["haproxy:sf1df5329f055", "haproxy:s55f23394de5c", "haproxy:s4a97c0e2d6b3"], "status": "REASONED"},
+    "ciphers": {"text": "ssl-default-bind-ciphers governs TLS 1.2 and -ciphersuites TLS 1.3; Mozilla is policy guidance, not HAProxy syntax authority.", "components": ["haproxy", "docs"], "sources": ["haproxy:sf1df5329f055", "haproxy:s2a6f392f8c59", "docs:s529b0eabe2ed"], "status": "REASONED"},
+    "post-quantum": {"text": "Negotiated hybrid (recommended, not required) or pure ML-KEM (approved) passes, classical is exposed, and a failed handshake or missing or unrecognized group is unverified. 3.5.0 names no hybrid group or default curves list; on bind, curves overrides ecdhe (default prime256v1). Check X25519MLKEM768 at config time, verify the handshake group, set curves explicitly, and avoid classical-only lists.", "components": ["haproxy"], "sources": ["haproxy:sf1df5329f055", "haproxy:s6116563a9cfb", "haproxy:s76a50eecb14a", "haproxy:s6a833a356100", "haproxy:s7bb5fbbc8a40", "haproxy:s3d8ea23c1e33"], "status": "REASONED"},
+    "privileges": {"text": "Preserve service hardening; 3.5.0 applies chroot opportunistic by default when privileged without set-dumpable (warning on root failure), so drop to haproxy user/group and set explicit chroot /var/lib/haproxy (empty, non-writable) or chroot auto.", "components": ["haproxy"], "sources": ["haproxy:sf1df5329f055", "haproxy:s3b03953e76ea"], "status": "REASONED"},
+    "timeouts": {"text": "Set connect 5s, client/server 30s and http-request 10s timeouts.", "components": ["haproxy"], "sources": ["haproxy:sf1df5329f055"], "status": "REASONED"},
+    "hsts": {"text": "http-after-response (HAProxy 2.2+) covers generated 401/413 responses that http-response misses; includeSubDomains requires HTTPS on every affected subdomain.", "components": ["haproxy", "hsts"], "sources": ["haproxy:sf1df5329f055", "hsts:sf1df5329f055"], "status": "REASONED"},
+    "backend": {"text": "Example backend is plaintext 127.0.0.1:3000 with health checks. Guide advice: keep it private.", "components": ["haproxy"], "sources": ["haproxy:sf1df5329f055"], "status": "REASONED"},
+    "remote-backend": {"text": "Remote TLS backends require certificate verification, a trusted CA and verifyhost matching the backend name.", "components": ["haproxy"], "sources": ["haproxy:sf1df5329f055"], "status": "REASONED"},
+    "basic": {"text": "Use a crypt(3)-hashed userlist and http_auth condition; $6$ works on glibc Linux, while insecure-password stores plaintext.", "components": ["haproxy", "openssl-cli"], "sources": ["haproxy:sf1df5329f055", "openssl-cli:s3b2ccc45875a"], "status": "REASONED"},
+    "mtls": {"text": "For machine access, bind verify required with ca-file requires trusted client certificates.", "components": ["haproxy"], "sources": ["haproxy:sf1df5329f055"], "status": "REASONED"},
     "mfa": {"text": "Basic is single-factor; Authelia uses its HAProxy Lua integration, or front the site with Cloudflare Access and require MFA in its governing Access setting (policy over application over organization).", "components": ["docs", "cloudflare-source"], "sources": ["docs:s192d42dd9feb", "cloudflare-source:sdcac732541da"], "status": "REASONED"},
-    "maxconn": {"text": "Global maxconn 4096 caps per-process concurrent connections; frontend maxconn 2000 caps that frontend.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED"},
-    "body-guard": {"text": "No single request-body-size directive: req.body_size reads advertised Content-Length; deny_status 413 rejects values above 10485760 without buffering.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED"},
-    "body-buffering": {"text": "Guide advice: do not add http-buffer-request for this guard. It waits for a complete body or full request buffer.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED"},
-    "chunked": {"text": "Chunked req.body_size reflects available data, so this unbuffered guard does not meaningfully bound chunked uploads. Guide advice: enforce the real limit in the app.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED"},
-    "rate-limit": {"text": "A frontend stick-table type ipv6 (IPv4 sources map to IPv6) storing http_req_rate(10s), http-request track-sc0 src and deny_status 429 when sc_http_req_rate(0) exceeds 100 limit each client address; every started request counts, valid or not. The threshold is guide advice to tune; expire 30s drops idle entries.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED"},
-    "rate-limit-proxy": {"text": "src is the TCP-level source, not a client behind a proxy, so behind a CDN or proxy all clients share one key; http-request set-src can take the address from the header that proxy sets. Applying it only to connections from that proxy is this guide's assessment.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED"},
-    "stats-default": {"text": "Stats is disabled until configured and enabling it adds no authentication. Guide advice: inventory every loaded config.", "components": ["haproxy", "docs"], "sources": ["haproxy:s5792e6ff4990", "docs:sae992a8ac3a7"], "status": "REASONED"},
-    "stats-admin": {"text": "stats admin permits backend enable/disable/drain; omit it for monitoring and keep any admin page private.", "components": ["haproxy", "docs"], "sources": ["haproxy:s5792e6ff4990", "docs:sae992a8ac3a7"], "status": "REASONED"},
-    "stats-auth": {"text": "Bind the example stats listener to TLS 127.0.0.1:8404 at /stats and use hashed-userlist auth instead of cleartext stats auth.", "components": ["haproxy", "docs"], "sources": ["haproxy:s5792e6ff4990", "docs:sae992a8ac3a7"], "status": "REASONED"},
-    "runtime-default": {"text": "Runtime API is not enabled by default; default command level is operator, and level admin grants authority rather than authentication.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990", "haproxy:s9c32621d6493"], "status": "REASONED"},
-    "runtime-isolation": {"text": "Keep /run/haproxy/admin.sock a root-owned mode-600 Unix socket; HTTP stats auth does not protect an exposed runtime TCP socket.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990", "haproxy:s9c32621d6493"], "status": "REASONED"},
-    "verify-config": {"text": "haproxy -c precedes reload; the guide records shell checks but no HAProxy runtime or exposed/fixed response demonstration.", "components": ["haproxy"], "sources": ["haproxy:s9c32621d6493"], "status": "REASONED", "verify": [1]},
-    "verify-redirect": {"text": "HTTP must return 301 with an HTTPS Location; transport/TLS/DNS errors are inconclusive.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED", "verify": [1]},
-    "verify-auth": {"text": "On one protected resource, absent and wrong credentials yield 401 while valid credentials reach the expected app response; credentials travel via stdin.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED", "verify": [1]},
-    "verify-size": {"text": "With valid credentials, 1M succeeds and 11M returns 413; remove only the deny rule in isolation to attribute refusal. These Content-Length probes do not test chunked bodies.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED", "verify": [1]},
-    "verify-rate": {"text": "Repeat an unauthenticated request past the limit from one test client: without the rule every answer stays 401; with it, answers turn 429 and show table web lists the client's entry with its http_req_rate. A 429 with no such entry is not attributed to this rule.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990", "haproxy:s9c32621d6493"], "status": "REASONED"},
-    "verify-backend": {"text": "Inventory all listeners: backend 3000 must be loopback-only even if frontend checks pass, and the runtime endpoint must not be TCP.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990", "haproxy:s9c32621d6493"], "status": "REASONED", "verify": [1]},
-    "verify-stats": {"text": "Probe the 8404 stats listener itself via loopback with the certificate hostname: no credentials refused, valid credentials return statistics.", "components": ["haproxy", "docs"], "sources": ["haproxy:s5792e6ff4990", "docs:sae992a8ac3a7"], "status": "REASONED", "verify": [2]},
-    "verify-mtls": {"text": "With verify required, no/untrusted client certificates must fail TLS and trusted ones pass; readable cert/key controls avoid local errors, and Basic may still return 401.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED", "verify": [3]},
-    "verify-runtime": {"text": "Check root/root mode 600 and root show info success versus nobody permission denial; reported admin command level is not proof of access control.", "components": ["haproxy"], "sources": ["haproxy:s9c32621d6493", "haproxy:s5792e6ff4990"], "status": "REASONED", "verify": [4]},
-    "pqc-kex": {"text": "HAProxy 3.5.0 sets TLS groups with curves or ssl-default-bind-curves as a colon-delimited list and names no hybrid ML-KEM group in its manual, so confirm build support for X25519MLKEM768 and avoid classical-only lists.", "components": ["haproxy35"], "sources": ["haproxy35:s6a833a356100", "haproxy35:s6116563a9cfb"], "status": "REASONED"}
+    "maxconn": {"text": "Global maxconn 4096 caps per-process concurrent connections; frontend maxconn 2000 caps that frontend.", "components": ["haproxy"], "sources": ["haproxy:sf1df5329f055", "haproxy:s69e537cd810b", "haproxy:sb3710877091c"], "status": "REASONED"},
+    "body-guard": {"text": "No single request-body-size directive: req.body_size reads advertised Content-Length; deny_status 413 rejects values above 10485760 without buffering.", "components": ["haproxy"], "sources": ["haproxy:sf1df5329f055", "haproxy:s17414af932d1", "haproxy:sb0d8167948d9"], "status": "REASONED"},
+    "body-buffering": {"text": "Guide advice: do not add http-buffer-request for this guard. It waits for a complete body or full request buffer.", "components": ["haproxy"], "sources": ["haproxy:sf1df5329f055"], "status": "REASONED"},
+    "chunked": {"text": "Chunked req.body_size reflects available data, so this unbuffered guard does not meaningfully bound chunked uploads. Guide advice: enforce the real limit in the app.", "components": ["haproxy"], "sources": ["haproxy:sf1df5329f055"], "status": "REASONED"},
+    "rate-limit": {"text": "A frontend stick-table type ipv6 (IPv4 sources map to IPv6; avoid legacy type ip in favor of ipv4 or ipv6) storing http_req_rate(10s), track-sc0 src and deny_status 429 above 100 limit each client; every started request counts. Tune the threshold; expire 30s drops idle entries.", "components": ["haproxy"], "sources": ["haproxy:sf1df5329f055", "haproxy:s235db1b49db9", "haproxy:s4d9aab477241", "haproxy:s63665034c0bd", "haproxy:s17414af932d1"], "status": "REASONED"},
+    "rate-limit-proxy": {"text": "src is the TCP-level source, not a client behind a proxy, so behind a CDN or proxy all clients share one key; http-request set-src can take the address from the header that proxy sets. Applying it only to connections from that proxy is this guide's assessment.", "components": ["haproxy"], "sources": ["haproxy:sf1df5329f055", "haproxy:s63665034c0bd", "haproxy:s4bd0937d3314"], "status": "REASONED"},
+    "stats-default": {"text": "Stats is disabled until configured and enabling it adds no authentication. Guide advice: inventory every loaded config.", "components": ["haproxy", "docs"], "sources": ["haproxy:sf1df5329f055", "docs:sae992a8ac3a7"], "status": "REASONED"},
+    "stats-admin": {"text": "stats admin can enable or disable individual servers. Its POST requests remain prone to CSRF despite checking Origin against Host and falling back to Referer if Origin is absent. Omit it for monitoring, keep it off public interfaces and restrict access.", "components": ["haproxy", "docs"], "sources": ["haproxy:sf1df5329f055", "haproxy:sdf0291d77e10", "docs:sae992a8ac3a7"], "status": "REASONED"},
+    "stats-auth": {"text": "Bind the example stats listener to TLS 127.0.0.1:8404 at /stats and use hashed-userlist auth instead of cleartext stats auth.", "components": ["haproxy", "docs"], "sources": ["haproxy:sf1df5329f055", "docs:sae992a8ac3a7"], "status": "REASONED"},
+    "runtime-default": {"text": "Runtime API is not enabled by default; default command level is operator, and level admin grants authority rather than authentication.", "components": ["haproxy"], "sources": ["haproxy:sf1df5329f055", "haproxy:sad61a0c3bb1c"], "status": "REASONED"},
+    "runtime-isolation": {"text": "Keep /run/haproxy/admin.sock a root-owned mode-600 Unix socket; HTTP stats auth does not protect an exposed runtime TCP socket.", "components": ["haproxy"], "sources": ["haproxy:sf1df5329f055", "haproxy:sad61a0c3bb1c"], "status": "REASONED"},
+    "verify-config": {"text": "haproxy -c precedes reload; the guide records shell checks but no HAProxy runtime or exposed/fixed response demonstration.", "components": ["haproxy"], "sources": ["haproxy:sad61a0c3bb1c"], "status": "REASONED", "verify": [1]},
+    "verify-redirect": {"text": "HTTP must return 301 with an HTTPS Location; transport/TLS/DNS errors are inconclusive.", "components": ["haproxy"], "sources": ["haproxy:sf1df5329f055"], "status": "REASONED", "verify": [1]},
+    "verify-auth": {"text": "On one protected resource, absent and wrong credentials yield 401 while valid credentials reach the expected app response; credentials travel via stdin.", "components": ["haproxy"], "sources": ["haproxy:sf1df5329f055"], "status": "REASONED", "verify": [1]},
+    "verify-size": {"text": "With valid credentials, 1M succeeds and 11M returns 413; remove only the deny rule in isolation to attribute refusal. These Content-Length probes do not test chunked bodies.", "components": ["haproxy"], "sources": ["haproxy:sf1df5329f055"], "status": "REASONED", "verify": [1]},
+    "verify-rate": {"text": "Repeat an unauthenticated request past the limit from one test client: without the section 3 example every answer stays 401; with it, answers turn 429 and show table web, checked promptly since entries expire, lists the client's entry with its http_req_rate. A 429 with no matching entry is inconclusive.", "components": ["haproxy"], "sources": ["haproxy:sf1df5329f055", "haproxy:sad61a0c3bb1c"], "status": "REASONED"},
+    "verify-backend": {"text": "Inventory all listeners: backend 3000 must be loopback-only even if frontend checks pass, and the runtime endpoint must not be TCP.", "components": ["haproxy"], "sources": ["haproxy:sf1df5329f055", "haproxy:sad61a0c3bb1c"], "status": "REASONED", "verify": [1]},
+    "verify-stats": {"text": "Probe the 8404 stats listener itself via loopback with the certificate hostname: no credentials refused, valid credentials return statistics.", "components": ["haproxy", "docs"], "sources": ["haproxy:sf1df5329f055", "docs:sae992a8ac3a7"], "status": "REASONED", "verify": [2]},
+    "verify-mtls": {"text": "With verify required, no/untrusted client certificates must fail TLS and trusted ones pass; readable cert/key controls avoid local errors, and Basic may still return 401.", "components": ["haproxy"], "sources": ["haproxy:sf1df5329f055"], "status": "REASONED", "verify": [3]},
+    "verify-runtime": {"text": "Check root/root mode 600 and root show info success versus nobody permission denial; reported admin command level is not proof of access control.", "components": ["haproxy"], "sources": ["haproxy:sad61a0c3bb1c", "haproxy:sf1df5329f055"], "status": "REASONED", "verify": [4]}
   }
 }
 ````
