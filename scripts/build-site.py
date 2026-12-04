@@ -797,8 +797,10 @@ class Builder:
         return f'<div class="wide"><div class="figures">{figs}</div></div>'
 
     def copyblock(self, pid, text, name=None):
-        # name, where given, tells several Copy buttons apart by their accessible names.
-        label = f' aria-label="{attr("Copy: " + name)}"' if name else ""
+        # name, where given, tells several Copy buttons apart by their accessible names: the
+        # button's own text (Copy, or Copied while copy.js shows that) and then the caption the
+        # caller puts before the block with the id {pid}-label, so the name follows the text.
+        label = f' id="{pid}-button" aria-labelledby="{pid}-button {pid}-label"' if name else ""
         return (f'<pre id="{pid}" class="hascopy"><button class="copy" type="button" '
                 f'data-copy="{pid}"{label} hidden>Copy</button>{esc(text)}</pre>')
 
@@ -876,7 +878,8 @@ class Builder:
         # 1 copy block per README block, so that each Copy button copies 1 route in 1 form.
         for key, _, _ in INSTALL_FENCES:
             body += [f'<p>{self.inline(inst[key]["text"])}</p>',
-                     f'<p class="lbl blk">{esc(INSTALL_LABELS[key])}</p>',
+                     f'<p class="lbl blk" id="{install_id(key)}-label">'
+                     f'{esc(INSTALL_LABELS[key])}</p>',
                      self.copyblock(install_id(key), self.install[key], INSTALL_LABELS[key])]
         body += [f'<p>{self.inline(inst["copy"]["text"])}</p>',
                  f'<p>{self.inline(inst["always"]["text"])}</p>', self.next_block(a["next"])]
@@ -914,7 +917,8 @@ class Builder:
             out = []
             for key in keys:
                 out += [f'<p>{self.inline(p[key]["text"])}</p>',
-                        f'<p class="lbl blk">{esc(INSTALL_LABELS[key])}</p>',
+                        f'<p class="lbl blk" id="{install_id(key)}-label">'
+                        f'{esc(INSTALL_LABELS[key])}</p>',
                         self.copyblock(install_id(key), self.install[key], INSTALL_LABELS[key])]
             return out
 

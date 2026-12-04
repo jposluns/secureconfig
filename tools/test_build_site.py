@@ -101,6 +101,7 @@ import html
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -789,6 +790,11 @@ def main():
     keys = [key for key, _, _ in build_site.INSTALL_FENCES]
     pids = {key: build_site.install_id(key) for key in keys}
     copy_names = build_site.INSTALL_LABELS
+
+    def install_block(built, key, text):
+        # The route's caption, whose id the Copy button's aria-labelledby names, then its block.
+        return (f'<p class="lbl blk" id="{pids[key]}-label">{build_site.esc(copy_names[key])}'
+                f'</p>\n' + built.copyblock(pids[key], text, copy_names[key]))
     if len(keys) != 4 or sorted(builder.install) != sorted(keys):
         failures.append(f"the build reads the install blocks {sorted(builder.install)!r}, where "
                         f"the page needs exactly 4, 1 route in 1 form each")
@@ -796,11 +802,23 @@ def main():
         if "commands" in install[key]:
             failures.append(f"site-src/content.json for_ai.install.{key} carries commands; they "
                             f"come from README.md only")
-        if for_ai.count(builder.copyblock(pid, builder.install[key], copy_names[key])) != 1:
+        if for_ai.count(install_block(builder, key, builder.install[key])) != 1:
             failures.append(f"for-ai/index.html does not carry the {key} install commands once "
                             f"in the copy block {pid}")
         if builder.install[key].count("marketplace add ") != 1:
             failures.append(f"for-ai/index.html: the copy block {pid} does not hold exactly 1 route")
+    # Each Copy button's accessible name comes from aria-labelledby, so every id it names exists
+    # exactly once on its page; the name then follows the Copied text copy.js shows.
+    for name in ("for-ai/index.html", "install/index.html"):
+        refs = re.findall(r'aria-labelledby="([^"]*)"', pages[name])
+        if not refs:
+            failures.append(f"{name} carries no aria-labelledby")
+        for ref in refs:
+            for ident in ref.split():
+                found = len(re.findall(rf'\sid="{re.escape(ident)}"', pages[name]))
+                if found != 1:
+                    failures.append(f"{name}: aria-labelledby names the id {ident!r}, which the "
+                                    f"page carries {found} times, not once")
     copies = for_ai.count('<pre id="install-')
     if copies != 4:
         failures.append(f"for-ai/index.html carries {copies} install copy blocks, not 4")
@@ -810,8 +828,7 @@ def main():
     # the shared catalogue first, then this repository's, in a session, then both in a shell.
     human = pages["install/index.html"]
     human_keys = ("shared_session", "project_session", "shared_shell", "project_shell")
-    human_blocks = [builder.copyblock(pids[key], builder.install[key], copy_names[key])
-                    for key in human_keys]
+    human_blocks = [install_block(builder, key, builder.install[key]) for key in human_keys]
     if (human.count('<pre id="install-') != 4
             or any(human.count(blk) != 1 for blk in human_blocks)):
         failures.append("install/index.html does not carry each README install copy block "
@@ -999,10 +1016,10 @@ def main():
             for name, page in (("for-ai/index.html", built.for_ai()),
                                ("install/index.html", built.install_page())):
                 if (built.install[key] != want
-                        or page.count(built.copyblock(pids[key], want, copy_names[key])) != 1):
+                        or page.count(install_block(built, key, want)) != 1):
                     failures.append(f"install source, {desc}: {name} does not carry the README's "
                                     f"{key} block {want!r} once, in its copy block")
-                if built.copyblock(pids[key], builder.install[key], copy_names[key]) in page:
+                if install_block(built, key, builder.install[key]) in page:
                     failures.append(f"install source, {desc}: {name} still carries the {key} "
                                     f"commands the README no longer shows")
 
