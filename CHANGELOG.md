@@ -25,7 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-04
 
-- Re-pins `nginx.md` to `release-1.31.10`, updates twelve moved or changed ranges and the tree link, rekeys fourteen `nginx-source` IDs, and adds five `ssl_ecdh_curve` citations. Qualifies `add_header` inheritance with `add_header_inherit` (`on`, `off`, `merge`) and updates the `ssl_verify_client` check for `ssl_trusted_certificate`. Recommends hybrid key exchange via `post-quantum.md`, documents `ssl_ecdh_curve` `auto`, updates advisory notes and sets a CVE-2026-97629 floor for ticket rotation (#1577)
+- Re-pins `nginx.md` to `release-1.31.10`, updates twelve moved or changed ranges and the tree link, rekeys fourteen `nginx-source` IDs, and adds three `ssl_ecdh_curve` citations. Qualifies `add_header` inheritance with `add_header_inherit` (`on`, `off`, `merge`) and updates the `ssl_verify_client` check for `ssl_trusted_certificate`. Says hybrid key exchange is recommended, not required, updates advisory notes and sets a CVE-2026-97629 floor for ticket rotation (#1577)
 
 ## 2026-12-03
 
