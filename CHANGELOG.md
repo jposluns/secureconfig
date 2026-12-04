@@ -25,7 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-04
 
-- host.md re-pins its OpenSSH citations from V_9_9_P2 to V_10_6_P2, moving four line ranges and rekeying source IDs; the 8.1 and 8.2 `Include` citations stay. It adds a post-quantum key exchange paragraph and tells readers on PAM-disabled builds to run 10.6p2 or later. Its two SSH login checks now pass `-o ControlPath=none` so they cannot reuse an open session (#1576)
+- host.md re-pins its OpenSSH citations from V_9_9_P2 to V_10_6_P2, moving four line ranges and rekeying source IDs; the 8.1 and 8.2 `Include` citations stay. It rewrites the post-quantum key exchange note and tells readers on PAM-disabled builds to run 10.6p2 or later. Its two SSH login checks now pass `-o ControlPath=none` so they cannot reuse an open session (#1576)
 
 ## 2026-12-03
 
