@@ -19,6 +19,7 @@
 - [cloudflare](https://raw.githubusercontent.com/jposluns/secureconfig/main/cloudflare.md): Cloudflare Tunnel and Zero Trust Access, no open inbound ports
 - [tailscale](https://raw.githubusercontent.com/jposluns/secureconfig/main/tailscale.md): tailscale serve (tailnet-only) and funnel (public), automatic TLS
 - [tunnels](https://raw.githubusercontent.com/jposluns/secureconfig/main/tunnels.md): frp, WireGuard, and ssh -R, self-hosted tunnels when there is no public IP
+- [wireguard](https://raw.githubusercontent.com/jposluns/secureconfig/main/wireguard.md): self-hosted WireGuard, private key files, scoped AllowedIPs, one UDP port, preshared keys for post-quantum resistance
 
 ## Identity, authentication, and secrets
 

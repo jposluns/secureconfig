@@ -103,3 +103,4 @@ forgejo.md
 gitlab.md
 nextcloud.md
 post-quantum.md
+wireguard.md

@@ -23,6 +23,11 @@ Each new or changed bullet has at most 3 sentences of at most 25 words each, as
 `VERSION` holds. Older bullets are rewritten to that rule in batches. The detail a rewrite
 drops is not archived; it stays in git history and pull request bodies.
 
+## 2026-12-04
+
+- Adds wireguard.md for self-hosted WireGuard: private key files, one key pair per peer, scoped `AllowedIPs`, one UDP `ListenPort` and a preshared key per peer. Its post-quantum section quotes wg(8), the WireGuard list post and website, and Linux v7.3.7 `noise.c`. Its REASONED Verify steps cite `show.c` and check peer state with key values masked (#1580)
+- tunnels.md and tailscale.md each gain one line pointing to wireguard.md, and exposure-index.md cites wireguard.md on 51820/UDP, with digests rebound. The new guide is wired into README.md, site/llms.txt, scripts/build-llms-full.sh, .aiqt/gensrc.json, tools/version_basis_guides.txt, tools/guide_quality.tsv and export/public-allowlist.txt (#1580)
+
 ## 2026-12-03
 
 - Adds post-quantum.md, on turning on and confirming post-quantum key exchange for OpenSSL, Go, nginx, HAProxy, Caddy, Traefik, OpenSSH and cloudflared, with hybrid key exchange recommended. Signatures and certificates are inventory only, its Verify steps are REASONED, and cloudflared's connector-to-edge group stays unverified (#1571)
