@@ -23,6 +23,10 @@ Each new or changed bullet has at most 3 sentences of at most 25 words each, as
 `VERSION` holds. Older bullets are rewritten to that rule in batches. The detail a rewrite
 drops is not archived; it stays in git history and pull request bodies.
 
+## 2026-12-04
+
+- host.md re-pins its OpenSSH citations from V_9_9_P2 to V_10_6_P2, moving four line ranges and rekeying source IDs; the 8.1 and 8.2 `Include` citations stay. It adds a post-quantum key exchange paragraph and tells readers on PAM-disabled builds to run 10.6p2 or later. Its two SSH login checks now pass `-o ControlPath=none` so they cannot reuse an open session (#1576)
+
 ## 2026-12-03
 
 - Adds post-quantum.md, on turning on and confirming post-quantum key exchange for OpenSSL, Go, nginx, HAProxy, Caddy, Traefik, OpenSSH and cloudflared, with hybrid key exchange recommended. Signatures and certificates are inventory only, its Verify steps are REASONED, and cloudflared's connector-to-edge group stays unverified (#1571)

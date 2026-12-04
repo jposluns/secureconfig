@@ -38,7 +38,7 @@ haproxy.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	38e476879e49d9933f637238fb08f55885346279e
 headers.md	X	P	?	?	?	P	?	?	?	?	?	SOLID	2c379502ae9648b7672c989a3f0ba8fac03d13ada958d151d40f2d572ee54280	2026-11-10	tool	current
 headless-browser-services.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	c46a6f5e83b66f23c9e86aa59c64073fd81b73065731b4b643fb0fa4ba886c85	2026-11-10	tool	current
 headless-cms-instant-api.md	C	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	07aa858c7682b198c268eae66c318ab244e33aa2543f5612c35988c5a31bd598	2026-11-10	tool	current
-host.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	8778db415efb03d892b823485780c2ace19da4cc5dbde491c71d37c9a0397469	2026-11-10	tool	current
+host.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	0a110de4b1b077d4b0e76d66f73bbbed7287aa12a9322ead58e071fd1891d134	2026-11-10	tool	current
 identity-providers.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	ea82a301fe879fd4b0e46aaebfd95e57557d801853c551189f4ea3d471467f9c	2026-11-10	tool	current
 image-gen-uis.md	C	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	952c51f8a16466686209a59cd8a4227005468eaf4b3199c3dbf1f700a9437a2e	2026-11-10	tool	current
 java.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	b3f0eca42cb7dfcb6406c5901435984467cc4e276efc0cf0251df36d66a9d927	2026-11-10	tool	current
