@@ -27,6 +27,8 @@ drops is not archived; it stays in git history and pull request bodies.
 
 - Adds wireguard.md for self-hosted WireGuard: private key files, one key pair per peer, scoped `AllowedIPs`, one UDP `ListenPort` and a preshared key per peer. Its post-quantum section quotes wg(8), the WireGuard list post and website, and Linux v7.3.7 `noise.c`. Its REASONED Verify steps cite `show.c` and check peer state with key values masked (#1580)
 - tunnels.md and tailscale.md each gain one line pointing to wireguard.md, and exposure-index.md cites wireguard.md on 51820/UDP, with digests rebound. The new guide is wired into README.md, site/llms.txt, scripts/build-llms-full.sh, .aiqt/gensrc.json, tools/version_basis_guides.txt, tools/guide_quality.tsv and export/public-allowlist.txt (#1580)
+- wireguard.md's AllowedIPs check now flags any entry wider than one address, and its preshared-key check treats an unrecognised row as inconclusive. Step 4 refuses an empty preshared-key file, which wg(8) says removes the key (#1580)
+- wireguard.md's port check treats malformed output as inconclusive, and step 2 says which key files must exist first. tunnels.md's WireGuard read now masks keys explicitly with `WG_HIDE_KEYS=always`, and its digest is rebound (#1580)
 
 ## 2026-12-03
 

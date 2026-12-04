@@ -3285,7 +3285,7 @@ REASONED: following block; the WireGuard, UDP listener and firewall reads follow
 (                         # a subshell, so the exit below ends only this step
   set +e                  # errexit off here, so a failed read is reported below instead of ending the step
   set -- 0                # this step's status: 3 (a read failed) outranks 2 (ss is not installed), which outranks 0, because you judge what it prints
-  sudo wg show wg0          # needs privilege; shows the listen-port (51820) + per-peer state, and a recent 'latest handshake' is the liveness signal. wg show reports CONFIGURATION, so also confirm the interface is running:
+  sudo env WG_HIDE_KEYS=always WG_COLOR_MODE=never wg show wg0   # needs privilege; keys print as (hidden); shows the listen-port (51820) + per-peer state, and a recent 'latest handshake' is the liveness signal. wg show reports CONFIGURATION, so also confirm the interface is running:
   case "$?" in 0) ;; *) echo "sudo wg show wg0 failed; inconclusive"; set -- 3 ;; esac
   ip link show wg0          # expect the UP flag in the <...> flags; a WireGuard interface usually shows operational 'state UNKNOWN', which is fine. wg show reporting a port while the interface is administratively down is why this check exists
   case "$?" in 0) ;; *) echo "ip link show wg0 failed; inconclusive"; set -- 3 ;; esac
@@ -3516,7 +3516,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-05",
   "documentation_checked": "2026-09",
-  "body_sha256": "023420c11a0b7faca5692c94a9876208701bd92ec848a3496dc2e8fc334c92f8",
+  "body_sha256": "1a6c2562e9399eb5e4a78413fece41334e14063727f112211831501bedd7230e",
   "components": {
     "frps": {
       "name": "frps source",
@@ -3748,9 +3748,9 @@ Keep keys in files and pass file paths, never key strings: wg(8) says the `priva
 
 `wg set` adds, changes and removes a peer by its public key (`peer <base64-public-key> [remove]`). Give each device its own key pair, so that a lost or retired device is removed with one command without touching any other peer, and never copy one private key onto two machines (this guide's advice).
 
-Each peer's `AllowedIPs` is both its routing and its access control. wg(8) defines it as the addresses "from which incoming traffic for this peer is allowed and to which outgoing traffic for this peer is directed", and `wg-quick` "infers all routes from the list of peers' allowed IPs". On a server, give each peer only its own tunnel address, a `/32` or `/128`, and keep the catch-all `0.0.0.0/0` or `::/0` for a client whose one peer is a full-tunnel gateway, as [tunnels.md](https://github.com/jposluns/secureconfig/blob/main/tunnels.md#wireguard) also says. `AllowedIPs` checks the source address of what a peer sends; it does not limit which destinations the peer reaches through a server that forwards traffic, which is what the forward-chain rule in tunnels.md is for.
+Each peer's `AllowedIPs` is both its routing and its access control. wg(8) defines it as the addresses "from which incoming traffic for this peer is allowed and to which outgoing traffic for this peer is directed", and `wg-quick` "infers all routes from the list of peers' allowed IPs". On a server, give each peer only its own tunnel address, a `/32` or `/128`, and keep the catch-all `0.0.0.0/0` or `::/0` for a client whose one peer is a full-tunnel gateway; [tunnels.md](https://github.com/jposluns/secureconfig/blob/main/tunnels.md#wireguard) likewise keeps `0.0.0.0/0` for a genuine full-tunnel gateway only. `AllowedIPs` checks the source address of what a peer sends; it does not limit which destinations the peer reaches through a server that forwards traffic, which is what the forward-chain rule in tunnels.md is for.
 
-On a server with an existing wg0 interface, pass the private and preshared keys as files. Replace the peer public-key placeholder with the client's public key.
+On a server with an existing wg0 interface, run these commands as root after step 1 has written the server's `private.key` and step 4 has written this peer pair's `peer-a.psk` into `/etc/wireguard`; `wg set` fails on a missing key file. Pass the private and preshared keys as files, and replace the peer public-key placeholder with the client's public key. These commands change the running interface only, so if `wg-quick` manages wg0, also put this peer's `PublicKey`, `PresharedKey` and `AllowedIPs` in its configuration file, or the next restart through `wg-quick` drops them.
 
 ```bash
 wg set wg0 listen-port 51820 private-key /etc/wireguard/private.key
@@ -3769,9 +3769,11 @@ wg(8) describes the `PresharedKey` field as "Optional, and may be omitted", and 
 (
   umask 077
   set -C
-  wg genpsk > peer-a.psk
+  wg genpsk > peer-a.psk && test -s peer-a.psk
 )
 ```
+
+If that block fails, delete `peer-a.psk` and generate it again. wg(8) says that when an empty file is given to `preshared-key`, "the key is removed from the device", which leaves that peer on the classical Curve25519 exchange alone.
 
 Use one preshared key per pair of peers: both ends of a pair set the same value on their entry for each other, and no other pair shares it (this guide's advice). In the cited kernel handshake, each side mixes its own stored preshared key and the response is then decrypted with the result, so the two values must match for a handshake to complete (this guide's reading).
 
@@ -3821,7 +3823,7 @@ REASONED: following block; checks ownership and mode bits on regular files under
 )
 ```
 
-REASONED: following block; checks whether each peer reports a preshared-key entry; no WireGuard listener or tunnel is approved in the authoring environment. The cited wg(8) and `show.c` show that `WG_HIDE_KEYS=always` masks keys in pretty output. The block exits 1 if a peer lacks that entry, 0 if each peer reports it, and 3 if the read fails or there are no peers. The check verifies reported presence. Use step 4 to provision matching keys on both ends. The cited sources do not show whether a peer set to the all-zero key reports that entry. Keep `wg show wg0 preshared-keys` and `wg showconf wg0` out of verification and diagnostics shared with others. The cited `show.c` and `showconf.c` show that these forms emit keys in cleartext.
+REASONED: following block; checks whether each peer reports a preshared-key entry; no WireGuard listener or tunnel is approved in the authoring environment. The cited wg(8) and `show.c` show that `WG_HIDE_KEYS=always` masks keys in pretty output. The block exits 1 if a peer lacks that entry, 0 if each peer reports it, and 3 if the read fails, there are no peers, or a preshared-key row is unrecognised and no peer lacks the entry. The check verifies reported presence. Use step 4 to provision matching keys on both ends. The cited sources do not show whether a peer set to the all-zero key reports that entry. Do not use `wg show wg0 preshared-keys` or `wg showconf wg0` for verification or diagnostics, and let their output reach no terminal, file or log. The cited `show.c` and `showconf.c` show that these forms emit keys in cleartext.
 
 ```bash
 (
@@ -3834,8 +3836,8 @@ REASONED: following block; checks whether each peer reports a preshared-key entr
       if (peer && !hidden) { print "peer " peer ": no masked preshared-key entry"; missing = 1 }
     }
     /^peer: / { finish_peer(); peer++; hidden = 0; next }
-    /^  preshared key: [(]hidden[)]$/ { if (peer) hidden = 1 }
-    END { finish_peer(); if (!peer) exit 3; exit (missing ? 10 : 0) }
+    /^  preshared key:/ { if (peer) hidden = 1; if ($0 != "  preshared key: (hidden)") { print "peer " peer ": unrecognised preshared-key row"; odd = 1 } }
+    END { finish_peer(); if (!peer) exit 3; exit (missing ? 10 : (odd ? 3 : 0)) }
   '
   set -- "${PIPESTATUS[0]}" "${PIPESTATUS[1]}"
   [ "$1" -eq 0 ] || { echo "could not read WireGuard state; inconclusive"; exit 3; }
@@ -3847,7 +3849,7 @@ REASONED: following block; checks whether each peer reports a preshared-key entr
 )
 ```
 
-REASONED: following block; `AllowedIPs` scope, from wg(8)'s `show <interface> allowed-ips` option and its catch-all `0.0.0.0/0` and `::/0`, and from the cited `show.c`, which prints each peer's public key, a tab and its allowed addresses separated by spaces; no WireGuard listener or tunnel is approved in the authoring environment. Run it on a server whose peers are clients; on a client whose one peer is a full-tunnel gateway the catch-all is expected, so do not run it there. Exposed: a peer is listed with a catch-all and the block exits 1. Pass: at least one peer was read and none has a catch-all entry. Compare each peer's full prefix list with its intended tunnel addresses.
+REASONED: following block; `AllowedIPs` scope, from wg(8)'s `show <interface> allowed-ips` option and its catch-all `0.0.0.0/0` and `::/0`, and from the cited `show.c`, which prints each peer's public key, a tab and its allowed addresses separated by spaces; no WireGuard listener or tunnel is approved in the authoring environment. Run it on a server whose peers are clients; on a client whose one peer is a full-tunnel gateway the catch-all is expected, so do not run it there. Exposed: a peer is listed with an entry wider than one address, including a catch-all or a split such as `0.0.0.0/1` and `128.0.0.0/1`, and the block exits 1. Pass: at least one peer was read and every entry is a `/32` or `/128`; a line with no address field is inconclusive. Compare each peer's addresses with its intended tunnel address.
 
 ```bash
 (                                  # a subshell, so the exits below end only this step
@@ -3856,20 +3858,23 @@ REASONED: following block; `AllowedIPs` scope, from wg(8)'s `show <interface> al
     command -v "$tool" >/dev/null || { echo "required tool missing: $tool"; exit 2; }
   done
   sudo wg show wg0 allowed-ips | LC_ALL=C awk '
-    { for (i = 2; i <= NF; i++)
-        if ($i == "0.0.0.0/0" || $i == "::/0") { print $1 "\tcatch-all " $i; bad = 1 } }
-    END { if (!NR) exit 3; exit (bad ? 10 : 0) }'
+    NF < 2 { odd = 1; next }
+    { for (i = 2; i <= NF; i++) {
+        if ($i == "(none)") continue
+        n = split($i, p, "/")
+        if (n != 2 || (index(p[1], ":") ? p[2] != "128" : p[2] != "32")) { print $1 "\tnot a single /32 or /128: " $i; bad = 1 } } }
+    END { if (!NR) exit 3; exit (bad ? 10 : (odd ? 3 : 0)) }'
   set -- "${PIPESTATUS[0]}" "${PIPESTATUS[1]}"
   [ "$1" -eq 0 ] || { echo "could not read AllowedIPs; inconclusive"; exit 3; }
   case "$2" in
-    0) echo "pass: no listed peer has a catch-all AllowedIPs entry"; exit 0 ;;
-    10) echo "finding: review catch-all entries on the peers listed above"; exit 1 ;;
+    0) echo "pass: every listed AllowedIPs entry is a single /32 or /128 address"; exit 0 ;;
+    10) echo "finding: review AllowedIPs entries wider than one address on the peers listed above (step 2)"; exit 1 ;;
     *) echo "no peers listed or output could not be checked; inconclusive"; exit 3 ;;
   esac
 )
 ```
 
-REASONED: following block; the listening port, from wg(8)'s `show <interface> listen-port` option and its rule that an unset `ListenPort` is "chosen randomly", and from the cited `show.c`, which prints the port as a number; no WireGuard listener or tunnel is approved in the authoring environment. Put the UDP port your firewall opens inside the quotes on the set -- line. The block exits 1 if the reported port differs from the expected port and 0 if they match. A matching value checks the current WireGuard port setting. Use the interface, UDP listener and firewall reads in [tunnels.md](https://github.com/jposluns/secureconfig/blob/main/tunnels.md#verify) to review exposure, using the masked `wg show` command above for peer state.
+REASONED: following block; the listening port, from wg(8)'s `show <interface> listen-port` option and its rule that an unset `ListenPort` is "chosen randomly", and from the cited `show.c`, which prints the port as a number; no WireGuard listener or tunnel is approved in the authoring environment. Put the UDP port your firewall opens inside the quotes on the set -- line. The block exits 1 if the reported port differs from the expected port, 0 if they match, and 3 if the output is not a single number. A matching value checks the current WireGuard port setting. Use the interface, UDP listener and firewall reads in [tunnels.md](https://github.com/jposluns/secureconfig/blob/main/tunnels.md#verify) to review exposure, using the masked `wg show` command above for peer state.
 
 ```bash
 (                                  # a subshell, so the exits below end only this step
@@ -3883,7 +3888,7 @@ REASONED: following block; the listening port, from wg(8)'s `show <interface> li
   for tool in sudo wg awk; do
     command -v "$tool" >/dev/null || { echo "required tool missing: $tool"; exit 2; }
   done
-  sudo wg show wg0 listen-port | awk -v want="$1" '{ print "listen-port " $1; got = $1 } END { if (got == "") exit 3; exit (got == want ? 0 : 1) }'
+  sudo wg show wg0 listen-port | LC_ALL=C awk -v want="$1" 'NR == 1 && /^[0-9]+$/ { got = $0 } END { if (NR != 1 || got == "") exit 3; print "listen-port " got; exit (got == want ? 0 : 1) }'
   set -- "${PIPESTATUS[0]}" "${PIPESTATUS[1]}"
   [ "$1" -eq 0 ] || { echo "sudo wg show wg0 listen-port failed; inconclusive"; exit 3; }
   case "$2" in
@@ -3951,7 +3956,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-12-03",
   "documentation_checked": "2026-12",
-  "body_sha256": "b8041319e81467a1d0c87796a15ae4e9d20ed27066d99d917e704778417f3197",
+  "body_sha256": "9202193748d49438fe5c96e0f0621a9258e96aac4d8f5f7ac2b43661fa763cd4",
   "components": {
     "wg-tools": {
       "name": "wireguard-tools source and manuals",

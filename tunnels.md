@@ -126,7 +126,7 @@ REASONED: following block; the WireGuard, UDP listener and firewall reads follow
 (                         # a subshell, so the exit below ends only this step
   set +e                  # errexit off here, so a failed read is reported below instead of ending the step
   set -- 0                # this step's status: 3 (a read failed) outranks 2 (ss is not installed), which outranks 0, because you judge what it prints
-  sudo wg show wg0          # needs privilege; shows the listen-port (51820) + per-peer state, and a recent 'latest handshake' is the liveness signal. wg show reports CONFIGURATION, so also confirm the interface is running:
+  sudo env WG_HIDE_KEYS=always WG_COLOR_MODE=never wg show wg0   # needs privilege; keys print as (hidden); shows the listen-port (51820) + per-peer state, and a recent 'latest handshake' is the liveness signal. wg show reports CONFIGURATION, so also confirm the interface is running:
   case "$?" in 0) ;; *) echo "sudo wg show wg0 failed; inconclusive"; set -- 3 ;; esac
   ip link show wg0          # expect the UP flag in the <...> flags; a WireGuard interface usually shows operational 'state UNKNOWN', which is fine. wg show reporting a port while the interface is administratively down is why this check exists
   case "$?" in 0) ;; *) echo "ip link show wg0 failed; inconclusive"; set -- 3 ;; esac
@@ -357,7 +357,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-05",
   "documentation_checked": "2026-09",
-  "body_sha256": "023420c11a0b7faca5692c94a9876208701bd92ec848a3496dc2e8fc334c92f8",
+  "body_sha256": "1a6c2562e9399eb5e4a78413fece41334e14063727f112211831501bedd7230e",
   "components": {
     "frps": {
       "name": "frps source",
