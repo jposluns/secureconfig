@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against OAuth client credentials (no recorded version), nginx mTLS release-1.28.0, Apache mTLS 2.4, PostgreSQL client certificates 17, MySQL client certificates 8.4, Redis TLS client authentication 7.4.2, and RabbitMQ TLS client authentication 3.13, plus 8 more recorded bases; 4 further sources are pinned to a commit and 17 carry no recorded version. Metadata reviewed 2026-10-21; documentation checked September 2026. The guide records 44 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against OAuth client credentials (no recorded version), nginx mTLS release-1.28.0, Apache mTLS 2.4, PostgreSQL client certificates 17, MySQL client certificates 8.4, Redis TLS client authentication 7.4.2, and RabbitMQ TLS client authentication 3.13, plus 9 more recorded bases; 4 further sources are pinned to a commit and 17 carry no recorded version. Metadata reviewed 2026-10-21; documentation checked September 2026. The guide records 45 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -77,6 +77,8 @@ Two cautions. GitHub documents an immutable default `sub` format that includes o
 
 API keys, client secrets, and client-certificate keys that cannot be federated away go in a secret manager or the platform's own store ([secrets.md](secrets.md)). Secret manager choices start with AWS Secrets Manager (https://aws.amazon.com/secrets-manager/), Google Cloud Secret Manager (https://docs.cloud.google.com/secret-manager/docs/overview), and Azure Key Vault (https://azure.microsoft.com/en-us/products/key-vault). The list continues with HashiCorp Vault ([vault.md](vault.md); https://developer.hashicorp.com/vault) or OpenBao, its open-source fork under the Linux Foundation (https://openbao.org/), Infisical (https://infisical.com/), and Doppler (https://www.doppler.com/). The list ends with 1Password Secrets Automation (https://www.1password.dev/secrets-automation) and Bitwarden Secrets Manager (https://bitwarden.com/products/secrets-manager/). As this guide's advice, the workload should authenticate to the store with its platform identity (an instance role, a managed identity, or the federation above) where the selected store and workload support it, so access need not depend on one more long-lived bootstrap key; otherwise protect the store credential as a machine secret.
 
+Post-quantum signatures, information only: Go 1.27 adds ML-DSA keys and signatures to `crypto/x509` and ML-DSA signature schemes for TLS 1.3 to `crypto/tls` ([Go 1.27 release notes](https://go.dev/doc/go1.27)), and nothing in this guide changes yet. Inventory the RSA and ECC keys behind API token and JWT signing, client certificates and CAs, with each key's algorithm, size and owner, as [post-quantum.md](post-quantum.md) describes.
+
 ## Verify
 
 - REASONED: environment-scoping comparison per the guide's cited RFC 6750 bearer token usage, with the expected 401 or 403 in production and success in staging stated in this item; no staging and production API deployment is available in the authoring environment, so no request reached a service. At marking time the command, in an earlier form that named api.example.com, passed bash -n (Bash 5.3.9) and ShellCheck 0.11.0 with no diagnostics, and run against a stub curl from a mode-0600 header file holding a synthetic key, it passed the header file by name and the key did not appear in its arguments. The command now carries a `REPLACE_WITH_PRODUCTION_API_HOST` placeholder in place of that host, and the changed command has not been run. Put your production API's host name in place of `REPLACE_WITH_PRODUCTION_API_HOST` in the following command. A key issued to another client or environment is rejected: with the key in a mode-`0600` header file kept out of version control (never on the command line, per section 1), `curl -q -sS -o /dev/null -w '%{http_code}\n' -H @staging.header https://REPLACE_WITH_PRODUCTION_API_HOST/v1/status` against production returns `401` or `403`, never `200`. The same key does succeed in its own staging environment (so the denial is environment scoping, not a broken key or endpoint).
@@ -93,6 +95,7 @@ API keys, client secrets, and client-certificate keys that cannot be federated a
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
 
 - Docker image history command (image history and creation-command output), at 4e9a5751518ed8223a8dcde53693badddd72604f: https://github.com/docker/docs/blob/4e9a5751518ed8223a8dcde53693badddd72604f/data/cli/engine/docker_image_history.yaml#L1-L118
+- Go 1.27 release notes, ML-DSA in crypto/x509 and crypto/tls, at go1.27 (checked December 2026): https://go.dev/doc/go1.27
 - OAuth 2.0 client credentials grant (RFC 6749 section 4.4): https://datatracker.ietf.org/doc/html/rfc6749#section-4.4
 - OAuth 2.0 bearer token usage, TLS and URL rules (RFC 6750 sections 5.2 and 5.3): https://www.rfc-editor.org/info/rfc6750/
 - JWT profile for OAuth 2.0 access tokens (RFC 9068 section 4: validate signature, `iss`, `aud`, `exp`, and the `at+jwt` type): https://www.rfc-editor.org/rfc/rfc9068.html
@@ -199,6 +202,7 @@ Components (recorded basis):
 - drf-api-key: djangorestframework-api-key (v3.1.0)
 - django-crypto: Django crypto helpers (5.2.18)
 - trivy: Trivy image secret scanning (531360e5d2a88e732373f1614ba99a38738538b8)
+- go127: Go 1.27 release notes (go1.27)
 
 Claims (full source mapping in the JSON block below):
 
@@ -246,13 +250,14 @@ Claims (full source mapping in the JSON block below):
 - verify-key-rule (REASONED; trivy, gitleaks): As this guide's assessment, Trivy v0.76.0 built-in rules miss this guide's API key formats and Gitleaks v8.19.0 defaults cover them only in part, so add a custom rule: Trivy loads trivy-secret.yaml or --secret-config; by source reading without a run, gitleaks detect needs --config or GITLEAKS_CONFIG. A clean scan does not establish absence of keys.
 - verify-key-extend (REASONED; gitleaks): By source reading of the Gitleaks v8.19.0 loader without a run, a config file named with --config or GITLEAKS_CONFIG loads only its own rules unless its extend table sets useDefault = true, which adds the embedded default rules, or path, which adds another file's rules; setting both is a fatal error.
 - verify-mtls (REASONED; pki): Guide advice: reject missing, untrusted, expired, revoked and, where identity authorization applies, unauthorized certificates while the authorized client succeeds.
+- pqc-inventory (REASONED; go127): Go 1.27 adds ML-DSA keys and signatures in crypto/x509 and TLS 1.3 signature schemes in crypto/tls; change nothing here yet, and inventory RSA and ECC signing, client-certificate and CA keys.
 
 ````json
 {
   "schema": 1,
   "checked": "2026-10-21",
   "documentation_checked": "2026-09",
-  "body_sha256": "72f4488bdf4f1c9b0deec0c98b3f1f75a9c27b551fa2958ce7eaa0b8a2736b1c",
+  "body_sha256": "6d03d46499d9af3b1eac53b5d03b0453acdbba120aeb93250f7d24a8317afed7",
   "components": {
     "oauth": {
       "name": "OAuth client credentials",
@@ -573,6 +578,13 @@ Claims (full source mapping in the JSON block below):
         "se82b81bc0eff": "https://github.com/aquasecurity/trivy/blob/531360e5d2a88e732373f1614ba99a38738538b8/pkg/fanal/secret/scanner.go#L462-L479",
         "s84b474b84678": "https://github.com/aquasecurity/trivy/blob/531360e5d2a88e732373f1614ba99a38738538b8/pkg/fanal/secret/scanner.go#L505-L514"
       }
+    },
+    "go127": {
+      "name": "Go 1.27 release notes",
+      "basis": "go1.27",
+      "sources": {
+        "s2ed82c6aacfc": "https://go.dev/doc/go1.27"
+      }
     }
   },
   "claims": {
@@ -619,7 +631,8 @@ Claims (full source mapping in the JSON block below):
     "verify-key-coverage": {"text": "As this guide's Python re computation, not Go RE2 or a scanner: no Trivy v0.76.0 built-in rule matched this guide's synthetic API keys bare, assigned or in a Bearer header; Gitleaks v8.19.0 matched them only via generic-api-key after a keyword assignment, missing base64 keys with + or / and stopword hits. By source reading, that rule also needs a digit 1 to 9; other releases are unestablished.", "components": ["trivy", "gitleaks", "drf-api-key"], "sources": ["trivy:se9bb37460ffe", "trivy:s6f857bd4569d", "trivy:sf4ca7afa790f", "trivy:s71fb518185c8", "trivy:s0d1c116b56e3", "trivy:s78e04527854f", "gitleaks:scbf3e990ccaa", "gitleaks:s283e09458143", "gitleaks:s0e91f385f29d", "gitleaks:sa0a5c152f00b", "drf-api-key:s6b7803ec22e6", "gitleaks:s7e8d49968e7b", "gitleaks:s93e2b8afe3e2", "gitleaks:sb475192e7bfd", "gitleaks:s3db5f83b981f"], "status": "REASONED"},
     "verify-key-rule": {"text": "As this guide's assessment, Trivy v0.76.0 built-in rules miss this guide's API key formats and Gitleaks v8.19.0 defaults cover them only in part, so add a custom rule: Trivy loads trivy-secret.yaml or --secret-config; by source reading without a run, gitleaks detect needs --config or GITLEAKS_CONFIG. A clean scan does not establish absence of keys.", "components": ["trivy", "gitleaks"], "sources": ["trivy:sc91bfa96859f", "trivy:s82e83a428bf7", "trivy:s8ee72b0d3617", "gitleaks:s2013eedad51e", "gitleaks:s235435e6815e", "gitleaks:s4b1376cdb8f0", "gitleaks:s8629863aeff0", "gitleaks:s47abbb4b3ee2"], "status": "REASONED"},
     "verify-key-extend": {"text": "By source reading of the Gitleaks v8.19.0 loader without a run, a config file named with --config or GITLEAKS_CONFIG loads only its own rules unless its extend table sets useDefault = true, which adds the embedded default rules, or path, which adds another file's rules; setting both is a fatal error.", "components": ["gitleaks"], "sources": ["gitleaks:s2013eedad51e", "gitleaks:s4b1376cdb8f0", "gitleaks:s6399241b615e", "gitleaks:s16f2dbd24fac", "gitleaks:s22558f2b4beb", "gitleaks:s3fee5ad8586d", "gitleaks:s85ed52e3f61b", "gitleaks:sba35fcdb9687", "gitleaks:s2f37a953975d"], "status": "REASONED"},
-    "verify-mtls": {"text": "Guide advice: reject missing, untrusted, expired, revoked and, where identity authorization applies, unauthorized certificates while the authorized client succeeds.", "components": ["pki"], "sources": ["pki:s93ee2b4751f8"], "status": "REASONED"}
+    "verify-mtls": {"text": "Guide advice: reject missing, untrusted, expired, revoked and, where identity authorization applies, unauthorized certificates while the authorized client succeeds.", "components": ["pki"], "sources": ["pki:s93ee2b4751f8"], "status": "REASONED"},
+    "pqc-inventory": {"text": "Go 1.27 adds ML-DSA keys and signatures in crypto/x509 and TLS 1.3 signature schemes in crypto/tls; change nothing here yet, and inventory RSA and ECC signing, client-certificate and CA keys.", "components": ["go127"], "sources": ["go127:s2ed82c6aacfc"], "status": "REASONED"}
   }
 }
 ````

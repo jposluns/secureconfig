@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Traefik v3 documentation v3.8, Traefik ACME storage source v3.8.0, Traefik BasicAuth source v3.8.0, Apache httpd htpasswd source 2.4.69, and curl write-out minimum 7.75.0; 2 further sources are pinned to a commit and 4 carry no recorded version. Metadata reviewed 2026-12-02; documentation checked September 2026. The guide records 31 claims: 1 demonstrated by a check that ran; 30 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
+Written against Traefik v3 documentation v3.8, Traefik ACME storage source v3.8.0, Traefik BasicAuth source v3.8.0, Apache httpd htpasswd source 2.4.69, curl write-out minimum 7.75.0, Traefik go.mod v3.8.0, and Go crypto/tls source go1.27.4; 2 further sources are pinned to a commit and 4 carry no recorded version. Metadata reviewed 2026-12-02; documentation checked September 2026. The guide records 32 claims: 1 demonstrated by a check that ran; 31 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -73,6 +73,8 @@ tls:
     default:
       minVersion: VersionTLS12
 ```
+
+Post-quantum key exchange: Traefik v3.8.0's `go.mod` declares `go 1.27.0` ([go.mod](https://github.com/traefik/traefik/blob/v3.8.0/go.mod#L3)), and Go's `crypto/tls` default includes hybrid ML-KEM key exchanges, from Go 1.24 and 1.26, when `CurvePreferences` is empty ([CurvePreferences](https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L807-L821)). As this guide's reading, the `go.mod` line does not show which toolchain built your binary or whether Traefik leaves that list empty, so confirm both and keep `tlsmlkem=0` and `tlssecpmlkem=0` out of its `GODEBUG` environment; [post-quantum.md](post-quantum.md) has the details.
 
 ## 2. Route a service with TLS (Docker labels)
 
@@ -421,6 +423,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - OWASP Password Storage Cheat Sheet at 72865b1e3b5754246a101778dc00b37f9c233373, legacy bcrypt work factor (checked October 2026): https://github.com/OWASP/CheatSheetSeries/blob/72865b1e3b5754246a101778dc00b37f9c233373/cheatsheets/Password_Storage_Cheat_Sheet.md#L13
 - Cloudflare Access MFA documentation at c896795b8e8bab68d05ae78d64c9cbcda1fdb104, application or policy MFA (checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/policies/mfa-requirements.mdx#L35-L81
 - sudo SUDO_1_9_16p2 sudoers manual, secure_path (checked October 2026): https://github.com/sudo-project/sudo/blob/SUDO_1_9_16p2/docs/sudoers.man.in#L5650-L5655
+- Traefik go.mod go directive, at v3.8.0, and Go crypto/tls CurvePreferences, at go1.27.4 (checked December 2026): https://github.com/traefik/traefik/blob/v3.8.0/go.mod#L3 ; https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L807-L821
 
 
 <!-- version-basis:start -->
@@ -447,6 +450,8 @@ Components (recorded basis):
 - cloudflare-source: Cloudflare Access MFA documentation (c896795b8e8bab68d05ae78d64c9cbcda1fdb104)
 - curl: curl write-out minimum (7.75.0)
 - owasp-source: OWASP Password Storage Cheat Sheet (72865b1e3b5754246a101778dc00b37f9c233373)
+- traefik-gomod: Traefik go.mod (v3.8.0)
+- go-tls: Go crypto/tls source (go1.27.4)
 
 Claims (full source mapping in the JSON block below):
 
@@ -481,13 +486,14 @@ Claims (full source mapping in the JSON block below):
 - canary-route (REASONED; docker, traefik-docs): On a disposable deployment, unlabelled traefik/whoami has one HTTP port; use its generated Host rule and plain HTTP even on :443 because the generated router requests no TLS.
 - verify-canary (REASONED; docker, curl): Calibrate exposedByDefault true with 200 and the canary Hostname body; false should give 404. Missing discovery/provider also gives 404, unreachable backend 502/504.
 - verify-app-control (REASONED; docker, traefik-docs, curl): In the same run, the app must return 401 or known authenticated 200 while the canary gives 404; app 401 proves routing, not proxy-auth attachment. Keep TLS verification.
+- pqc-kex (REASONED; traefik-gomod, go-tls): Traefik v3.8.0 go.mod declares go 1.27.0, and Go crypto/tls at go1.27.4 includes hybrid ML-KEM key exchanges in the default used when CurvePreferences is empty; confirm the build toolchain and empty list, keep tlsmlkem=0 and tlssecpmlkem=0 unset, and confirm the negotiated group.
 
 ````json
 {
   "schema": 1,
   "checked": "2026-12-02",
   "documentation_checked": "2026-09",
-  "body_sha256": "7034d5c52ac82e48111c0b561680b69e6f9c7d823476bc68ceba7450881448ad",
+  "body_sha256": "100ec5fc753a1e35d699214f9b932b205f6f053d4594d7563196547ba0d4af3b",
   "components": {
     "traefik-v3": {
       "name": "Traefik v3 documentation",
@@ -580,6 +586,20 @@ Claims (full source mapping in the JSON block below):
       "sources": {
         "s4531e65b6502": "https://github.com/OWASP/CheatSheetSeries/blob/72865b1e3b5754246a101778dc00b37f9c233373/cheatsheets/Password_Storage_Cheat_Sheet.md#L13"
       }
+    },
+    "traefik-gomod": {
+      "name": "Traefik go.mod",
+      "basis": "v3.8.0",
+      "sources": {
+        "sb6a04d072531": "https://github.com/traefik/traefik/blob/v3.8.0/go.mod#L3"
+      }
+    },
+    "go-tls": {
+      "name": "Go crypto/tls source",
+      "basis": "go1.27.4",
+      "sources": {
+        "s4518c479eb2c": "https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L807-L821"
+      }
     }
   },
   "claims": {
@@ -613,7 +633,8 @@ Claims (full source mapping in the JSON block below):
     "verify-acme": {"text": "Guide advice: inspect ACME startup errors. Failed issuance can leave a self-signed TRAEFIK DEFAULT CERT.", "components": ["traefik-docs"], "sources": ["traefik-docs:scbc0f2135c78"], "status": "REASONED", "verify": [1]},
     "canary-route": {"text": "On a disposable deployment, unlabelled traefik/whoami has one HTTP port; use its generated Host rule and plain HTTP even on :443 because the generated router requests no TLS.", "components": ["docker", "traefik-docs"], "sources": ["docker:se23fe4fe79fa", "traefik-docs:scbc0f2135c78"], "status": "REASONED", "verify": [2]},
     "verify-canary": {"text": "Calibrate exposedByDefault true with 200 and the canary Hostname body; false should give 404. Missing discovery/provider also gives 404, unreachable backend 502/504.", "components": ["docker", "curl"], "sources": ["docker:se23fe4fe79fa", "curl:s2b2686afaf41"], "status": "REASONED", "verify": [2]},
-    "verify-app-control": {"text": "In the same run, the app must return 401 or known authenticated 200 while the canary gives 404; app 401 proves routing, not proxy-auth attachment. Keep TLS verification.", "components": ["docker", "traefik-docs", "curl"], "sources": ["docker:se23fe4fe79fa", "traefik-docs:scbc0f2135c78", "curl:s2b2686afaf41"], "status": "REASONED", "verify": [3]}
+    "verify-app-control": {"text": "In the same run, the app must return 401 or known authenticated 200 while the canary gives 404; app 401 proves routing, not proxy-auth attachment. Keep TLS verification.", "components": ["docker", "traefik-docs", "curl"], "sources": ["docker:se23fe4fe79fa", "traefik-docs:scbc0f2135c78", "curl:s2b2686afaf41"], "status": "REASONED", "verify": [3]},
+    "pqc-kex": {"text": "Traefik v3.8.0 go.mod declares go 1.27.0, and Go crypto/tls at go1.27.4 includes hybrid ML-KEM key exchanges in the default used when CurvePreferences is empty; confirm the build toolchain and empty list, keep tlsmlkem=0 and tlssecpmlkem=0 unset, and confirm the negotiated group.", "components": ["traefik-gomod", "go-tls"], "sources": ["traefik-gomod:sb6a04d072531", "go-tls:s4518c479eb2c"], "status": "REASONED"}
   }
 }
 ````

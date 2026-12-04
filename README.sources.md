@@ -82,6 +82,24 @@ Every guide carries its own sources; this file covers only the checklist in `REA
     [Google Cloud IAP](https://docs.cloud.google.com/iap/docs/concepts-overview) and
     [cloud-identity-proxies.md](cloud-identity-proxies.md).
 
+12. **Post-quantum key exchange is confirmed on a new connection.** `openssl s_client -brief` is documented in the
+    [openssl-s_client manual](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man1/openssl-s_client.pod.in#L660-L663).
+    The same manual documents [-servername](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man1/openssl-s_client.pod.in#L230-L243) and
+    [-verify_return_error](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man1/openssl-s_client.pod.in#L318-L322).
+    Its [test-tool note](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man1/openssl-s_client.pod.in#L1063-L1068) explains why the check needs `-verify_return_error`.
+    The manual does not list `-verify_hostname`, only a template placeholder for its shared [verification options](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man1/openssl-s_client.pod.in#L828), so the guide asks readers to confirm the option in their client's help.
+    `openssl list -tls1_3 -tls-groups` and the ML-KEM group history are in the
+    [openssl-list manual](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man1/openssl-list.pod.in#L203-L224) and
+    [SSL_CTX_set1_curves](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man3/SSL_CTX_set1_curves.pod#L403-L418) at openssl-4.1.1.
+    `ssh -Q kex` and the default key exchange list are in
+    [ssh_config](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L1326-L1359) at V_10_6_P2.
+    The same manual documents [ControlPath](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L746-L752) and
+    [ProxyCommand and ProxyJump](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L1613-L1682).
+    It also documents [StrictHostKeyChecking](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L2037-L2050) and
+    [HostKeyAlias and Hostname](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh_config.5#L1129-L1146), and
+    [ssh-keygen -l](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/ssh-keygen.1#L414-L417) prints a host key fingerprint.
+    The checks that read the negotiated group and key exchange, and which settings switch hybrid key exchange off, are in [post-quantum.md](post-quantum.md).
+
 ## Verify
 
 This file is a citation list, not a configuration guide, so it has no setup steps of its own. To check

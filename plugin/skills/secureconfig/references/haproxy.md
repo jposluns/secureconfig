@@ -18,11 +18,11 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against HAProxy 3.0, HAProxy http-after-response minimum 2.2+, OpenSSL password command 3.0, and Certbot deploy hook documentation v2.3.0; 1 further source is pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-10-05; documentation checked September 2026. The guide records 33 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against HAProxy 3.0, HAProxy http-after-response minimum 2.2+, OpenSSL password command 3.0, Certbot deploy hook documentation v2.3.0, and HAProxy 3.5 configuration manual v3.5.0; 1 further source is pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-10-05; documentation checked September 2026. The guide records 34 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
-HAProxy's public frontend, its stats interface, its runtime API, and any directly reachable backend are separate exposure surfaces; protect and verify each one you enable. These examples target a maintained HAProxy 3.0 installation.
+HAProxy's public frontend, its stats interface, its runtime API, and any directly reachable backend are separate exposure surfaces; protect and verify each one you enable. These examples target a maintained HAProxy 3.0 installation; the post-quantum note in section 1 reads the HAProxy 3.5.0 manual.
 
 Get a certificate first ([free-certificates.md](free-certificates.md) or [self-signed.md](self-signed.md)). This example combines the certificate chain and its matching private key in one PEM file (HAProxy also supports separately loaded keys):
 
@@ -76,6 +76,8 @@ backend app
 ```
 
 `ssl-min-ver` is available on maintained HAProxy 3.0. For explicit cipher lists, `ssl-default-bind-ciphers` configures TLS 1.2 and `ssl-default-bind-ciphersuites` configures TLS 1.3; the [Mozilla SSL Configuration Generator](https://ssl-config.mozilla.org/) is a policy source, not the authority for HAProxy syntax. `http-after-response` (HAProxy 2.2+) sets the HSTS header on HAProxy's own generated responses, such as the 401 and 413 below, which `http-response` would miss; add `includeSubDomains` only once every affected subdomain is served over HTTPS. The backend here is plaintext on loopback; for a remote backend, require and verify its certificate, for example `server app1 app.internal:443 ssl verify required ca-file /etc/ssl/certs/internal-ca.crt verifyhost app.internal check`.
+
+Post-quantum key exchange: HAProxy 3.5.0 sets the TLS group list with `curves` on a `bind` line or `ssl-default-bind-curves` in the global section, as a colon-delimited list of names ([bind curves](https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L18714-L18720); [global default](https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L3698-L3703)). Its manual's example is `X25519:P-256` and it names no hybrid ML-KEM group, so confirm that your build accepts a name such as `X25519MLKEM768` before relying on it, and do not set a classical-only list; [post-quantum.md](post-quantum.md) gives the checks.
 
 ## 2. Require authentication
 
@@ -420,6 +422,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - OpenSSL 3.0 `passwd -6` SHA-512 crypt and terminal prompting (checked October 2026): https://docs.openssl.org/3.0/man1/openssl-passwd/
 - Certbot v2.3.0 deploy hooks after successful renewal (checked October 2026): https://github.com/certbot/certbot/blob/v2.3.0/certbot/docs/using.rst#L659-L675
 - Cloudflare Access MFA documentation at c896795b8e8bab68d05ae78d64c9cbcda1fdb104, application or policy MFA (checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/policies/mfa-requirements.mdx#L35-L81
+- HAProxy 3.5.0 configuration manual, `curves` and `ssl-default-bind-curves`, at v3.5.0 (checked December 2026): https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L18714-L18720 ; https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L3698-L3703
 
 
 <!-- version-basis:start -->
@@ -441,6 +444,7 @@ Components (recorded basis):
 - openssl-cli: OpenSSL password command (3.0)
 - certbot-source: Certbot deploy hook documentation (v2.3.0)
 - cloudflare-source: Cloudflare Access MFA documentation (c896795b8e8bab68d05ae78d64c9cbcda1fdb104)
+- haproxy35: HAProxy 3.5 configuration manual (v3.5.0)
 
 Claims (full source mapping in the JSON block below):
 
@@ -477,13 +481,14 @@ Claims (full source mapping in the JSON block below):
 - verify-stats (REASONED; haproxy, docs): Probe the 8404 stats listener itself via loopback with the certificate hostname: no credentials refused, valid credentials return statistics.
 - verify-mtls (REASONED; haproxy): With verify required, no/untrusted client certificates must fail TLS and trusted ones pass; readable cert/key controls avoid local errors, and Basic may still return 401.
 - verify-runtime (REASONED; haproxy): Check root/root mode 600 and root show info success versus nobody permission denial; reported admin command level is not proof of access control.
+- pqc-kex (REASONED; haproxy35): HAProxy 3.5.0 sets TLS groups with curves or ssl-default-bind-curves as a colon-delimited list and names no hybrid ML-KEM group in its manual, so confirm build support for X25519MLKEM768 and avoid classical-only lists.
 
 ````json
 {
   "schema": 1,
   "checked": "2026-10-05",
   "documentation_checked": "2026-09",
-  "body_sha256": "c8615ea5062e6773fe976246c3d043dc1eadf0665f3faebf8101224c32766cac",
+  "body_sha256": "38e476879e49d9933f637238fb08f55885346279e53329fe7460ded0d789a299",
   "components": {
     "haproxy": {
       "name": "HAProxy",
@@ -530,6 +535,14 @@ Claims (full source mapping in the JSON block below):
       "sources": {
         "sdcac732541da": "https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/policies/mfa-requirements.mdx#L35-L81"
       }
+    },
+    "haproxy35": {
+      "name": "HAProxy 3.5 configuration manual",
+      "basis": "v3.5.0",
+      "sources": {
+        "s6a833a356100": "https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L18714-L18720",
+        "s6116563a9cfb": "https://github.com/haproxy/haproxy/blob/v3.5.0/doc/configuration.txt#L3698-L3703"
+      }
     }
   },
   "claims": {
@@ -565,7 +578,8 @@ Claims (full source mapping in the JSON block below):
     "verify-backend": {"text": "Inventory all listeners: backend 3000 must be loopback-only even if frontend checks pass, and the runtime endpoint must not be TCP.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990", "haproxy:s9c32621d6493"], "status": "REASONED", "verify": [1]},
     "verify-stats": {"text": "Probe the 8404 stats listener itself via loopback with the certificate hostname: no credentials refused, valid credentials return statistics.", "components": ["haproxy", "docs"], "sources": ["haproxy:s5792e6ff4990", "docs:sae992a8ac3a7"], "status": "REASONED", "verify": [2]},
     "verify-mtls": {"text": "With verify required, no/untrusted client certificates must fail TLS and trusted ones pass; readable cert/key controls avoid local errors, and Basic may still return 401.", "components": ["haproxy"], "sources": ["haproxy:s5792e6ff4990"], "status": "REASONED", "verify": [3]},
-    "verify-runtime": {"text": "Check root/root mode 600 and root show info success versus nobody permission denial; reported admin command level is not proof of access control.", "components": ["haproxy"], "sources": ["haproxy:s9c32621d6493", "haproxy:s5792e6ff4990"], "status": "REASONED", "verify": [4]}
+    "verify-runtime": {"text": "Check root/root mode 600 and root show info success versus nobody permission denial; reported admin command level is not proof of access control.", "components": ["haproxy"], "sources": ["haproxy:s9c32621d6493", "haproxy:s5792e6ff4990"], "status": "REASONED", "verify": [4]},
+    "pqc-kex": {"text": "HAProxy 3.5.0 sets TLS groups with curves or ssl-default-bind-curves as a colon-delimited list and names no hybrid ML-KEM group in its manual, so confirm build support for X25519MLKEM768 and avoid classical-only lists.", "components": ["haproxy35"], "sources": ["haproxy35:s6a833a356100", "haproxy35:s6116563a9cfb"], "status": "REASONED"}
   }
 }
 ````

@@ -18,13 +18,13 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against nginx source release-1.26.3, Certbot nginx configurator v2.3.0, Authelia nginx integration v4.39.28, oauth2-proxy nginx integration v7.15.6, Apache httpd source 2.4.69, Debian apache2 packaging 2.4.69-1, HSTS specification RFC 6797, and OWASP Password Storage Cheat Sheet commit 72865b1e; 3 further sources carry no recorded version. Metadata reviewed 2026-11-06; documentation checked September 2026. The guide records 29 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against nginx source release-1.26.3, Certbot nginx configurator v2.3.0, Authelia nginx integration v4.39.28, oauth2-proxy nginx integration v7.15.6, Apache httpd source 2.4.69, Debian apache2 packaging 2.4.69-1, HSTS specification RFC 6797, and OWASP Password Storage Cheat Sheet commit 72865b1e, plus 1 more recorded basis; 3 further sources carry no recorded version. Metadata reviewed 2026-11-06; documentation checked September 2026. The guide records 30 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
 Get a certificate first: [free-certificates.md](free-certificates.md) for a public host (note that `certbot --nginx` edits the server block for you), or [self-signed.md](self-signed.md) for internal use.
 
-The nginx source basis stays at release-1.26.3 (rechecked November 2026). Every nginx source link in this guide points at a line range in release-1.26.3 and none has been re-derived at another tag, so recording release-1.28.0 instead would claim line ranges nobody has read; the [release-1.28.0 tree](https://github.com/nginx/nginx/tree/release-1.28.0) was opened, but no source file at that tag was. The [nginx download page](https://nginx.org/en/download.html) lists nginx-1.31.10 as the mainline version and nginx-1.30.8 as the stable version, and lists both nginx-1.28.3 and nginx-1.26.3 under legacy versions, so neither 1.26 nor 1.28 is the current stable branch. Where another guide in this repository records a different nginx basis, this guide has not been reconciled with it; a shared basis means re-deriving every release-1.26.3 link here at the chosen tag. The [1.28 change log](https://nginx.org/en/CHANGES-1.28) lists the 1.27.0 to 1.28.3 releases after 1.25.5 and has no 1.26.x entries, so it shows what changed on the way to 1.28, not which fixes release-1.26.3 received. Read against this guide, its 1.28.0 entry is "1.28.x stable branch.", its 1.27.3 entry "now TLSv1 and TLSv1.1 protocols are disabled by default" changes only a default this guide already sets with `ssl_protocols TLSv1.2 TLSv1.3`, and its 1.27.2 and 1.27.4 entries on client certificates are noted in step 3. The current unversioned module pages still match this guide's HTTP/2 statements: the `http2` directive "appeared in version 1.25.1" ([HTTP/2 module](https://nginx.org/en/docs/http/ngx_http_v2_module.html#http2)) and the `listen` directive's `http2` parameter "is deprecated" ([listen](https://nginx.org/en/docs/http/ngx_http_core_module.html#listen)). They also match its ticket and `auth_request` statements: `ssl_session_tickets` defaults to `on` and a shared `ssl_session_cache` is used to "periodically rotate TLS session ticket keys (1.23.2)" ([SSL module](https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_session_tickets)), and "If the subrequest returns a 2xx response code, the access is allowed" ([auth_request module](https://nginx.org/en/docs/http/ngx_http_auth_request_module.html)).
+The nginx source basis stays at release-1.26.3 (rechecked November 2026). Every nginx source link in this guide, except the post-quantum note's links to release-1.31.10, points at a line range in release-1.26.3 and none has been re-derived at another tag, so recording release-1.28.0 for the whole guide would claim line ranges nobody has read; the [release-1.28.0 tree](https://github.com/nginx/nginx/tree/release-1.28.0) was opened, but no source file at that tag was. The [nginx download page](https://nginx.org/en/download.html) lists nginx-1.31.10 as the mainline version and nginx-1.30.8 as the stable version, and lists both nginx-1.28.3 and nginx-1.26.3 under legacy versions, so neither 1.26 nor 1.28 is the current stable branch. Where another guide in this repository records a different nginx basis, this guide has not been reconciled with it; a shared basis means re-deriving every release-1.26.3 link here at the chosen tag. The [1.28 change log](https://nginx.org/en/CHANGES-1.28) lists the 1.27.0 to 1.28.3 releases after 1.25.5 and has no 1.26.x entries, so it shows what changed on the way to 1.28, not which fixes release-1.26.3 received. Read against this guide, its 1.28.0 entry is "1.28.x stable branch.", its 1.27.3 entry "now TLSv1 and TLSv1.1 protocols are disabled by default" changes only a default this guide already sets with `ssl_protocols TLSv1.2 TLSv1.3`, and its 1.27.2 and 1.27.4 entries on client certificates are noted in step 3. The current unversioned module pages still match this guide's HTTP/2 statements: the `http2` directive "appeared in version 1.25.1" ([HTTP/2 module](https://nginx.org/en/docs/http/ngx_http_v2_module.html#http2)) and the `listen` directive's `http2` parameter "is deprecated" ([listen](https://nginx.org/en/docs/http/ngx_http_core_module.html#listen)). They also match its ticket and `auth_request` statements: `ssl_session_tickets` defaults to `on` and a shared `ssl_session_cache` is used to "periodically rotate TLS session ticket keys (1.23.2)" ([SSL module](https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_session_tickets)), and "If the subrequest returns a 2xx response code, the access is allowed" ([auth_request module](https://nginx.org/en/docs/http/ngx_http_auth_request_module.html)).
 
 ## 1. HTTPS server block
 
@@ -59,6 +59,8 @@ server {
 At nginx release-1.26.3, the HTTP/2 module provides `http2 on`; nginx 1.25.1 introduced it and deprecated the older `listen ... http2` parameter ([module](https://github.com/nginx/nginx/blob/release-1.26.3/src/http/v2/ngx_http_v2_module.c#L76-L81), [changelog](https://github.com/nginx/nginx/blob/release-1.26.3/docs/xml/nginx/changes.xml#L470-L480), [listen parser](https://github.com/nginx/nginx/blob/release-1.26.3/src/http/ngx_http_core_module.c#L4181-L4188)).
 
 For explicit cipher lists, generate them with the [Mozilla SSL Configuration Generator](https://ssl-config.mozilla.org/) instead of copying from old tutorials; the protocol floor above is the part that must not be omitted. The nginx server defaults `ssl_session_tickets on`, and un-rotated ticket keys weaken forward secrecy: either set `ssl_session_tickets off`, or on nginx 1.23.2+ give it a shared `ssl_session_cache` so it rotates the ticket keys automatically. At nginx release-1.26.3, the default-on setting and shared-cache rotation are supported by the [SSL module](https://github.com/nginx/nginx/blob/release-1.26.3/src/http/modules/ngx_http_ssl_module.c#L857-L862), [1.23.2 changelog](https://github.com/nginx/nginx/blob/release-1.26.3/docs/xml/nginx/changes.xml#L739-L775) and [rotation code](https://github.com/nginx/nginx/blob/release-1.26.3/src/event/ngx_event_openssl.c#L4568-L4576).
+
+Post-quantum key exchange: nginx 1.31.10 inherits `ssl_ecdh_curve` from the enclosing configuration and falls back to `auto` when neither level specifies a value ([default](https://github.com/nginx/nginx/blob/release-1.31.10/src/http/modules/ngx_http_ssl_module.c#L22); [merge](https://github.com/nginx/nginx/blob/release-1.31.10/src/http/modules/ngx_http_ssl_module.c#L727-L728)). On a build with the OpenSSL curve-list API, `auto` leaves the group list untouched at this step. An explicit list goes to `SSL_CTX_set1_curves_list`, and nginx reports an error if the library rejects it ([ngx_ssl_ecdh_curve](https://github.com/nginx/nginx/blob/release-1.31.10/src/event/ngx_event_openssl.c#L1774-L1803)). The older single-curve branch uses `prime256v1` for `auto` ([both branches](https://github.com/nginx/nginx/blob/release-1.31.10/src/event/ngx_event_openssl.c#L1763-L1818)). On the OpenSSL 3.5 or later builds covered here, remove a classical-only list at every level, or set `ssl_ecdh_curve auto;` where one would be inherited. Review any `ssl_conf_command` settings, which nginx applies after this step ([setup order](https://github.com/nginx/nginx/blob/release-1.31.10/src/http/modules/ngx_http_ssl_module.c#L907-L967)), confirm the negotiated group on a new connection, and keep a hybrid group such as `X25519MLKEM768` (recommended) or a pure ML-KEM group (an approved option) in any list you set. [post-quantum.md](post-quantum.md) gives the OpenSSL defaults, the list syntax and the check of the group a new connection negotiates.
 
 ## 2. Redirect HTTP to HTTPS
 
@@ -395,6 +397,9 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Debian apache2 2.4.69-1 `apache2-utils` package description listing htpasswd (checked October 2026): https://salsa.debian.org/apache-team/apache2/-/blob/fc6e58fa5248fc058591097c94ac8fde34283519/debian/control#L92-101
 - Debian apache2 packaging version 2.4.69-1 (checked October 2026): https://salsa.debian.org/apache-team/apache2/-/blob/fc6e58fa5248fc058591097c94ac8fde34283519/debian/changelog#L1
 - OWASP Password Storage Cheat Sheet at commit 72865b1e (checked October 2026): https://github.com/OWASP/CheatSheetSeries/blob/72865b1e3b5754246a101778dc00b37f9c233373/cheatsheets/Password_Storage_Cheat_Sheet.md#L13
+- nginx ssl_ecdh_curve default and ngx_ssl_ecdh_curve, at release-1.31.10 (checked December 2026): https://github.com/nginx/nginx/blob/release-1.31.10/src/http/modules/ngx_http_ssl_module.c#L22 ; https://github.com/nginx/nginx/blob/release-1.31.10/src/event/ngx_event_openssl.c#L1774-L1803
+- nginx ssl_ecdh_curve merge and HTTP SSL setup order, at release-1.31.10 (checked December 2026): https://github.com/nginx/nginx/blob/release-1.31.10/src/http/modules/ngx_http_ssl_module.c#L727-L728 ; https://github.com/nginx/nginx/blob/release-1.31.10/src/http/modules/ngx_http_ssl_module.c#L907-L967
+- nginx ngx_ssl_ecdh_curve curve-list and single-curve branches, at release-1.31.10 (checked December 2026): https://github.com/nginx/nginx/blob/release-1.31.10/src/event/ngx_event_openssl.c#L1763-L1818
 
 
 <!-- version-basis:start -->
@@ -421,6 +426,7 @@ Components (recorded basis):
 - policy: Mozilla TLS policy (unknown)
 - hsts: HSTS specification (RFC 6797)
 - owasp: OWASP Password Storage Cheat Sheet (commit 72865b1e)
+- nginx-pqc-source: nginx post-quantum curve source (release-1.31.10)
 
 Claims (full source mapping in the JSON block below):
 
@@ -453,13 +459,14 @@ Claims (full source mapping in the JSON block below):
 - verify-size (REASONED; ng): Authenticated 9M succeeds normally only after raising the 1m default; 11M returns 413. Disable the check with 0 in isolation to distinguish backend refusal.
 - verify-rate (REASONED; ng): Concurrent unauthenticated probes exercise pre-auth limits; 503 does not identify the limiter. Guide advice: compare both off and each alone with measured arrival rate.
 - verify-backend (REASONED; ng): Guide advice: inspect every listener. Direct public access to backend 3000 bypasses proxy TLS/auth even when front-door probes pass.
+- pqc-kex (REASONED; nginx-pqc-source): At nginx release-1.31.10, a block without ssl_ecdh_curve inherits its enclosing level's value and only then defaults to auto, which with the curve-list API leaves the group list untouched; other values go to SSL_CTX_set1_curves_list, ssl_conf_command applies later; keep hybrid (recommended) or pure ML-KEM (approved) groups enabled.
 
 ````json
 {
   "schema": 1,
   "checked": "2026-11-06",
   "documentation_checked": "2026-09",
-  "body_sha256": "f3e01a5282a8f59fad0af7a9705a66c8139b0103ad9387019b49a9ea8738ad55",
+  "body_sha256": "455cb6f9c385d1da1238650205983c594ee9e12561eead1701d421db03eb9507",
   "components": {
     "nginx-source": {
       "name": "nginx source",
@@ -563,6 +570,17 @@ Claims (full source mapping in the JSON block below):
       "sources": {
         "s4531e65b6502": "https://github.com/OWASP/CheatSheetSeries/blob/72865b1e3b5754246a101778dc00b37f9c233373/cheatsheets/Password_Storage_Cheat_Sheet.md#L13"
       }
+    },
+    "nginx-pqc-source": {
+      "name": "nginx post-quantum curve source",
+      "basis": "release-1.31.10",
+      "sources": {
+        "s14a95bc69765": "https://github.com/nginx/nginx/blob/release-1.31.10/src/http/modules/ngx_http_ssl_module.c#L22",
+        "s4c3cc4e94554": "https://github.com/nginx/nginx/blob/release-1.31.10/src/http/modules/ngx_http_ssl_module.c#L727-L728",
+        "s18f4e5f27e42": "https://github.com/nginx/nginx/blob/release-1.31.10/src/event/ngx_event_openssl.c#L1774-L1803",
+        "s1a59b7f6fa0e": "https://github.com/nginx/nginx/blob/release-1.31.10/src/event/ngx_event_openssl.c#L1763-L1818",
+        "sb81d75bce82f": "https://github.com/nginx/nginx/blob/release-1.31.10/src/http/modules/ngx_http_ssl_module.c#L907-L967"
+      }
     }
   },
   "claims": {
@@ -594,7 +612,8 @@ Claims (full source mapping in the JSON block below):
     "verify-auth": {"text": "An open path may return 200; the protected path must reject no credentials with 401/403, and valid credentials reach the app rather than 401.", "components": ["ng"], "sources": ["ng:sf32ce2956917"], "status": "REASONED", "verify": [1]},
     "verify-size": {"text": "Authenticated 9M succeeds normally only after raising the 1m default; 11M returns 413. Disable the check with 0 in isolation to distinguish backend refusal.", "components": ["ng"], "sources": ["ng:s40bdf1af1596"], "status": "REASONED", "verify": [1]},
     "verify-rate": {"text": "Concurrent unauthenticated probes exercise pre-auth limits; 503 does not identify the limiter. Guide advice: compare both off and each alone with measured arrival rate.", "components": ["ng"], "sources": ["ng:sb3bee9429629", "ng:sddc43aac8779", "ng:sf32ce2956917"], "status": "REASONED", "verify": [1]},
-    "verify-backend": {"text": "Guide advice: inspect every listener. Direct public access to backend 3000 bypasses proxy TLS/auth even when front-door probes pass.", "components": ["ng"], "sources": ["ng:sf3430c5a0b22"], "status": "REASONED", "verify": [1]}
+    "verify-backend": {"text": "Guide advice: inspect every listener. Direct public access to backend 3000 bypasses proxy TLS/auth even when front-door probes pass.", "components": ["ng"], "sources": ["ng:sf3430c5a0b22"], "status": "REASONED", "verify": [1]},
+    "pqc-kex": {"text": "At nginx release-1.31.10, a block without ssl_ecdh_curve inherits its enclosing level's value and only then defaults to auto, which with the curve-list API leaves the group list untouched; other values go to SSL_CTX_set1_curves_list, ssl_conf_command applies later; keep hybrid (recommended) or pure ML-KEM (approved) groups enabled.", "components": ["nginx-pqc-source"], "sources": ["nginx-pqc-source:s14a95bc69765", "nginx-pqc-source:s4c3cc4e94554", "nginx-pqc-source:s18f4e5f27e42", "nginx-pqc-source:s1a59b7f6fa0e", "nginx-pqc-source:sb81d75bce82f"], "status": "REASONED"}
   }
 }
 ````

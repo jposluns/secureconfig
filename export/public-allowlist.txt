@@ -103,6 +103,7 @@ copy	openclaw.md	required
 copy	paas.md	required
 copy	php.md	required
 copy	pocketbase.md	required
+copy	post-quantum.md	required
 copy	postgresql.md	required
 copy	python.md	required
 copy	rabbitmq.md	required
