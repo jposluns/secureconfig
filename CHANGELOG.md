@@ -23,6 +23,10 @@ Each new or changed bullet has at most 3 sentences of at most 25 words each, as
 `VERSION` holds. Older bullets are rewritten to that rule in batches. The detail a rewrite
 drops is not archived; it stays in git history and pull request bodies.
 
+## 2026-12-04
+
+- `go.md` moves its `go1.27.0` citations and recorded bases to `go1.27.4`, with rekeyed source IDs and unchanged `src/os/env.go` line numbers. Section 1 recommends hybrid ML-KEM key exchange and covers `crypto/tls` defaults, `Config.CurvePreferences` overrides, `tlsmlkem`, `tlssecpmlkem`, `ConnectionState.CurveID` and `post-quantum.md`. It also advises running the newest patch release, citing the `go1.27.2` `crypto/tls`, `go1.27.3` `crypto/x509`, and `go1.27.4` security fixes (#1573)
+
 ## 2026-12-03
 
 - Adds post-quantum.md, on turning on and confirming post-quantum key exchange for OpenSSL, Go, nginx, HAProxy, Caddy, Traefik, OpenSSH and cloudflared, with hybrid key exchange recommended. Signatures and certificates are inventory only, its Verify steps are REASONED, and cloudflared's connector-to-edge group stays unverified (#1571)
