@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-05
 
+- Site template baseline 1.17.0, from 1.16.0: `scripts/copy-baseline.py` names the new version and digests, and rerunning it copied only `site/assets/baseline/baseline.css`. The stylesheet runs text across its full column (D-503), evens out line wrapping (D-495), adds section hairlines and wraps the narrow-screen navigation. `.baseline/pin.toml`, `NOTICE.md` with its plugin copies, the `.baseline/site-card.toml` comment, the build script's docstring and `tools/test_baseline_pin.py` name baseline 1.17.0. (#1585)
 - cloudflare.md's `curves.go` Sources entry now states the curves each mode configures, not an offer order, and that strict mode configures only the two hybrids. Its `pq-kex` claim names cloudflared, not Cloudflare's edge, as the source of the default (#1584)
 
 ## 2026-12-04
