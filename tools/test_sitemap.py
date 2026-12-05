@@ -32,8 +32,8 @@ GATES = ("check_sitemap.py", "check_draft.py", "check_csp_hashes.py", "_reason.p
 # The line of check_draft.py that sets the base path, which each run sets to its own base.
 BASE_LINE = re.compile(r'^BASE = "[^"\n]*"$', re.M)
 PAGES = ("index.html", "404.html", "guides/index.html", "for-ai/index.html",
-         "for-humans/index.html", "checklist/index.html", "disclosure/index.html",
-         "license/index.html")
+         "for-humans/index.html", "install/index.html", "checklist/index.html",
+         "disclosure/index.html", "license/index.html")
 REAL = {name: (SITE / name).read_bytes() for name in PAGES + ("robots.txt", "sitemap.xml")}
 SITEMAP = REAL["sitemap.xml"].decode("utf-8")
 ROBOTS = REAL["robots.txt"].decode("utf-8")

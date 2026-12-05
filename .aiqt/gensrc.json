@@ -308,6 +308,18 @@
     },
     {
       "kind": "file",
+      "target": "site/install/index.html",
+      "regenerate": "python3 scripts/build-site.py",
+      "sources": [
+        "scripts/build-site.py",
+        "site-src/content.json",
+        "README.md",
+        "tools/version_basis_guides.txt",
+        "tools/guide_quality.tsv"
+      ]
+    },
+    {
+      "kind": "file",
       "target": "site/checklist/index.html",
       "regenerate": "python3 scripts/build-site.py",
       "sources": [
