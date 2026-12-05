@@ -138,8 +138,8 @@ GITHUB_REPO = re.compile(r"(?:https?://(?:www\.)?github\.com/)?([\w.-]+)/([\w.-]
 # A nonempty route name enables aria-labelledby in copyblock(). The rendered
 # caption comes from content.json. tools/test_build_site.py checks that it
 # equals the route name followed by a colon.
-INSTALL_LABELS = {"project_session": "Second option (this repository), in a session",
-                  "project_shell": "Second option (this repository), in a shell",
+INSTALL_LABELS = {"project_session": "Second option (this repository, jposluns/secureconfig), in a session",
+                  "project_shell": "Second option (this repository, jposluns/secureconfig), in a shell",
                   "shared_session": "Default route (shared catalogue), in a session",
                   "shared_shell": "Default route (shared catalogue), in a shell"}
 COPIED = "assets/baseline/"  # the copied template files, which this build does not write
