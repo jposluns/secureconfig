@@ -64,7 +64,7 @@ An empty [`Config.CurvePreferences`](https://github.com/golang/go/blob/go1.27.4/
 
 For the default group selection, `GODEBUG=tlsmlkem=0` disables all three hybrids. `GODEBUG=tlssecpmlkem=0` disables `SecP256r1MLKEM768` and `SecP384r1MLKEM1024`. Keep both defaults to retain the hybrid groups. Go documents the settings in [`defaults.go`](https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/defaults.go#L16-L43) and records them in [the GODEBUG table](https://github.com/golang/go/blob/go1.27.4/src/internal/godebugs/table.go#L65-L66).
 
-After the handshake, [`tls.ConnectionState.CurveID`](https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L251-L270) reports the group negotiated on that connection only. For a `tls.Conn`, read `conn.ConnectionState().CurveID`; in a handler on a Go TLS listener, read `r.TLS.CurveID` only when `r.TLS` is not nil, as the section 8 wrapper checks. Behind a TLS-terminating proxy, the backend connection does not show your clients' group, so check the public endpoint with step 1 of section 10 in [post-quantum.md](post-quantum.md). `X25519MLKEM768`, `SecP256r1MLKEM768` or `SecP384r1MLKEM1024` (recommended) or `MLKEM1024` (an approved option) is the fixed state for that connection, and `X25519`, `CurveP256`, `CurveP384` or `CurveP521` is classical key exchange, the exposed state. Zero after a completed handshake is also the exposed state, because Go reports zero for legacy RSA key exchange. An unrecognized value, or a failed handshake, leaves the connection unverified.
+After the handshake, [`tls.ConnectionState.CurveID`](https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L251-L270) reports the group negotiated on that connection only. For a `tls.Conn`, read `conn.ConnectionState().CurveID`; in a handler on a Go TLS listener, read `r.TLS.CurveID` only when `r.TLS` is not nil, as the section 8 wrapper checks. Behind a TLS-terminating proxy, the backend connection does not show your clients' group, so check the public endpoint with step 1 of section 10 in [post-quantum.md](post-quantum.md). `X25519MLKEM768`, `SecP256r1MLKEM768` or `SecP384r1MLKEM1024` (recommended) or `MLKEM1024` (an approved option) is the fixed state for that connection, and `X25519`, `CurveP256`, `CurveP384` or `CurveP521` is classical key exchange, the exposed state. Zero after a completed TLS 1.2 handshake (`Version`) is also the exposed state, because Go reports zero for legacy RSA key exchange and the hybrid and `MLKEM1024` groups are TLS 1.3 only. Zero on TLS 1.3, an unrecognized value, or a failed handshake leaves the connection unverified.
 
 Guide advice: run the newest Go patch release (`go1.27.4`, released 2026-11-10, as of December 2026). The [Go release history](https://go.dev/doc/devel/release) records `crypto/tls` and `net/http` security fixes in `go1.27.2`, `crypto/x509` security fixes in `go1.27.3`, and `net/http` and toolchain security fixes in `go1.27.4`. Running the newest release is not the same as being safe, so check security advisories for the exact Go version you deploy.
 
@@ -252,7 +252,8 @@ Defer the full header catalogue and values to [headers.md](headers.md); do not s
 
 ```bash
 (                                       # a subshell, so your own script arguments are untouched
-  set +e                                # errexit off here, so a check that ends nonzero is recorded below instead of ending the block
+  trap - DEBUG RETURN ERR               # assumes a clean shell (CONTRIBUTING rule 7); inherited traps cleared, so no trap reads the redirect target captured below
+  set +x +a +e                          # tracing and allexport off, so the redirect target is never traced; errexit off, so a check that ends nonzero is recorded below instead of ending the block
   set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_YOUR_HOST'   # the deployment's canonical public host name (the one http:// must redirect to), no scheme, user name, port, path, query, fragment, percent sign or trailing dot: replace inside the quotes, keeping them
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
@@ -277,9 +278,9 @@ Defer the full header catalogue and values to [headers.md](headers.md); do not s
     printf 'HTTP %s\n' "${4%% *}"         # expect 301 to https:// plus the host above and a path; only the status prints, never the redirect target, a header or a cookie value
     shopt -s nocasematch                # the scheme and host name ignore letter case
     case "$3:$4" in
-      "0:301 https://$1/"*) ;;
+      "0:301 https://$1/"*|"0:301 https://$1:443/"*) ;;
       0:2*) echo "FINDING: http://$1/ answered HTTP ${4%% *} over plain HTTP instead of redirecting"; set -- "$1" 1 ;;
-      "0:3"??" https://$1/"*) echo "HTTP ${4%% *} redirects to https://$1/ with a status other than 301; inconclusive"; [ "$2" = 1 ] || set -- "$1" 3 ;;
+      "0:3"??" https://$1/"*|"0:3"??" https://$1:443/"*) echo "HTTP ${4%% *} redirects to https://$1/ with a status other than 301; inconclusive"; [ "$2" = 1 ] || set -- "$1" 3 ;;
       "0:3"??" http"*) echo "FINDING: http://$1/ redirects somewhere other than https://$1/"; set -- "$1" 1 ;;
       0:*) echo "HTTP ${4%% *} from http://$1/ is neither the 301 pass nor a finding; inconclusive"; [ "$2" = 1 ] || set -- "$1" 3 ;;
       *) echo "curl exit $3: the redirect request failed; inconclusive"; [ "$2" = 1 ] || set -- "$1" 3 ;;
@@ -360,14 +361,18 @@ import ipaddress
 import socket
 import sys
 
+if sys.version_info < (3, 13):
+    print("this probe needs Python 3.13 or newer, whose ipaddress module classifies the non-public ranges it refuses; not probing")
+    sys.exit(2)
+
 try:
     address = ipaddress.ip_address(sys.argv[1])
 except ValueError:
     print("give the server's numeric public IP address on the set -- line; not probing")
     sys.exit(2)
 
-if not address.is_global:
-    print("give the server's public IP address, not a private, loopback, link-local or other non-global one; not probing")
+if not address.is_global or address.is_multicast:
+    print("give the server's public unicast IP address, not a private, loopback, link-local, multicast or other non-global one; not probing")
     sys.exit(2)
 
 family = socket.AF_INET6 if address.version == 6 else socket.AF_INET
@@ -376,7 +381,7 @@ try:
         probe.settimeout(5)
         probe.connect((str(address), 6060))
 except ConnectionRefusedError:
-    print("TCP 6060 refused the connection from this host: the pass from this vantage point")
+    print("TCP 6060 refused the connection from this host: the pass from this vantage point, unless this host's own firewall or network rejects outbound TCP 6060")
     sys.exit(0)
 except socket.timeout:
     print("TCP 6060 timed out from this host; inconclusive, because a dropping firewall and filtered outbound traffic from this host look the same")
@@ -389,7 +394,7 @@ print("FINDING: TCP 6060 accepted a connection from this host, so the diagnostic
 sys.exit(1)
 PY
   set -- "$1" "$?"                      # the probe's status: 0 refusal, 1 finding, 2 not probing, 3 inconclusive
-  echo "block exit $2; a refusal passes only for this address from this probe host"
+  echo "block exit $2; a refusal passes only for this address from this probe host, and only if neither this host's firewall nor its network rejects outbound TCP 6060"
   exit "$2"
 )
 ```
@@ -430,6 +435,18 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Go crypto/tls Config.curvePreferences and Config.supportsCurve (`go1.27.4`, checked December 2026), non-empty CurvePreferences replacement of default group selection and TLS version and FIPS policy filtering: https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L1281-L1308
 - Go internal/godebugs table (`go1.27.4`, checked December 2026), tlsmlkem (Changed 24, Old "0") and tlssecpmlkem (Changed 26, Old "0"): https://github.com/golang/go/blob/go1.27.4/src/internal/godebugs/table.go#L65-L66
 - Go release history (`go1.27.4`, checked December 2026), go1.27.2 crypto/tls and net/http security fixes, go1.27.3 crypto/x509 security fixes, and go1.27.4 net/http and toolchain security fixes: https://go.dev/doc/devel/release
+- curl write-out `redirect_url` (`curl-7_75_0`, checked December 2026), the URL a redirect would have gone to when the request does not follow redirects: https://github.com/curl/curl/blob/curl-7_75_0/docs/cmdline-opts/write-out.d#L91-L94
+- curl write-out `http_code` (`curl-7_75_0`, checked December 2026), the numerical response code of the last HTTP transfer: https://github.com/curl/curl/blob/curl-7_75_0/docs/cmdline-opts/write-out.d#L48-L51
+- curl `--noproxy` (`curl-7_75_0`, checked December 2026), a single `*` matches all hosts and effectively disables the proxy: https://github.com/curl/curl/blob/curl-7_75_0/docs/cmdline-opts/noproxy.d#L7-L9
+- curl `-o` / `--output` (`curl-7_75_0`, checked December 2026), writes output to the named file instead of stdout: https://github.com/curl/curl/blob/curl-7_75_0/docs/cmdline-opts/output.d#L8
+- Python `ipaddress.ip_address` (CPython `3.15` documentation, checked December 2026), an IPv4Address or IPv6Address, and ValueError for anything that is not a valid IPv4 or IPv6 address: https://github.com/python/cpython/blob/3.15/Doc/library/ipaddress.rst#L38-L44
+- Python `ipaddress` address `version` (CPython `3.15` documentation, checked December 2026), 4 for IPv4 and 6 for IPv6: https://github.com/python/cpython/blob/3.15/Doc/library/ipaddress.rst#L128-L130
+- Python `ipaddress` `is_multicast` (CPython `3.15` documentation, checked December 2026), true for an address reserved for multicast use: https://github.com/python/cpython/blob/3.15/Doc/library/ipaddress.rst#L180-L183
+- Python `ipaddress` `is_global` (CPython `3.15` documentation, checked December 2026), true for addresses the IANA special-purpose registries define as globally reachable, with ranges reclassified in Python 3.13: https://github.com/python/cpython/blob/3.15/Doc/library/ipaddress.rst#L185-L232
+- Python `socket.socket` (CPython `3.15` documentation, checked December 2026), AF_INET or AF_INET6 with SOCK_STREAM: https://github.com/python/cpython/blob/3.15/Doc/library/socket.rst#L1481-L1487
+- Python `socket.settimeout` (CPython `3.15` documentation, checked December 2026), a non-zero value makes later socket operations raise `timeout` when it elapses: https://github.com/python/cpython/blob/3.15/Doc/library/socket.rst#L2089-L2096
+- Python `socket.timeout` (CPython `3.15` documentation, checked December 2026), a deprecated alias of TimeoutError and a subclass of OSError: https://github.com/python/cpython/blob/3.15/Doc/library/socket.rst#L347-L361
+- Python timeouts and `connect` (CPython `3.15` documentation, checked December 2026), connect is subject to the socket timeout, and the network stack may return its own connection timeout error: https://github.com/python/cpython/blob/3.15/Doc/library/socket.rst#L2214-L2222
 
 
 <!-- version-basis:start -->
@@ -506,7 +523,7 @@ Claims (full source mapping in the JSON block below):
 - verify-diag-external (REASONED; http, pprof): From outside the server network, a TCP connection to the actual public IP on 6060 must not complete: a refusal passes from that vantage point, a completed connection is the exposed state, and a connect timeout or any other connection error is inconclusive.
 - request-host (REASONED; request): Go 1.27.4 Request.Host is supplied by the client; a fixed canonical hostname plus an origin-form path prevents forged Host or crafted request targets from selecting the redirect destination.
 - tls-pq-defaults (REASONED; go-tls): At go1.27.4, crypto/tls enables X25519MLKEM768, SecP256r1MLKEM768, and SecP384r1MLKEM1024 by default for TLS 1.3 ahead of X25519, CurveP256, CurveP384, and CurveP521 when Config.CurvePreferences is empty.
-- tls-pq-curves-override (REASONED; go-tls): A non-empty Config.CurvePreferences list replaces default group selection, so hybrid groups it omits are unavailable. On a connection terminating in Go, ConnectionState.CurveID is the negotiated group: a hybrid group or MLKEM1024 is the fixed state, a classical group or zero (RSA) is exposed, and an unrecognized value is unverified. Leave CurvePreferences empty unless you must restrict groups.
+- tls-pq-curves-override (REASONED; go-tls): A non-empty Config.CurvePreferences list replaces default group selection, so hybrid groups it omits are unavailable. On a Go-terminated connection, ConnectionState.CurveID gives the group: hybrid or MLKEM1024 is fixed, classical or zero on TLS 1.2 (RSA) is exposed, and zero on TLS 1.3 or an unrecognized value is unverified. Leave CurvePreferences empty unless you must restrict groups.
 - tls-pq-godebug (REASONED; go-tls): GODEBUG tlsmlkem=0 restores the pre-Go 1.24 default key exchanges (removing all three ML-KEM hybrids from the default list) and tlssecpmlkem=0 restores the pre-Go 1.26 default key exchanges (removing SecP256r1MLKEM768 and SecP384r1MLKEM1024 from it). Guide advice: keep both at their defaults to retain the hybrid groups.
 - go-patch-releases (REASONED; go-releases): Go release history records crypto/tls and net/http security fixes in go1.27.2, crypto/x509 security fixes in go1.27.3, and net/http and toolchain security fixes in go1.27.4. Guide advice: run the newest patch release and check advisories for your exact version, as newest is not the same as safe.
 
@@ -515,7 +532,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-12-03",
   "documentation_checked": "2026-09",
-  "body_sha256": "fe9c4306937d579d284c4b19c6d45d9f1bf6959c339a9ebe870ffc5f7cb6b44a",
+  "body_sha256": "2ce83bacb0e62a835f1d38413ce6244fb7051350b231cb7d4e219ffcee020715",
   "components": {
     "x509": {
       "name": "Go certificate-store qualification",
@@ -698,7 +715,7 @@ Claims (full source mapping in the JSON block below):
     "verify-diag-external": {"text": "From outside the server network, a TCP connection to the actual public IP on 6060 must not complete: a refusal passes from that vantage point, a completed connection is the exposed state, and a connect timeout or any other connection error is inconclusive.", "components": ["http", "pprof"], "sources": ["http:s75405f80decc", "pprof:s0246034dddd1"], "status": "REASONED", "verify": [2]},
     "request-host": {"text": "Go 1.27.4 Request.Host is supplied by the client; a fixed canonical hostname plus an origin-form path prevents forged Host or crafted request targets from selecting the redirect destination.", "components": ["request"], "sources": ["request:sb13f23279d3d"], "status": "REASONED"},
     "tls-pq-defaults": {"text": "At go1.27.4, crypto/tls enables X25519MLKEM768, SecP256r1MLKEM768, and SecP384r1MLKEM1024 by default for TLS 1.3 ahead of X25519, CurveP256, CurveP384, and CurveP521 when Config.CurvePreferences is empty.", "components": ["go-tls"], "sources": ["go-tls:s55eb719f96c5", "go-tls:s54bd1b71a122", "go-tls:s4518c479eb2c", "go-tls:scf3fc4e0eef7"], "status": "REASONED"},
-    "tls-pq-curves-override": {"text": "A non-empty Config.CurvePreferences list replaces default group selection, so hybrid groups it omits are unavailable. On a connection terminating in Go, ConnectionState.CurveID is the negotiated group: a hybrid group or MLKEM1024 is the fixed state, a classical group or zero (RSA) is exposed, and an unrecognized value is unverified. Leave CurvePreferences empty unless you must restrict groups.", "components": ["go-tls"], "sources": ["go-tls:s98ae01cf746b", "go-tls:s54bd1b71a122", "go-tls:s55eb719f96c5", "go-tls:s4518c479eb2c", "go-tls:scf3fc4e0eef7"], "status": "REASONED"},
+    "tls-pq-curves-override": {"text": "A non-empty Config.CurvePreferences list replaces default group selection, so hybrid groups it omits are unavailable. On a Go-terminated connection, ConnectionState.CurveID gives the group: hybrid or MLKEM1024 is fixed, classical or zero on TLS 1.2 (RSA) is exposed, and zero on TLS 1.3 or an unrecognized value is unverified. Leave CurvePreferences empty unless you must restrict groups.", "components": ["go-tls"], "sources": ["go-tls:s98ae01cf746b", "go-tls:s54bd1b71a122", "go-tls:s55eb719f96c5", "go-tls:s4518c479eb2c", "go-tls:scf3fc4e0eef7"], "status": "REASONED"},
     "tls-pq-godebug": {"text": "GODEBUG tlsmlkem=0 restores the pre-Go 1.24 default key exchanges (removing all three ML-KEM hybrids from the default list) and tlssecpmlkem=0 restores the pre-Go 1.26 default key exchanges (removing SecP256r1MLKEM768 and SecP384r1MLKEM1024 from it). Guide advice: keep both at their defaults to retain the hybrid groups.", "components": ["go-tls"], "sources": ["go-tls:s55eb719f96c5", "go-tls:s4518c479eb2c", "go-tls:s10ddf416790f"], "status": "REASONED"},
     "go-patch-releases": {"text": "Go release history records crypto/tls and net/http security fixes in go1.27.2, crypto/x509 security fixes in go1.27.3, and net/http and toolchain security fixes in go1.27.4. Guide advice: run the newest patch release and check advisories for your exact version, as newest is not the same as safe.", "components": ["go-releases"], "sources": ["go-releases:sb0a0ff88156d"], "status": "REASONED"}
   }
