@@ -11,7 +11,7 @@ chat-uis.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	8c1366bb1884c877053bed70c26e860bc9880cfc
 clickhouse.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	c3757c830ca936e3ae15d9ac7a4b8cf790aa093085dbce0ba09e69dc98349c9c	2026-11-10	tool	current
 cloud-firewalls.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	42fc0f36e4ea624596fa9622e97a2d47085460d9715e3ad69296d21ab7e8ba39	2026-11-10	tool	current
 cloud-identity-proxies.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	f8ed088434bd7254c08a1c48fbe05ef49cf1b1e22d38d6be9f8815e0dbc6ec7a	2026-11-10	tool	current
-cloudflare.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	b1ab0f35e4ac9399a66d9f1eb95b44e076661df6d7f845afce4966b08c5d3cbe	2026-11-10	tool	current
+cloudflare.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	4401712506b8f797b6c51e0131f84eabbf97f43069a646c7b780cc262040b5ef	2026-11-10	tool	current
 code-server.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	1f493a82f578e8b448e253c9654c819c4722221e97c7571557c548d513a5c457	2026-11-10	tool	current
 common-mistakes.md	K	P	n/a	?	n/a	n/a	n/a	?	?	n/a	?	SOLID	b4a22108842595f276f0bbbcd8b43a3677e71ad3a3cbd1d5116fd0789cbdd7ad	2026-11-10	tool	current
 connection-poolers.md	C	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	36bbd72253c2d2d2e77f994aa19168759ad65ce6500cd6613ed98aac016675da	2026-11-10	tool	current
@@ -23,7 +23,7 @@ docker.md	S	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	7b460aae430310435450563c01637deb
 dotnet.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	c930e37f59cd3a93bd030ca0b742da9e2f2da85c121347f3a40b3fa214ee9a20	2026-11-10	tool	current
 egress-metadata.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	5d773ee1d201651cec138b8c3cf4e43e506a30d4de5b0cf587554f02d2c185aa	2026-11-10	tool	current
 elasticsearch.md	C	P	?	?	?	P	?	?	PARTIAL(G1) ?(G2,G3)	?	?	SOLID	0de3c419a58a7cf706c57a4122c7253bca932fc198ca5d909792284c538075d1	2026-11-10	tool	current
-exposure-index.md	K	PARTIAL(M1)	n/a	?	n/a	n/a	n/a	?	?	n/a	?	SOLID	f09efcb971bb90b22eedf0354096678d932879a73b25c394d155b20216acaf06	2026-11-10	tool	current
+exposure-index.md	K	PARTIAL(M1)	n/a	?	n/a	n/a	n/a	?	?	n/a	?	SOLID	b20686bf3820a28f6386233a73589884946a33ce4bdda56e163ef5d7f6d6c7a1	2026-11-10	tool	current
 firebase-supabase.md	C	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	829972f50c48a36908b463707a4cba9b9689ddfbd1fddbdc8b6313acf0a46439	2026-11-10	tool	current
 forgejo.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	c46fbc3b03c051df87bbcaa9fd75509ab05cd9b38771548f65c3716c0c614143	2026-11-10	tool	current
 free-certificates.md	X	P	PARTIAL(A2,A4)	PARTIAL(B2,B3) ?(B1)	PARTIAL(C2,C4) ?(C3)	?(D2)	PARTIAL(E1,E2)	PARTIAL(F2) ?(F1)	PARTIAL(G2,G3) ?(G1)	P	?	SOLID	1290936c55649173ba62e771236e67cdff3d60424b860d30db43e2c3b8365e31	2026-11-25	claude+agy-reconciled	current
@@ -31,7 +31,7 @@ frontend-frameworks.md	C	P	PARTIAL(A1,A3,A4)	PARTIAL(B3,B4) ?(B1)	PARTIAL(C1,C4)
 fronting-auth.md	X	P	?	?	?	P	?	?	?	?	?	SOLID	805c83e1cd4ada076c57d0b028e447c5e71db5288ca4ecef9d3cf2861913a880	2026-11-10	tool	current
 gitlab.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	7605fd0f8ed47deda937823f007d2775b59ec8fb0a2047131682af64e78b0244	2026-11-10	tool	current
 gitops-controllers.md	C	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	8ffc930fb8420bacf7719256a937f5c3f507ed5e9d62206440aa91a1a8fdd0fb	2026-11-10	tool	current
-go.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	0456beb1356ba5f539dbe70516963de0693c7ba7811b72dbbd0243f2a0e0da11	2026-11-10	tool	current
+go.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	53e3f0e914d33d50f7bc8a5a5eb497da30fcc05342ebd45404d6f84934fcfbeb	2026-11-10	tool	current
 gpu-clouds.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	1d618c9fc39ce29de6640aba6b39e25c9b9bfe5e015e017efa35758b1fd970f4	2026-11-10	tool	current
 gradio.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	3c32f824920ddd717807b162cbdcea61ba5b92fbaac9a4932b1c172b3aa0658a	2026-11-10	tool	current
 haproxy.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	38e476879e49d9933f637238fb08f55885346279e53329fe7460ded0d789a299	2026-11-10	tool	current
@@ -98,12 +98,13 @@ sqlite.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	872659b3cee568a0225f6f54573f00bd
 streamlit.md	S	PARTIAL(M1)	?	?	?	P	?	?	?(G1)	?	?	SOLID	fb208bcbd81e5740e404b4a94d55087c0b2770fc95d3c03ec94e9eeddf8f6f48	2026-11-10	tool	current
 supabase-self-hosted.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	ac23e80c172960efc2b7f2879e42c8c2a7cc12ef559efd6acddc8489f5123adc	2026-11-10	tool	current
 surrealdb.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	cf683d07607bb415c2f29775e5984fc035f94aa5626c8cbc88c7c55c89c8215b	2026-11-10	tool	current
-tailscale.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	a7c0d17a1de96e06782fcc9995fa460f7a218e0a987ec156cce47eedbadf6329	2026-11-10	tool	current
+tailscale.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	007a75e2a4f6a9165a171721f3e4654049064abbde2dfc0d036a7ebfe646cbdc	2026-11-10	tool	current
 time-series-metrics-stores.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	6a98e63f8bbe9cba6148917de52d1006d1ff97b99582790c14cc68daf8b1e44e	2026-11-10	tool	current
 traefik.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	100ec5fc753a1e35d699214f9b932b205f6f053d4594d7563196547ba0d4af3b	2026-11-10	tool	current
 transactional-email-posture.md	X	P	?	?	?	P	?	?	?	?	?	SOLID	d08d36a6ff536230ddde0dd8585f8707dc7db3a3d6ac1d3006967cc5dec3dea1	2026-11-10	tool	current
-tunnels.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	f7fbd5b0e0f50a8ecb4c1ebe9a9dc2ca9cc280d381e21632adfdf1a45f5dfa74	2026-11-10	tool	current
+tunnels.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	2d513c77124a7423450f090db2f944c56dd688e3cfb276fdfa9edf03c320e599	2026-11-10	tool	current
 vault.md	S	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	d946bc6552c6ad881121cfa6df28a713ec42313c1e9f9db4b9e074e17c102fd4	2026-11-10	tool	current
 vector-databases.md	C	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	ad173a3524f8475e5920010f8598fd879b0a268f3176f9606758775a695e82d0	2026-11-10	tool	current
 web-exposure.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	bc3405c464f43bf72feb26034f50f364e722ddde4d60309ee996b6b3870f7a6f	2026-11-10	tool	current
+wireguard.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	57514bb8b07c4992f3519c401758c42e10b58539d912cc61c2faf2eceec5924b	2026-11-10	tool	current
 workflow-orchestrators.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	9071b6347f833ff6debbcc7f637b3ee25d77c265f1a44aaf64630dfe395db7b7	2026-11-10	tool	current

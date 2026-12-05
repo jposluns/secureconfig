@@ -24,6 +24,8 @@ A newer release of any of this software can make version-specific details here o
 
 Tailscale gives the same no-open-inbound-ports posture as [cloudflare.md](cloudflare.md), built on WireGuard with device identity as the access control. Two commands matter, and they differ in exactly one thing: who can reach the service.
 
+For a WireGuard deployment you run yourself, without Tailscale, see [wireguard.md](wireguard.md).
+
 ## 1. tailscale serve: tailnet-only (authenticated by membership)
 
 ```bash
@@ -250,7 +252,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-12-03",
   "documentation_checked": "2026-09",
-  "body_sha256": "a7c0d17a1de96e06782fcc9995fa460f7a218e0a987ec156cce47eedbadf6329",
+  "body_sha256": "007a75e2a4f6a9165a171721f3e4654049064abbde2dfc0d036a7ebfe646cbdc",
   "components": {
     "cli": {
       "name": "Tailscale client",
