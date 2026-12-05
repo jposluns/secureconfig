@@ -3441,7 +3441,7 @@ REASONED: following block; the WireGuard, UDP listener and firewall reads follow
 )
 ```
 
-REASONED: following block; the pinned wg(8) and show.c explain how the check distinguishes reported preshared-key presence from absence. Bash syntax and ShellCheck 0.11.0 passed. Synthetic exposed, fixed, malformed and error cases ran with a stub `wg` under Bash 5.3.9 with gawk, mawk and BusyBox awk, whose versions were not recorded. The check needs only one local interface with configured peers, not a peer pair or a handshake, but the authoring environment has no privileged network control to create such an interface, so the check has no live result. Paste the whole block in a fresh Bash shell on each tunnel endpoint. If Linux requires elevated privileges, start an authorized root shell in the interface's network namespace first. Substitute your local interface name, such as `wg0`, inside the single quotes. A well-formed peer record with no preshared-key row gives exit 1. Exit 0 means every peer on the named interface reported a masked row, as expected in the fixed configuration. Refused input or a missing tool gives exit 2. The filter accepts only the interface and peer rows that the pinned show.c prints, each at most once and in that order, so an unknown, duplicated or misplaced row cannot be classified. A failed read, zero peers or output that cannot be classified gives exit 3. On a successful read of the named interface, a clearly missing row takes precedence over ambiguous output in another peer's record, but not over a malformed interface section, a repeated peer key or a second interface section. The check reports fixed messages and writes no files. The raw selector and showconf can emit key values. The [WireGuard protocol page](https://www.wireguard.com/protocol/) specifies an all-zero value when the preshared key is unused. A masked row establishes reported presence only. How an explicitly all-zero key is rendered remains unverified. Confirm matching nonzero keys and their provisioning for both endpoints using [WireGuard step 4](https://github.com/jposluns/secureconfig/blob/main/wireguard.md#4-a-preshared-key-on-every-peer-for-post-quantum-resistance).
+REASONED: following block; the pinned wg(8) and show.c explain how the check distinguishes reported preshared-key presence from absence. Bash syntax and ShellCheck 0.11.0 passed. Synthetic exposed, fixed, malformed and error cases ran with a stub `wg` under Bash 5.3.9 with gawk, mawk and BusyBox awk on an earlier form, whose awk versions were not recorded. The current form rewrites the IPv4 and endpoint patterns with the same intended matches and has not been run under any awk. The check needs only one local interface with configured peers, not a peer pair or a handshake, but the authoring environment has no privileged network control to create such an interface, so the check has no live result. Paste the whole block in a fresh Bash shell on each tunnel endpoint. If Linux requires elevated privileges, start an authorized root shell in the interface's network namespace first. Substitute your local interface name, such as `wg0`, inside the single quotes. A well-formed peer record with no preshared-key row gives exit 1. Exit 0 means every peer on the named interface reported a masked row, as expected in the fixed configuration. Refused input or a missing tool gives exit 2. The filter accepts only the interface and peer rows that the pinned show.c prints, each at most once and in that order, so an unknown, duplicated or misplaced row cannot be classified. A failed read, zero peers or output that cannot be classified gives exit 3. On a successful read of the named interface, a clearly missing row takes precedence over ambiguous output in another peer's record, but not over a malformed interface section, a repeated peer key or a second interface section. The check reports fixed messages and writes no files. The raw selector and showconf can emit key values. The [WireGuard protocol page](https://www.wireguard.com/protocol/) specifies an all-zero value when the preshared key is unused. A masked row establishes reported presence only. How an explicitly all-zero key is rendered remains unverified. Confirm matching nonzero keys and their provisioning for both endpoints using [WireGuard step 4](https://github.com/jposluns/secureconfig/blob/main/wireguard.md#4-a-preshared-key-on-every-peer-for-post-quantum-resistance).
 
 ```bash
 (
@@ -3488,13 +3488,17 @@ REASONED: following block; the pinned wg(8) and show.c explain how the check dis
     }
     BEGIN {
       d = "[[:digit:]]+"
-      v4 = d "[.]" d "[.]" d "[.]" d
+      dot = "[.]"
+      v4 = d dot d dot d dot d
       v6 = "[[:digit:]abcdef.]*:[[:digit:]abcdef:.]*"
       net = "(" v4 "|" v6 ")/" d
       t = d " (year|day|hour|minute|second)s?"
       t = t "(, " t ")*"
       b = "(" d " B|" d "[.][[:digit:]][[:digit:]] (KiB|MiB|GiB|TiB))"
-      ep = "^  endpoint: (" v4 "|[[]" v6 "(%[[:alnum:]_.=+-]+)?[]]):" d "$"
+      lb = "[[]"
+      rb = "]"
+      scope = "([[:alnum:]_.=+]|[-])+"
+      ep = "^  endpoint: (" v4 "|" lb v6 "(%" scope ")?" rb "):" d "$"
       al = "^  allowed ips: ([(]none[)]|" net "(, " net ")*)$"
       hs = "^  latest handshake: (Now|[(]System clock wound backward; connection problems may ensue[.][)]|" t " ago)$"
       tr = "^  transfer: " b " received, " b " sent$"
@@ -3760,7 +3764,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-05",
   "documentation_checked": "2026-09",
-  "body_sha256": "6349b5451b3cd67c2d66778406a719e9bb910871111d98796d267f4643907ce7",
+  "body_sha256": "a8284355580b6aedb8a85e177d9db9b36ad61522a7c4b06da05eb819b0bedf00",
   "components": {
     "frps": {
       "name": "frps source",
