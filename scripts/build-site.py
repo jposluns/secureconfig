@@ -114,10 +114,10 @@ VERSIONED = Path("tools") / "version_basis_guides.txt"
 QUALITY_TSV = Path("tools") / "guide_quality.tsv"
 # The README section that is the only source of the install commands on the For AI assistants
 # and Install pages, and its 4 fenced blocks in order: (key, info string, the start of every
-# line). Each block is 1 route in 1 form, so that its Copy button copies 1 route: this
-# repository's marketplace in a session and in a shell, then the shared catalogue's in the same
-# 2 forms. The key names the block's entry in site-src/content.json (the sentence before it)
-# and its copy block id.
+# line). Each Copy button copies 1 route in 1 form. The shared catalogue comes
+# first, in a session and in a shell, followed by this repository in the same
+# 2 forms. The key identifies the caption in site-src/content.json and the copy
+# block ID.
 INSTALL = "## Install in Claude Code"
 INSTALL_FENCES = (("shared_session", "text", "/plugin "), ("shared_shell", "bash", "claude plugin "),
                   ("project_session", "text", "/plugin "), ("project_shell", "bash", "claude plugin "))
@@ -135,7 +135,9 @@ INSTALL_MARKETPLACES = {"jposluns/secureconfig": "secureconfig", "jposluns/plugi
 # An owner/repo, or its GitHub URL, as a `marketplace add` argument.
 GITHUB_REPO = re.compile(r"(?:https?://(?:www\.)?github\.com/)?([\w.-]+)/([\w.-]+?)(?:\.git)?/?",
                          re.ASCII | re.IGNORECASE)
-# The route names the For AI assistants and Install pages use for Copy buttons.
+# A nonempty route name enables aria-labelledby in copyblock(). The rendered
+# caption comes from content.json. tools/test_build_site.py checks that it
+# equals the route name followed by a colon.
 INSTALL_LABELS = {"project_session": "Second option (this repository), in a session",
                   "project_shell": "Second option (this repository), in a shell",
                   "shared_session": "Default route (shared catalogue), in a session",

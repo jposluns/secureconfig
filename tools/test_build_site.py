@@ -23,8 +23,8 @@ before the first stylesheet, with data-cfasync="false" before src and no defer o
 The landing page carries the About line of baseline 1.7.0 (SPECIFICATION 7.24) exactly once, with
 1 ordinary space after each dot span and none before it.
 The For AI assistants page carries the Claude Code install commands of README.md's install
-section as 4 copy blocks, 1 route in 1 form each (this repository's marketplace in a session and
-in a shell, then the shared catalogue's), read from that section only (site-src/content.json
+section as 4 copy blocks, 1 route in 1 form each (the shared catalogue's marketplace in a session
+and in a shell, then this repository's), read from that section only (site-src/content.json
 carries none) by the build's standard-library reader, install_blocks(). A README whose shell
 block is edited, or edited and fenced with tildes, or whose in-session block or either shared
 catalogue block is edited (each edit naming the block's marketplace by its GitHub URL), or whose
@@ -41,8 +41,8 @@ with no install section or a second one. It refuses an install line that install
 marketplace than the 1 its block's add line registers (either route), another plugin, or no
 marketplace; a marketplace whose name the build does not know; both routes adding 1 marketplace
 named in another case or by its GitHub URL; an extra argument on an add or an install line; and
-the 2 routes swapped, since the first 2 blocks must add jposluns/secureconfig and the last 2
-jposluns/plugins.
+the 2 routes swapped, since the first 2 blocks must add jposluns/plugins and the last 2
+jposluns/secureconfig.
 The marketplace name and plugin the build expects for this repository's route are those of
 .claude-plugin/marketplace.json. None of these cases needs a Markdown parser. What the
 reader cannot see, such as a block hidden in an HTML comment, is for tools/check_install_blocks.py
