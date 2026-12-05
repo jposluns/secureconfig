@@ -25,7 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-05
 
-- Site template baseline 1.17.0, from 1.16.0: `scripts/copy-baseline.py` names the new version and digests, and rerunning it copied only `site/assets/baseline/baseline.css`. The stylesheet runs text across its full column (D-503), evens out line wrapping (D-495), adds section hairlines and wraps the narrow-screen navigation. `.baseline/pin.toml`, `NOTICE.md` with its plugin copies, the `.baseline/site-card.toml` comment, the build script's docstring and `tools/test_baseline_pin.py` name baseline 1.17.0. (#1585)
+- The site uses version 1.17.0 of its shared template (#1585)
 - tunnels.md explains that its `wg set` example adds a peer without a preshared key, and points to wireguard.md step 4 for adding one. Its claim inventory now cites wg(8) and the WireGuard protocol page for that sentence (#1587)
 - `go.md` classifies `ConnectionState.CurveID`, treating zero below TLS 1.3 as exposed classical key exchange, and cites CPython pages and curl's `-w`, `--noproxy` and `-o` pages. Verify checks the port-80 redirect by direct GET, accepts an explicit `:443`, and reports the status and outcome without printing or tracing the redirect target. The external probe needs Python 3.13 and a public unicast address, passes a TCP refusal, fails a completed connection and treats anything else as inconclusive (#1582)
 - The sitemap gives the home and Guides pages the date they last changed (#1586)
