@@ -48,8 +48,9 @@ Install pages and the second route (SECOND_ROUTE) sits in a native <details> ele
 <summary>, collapsed by default (a start tag with no attribute, so no open): 1 element holding
 both second-route blocks on the For AI assistants page, and 1 per form on the Install page, each
 summary the second_summary line of site-src/content.json and no default-route block inside one.
-README.md's install section holds the second route in 1 such <details> block, after the default
-route, under the same summary line.
+README.md may hold no raw HTML outside a whole HTML comment (the README reader gate), so its
+install section holds no <details> or <summary>: the second route follows the default route as
+plain Markdown, introduced by the same summary line and a colon as a paragraph of its own.
 The marketplace name and plugin the build expects for this repository's route are those of
 .claude-plugin/marketplace.json. None of these cases needs a Markdown parser. What the
 reader cannot see, such as a block hidden in an HTML comment, is for tools/check_install_blocks.py
@@ -911,23 +912,25 @@ def main():
     for key in keys:
         if f"\n{copy_names[key]}:\n\n{block[key]}" not in readme:
             failures.append(f"README.md does not introduce the {key} block with its page label")
-    # The same ruling in README.md: its install section holds the second route, caption and block
-    # in each form, in 1 <details> block with no open attribute, under the same summary line as the
-    # pages, and holds the default route before it; tools/test_install_blocks.py checks that the
-    # pinned parser still reads the 2 second-route fences there as top-level fences.
+    # The same ruling in README.md, which may hold no raw HTML outside a whole HTML comment (the
+    # README reader gate), so the collapsed section stays on the pages: the install section holds
+    # the default route, then the summary line both pages carry, with a colon, as a plain paragraph
+    # of its own, then the second route, caption and block in each form, and no <details> or
+    # <summary> tag; tools/test_install_blocks.py checks the same layout with the pinned parser.
     summary = install.get("second_summary", {}).get("text", "")
     section = readme.split(f"\n{build_site.INSTALL}\n", 1)[-1].split("\n## ", 1)[0]
-    opening = f"\n<details>\n<summary>{summary}</summary>\n\n"
-    start, end = section.find(opening), section.find("\n</details>\n")
-    inside, before = (section[start:end], section[:start]) if 0 <= start < end else ("", "")
+    intro = f"\n\n{summary}:\n\n"
+    at = section.find(intro)
+    # The split keeps the newline that ends the default route's last fence in `before`.
+    after, before = (section[at + 1:], section[:at + 1]) if at >= 0 else ("", "")
     if (not summary or summary != builder.c["install"].get("second_summary", {}).get("text")
-            or section.count(opening) != 1 or section.count("<details") != 1
-            or section.count("</details>") != 1
-            or any(f"\n{copy_names[key]}:\n\n{block[key]}" not in inside for key in second_route)
+            or section.count(intro) != 1
+            or re.search(r"(?i)</?(?:details|summary)\b", section)
+            or any(f"\n{copy_names[key]}:\n\n{block[key]}" not in after for key in second_route)
             or any(block[key] not in before for key in shared_keys)):
-        failures.append("README.md's install section does not hold the second route, and only it, "
-                        "in 1 <details> block collapsed by default, after the default route and "
-                        "under the summary line both pages carry")
+        failures.append("README.md's install section does not introduce the second route, after "
+                        "the default route, with the summary line both pages carry as a plain "
+                        "paragraph of its own, or it holds a <details> or <summary> tag")
     session, shell = text["project_session"], text["project_shell"]
     session_block, shell_block = block["project_session"], block["project_shell"]
     shared_session_block, shared_shell_block = block["shared_session"], block["shared_shell"]
