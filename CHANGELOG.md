@@ -25,7 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-05
 
-- tailscale.md adds a Verify block that classifies each peer's hybrid ML-KEM-768 WireGuard handshake from a current verbose log and counts accepted classical initiations as exposed. It cites the fork's key-derivation and initiation logging, scopes post-quantum claims to v1.106.3, says hybrid protects only hybrid-keyed traffic, and restores the `--bg` session note. The handshake block prints only counts, and the Serve check's allowed-device request prints only its HTTP status, not its response headers (#1583)
+- tailscale.md updates its post-quantum check of WireGuard handshakes for Tailscale v1.106.3 (#1583)
 - `go.md` classifies `ConnectionState.CurveID`, treating zero below TLS 1.3 as exposed classical key exchange, and cites CPython pages and curl's `-w`, `--noproxy` and `-o` pages. Verify checks the port-80 redirect by direct GET, accepts an explicit `:443`, and reports the status and outcome without printing or tracing the redirect target. The external probe needs Python 3.13 and a public unicast address, passes a TCP refusal, fails a completed connection and treats anything else as inconclusive (#1582)
 - The sitemap gives the home and Guides pages the date they last changed (#1586)
 - Adds wireguard.md for self-hosted WireGuard: private key files, one key pair per peer, scoped `AllowedIPs`, one UDP `ListenPort` and a preshared key per peer. Its post-quantum section quotes wg(8), the WireGuard list post and website, and Linux v7.3.7 `noise.c`. Its REASONED Verify steps cite `show.c` and check peer state with key values masked (#1580)
