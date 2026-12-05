@@ -16,7 +16,7 @@ scripts/build-site.py. At base /draft/ the staged build sits under site/draft/, 
 undated, beside a live root page. At base /, the shipped value since promotion, the promoted
 build (`--base / --out <fixture>/site`) puts the template pages at the root, and writes no page
 under draft/ (the live site carries no /draft/ page, baseline SPECIFICATION section 4.1 item 0),
-where the sitemap lists the 7 indexable folder pages (INDEXABLE in check_draft.py), each dated by
+where the sitemap lists the 8 indexable folder pages (INDEXABLE in check_draft.py), each dated by
 its own file. One case adds a /draft/ loc with a stale lastmod, and a committed page at
 site/draft/index.html, to that sitemap: check_sitemap.page_of refuses the loc by its first segment
 at any base, so this gate does not date it. Another lists a live promoted page, with a stale
@@ -294,7 +294,7 @@ def staged_draft_listed(tmp):
 def promote(tmp, lastmod=lambda loc: "2026-10-08"):
     """Base /: on 2026-10-08 the draft is removed and the promoted build is written at the root.
 
-    The sitemap lists the build's 7 indexable folder pages, `lastmod(loc path)` each, and leaves
+    The sitemap lists the build's 8 indexable folder pages, `lastmod(loc path)` each, and leaves
     out a page whose lastmod is None; the root build writes no page under draft/. Returns the repo.
     """
     repo = staged_repo(tmp)
@@ -407,7 +407,7 @@ CASES = [
      ()),
     ("base /draft/: a listed draft page", staged_draft_listed, "/draft/", 1,
      ("is a /draft/ page", "cannot be dated")),
-    ("base /: the 7 indexable promoted pages, each dated by the promotion", promoted, "/", 0, ()),
+    ("base /: the 8 indexable promoted pages, each dated by the promotion", promoted, "/", 0, ()),
     ("base /: a promoted page dated by its draft copy", promoted_by_draft_date, "/", 1,
      ("site/guides/index.html last changed", "on 2026-10-08", "its lastmod is '2026-10-06'")),
     ("base /: a promoted subpage edited later, its lastmod left", promoted_subpage_stale, "/", 1,

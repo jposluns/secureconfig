@@ -165,6 +165,7 @@ render	site/disclosure/index.html	required
 render	site/for-ai/index.html	required
 render	site/for-humans/index.html	required
 render	site/guides/index.html	required
+render	site/install/index.html	required
 render	site/license/index.html	required
 render	site/quality/index.html	required
 render	site/advisories/*.html	required
