@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the secureconfig.ai pages on the shared site template (baseline 1.16.0).
+"""Build the secureconfig.ai pages on the shared site template (baseline 1.17.0).
 
 Usage:
   python3 -I -B scripts/build-site.py                 write the pages under site/
@@ -253,9 +253,10 @@ CONTENT_SCHEMA = {
              "about": {"links": [str]}},
     "guides": {"description": TEXT, "meta": TEXT, "scope": TEXT,
                "reference": [{"text": str, "n": str}], "next": NEXT},
-    "for_ai": {"description": TEXT, "h1": TEXT, "meta": TEXT, "note": TEXT,
-               "rule_edits?": [{"rule": int, "old": str, "new": str}], "fetch": TEXT,
-               "pattern": str, "files": TEXT,
+    "for_ai": {"description": TEXT, "h1": TEXT, "meta": TEXT, "jump?": TEXT, "note": TEXT,
+               "rule_edits?": [{"rule": int, "old": str, "new": str}],
+               "rule_names?": [str], "rule_points?": [{"rule": int, "starts": [str]}],
+               "fetch": TEXT, "pattern": str, "files": TEXT, "attach?": TEXT,
                "install": {key: TEXT for key in ("h2", "lead",
                                                  *(fence[0] for fence in INSTALL_FENCES), "copy",
                                                  "always")},
@@ -265,12 +266,12 @@ CONTENT_SCHEMA = {
     "install": {**{key: TEXT for key in ("description", "h1", "meta", "routes", "shell", "copy",
                                          *(fence[0] for fence in INSTALL_FENCES))},
                 "next": NEXT},
-    "checklist": {"description": TEXT, "meta": TEXT, "scope": TEXT, "rule": TEXT,
+    "checklist": {"description": TEXT, "meta": TEXT, "record?": TEXT, "scope": TEXT, "rule": TEXT,
                   "rows": [Either("code", {"quote": str, "check": str, "code": str},
                                   {"quote": str, "check": str, "method": str})],
                   "sources": TEXT, "next": NEXT},
     "disclosure": {"description": TEXT, "meta": TEXT,
-                   "entries": [{"id": str, "title": str, "claim": str, "limitation": str,
+                   "entries": [{"id": str, "title": str, "claim": str, "limitation?": str,
                                 "evidence": [(str, str)]}],
                    "browser": TEXT, "security": TEXT, "next": NEXT},
     "license": {"description": TEXT, "meta": TEXT, "scope": TEXT, "parts": [TEXT],
@@ -571,6 +572,7 @@ class Builder:
                 raise SourceError(f"rule edit for rule {e['rule']}: {e['old']!r} is not in "
                                   f"{README} rule {e['rule']} exactly once")
             self.rules[i] = self.rules[i].replace(e["old"], e["new"])
+        self.rule_paragraphs = self.split_rules()
         self.versioned = sum(1 for line in self.read(VERSIONED).splitlines()
                              if line.strip() and not line.startswith("#"))
         tasks = self.c["for_humans"]["tasks"]
@@ -593,6 +595,30 @@ class Builder:
                 raise SourceError(f"checklist row {i}: its quote {row['quote']!r} is not in "
                                   f"{README} checklist item {i}")
         self.install = {key: body for key, _, body in install_blocks(readme)}
+
+    def split_rules(self):
+        """Split the edited README rules at the indicated sentence starts."""
+        config = self.c["for_ai"]
+        if "rule_names" in config and len(config["rule_names"]) != len(self.rules):
+            raise SourceError(f"{CONTENT}: for_ai.rule_names must name each {README} rule")
+        paragraphs = [[rule] for rule in self.rules]
+        seen = set()
+        for entry in config.get("rule_points", []):
+            number = entry["rule"]
+            if not 1 <= number <= len(self.rules) or number in seen:
+                raise SourceError(f"{CONTENT}: invalid or repeated for_ai.rule_points rule {number}")
+            seen.add(number)
+            text = self.rules[number - 1]
+            cuts = [0]
+            for start in entry["starts"]:
+                marker = ". " + start
+                if not start or text.count(marker) != 1 or text.index(marker) + 2 <= cuts[-1]:
+                    raise SourceError(f"{CONTENT}: invalid or out-of-order paragraph start "
+                                      f"{start!r} in rule {number}")
+                cuts.append(text.index(marker) + 2)
+            cuts.append(len(text))
+            paragraphs[number - 1] = [text[a:b].rstrip() for a, b in zip(cuts, cuts[1:])]
+        return paragraphs
 
     def inputs(self):
         return [p.as_posix() for p in (CONTENT, README, VERSIONED, QUALITY_TSV)]
@@ -786,8 +812,9 @@ class Builder:
         return (f'<div class="next"><p class="lbl">Next</p>{line}<a class="start" href="{attr(href)}">'
                 f'{esc(nxt["text"])} <span class="arrow" aria-hidden="true">&rarr;</span></a></div>')
 
-    def doc(self, label, h1, rail, body):
-        return (f'<div class="wrap"><div class="doc"><p class="lbl first">{esc(label)}</p>\n'
+    def doc(self, label, h1, rail, body, full_measure=False):
+        classes = "doc measure-full" if full_measure else "doc"
+        return (f'<div class="wrap"><div class="{classes}"><p class="lbl first">{esc(label)}</p>\n'
                 f"<h1>{esc(h1)}</h1>\n{rail}\n" + "\n".join(body) + "\n</div></div>")
 
     @staticmethod
@@ -796,12 +823,13 @@ class Builder:
                        for n, c in items)
         return f'<div class="wide"><div class="figures">{figs}</div></div>'
 
-    def copyblock(self, pid, text, name=None):
+    def copyblock(self, pid, text, name=None, *, scroll=False):
         # name, where given, tells several Copy buttons apart by their accessible names: the
         # button's own text (Copy, or Copied while copy.js shows that) and then the caption the
         # caller puts before the block with the id {pid}-label, so the name follows the text.
         label = f' id="{pid}-button" aria-labelledby="{pid}-button {pid}-label"' if name else ""
-        return (f'<pre id="{pid}" class="hascopy"><button class="copy" type="button" '
+        pre_attrs = ('class="hascopy mono tablewrap" tabindex="0"' if scroll else 'class="hascopy"')
+        return (f'<pre id="{pid}" {pre_attrs}><button class="copy" type="button" '
                 f'data-copy="{pid}"{label} hidden>Copy</button>{esc(text)}</pre>')
 
     # ---- pages ----
@@ -860,17 +888,30 @@ class Builder:
 
     def for_ai(self):
         a = self.c["for_ai"]
-        rules = "".join(f"<li><span>{self.inline(r, autolink=True)}</span></li>" for r in self.rules)
-        body = [f'<p class="meta">{self.inline(a["meta"]["text"])}</p>',
-                '<p class="lbl accent blk">Note</p>',
-                f'<div class="callout"><p>{self.inline(a["note"]["text"])}</p></div>',
-                f'<p class="lbl sec">The {self.counts["rules"]} rules</p>',
-                f'<h2 id="rules">The {self.counts["rules"]} rules</h2>',
-                f'<div class="wide"><ol class="steps">{rules}</ol></div>',
-                '<p class="lbl sec">Fetch</p>', '<h2 id="fetch">Fetch the guides</h2>',
-                f'<p>{self.inline(a["fetch"]["text"])}</p>', '<p class="lbl blk">Pattern</p>',
-                self.copyblock("raw-pattern", a["pattern"]),
-                f'<p>{self.inline(a["files"]["text"])}</p>']
+        names = a.get("rule_names")
+        rules = []
+        for i, points in enumerate(self.rule_paragraphs):
+            first, *rest = (self.inline(point, autolink=True) for point in points)
+            if names is None and not rest:
+                rules.append(f"<li><span>{first}</span></li>")
+                continue
+            label = f"<strong>{esc(names[i])}.</strong> " if names is not None else ""
+            tail = "".join(f"<p>{point}</p>" for point in rest)
+            rules.append(f"<li><div><p>{label}{first}</p>{tail}</div></li>")
+        body = [f'<p class="meta">{self.inline(a["meta"]["text"])}</p>']
+        if "jump" in a:
+            body.append(f'<p>{self.inline(a["jump"]["text"])}</p>')
+        body += ['<p class="lbl accent blk">Note</p>',
+                 f'<div class="callout"><p>{self.inline(a["note"]["text"])}</p></div>',
+                 f'<h2 id="rules">The {self.counts["rules"]} rules</h2>',
+                 f'<div class="wide"><ol class="steps">{"".join(rules)}</ol></div>',
+                 '<p class="lbl sec">Fetch</p>', '<h2 id="fetch">Fetch the guides</h2>',
+                 f'<p>{self.inline(a["fetch"]["text"])}</p>',
+                 '<p class="lbl blk" id="raw-pattern-label">guide URL pattern</p>',
+                 self.copyblock("raw-pattern", a["pattern"], "guide URL pattern", scroll=True),
+                 f'<p>{self.inline(a["files"]["text"])}</p>']
+        if "attach" in a:
+            body.append(f'<p>{self.inline(a["attach"]["text"])}</p>')
         inst = a["install"]
         body += ['<p class="lbl sec">Install</p>',
                  f'<h2 id="install">{esc(inst["h2"]["text"])}</h2>',
@@ -884,7 +925,8 @@ class Builder:
         body += [f'<p>{self.inline(inst["copy"]["text"])}</p>',
                  f'<p>{self.inline(inst["always"]["text"])}</p>', self.next_block(a["next"])]
         return self.page("For AI assistants", "for-ai/",
-                         self.doc("For AI assistants", a["h1"]["text"], self.rail(), body),
+                         self.doc("For AI assistants", a["h1"]["text"], self.rail(), body,
+                                  full_measure=True),
                          scripts=("copy.js",), **self.indexable("for_ai", "for-ai/"))
 
     def for_humans(self):
@@ -936,22 +978,32 @@ class Builder:
         c = self.c["checklist"]
         rows = []
         for i, r in enumerate(c["rows"], 1):
-            how = f"<code>{esc(r['code'])}</code>" if "code" in r else self.inline(r["method"])
-            rows.append(f'<tr><td class="num">{i}</td><td>{self.inline(r["check"])}</td><td>{how}</td></tr>')
+            pid = f"check-{i}"
+            check = self.inline(r["check"])
+            if "code" in r:
+                caption = f'<td id="{pid}-label">{check}</td>'
+                how = self.copyblock(pid, r["code"], check)
+            else:
+                caption = f"<td>{check}</td>"
+                how = self.inline(r["method"])
+            rows.append(f'<tr><td class="num">{i}</td>{caption}<td>{how}</td></tr>')
         table = (f'<div class="wide"><div class="tablewrap" tabindex="0"><table><caption class="vh">'
                  f"Verification checklist</caption><thead><tr><th>No.</th><th>Check</th>"
                  f"<th>Command or method</th></tr></thead><tbody>{''.join(rows)}</tbody></table>"
                  f"</div></div>")
         n = self.counts["checks"]
-        body = [f'<p class="meta">{self.inline(c["meta"]["text"])}</p>',
-                '<p class="lbl blk">Scope</p>', f'<p>{self.inline(c["scope"]["text"])}</p>',
-                '<p class="lbl accent blk">Rule</p>',
-                f'<div class="callout rule"><p>{self.inline(c["rule"]["text"])}</p></div>',
-                f'<p class="lbl blk">Checklist, {n} items</p>', table,
-                f'<p>{self.inline(c["sources"]["text"])}</p>', self.next_block(c["next"])]
+        body = [f'<p class="meta">{self.inline(c["meta"]["text"])}</p>']
+        if "record" in c:
+            body.append(f'<p>{self.inline(c["record"]["text"])}</p>')
+        body += ['<p class="lbl blk">Scope</p>', f'<p>{self.inline(c["scope"]["text"])}</p>',
+                 '<p class="lbl accent blk">Rule</p>',
+                 f'<div class="callout rule"><p>{self.inline(c["rule"]["text"])}</p></div>',
+                 f'<p class="lbl blk">Checklist, {n} items</p>', table,
+                 f'<p>{self.inline(c["sources"]["text"])}</p>', self.next_block(c["next"])]
         return self.page("Checklist", "checklist/",
                          self.doc("Verification checklist", f"{n} checks before reporting completion",
-                                  self.rail(), body), **self.indexable("checklist", "checklist/"))
+                                  self.rail(), body, full_measure=True),
+                         scripts=("copy.js",), **self.indexable("checklist", "checklist/"))
 
     def disclosure(self):
         d = self.c["disclosure"]
@@ -959,9 +1011,10 @@ class Builder:
         for i, e in enumerate(d["entries"], 1):
             ev = " ".join(self.link(esc(label), target) for label, target in e["evidence"])
             body += [f'<p class="lbl sec">Entry {i}</p>', f'<h2 id="{e["id"]}">{esc(e["title"])}</h2>',
-                     f'<p><strong>Claim:</strong> {self.inline(e["claim"])}</p>',
-                     f'<p><strong>Limitation:</strong> {self.inline(e["limitation"])}</p>',
-                     f"<p><strong>Evidence:</strong> {ev}</p>"]
+                     f'<p><strong>Claim:</strong> {self.inline(e["claim"])}</p>']
+            if "limitation" in e:
+                body.append(f'<p><strong>Limitation:</strong> {self.inline(e["limitation"])}</p>')
+            body.append(f"<p><strong>Evidence:</strong> {ev}</p>")
         # SPECIFICATION 7.20 from 1.6.0: "Your browser" (what the light and dark switch stores)
         # comes before the Security paragraph.
         body += ['<p class="lbl blk">Your browser</p>', f'<p>{self.inline(d["browser"]["text"])}</p>',
