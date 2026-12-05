@@ -3441,7 +3441,7 @@ REASONED: following block; the WireGuard, UDP listener and firewall reads follow
 )
 ```
 
-REASONED: following block; the pinned wg(8) and show.c explain how the check distinguishes reported preshared-key presence from absence. Bash syntax and ShellCheck 0.11.0 passed. Synthetic exposed, fixed and error cases ran with a stub under gawk, mawk and BusyBox awk. No live WireGuard peer pair was available for authoring, and the check has no live result. Paste the whole block in a fresh Bash shell on each tunnel endpoint. If Linux requires elevated privileges, start an authorized root shell in the interface's network namespace first. Substitute your local interface name, such as `wg0`, inside the single quotes. An exposed peer with a readable record with no preshared-key row gives exit 1. Exit 0 means every peer on the named interface reported a masked row, as expected in the fixed configuration. Refused input or a missing tool gives exit 2. A failed read, zero peers or output that cannot be classified gives exit 3. On a successful read of the named interface, a clearly missing row takes precedence over ambiguous output for another peer. The check reports fixed messages and writes no files. The raw selector and showconf can emit key values. The [WireGuard protocol page](https://www.wireguard.com/protocol/) specifies an all-zero value when the preshared key is unused. A masked row establishes reported presence only. How an explicitly all-zero key is rendered remains unverified. Confirm matching nonzero keys and their provisioning for both endpoints using [WireGuard step 4](https://github.com/jposluns/secureconfig/blob/main/wireguard.md#4-a-preshared-key-on-every-peer-for-post-quantum-resistance).
+REASONED: following block; the pinned wg(8) and show.c explain how the check distinguishes reported preshared-key presence from absence. Bash syntax and ShellCheck 0.11.0 passed. Synthetic exposed, fixed, malformed and error cases ran with a stub `wg` under Bash 5.3.9 with gawk, mawk and BusyBox awk, whose versions were not recorded. The check needs only one local interface with configured peers, not a peer pair or a handshake, but the authoring environment has no privileged network control to create such an interface, so the check has no live result. Paste the whole block in a fresh Bash shell on each tunnel endpoint. If Linux requires elevated privileges, start an authorized root shell in the interface's network namespace first. Substitute your local interface name, such as `wg0`, inside the single quotes. A well-formed peer record with no preshared-key row gives exit 1. Exit 0 means every peer on the named interface reported a masked row, as expected in the fixed configuration. Refused input or a missing tool gives exit 2. The filter accepts only the interface and peer rows that the pinned show.c prints, each at most once and in that order, so an unknown, duplicated or misplaced row cannot be classified. A failed read, zero peers or output that cannot be classified gives exit 3. On a successful read of the named interface, a clearly missing row takes precedence over ambiguous output in another peer's record, but not over a malformed interface section, a repeated peer key or a second interface section. The check reports fixed messages and writes no files. The raw selector and showconf can emit key values. The [WireGuard protocol page](https://www.wireguard.com/protocol/) specifies an all-zero value when the preshared key is unused. A masked row establishes reported presence only. How an explicitly all-zero key is rendered remains unverified. Confirm matching nonzero keys and their provisioning for both endpoints using [WireGuard step 4](https://github.com/jposluns/secureconfig/blob/main/wireguard.md#4-a-preshared-key-on-every-peer-for-post-quantum-resistance).
 
 ```bash
 (
@@ -3462,11 +3462,11 @@ REASONED: following block; the pinned wg(8) and show.c explain how the check dis
     all|interfaces|help|-*|*[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.=+-]*)
       echo "use one literal WireGuard interface name"; exit 2 ;;
   esac
-  for tool in env wg awk; do
-    command -v "$tool" >/dev/null || { echo "required tool missing: $tool"; exit 2; }
-  done
+  command -v env >/dev/null || { echo "required tool missing: env"; exit 2; }
+  command -v wg >/dev/null || { echo "required tool missing: wg"; exit 2; }
+  command -v awk >/dev/null || { echo "required tool missing: awk"; exit 2; }
 
-  # $2 in the filter is an awk field.
+  # $0 in the filter is an awk record. Rows follow show.c pretty_print, each once, in its order.
   # shellcheck disable=SC2016
   command env LC_ALL=C WG_HIDE_KEYS=always WG_COLOR_MODE=never wg show "$1" 2>/dev/null |
     command env LC_ALL=C awk -v "iface=$1" '
@@ -3474,25 +3474,71 @@ REASONED: following block; the pinned wg(8) and show.c explain how the check dis
       if (!peer) return
       if (odd_peer || !allowed) odd = 1
       else if (!hidden) missing = 1
+      peer = 0
+    }
+    function anomaly() {
+      if (peer) odd_peer = 1
+      else if (seen_peer) odd = 1
+      else bad_read = 1
+    }
+    function row(r) {
+      if (gap || r <= rank) return 0
+      rank = r
+      return 1
+    }
+    BEGIN {
+      d = "[[:digit:]]+"
+      v4 = d "[.]" d "[.]" d "[.]" d
+      v6 = "[[:digit:]abcdef.]*:[[:digit:]abcdef:.]*"
+      net = "(" v4 "|" v6 ")/" d
+      t = d " (year|day|hour|minute|second)s?"
+      t = t "(, " t ")*"
+      b = "(" d " B|" d "[.][[:digit:]][[:digit:]] (KiB|MiB|GiB|TiB))"
+      ep = "^  endpoint: (" v4 "|[[]" v6 "(%[[:alnum:]_.=+-]+)?[]]):" d "$"
+      al = "^  allowed ips: ([(]none[)]|" net "(, " net ")*)$"
+      hs = "^  latest handshake: (Now|[(]System clock wound backward; connection problems may ensue[.][)]|" t " ago)$"
+      tr = "^  transfer: " b " received, " b " sent$"
+      ka = "^  persistent keepalive: every " t "$"
     }
     NR == 1 { if ($0 != "interface: " iface) bad_read = 1; next }
-    /^[[:blank:]]*interface:/ { bad_read = 1; next }
-    /^[[:blank:]]*peer:/ {
+    /^interface:/ { bad_read = 1; next }
+    /^$/ { if (gap) anomaly(); gap = 1; next }
+    /^peer:/ {
+      if (!gap) anomaly()
       finish_peer()
-      peer = $0 ~ "^peer: +[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/]+= *$" && length($2) == 44
-      if (peer) peers++
-      else odd = 1
-      seen_peer = 1
+      gap = 0
+      rank = 1
       hidden = allowed = odd_peer = 0
+      seen_peer = 1
+      if ($0 !~ "^peer: [ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/]+=$" || length($0) != 50) odd = 1
+      else if (keys[$0]++) bad_read = 1
+      else { peer = 1; peers++ }
       next
     }
-    /^$/ { next }
-    !seen_peer && ($0 == "  private key: (hidden)" || /^  (public key|listening port|fwmark): .+/) { next }
-    peer && !hidden && $0 == "  preshared key: (hidden)" { hidden = 1; next }
-    peer && !allowed && /^  allowed ips: .+/ { allowed = 1; next }
-    peer && /^  (endpoint|latest handshake|transfer|persistent keepalive): .+/ { next }
-    { if (peer) odd_peer = 1; else odd = 1 }
+    !seen_peer {
+      r = 0
+      if ($0 ~ "^  public key: [ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/]+=$" && length($0) == 58) r = 1
+      else if ($0 == "  private key: (hidden)") r = 2
+      else if ($0 ~ "^  listening port: [123456789][[:digit:]]*$") r = 3
+      else if ($0 ~ "^  fwmark: 0x[123456789abcdef][[:digit:]abcdef]*$") r = 4
+      if (!r || !row(r)) bad_read = 1
+      next
+    }
+    !peer { odd = 1; next }
+    {
+      r = 0
+      if ($0 == "  preshared key: (hidden)") r = 2
+      else if ($0 ~ ep) r = 3
+      else if ($0 ~ al) r = 4
+      else if ($0 ~ hs) r = 5
+      else if ($0 ~ tr) r = 6
+      else if ($0 ~ ka) r = 7
+      if (!r || !row(r)) odd_peer = 1
+      else if (r == 2) hidden = 1
+      else if (r == 4) allowed = 1
+    }
     END {
+      if (gap) anomaly()
       finish_peer()
       if (bad_read || !peers) exit 3
       if (missing) exit (odd ? 11 : 10)
@@ -3704,7 +3750,7 @@ Claims (full source mapping in the JSON block below):
 - verify-token (REASONED; frp, frps): Guide advice: correct token must log login success; changed and empty tokens must fail authentication, not configuration, DNS, TLS or transport. Guide advice: stop each foreground client.
 - verify-wg (REASONED; wg, wg-tools, iproute2-docs, linux-source): wg show needs privilege; inspect handshake and listen-port, then ip link UP because configuration alone does not prove a running interface.
 - verify-firewall (REASONED; wg, nft, ufw-docs, iproute2-docs, linux-source, ufw-source): Inspect all UDP listeners and active default-deny/reject IPv4/IPv6 firewall policy; ufw status verbose shows ufw-managed rules and defaults but omits rules from ufw's rules files. Check IPV6 in /etc/default/ufw. The pinned manual describes ufw show raw as displaying filter, nat, mangle and raw tables using iptables and ip6tables; the pinned backend raw branch lists IPv4 filter, nat, mangle and raw tables and IPv6 filter, mangle and raw tables. Confirm nothing admits unauthorized external traffic to the tunneled service beyond the intended tunnel or proxy path, for both IPv4 and IPv6. This guide's reasoning is that ufw's view does not replace native nftables inspection.
-- verify-wg-psk (REASONED; wg, wg-tools): The WireGuard protocol uses an all-zero value when the preshared key is unused. With wireguard-tools v1.0.20260223, a readable peer with no masked preshared-key row is exposed. A pass means all peers report masked rows. The check leaves all-zero display, key matching and provisioning unverified.
+- verify-wg-psk (REASONED; wg, wg-tools): The WireGuard protocol uses an all-zero value when the preshared key is unused. With wireguard-tools v1.0.20260223, a well-formed peer record with no preshared-key row is reported as missing a preshared key. A pass means all peers report masked rows. The check leaves all-zero display, key matching and provisioning unverified.
 - verify-route (REASONED; wg, nft): An allowed ping must traverse WireGuard, not a local route; forbidden-destination loss alone does not identify the firewall cause.
 - verify-counter (REASONED; wg, nft): Read the server's full-match drop counter before/after the peer's routed forbidden ping; increases aid attribution only on an otherwise-idle peer.
 - verify-ssh (REASONED; ssh, iproute2-docs): On the SSH server, ss must show forwarded 8080 only on loopback with GatewayPorts no.
@@ -3714,7 +3760,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-05",
   "documentation_checked": "2026-09",
-  "body_sha256": "997871e2124e2c9dbed406ea0c03d1fcf00f8ccc4890aa4d18c516689b79610e",
+  "body_sha256": "6349b5451b3cd67c2d66778406a719e9bb910871111d98796d267f4643907ce7",
   "components": {
     "frps": {
       "name": "frps source",
@@ -3896,7 +3942,7 @@ Claims (full source mapping in the JSON block below):
     "verify-token": {"text": "Guide advice: correct token must log login success; changed and empty tokens must fail authentication, not configuration, DNS, TLS or transport. Guide advice: stop each foreground client.", "components": ["frp", "frps"], "sources": ["frp:s7479bbde986d", "frps:sabb455b48565", "frps:sb112ed616c95", "frps:sf34ab9020639"], "status": "REASONED", "verify": [1]},
     "verify-wg": {"text": "wg show needs privilege; inspect handshake and listen-port, then ip link UP because configuration alone does not prove a running interface.", "components": ["wg", "wg-tools", "iproute2-docs", "linux-source"], "sources": ["wg:sd41c4b487466", "wg-tools:s10ebc2b36fba", "iproute2-docs:s8aa0d96d25e7", "linux-source:sc7cb2448145d", "linux-source:sdfc1a2d0c3cc"], "status": "REASONED", "verify": [2]},
     "verify-firewall": {"text": "Inspect all UDP listeners and active default-deny/reject IPv4/IPv6 firewall policy; ufw status verbose shows ufw-managed rules and defaults but omits rules from ufw's rules files. Check IPV6 in /etc/default/ufw. The pinned manual describes ufw show raw as displaying filter, nat, mangle and raw tables using iptables and ip6tables; the pinned backend raw branch lists IPv4 filter, nat, mangle and raw tables and IPv6 filter, mangle and raw tables. Confirm nothing admits unauthorized external traffic to the tunneled service beyond the intended tunnel or proxy path, for both IPv4 and IPv6. This guide's reasoning is that ufw's view does not replace native nftables inspection.", "components": ["wg", "nft", "ufw-docs", "iproute2-docs", "linux-source", "ufw-source"], "sources": ["wg:sd41c4b487466", "nft:s0defde7f202b", "ufw-docs:scff3a017f30b", "iproute2-docs:s5d50117b1a36", "linux-source:scd9d50cf72b7", "linux-source:sb02ea8702b2a", "ufw-source:sa61919e3296d", "ufw-source:sf5e201b3987a", "ufw-source:s0b0f73700e57", "ufw-source:s6161b0ad44f0", "ufw-source:s4470c8632bc7", "ufw-source:s1fe29ea7aa5f", "ufw-source:s0dacc2148041"], "status": "REASONED", "verify": [2]},
-    "verify-wg-psk": {"text": "The WireGuard protocol uses an all-zero value when the preshared key is unused. With wireguard-tools v1.0.20260223, a readable peer with no masked preshared-key row is exposed. A pass means all peers report masked rows. The check leaves all-zero display, key matching and provisioning unverified.", "components": ["wg", "wg-tools"], "sources": ["wg:s421e40653af4", "wg-tools:s10ebc2b36fba", "wg-tools:s063e5416f564", "wg-tools:s0fd8cf9f08cf"], "status": "REASONED", "verify": [3]},
+    "verify-wg-psk": {"text": "The WireGuard protocol uses an all-zero value when the preshared key is unused. With wireguard-tools v1.0.20260223, a well-formed peer record with no preshared-key row is reported as missing a preshared key. A pass means all peers report masked rows. The check leaves all-zero display, key matching and provisioning unverified.", "components": ["wg", "wg-tools"], "sources": ["wg:s421e40653af4", "wg-tools:s10ebc2b36fba", "wg-tools:s063e5416f564", "wg-tools:s0fd8cf9f08cf"], "status": "REASONED", "verify": [3]},
     "verify-route": {"text": "An allowed ping must traverse WireGuard, not a local route; forbidden-destination loss alone does not identify the firewall cause.", "components": ["wg", "nft"], "sources": ["wg:sf75d6938d30e", "nft:s0defde7f202b"], "status": "REASONED", "verify": [4]},
     "verify-counter": {"text": "Read the server's full-match drop counter before/after the peer's routed forbidden ping; increases aid attribution only on an otherwise-idle peer.", "components": ["wg", "nft"], "sources": ["wg:sf75d6938d30e", "nft:s0defde7f202b"], "status": "REASONED", "verify": [5, 6, 7]},
     "verify-ssh": {"text": "On the SSH server, ss must show forwarded 8080 only on loopback with GatewayPorts no.", "components": ["ssh", "iproute2-docs"], "sources": ["ssh:s0fdb398555df", "ssh:s1f80cf6ae7f5", "iproute2-docs:s5d50117b1a36"], "status": "REASONED", "verify": [8]}
