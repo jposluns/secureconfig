@@ -23,7 +23,7 @@ Each new or changed bullet has at most 3 sentences of at most 25 words each, as
 `VERSION` holds. Older bullets are rewritten to that rule in batches. The detail a rewrite
 drops is not archived; it stays in git history and pull request bodies.
 
-## 2026-12-04
+## 2026-12-05
 
 - Adds wireguard.md for self-hosted WireGuard: private key files, one key pair per peer, scoped `AllowedIPs`, one UDP `ListenPort` and a preshared key per peer. Its post-quantum section quotes wg(8), the WireGuard list post and website, and Linux v7.3.7 `noise.c`. Its REASONED Verify steps cite `show.c` and check peer state with key values masked (#1580)
 - tunnels.md and tailscale.md each gain one line pointing to wireguard.md, and exposure-index.md cites wireguard.md on 51820/UDP, with digests rebound. The new guide is wired into README.md, site/llms.txt, scripts/build-llms-full.sh, .aiqt/gensrc.json, tools/version_basis_guides.txt, tools/guide_quality.tsv and export/public-allowlist.txt (#1580)
@@ -31,6 +31,10 @@ drops is not archived; it stays in git history and pull request bodies.
 - wireguard.md's port check treats malformed output as inconclusive, and step 2 says which key files must exist first. In tunnels.md, the WireGuard read now masks keys explicitly with `WG_HIDE_KEYS=always`, and its digest is rebound (#1580)
 - wireguard.md says to provision the preshared key offline or over a post-quantum channel, and allows a gateway peer its exact site subnet. Step 2 refuses empty key files, step 4 keeps existing key files, and Verify treats unrecognized preshared-key rows, AllowedIPs entries and port output as inconclusive. In tunnels.md, `WG_HIDE_KEYS` now cites wg(8), and the guide says its stub runs predate the masked read (#1580)
 - wireguard.md step 2 adds a peer without replacing the server's private key or listen port. The preshared-key pass now says provisioning is unchecked, and a failed port awk is inconclusive (#1580)
+- cloudflare.md's `curves.go` Sources entry now states the curves each mode configures, not an offer order, and that strict mode configures only the two hybrids. Its `pq-kex` claim names cloudflared, not Cloudflare's edge, as the source of the default (#1584)
+
+## 2026-12-04
+
 - Adds a human Install page at /install/: what installing gives, how to get newer guides, and the README.md install routes, shared catalogue first. The For AI and For humans pages link to it, and the Disclosure page now says copy buttons appear on 3 pages. Each install Copy button names its route to screen readers, and the sitemap, llms.txt, export allowlist, link check, page gates and tests cover the page (#1581)
 - cloudflare.md moves its cloudflared citations from 2026.9.3 to 2026.11.2 with new source IDs and extends its existing post-quantum note for the tunnel. The cited README lines and `common_service.go` are identical across the two tags. It also cites the 2026.10.0 and 2026.11.0 security fixes and adds the `pq-kex` and `release-fixes` claims (#1578)
 - Re-pins `nginx.md` to `release-1.31.10`, updates twelve moved or changed ranges and the tree link, rekeys fourteen `nginx-source` IDs, and adds three `ssl_ecdh_curve` citations. Qualifies `add_header` inheritance with `add_header_inherit` (`on`, `off`, `merge`) and updates the `ssl_verify_client` check for `ssl_trusted_certificate`. Says hybrid key exchange is recommended, not required, and classical is exposed; updates advisory notes and sets a CVE-2026-97629 ticket-rotation floor (#1577)
