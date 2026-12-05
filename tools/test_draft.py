@@ -19,7 +19,7 @@ and src, http-equiv, the new-tab hint, site/_redirects, CSS @import and url() co
 site.css grammar. New at the root: a root-relative link must name a file under site/, and a link
 or a stylesheet url() that percent-decodes to a NUL is refused with a finding, never a traceback,
 as unpathable() also refuses a character the file system encoding cannot encode, checked in
-process; each canonical is its page's own URL (exactly 1 on the 7 indexable pages, none on the 404
+process; each canonical is its page's own URL (exactly 1 on the 8 indexable pages, none on the 404
 or the unlisted advisory, not even its own); the noindex admission is the exact path
 advisories/n8n-2026-11-07-jposluns.html, so a noindex site/advisories/other.html, and a noindex
 page at the advisory's old path advisories/n8n.html, are still refused, while the advisory's
@@ -203,7 +203,7 @@ ADVISORY_TEXT = "site/advisories/n8n-2026-11-07-jposluns.txt"
 META = '<meta name="robots" content="noindex, nofollow">'
 START = 'href="/guides/"'
 GUIDES_CANONICAL = 'href="https://secureconfig.ai/guides/"'
-OK_LINE = "10 pages are self-contained"
+OK_LINE = "11 pages are self-contained"
 STRAY = ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>x</title>\n'
          '</head>\n<body><a href="/nowhere/">gone</a></body>\n</html>\n')
 # A page that passes every per-page rule of the gate, for planting where only its path matters.
@@ -574,7 +574,7 @@ CASES = [
      f"'site/Draft' exists (folder); {NO_TREE}", 1),
     ("a site/draft file", write("site/draft", "x\n"), f"'site/draft' exists (file); {NO_TREE}", 1),
     ("a site/drafts/ folder, which is not the draft tree", write("site/drafts/index.html", PLAIN),
-     "11 pages are self-contained", 0),
+     "12 pages are self-contained", 0),
     ("a link to a page that does not exist", link("/nowhere/"), "names no file", 1),
     ("a ../ path out of site/", link("/../SECURITY.md"), "names no file", 1),
     # A link that percent-decodes to a NUL names no file: a finding, never the ValueError that
