@@ -66,6 +66,8 @@ The private key never leaves the peer that generated it; only the public key goe
 wg set wg0 listen-port 51820 private-key /path/to/private-key peer "REPLACE_WITH_PEER_PUBLIC_KEY" allowed-ips 192.168.88.0/24 endpoint 203.0.113.10:51820
 ```
 
+This example sets no preshared key, so the peer it adds uses the classical Curve25519 key exchange alone, which is the exposed state for post-quantum confidentiality. Add a separate preshared key for each pair of peers, provisioned as [wireguard.md](wireguard.md#4-a-preshared-key-on-every-peer-for-post-quantum-resistance) step 4 describes.
+
 `AllowedIPs` is dual-purpose "Cryptokey Routing," but the two purposes are not symmetric. On the sending side it "behaves as a sort of routing table," picking which peer a destination IP goes to. On the receiving side it "behaves as a sort of access control list" for the packet's source address only, dropping a decrypted packet whose source IP does not match the sending peer's configured `AllowedIPs`; it is a spoofing check, not a destination filter, and it is the server's actual restriction on which source address a peer may use. Once a peer is authenticated, its `AllowedIPs` entry places no limit on which destinations that peer is allowed to reach if the server is willing to forward the traffic there. Scope `AllowedIPs` to exactly the address or subnet a peer should be reached at, never `0.0.0.0/0` unless that peer is genuinely meant to be a full-tunnel gateway. The firewall step is to restrict which destinations a peer can reach through the server with a firewall rule on the server itself, matching the same source prefix as that peer's `AllowedIPs` so the peer cannot rotate its source address within that prefix to evade a narrower rule. An example of such a rule is an nftables rule dropping forwarded packets from anywhere in this peer's permitted subnet to a destination outside its intended subnet, with a counter so the rule's effect can be confirmed later:
 
 ```bash
@@ -359,7 +361,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-05",
   "documentation_checked": "2026-09",
-  "body_sha256": "2d513c77124a7423450f090db2f944c56dd688e3cfb276fdfa9edf03c320e599",
+  "body_sha256": "72c95904705f1330b55ab19634ccb5b4943569ae0384a6bb7ca4909443e621a1",
   "components": {
     "frps": {
       "name": "frps source",
