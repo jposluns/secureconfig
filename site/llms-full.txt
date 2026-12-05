@@ -21885,7 +21885,7 @@ REASONED: the missing-`ss` and missing-`curl` handling in the block above, per C
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
   case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
     a) ;;
-    n) echo "the address holds a non-ASCII character: give the server's numeric public IP address; not probing"; exit 2 ;;
+    n) echo "the address holds a non-ASCII character: give one ASCII IPv4 or IPv6 address (this block refuses host names, xn-- forms included); not probing"; exit 2 ;;
     *) echo "could not switch to the C locale; not probing"; exit 2 ;;
   esac
   case "$1" in
@@ -22053,7 +22053,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-12-03",
   "documentation_checked": "2026-09",
-  "body_sha256": "15396a35980a15897b044b89d2f5677fc4180600fb74decd2705da26f08cc738",
+  "body_sha256": "fe9c4306937d579d284c4b19c6d45d9f1bf6959c339a9ebe870ffc5f7cb6b44a",
   "components": {
     "x509": {
       "name": "Go certificate-store qualification",
