@@ -3458,8 +3458,8 @@ REASONED: following block; the pinned wg(8) and show.c explain how the check dis
     n) echo "non-ASCII interface refused (punycode, xn--, is for hostnames)"; exit 2 ;;
     *) echo "could not check the interface name in the C locale"; exit 2 ;;
   esac
-  if [[ $1 == all || $1 == interfaces || $1 == help || $1 == -* ||
-        ! $1 =~ ^([ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.=+]|[-])+$ ]]; then
+  if [[ $1 == all || $1 == interfaces || $1 == help || $1 == -* ]] ||
+     ! [[ $1 =~ ^([ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.=+]|[-])+$ ]]; then
     echo "use one literal WireGuard interface name"; exit 2
   fi
   command -v env >/dev/null || { echo "required tool missing: env"; exit 2; }
@@ -3764,7 +3764,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-05",
   "documentation_checked": "2026-09",
-  "body_sha256": "543e23dfbf69457603c40118ebacce0a4109da2c785d9f5f635b2c2bea6055cd",
+  "body_sha256": "eb0f5859dce7f294aa9a67b1fff2653e0e82b7c4b015ea01e27d1225ba5bed15",
   "components": {
     "frps": {
       "name": "frps source",
