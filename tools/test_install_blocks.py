@@ -8,6 +8,13 @@ parser:
   - AGREE: README.md as it is, the shell block edited, the shell block fenced with tildes, and
     README.md with CRLF line endings pass, and compare() returns the 4 blocks install_blocks()
     read;
+  - PLAIN: README.md may hold no raw HTML outside a whole HTML comment (the README reader gate),
+    so the collapsed section of the owner's ruling of 2026-12-05 is on the site pages only, and
+    README.md introduces the second route with the pages' summary line (site-src/content.json
+    install.second_summary) and a colon: to the pinned parser 1 top-level paragraph of its own,
+    after the 2 default-route fences and before the 2 second-route fences, with no HTML block and
+    no inline HTML in the install section; README.md with the second route wrapped in a
+    <details> block, and README.md without the introducing line, each fail that check;
   - MISREAD: layouts install_blocks() accepts but reads differently from CommonMark fail, and
     install_blocks() is first shown to accept each, so the gate is what catches it, and each fails
     for its own reason: the in-session block commented out, the in-session block inside an HTML
@@ -36,6 +43,7 @@ pins another markdown-it-py, or cannot be parsed, it exits 2 with 1 FAIL line an
 These cases need the pinned parser; without it the test fails at start-up, naming the cause.
 Exit 0 ok, 1 on a finding.
 """
+import json
 import shutil
 import subprocess
 import sys
@@ -82,6 +90,40 @@ def run_copy(lock):
         return r.returncode, (r.stdout + r.stderr).rstrip("\n")
     finally:
         shutil.rmtree(d, ignore_errors=True)
+
+
+def plain_layout(text, parser, summary):
+    """The PLAIN check's findings on README text, as strings: to the pinned parser the line
+    `summary:` is 1 top-level paragraph of the install section, after the 2 default-route fences
+    and before the 2 second-route fences, and the section holds no HTML block and no inline HTML."""
+    try:
+        lines = [line for _, line, _ in build_site.install_blocks(text)]
+    except build_site.SourceError as exc:
+        return [f"scripts/build-site.py refuses README.md: {exc}"]
+    tokens = parser.parse(text)
+    heads = [(t.map[0] + 1, tokens[i + 1].content) for i, t in enumerate(tokens)
+             if t.type == "heading_open" and t.tag == "h2"]
+    start = next((at for at, title in heads if title == build_site.INSTALL[3:]), None)
+    if start is None:
+        return ["the pinned parser finds no install heading"]
+    end = next((at for at, _ in heads if at > start), len(text.split("\n")) + 1)
+    found = []
+    raw = [t.map[0] + 1 for t in tokens if t.map and start < t.map[0] + 1 < end
+           and (t.type == "html_block" or any(c.type == "html_inline" for c in t.children or ()))]
+    if raw:
+        found.append(f"the install section holds raw HTML at line(s) {raw}, which README.md may "
+                     f"not carry outside a whole HTML comment")
+    intros = [t.map[0] + 1 for i, t in enumerate(tokens[:-1])
+              if t.type == "paragraph_open" and t.level == 0 and start < t.map[0] + 1 < end
+              and tokens[i + 1].type == "inline" and tokens[i + 1].content == f"{summary}:"]
+    if len(intros) != 1:
+        found.append(f"the pinned parser finds {len(intros)} top-level paragraph(s) reading "
+                     f"{summary + ':'!r} in the install section, where the second route needs 1")
+    elif not (len(lines) == 4 and lines[0] < lines[1] < intros[0] < lines[2] < lines[3]):
+        found.append(f"the install fences open at lines {lines} and the line introducing the "
+                     f"second route is at line {intros[0]}, so it does not stand between the 2 "
+                     f"routes")
+    return found
 
 
 def main():
@@ -191,6 +233,32 @@ def main():
         found, got = gate.compare(text, parser)
         if found or len(got) != 4:
             failures.append(f"{desc}: the gate should pass with 4 blocks: {found!r}, {got!r}")
+    # PLAIN: README.md may hold no raw HTML outside a whole HTML comment (the README reader gate),
+    # so the collapsed section of the owner's ruling of 2026-12-05 is on the site pages only and
+    # README.md introduces the second route with the pages' summary line and a colon, a top-level
+    # paragraph between the 2 routes. The AGREE case above shows that the 4 fences are still the
+    # top-level fences install_blocks() reads; the 2 edited layouts show the check is not vacuous.
+    summary = json.loads((ROOT / "site-src" / "content.json").read_text(encoding="utf-8"))[
+        "install"]["second_summary"]["text"]
+    intro = f"\n\n{summary}:\n\n"
+    wrapped = (readme.replace(intro, f"\n\n<details>\n<summary>{summary}</summary>\n\n", 1)
+               .replace(shared_shell_block, shared_shell_block + "\n</details>\n", 1))
+    plain = {
+        "README.md as it is": (readme, None),
+        "the second route wrapped in a <details> block": (wrapped, "holds raw HTML"),
+        "the line introducing the second route removed":
+            (readme.replace(intro, "\n\n", 1), "top-level paragraph(s)"),
+    }
+    for desc, (text, reason) in plain.items():
+        cases += 1
+        if reason is not None and text == readme:
+            failures.append(f"{desc}: the case's edit did not change README.md")
+            continue
+        found = plain_layout(text, parser, summary)
+        if reason is None and found:
+            failures.append(f"{desc}: the second route's introducing line should pass: {found!r}")
+        elif reason is not None and not any(reason in f for f in found):
+            failures.append(f"{desc}: the check should report {reason!r}: {found!r}")
     for desc, (text, reason) in misread.items():
         cases += 1
         if text == readme:
@@ -280,7 +348,10 @@ def main():
             print(f"  FAIL  {f}")
         return 1
     print(f"  ok    {cases} cases for the install-section gate: {len(agree)} layouts both readers "
-          f"agree on, {len(misread)} the site build's reader misreads and the gate catches, "
+          f"agree on, {len(plain)} layouts of the plain line introducing the second route "
+          f"(README.md as it is passes; the route in a <details> block and the line removed "
+          f"fail), "
+          f"{len(misread)} the site build's reader misreads and the gate catches, "
           f"{len(field)} fields of a block each caught on its own, {len(refused)} the build "
           f"refuses, {len(count)} builds accepting another count that the gate's own count of 4 "
           f"catches, and the gate run on this checkout, on a lock pinning another version and on "

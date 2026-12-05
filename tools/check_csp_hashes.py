@@ -211,12 +211,14 @@ MALFORMED_END = re.compile(r"</(?![A-Za-z])")
 # SVG family only `svg`, `path` and `circle`, the light and dark switch's 2 glyphs from baseline
 # 1.6.0), so an element the generator never writes is refused even where the shared policy's
 # 'unsafe-inline' would let a browser run what it carries. Extending the list is a reviewed change
-# to the gate; see ELEMENT ALLOWLIST in the docstring.
+# to the gate; see ELEMENT ALLOWLIST in the docstring. `details` and `summary` carry the second
+# install route on the For AI assistants and Install pages, collapsed by default (owner ruling of
+# 2026-12-05); both are ordinary HTML flow elements that need no script and no inline style.
 PAGE_ELEMENTS = frozenset((
     "html", "head", "meta", "title", "link", "script", "body", "a", "header", "nav", "main",
     "footer", "section", "div", "span", "p", "h1", "h2", "h3", "em", "strong", "small", "code",
     "pre", "button", "img", "ul", "ol", "li", "table", "caption", "thead", "tbody", "tr", "th",
-    "td", "svg", "path", "circle"))
+    "td", "svg", "path", "circle", "details", "summary"))
 # The attributes the switch's glyphs carry (SPECIFICATION 7.33): presentation and geometry
 # attributes, plus `class` and the 2 that hide a glyph from assistive technology, `aria-hidden`
 # and `focusable`. Any other attribute on `svg`, `path` or `circle` is refused, so a glyph cannot
