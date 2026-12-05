@@ -133,7 +133,7 @@ REASONED: following block; per-peer handshake mode from the initiating node's ve
 
 ```bash
 (                                                   # a subshell, so the exits below end only the subshell, not your shell
-  set -- 'REPLACE_WITH_THE_SAVED_LOG_PATH'          # a tailscaled log saved on the INITIATING node with wireguard-go verbose lines; replace inside the quotes
+  set -- 'REPLACE_WITH_THE_SAVED_LOG_PATH'          # a tailscaled log saved on the INITIATING node with wireguard-go verbose lines, covering the period you are checking; replace inside the quotes
   # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the saved log's path, value 1, a local file path that its own case checks for the placeholder and emptiness and that goes only to the readability test and to awk as the file it reads, never in a host name or URL
   case "$1" in *REPLACE_WITH_*|"") echo "substitute the saved log's path on the set -- line above; not reading"; exit 2 ;; esac
   case "$1" in /*) ;; *) set -- "./$1" ;; esac        # a relative path gets ./ so awk cannot take it as a variable assignment or as stdin
@@ -250,7 +250,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-12-03",
   "documentation_checked": "2026-09",
-  "body_sha256": "148f1a8e4a1b26e4c50f9d34e281bfa0a686e7b8e7e887ce44ab3263f054076f",
+  "body_sha256": "882fc0954f354d6277742dc7a436300f1ed8d22c5a8984431aa1ca3fbbe77efc",
   "components": {
     "cli": {
       "name": "Tailscale client",
