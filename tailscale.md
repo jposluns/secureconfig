@@ -134,6 +134,7 @@ REASONED: following block; per-peer handshake mode from the initiating node's ve
 ```bash
 (                                                   # a subshell, so the exits below end only the subshell, not your shell
   set -- 'REPLACE_WITH_THE_SAVED_LOG_PATH'          # a tailscaled log saved on the INITIATING node with wireguard-go verbose lines; replace inside the quotes
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the saved log's path, value 1, a local file path that its own case checks for the placeholder and emptiness and that goes only to the readability test and to awk as the file it reads, never in a host name or URL
   case "$1" in *REPLACE_WITH_*|"") echo "substitute the saved log's path on the set -- line above; not reading"; exit 2 ;; esac
   [ -r "$1" ] || { echo "the log cannot be read; inconclusive"; exit 3; }
   if awk '{ i = index($0, "peer("); if (!i) next; p = substr($0, i); p = substr(p, 1, index(p, ")")) }
@@ -243,7 +244,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-12-03",
   "documentation_checked": "2026-09",
-  "body_sha256": "6367e9751c88f4ec747dd4c5261811972ff5b091f72757773d7b81daa64793d1",
+  "body_sha256": "729375eac6a3e4e8f57ec6e07c81c6fcc4f570d496d49ecab999461fe1621fa5",
   "components": {
     "cli": {
       "name": "Tailscale client",
