@@ -23,6 +23,10 @@ Each new or changed bullet has at most 3 sentences of at most 25 words each, as
 `VERSION` holds. Older bullets are rewritten to that rule in batches. The detail a rewrite
 drops is not archived; it stays in git history and pull request bodies.
 
+## 2026-12-05
+
+- cloudflare.md's `curves.go` Sources entry now states the curves each mode configures, not an offer order, and that strict mode configures only the two hybrids. Its `pq-kex` claim names cloudflared, not Cloudflare's edge, as the source of the default (#1584)
+
 ## 2026-12-04
 
 - Adds a human Install page at /install/: what installing gives, how to get newer guides, and the README.md install routes, shared catalogue first. The For AI and For humans pages link to it, and the Disclosure page now says copy buttons appear on 3 pages. Each install Copy button names its route to screen readers, and the sitemap, llms.txt, export allowlist, link check, page gates and tests cover the page (#1581)

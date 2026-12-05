@@ -2728,7 +2728,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - cloudflared run parameters (`--token-file`, requires 2025.4.0 or later): https://developers.cloudflare.com/tunnel/reference/run-parameters/#token-file
 - Tunnel tokens (retrieving the token from the dashboard installation command without running it): https://developers.cloudflare.com/tunnel/reference/tunnel-tokens/
 - cloudflared 2026.11.2 service installer (runs `tunnel run --token-file`): https://github.com/cloudflare/cloudflared/blob/2026.11.2/cmd/cloudflared/common_service.go
-- cloudflared post-quantum curve lists and edge-facing scope (prefer: X25519MLKEM768, P256Kyber768Draft00, then P-256; strict: post-quantum only; pinned tag 2026.11.2, lines 25-37, checked December 2026): https://github.com/cloudflare/cloudflared/blob/2026.11.2/crypto/curves.go#L25-L37
+- cloudflared post-quantum curve lists and edge-facing scope (prefer configures X25519MLKEM768, P256Kyber768Draft00 and P-256; strict configures only the two hybrids; pinned tag 2026.11.2, lines 25-37, checked December 2026): https://github.com/cloudflare/cloudflared/blob/2026.11.2/crypto/curves.go#L25-L37
 - cloudflared post-quantum mode constants (`--post-quantum` selects hybrid-only strict mode; pinned tag 2026.11.2, lines 52-58, checked December 2026): https://github.com/cloudflare/cloudflared/blob/2026.11.2/features/features.go#L52-L58
 - cloudflared post-quantum mode selection (`pq` selects `PostQuantumStrict`, default `PostQuantumPrefer`; pinned tag 2026.11.2, lines 56-107, checked December 2026): https://github.com/cloudflare/cloudflared/blob/2026.11.2/features/selector.go#L56-L107
 - cloudflared `--post-quantum` tunnel flag (`cfdflags.PostQuantum`, alias `pq`, usage text "experimental"; pinned tag 2026.11.2, lines 883-888, checked December 2026): https://github.com/cloudflare/cloudflared/blob/2026.11.2/cmd/cloudflared/tunnel/cmd.go#L883-L888
@@ -2809,7 +2809,7 @@ Claims (full source mapping in the JSON block below):
 - token-file (REASONED; token-file, cf): cloudflared 2025.4.0 or later supports tunnel run --token-file /absolute/path/to/token; restrict the file to the service account with mode 0600 on Linux/macOS or a restricted Windows ACL.
 - token-install-argv (REASONED; installer, token-file): Guide advice: avoid cloudflared service install &lt;TOKEN&gt;. The token is exposed on the installer argv, even though the cited 2026.11.2 installer runs the service with --token-file.
 - pqc-tunnel (REASONED; cloudflared-pqc): cloudflared 2026.11.2 configures X25519MLKEM768, P256Kyber768Draft00 and P-256 in prefer mode. Enabling --post-quantum, --pq or TUNNEL_POST_QUANTUM selects strict mode, whose list omits P-256. The connector assigns the list to Go's CurvePreferences, and post-quantum.md covers how Go applies it. The 2026.5.0 release notes record adoption of X25519MLKEM768 for QUIC and HTTP/2.
-- pq-kex (REASONED; pq): Edge default (prefer): configures X25519MLKEM768, P256Kyber768Draft00 and P-256. Experimental --post-quantum (--pq) configures only the two hybrids, no P-256. Guide advice: hybrid recommended, not required.
+- pq-kex (REASONED; pq): cloudflared default (prefer): configures X25519MLKEM768, P256Kyber768Draft00 and P-256. Experimental --post-quantum (--pq) configures only the two hybrids, no P-256. Guide advice: hybrid recommended, not required.
 - release-fixes (REASONED; release-notes): Guide advice: run the newest cloudflared release; the 2026.10.0 and 2026.11.0 release notes list security fixes VULN-141859 and VULN-170057. Newest is not the same as safe; check advisories for the exact version.
 
 ````json
@@ -2817,7 +2817,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-12-03",
   "documentation_checked": "2026-09",
-  "body_sha256": "b1ab0f35e4ac9399a66d9f1eb95b44e076661df6d7f845afce4966b08c5d3cbe",
+  "body_sha256": "4401712506b8f797b6c51e0131f84eabbf97f43069a646c7b780cc262040b5ef",
   "components": {
     "token-file": {
       "name": "cloudflared token-file minimum",
@@ -2952,7 +2952,7 @@ Claims (full source mapping in the JSON block below):
     "token-file": {"text": "cloudflared 2025.4.0 or later supports tunnel run --token-file /absolute/path/to/token; restrict the file to the service account with mode 0600 on Linux/macOS or a restricted Windows ACL.", "components": ["token-file", "cf"], "sources": ["token-file:sde222f01d112", "cf:sd043afad3d8a"], "status": "REASONED"},
     "token-install-argv": {"text": "Guide advice: avoid cloudflared service install <TOKEN>. The token is exposed on the installer argv, even though the cited 2026.11.2 installer runs the service with --token-file.", "components": ["installer", "token-file"], "sources": ["installer:s211822d399be", "token-file:sde222f01d112"], "status": "REASONED"},
     "pqc-tunnel": {"text": "cloudflared 2026.11.2 configures X25519MLKEM768, P256Kyber768Draft00 and P-256 in prefer mode. Enabling --post-quantum, --pq or TUNNEL_POST_QUANTUM selects strict mode, whose list omits P-256. The connector assigns the list to Go's CurvePreferences, and post-quantum.md covers how Go applies it. The 2026.5.0 release notes record adoption of X25519MLKEM768 for QUIC and HTTP/2.", "components": ["cloudflared-pqc"], "sources": ["cloudflared-pqc:s41a951993090", "cloudflared-pqc:sf3baae6874d1", "cloudflared-pqc:sd5f7bc23b5f7", "cloudflared-pqc:s99916e720763", "cloudflared-pqc:sdbe576dc3d67", "cloudflared-pqc:s8c3966d425b5", "cloudflared-pqc:s4dc640047243"], "status": "REASONED"},
-    "pq-kex": {"text": "Edge default (prefer): configures X25519MLKEM768, P256Kyber768Draft00 and P-256. Experimental --post-quantum (--pq) configures only the two hybrids, no P-256. Guide advice: hybrid recommended, not required.", "components": ["pq"], "sources": ["pq:s57af4897f9bc", "pq:se0c31b72740c", "pq:sed03a70f97ed", "pq:s41a951993090", "pq:s77df96f0cd72"], "status": "REASONED"},
+    "pq-kex": {"text": "cloudflared default (prefer): configures X25519MLKEM768, P256Kyber768Draft00 and P-256. Experimental --post-quantum (--pq) configures only the two hybrids, no P-256. Guide advice: hybrid recommended, not required.", "components": ["pq"], "sources": ["pq:s57af4897f9bc", "pq:se0c31b72740c", "pq:sed03a70f97ed", "pq:s41a951993090", "pq:s77df96f0cd72"], "status": "REASONED"},
     "release-fixes": {"text": "Guide advice: run the newest cloudflared release; the 2026.10.0 and 2026.11.0 release notes list security fixes VULN-141859 and VULN-170057. Newest is not the same as safe; check advisories for the exact version.", "components": ["release-notes"], "sources": ["release-notes:s1092e0681647"], "status": "REASONED"}
   }
 }
