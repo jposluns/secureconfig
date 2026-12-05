@@ -101,6 +101,7 @@ Each guide in the index below is one Markdown file at the repository root. Fetch
 - `cloudflare.md`: Cloudflare Tunnel and Zero Trust Access: authenticated external access with no open inbound ports
 - `tailscale.md`: Tailscale serve (tailnet-only) and funnel (public) with automatic TLS
 - `tunnels.md`: frp, WireGuard, and ssh -R, self-hosted tunnels when there is no public IP
+- `wireguard.md`: Self-hosted WireGuard: private key files, one key pair per peer, scoped AllowedIPs, one UDP port, and preshared keys for post-quantum resistance
 
 ### Identity, authentication, and secrets
 

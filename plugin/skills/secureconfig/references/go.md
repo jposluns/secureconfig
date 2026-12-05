@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Go certificate-store qualification 1.27, Go header-count qualification 1.27, Go per-request deadline minimum 1.20+, Go Request.Host source 1.27.4, Go environment source go1.27.4, Go crypto/tls source go1.27.4, Go release history go1.27.4, and go-oidc documentation v3, plus 2 more recorded bases; 1 further source is pinned to a commit and 8 carry no recorded version. Metadata reviewed 2026-12-03; documentation checked September 2026. The guide records 42 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against Go certificate-store qualification 1.27, Go header-count qualification 1.27, Go per-request deadline minimum 1.20+, Go Request.Host source 1.27.4, Go environment source go1.27.4, Go crypto/tls source go1.27.4, Go release history go1.27.4, and CPython socket documentation v3.15.2, plus 3 more recorded bases; 1 further source is pinned to a commit and 8 carry no recorded version. Metadata reviewed 2026-12-03; documentation checked September 2026. The guide records 42 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -64,7 +64,7 @@ An empty [`Config.CurvePreferences`](https://github.com/golang/go/blob/go1.27.4/
 
 For the default group selection, `GODEBUG=tlsmlkem=0` disables all three hybrids. `GODEBUG=tlssecpmlkem=0` disables `SecP256r1MLKEM768` and `SecP384r1MLKEM1024`. Keep both defaults to retain the hybrid groups. Go documents the settings in [`defaults.go`](https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/defaults.go#L16-L43) and records them in [the GODEBUG table](https://github.com/golang/go/blob/go1.27.4/src/internal/godebugs/table.go#L65-L66).
 
-After the handshake, inspect [`tls.ConnectionState.CurveID`](https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L251-L270) to see which group was negotiated. For a `tls.Conn`, read `conn.ConnectionState().CurveID`. For an HTTPS request, read `r.TLS.CurveID`.
+After the handshake, [`tls.ConnectionState.CurveID`](https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L251-L270) reports the group negotiated on that connection only. For a `tls.Conn`, read `conn.ConnectionState().CurveID`; in a handler on a Go TLS listener, read `r.TLS.CurveID` only when `r.TLS` is not nil, as the section 8 wrapper checks. Behind a TLS-terminating proxy, the backend connection does not show your clients' group, so check the public endpoint with step 1 of section 10 in [post-quantum.md](post-quantum.md). `X25519MLKEM768`, `SecP256r1MLKEM768` or `SecP384r1MLKEM1024` (recommended) or `MLKEM1024` (an approved option) is the fixed state for that connection, and `X25519`, `CurveP256`, `CurveP384` or `CurveP521` is classical key exchange, the exposed state. Zero after a completed handshake below TLS 1.3 (`Version`) is also the exposed state, because Go reports zero for legacy RSA key exchange and the hybrid and `MLKEM1024` groups are TLS 1.3 only. Zero on TLS 1.3, an unrecognized value, or a failed handshake leaves the connection unverified.
 
 Guide advice: run the newest Go patch release (`go1.27.4`, released 2026-11-10, as of December 2026). The [Go release history](https://go.dev/doc/devel/release) records `crypto/tls` and `net/http` security fixes in `go1.27.2`, `crypto/x509` security fixes in `go1.27.3`, and `net/http` and toolchain security fixes in `go1.27.4`. Running the newest release is not the same as being safe, so check security advisories for the exact Go version you deploy.
 
@@ -252,8 +252,9 @@ Defer the full header catalogue and values to [headers.md](headers.md); do not s
 
 ```bash
 (                                       # a subshell, so your own script arguments are untouched
-  set +e                                # errexit off here, so a check that ends nonzero is recorded below instead of ending the block
-  set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_YOUR_HOST'   # the deployment's public host name, no scheme, user name, port, path, query, fragment, percent sign or trailing dot: replace inside the quotes, keeping them
+  trap - DEBUG RETURN ERR               # assumes a clean shell (CONTRIBUTING rule 7); inherited traps cleared, so no trap reads the redirect target captured below
+  set +x +a +e                          # tracing and allexport off, so the redirect target is never traced; errexit off, so a check that ends nonzero is recorded below instead of ending the block
+  set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_YOUR_HOST'   # the deployment's canonical public host name (the one http:// must redirect to), no scheme, user name, port, path, query, fragment, percent sign or trailing dot: replace inside the quotes, keeping them
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
@@ -272,10 +273,20 @@ Defer the full header catalogue and values to [headers.md](headers.md); do not s
   shopt -u nocasematch   # every match below compares letter case exactly again
   set -- "$1" 0                         # the 2nd value is the block's status so far: 1 (a finding) outranks 3 (inconclusive), which outranks 2 (ss or curl is missing, recorded only while nothing else was), which outranks 0
   if command -v curl >/dev/null; then   # a missing curl skips the three requests below and is recorded as a refusal, ranked as above
-    curl -q -g -sI "http://$1/"       # expect 301 with a https:// Location
-    set -- "$1" "$2" "$?"               # the 3rd value is that request's exit status
-    [ "$3" = 0 ] || { echo "curl exit $3: the redirect request failed; inconclusive"; [ "$2" = 1 ] || set -- "$1" 3; }
-    curl -q -g -sI "https://$1/"      # succeeds without -k
+    set -- "$1" "$2" "$(if curl -q -g -sS --noproxy '*' -o /dev/null -w '%{http_code} %{redirect_url}\n' "http://$1/"; then printf '\n0'; else printf '\n%s' "$?"; fi)"
+    set -- "$1" "$2" "${3##*$'\n'}" "${3%%$'\n'*}" # curl's exit status, then the HTTP code and redirect target
+    printf 'HTTP %s\n' "${4%% *}"         # expect 301 to https:// plus the host above and a path; only the status prints, never the redirect target, a header or a cookie value
+    shopt -s nocasematch                # the scheme and host name ignore letter case
+    case "$3:$4" in
+      "0:301 https://$1/"*|"0:301 https://$1:443/"*) ;;
+      0:2*) echo "FINDING: http://$1/ answered HTTP ${4%% *} over plain HTTP instead of redirecting"; set -- "$1" 1 ;;
+      "0:3"??" https://$1/"*|"0:3"??" https://$1:443/"*) echo "HTTP ${4%% *} redirects to https://$1/ with a status other than 301; inconclusive"; [ "$2" = 1 ] || set -- "$1" 3 ;;
+      "0:3"??" http"*) echo "FINDING: http://$1/ redirects somewhere other than https://$1/"; set -- "$1" 1 ;;
+      0:*) echo "HTTP ${4%% *} from http://$1/ is neither the 301 pass nor a finding; inconclusive"; [ "$2" = 1 ] || set -- "$1" 3 ;;
+      *) echo "curl exit $3: the redirect request failed; inconclusive"; [ "$2" = 1 ] || set -- "$1" 3 ;;
+    esac
+    shopt -u nocasematch                # every match below compares letter case exactly again
+    curl -q -g -sI -o /dev/null "https://$1/"   # succeeds without -k; the headers go to /dev/null, so no cookie value prints
     set -- "$1" "$2" "$?"               # the 3rd value is that request's exit status
     [ "$3" = 0 ] || { echo "curl exit $3: the HTTPS request failed; inconclusive"; [ "$2" = 1 ] || set -- "$1" 3; }
     set -- "$1" "$2" "$(if curl -q -g -sS -o /dev/null -w '%{http_code}\n' "https://$1/api"; then printf '\n0'; else printf '\n%s' "$?"; fi)"
@@ -321,7 +332,7 @@ Defer the full header catalogue and values to [headers.md](headers.md); do not s
     echo "curl is not installed here; not probing the diagnostic routes"
     case "$2" in 0) set -- "$1" 2 ;; esac
   fi
-  echo "block exit $2; the redirect and HTTPS headers, any listener list printed above and the local diagnostic answer are not classified, so judge them yourself"
+  echo "block exit $2; any listener list printed above and the local diagnostic answer are not classified, so judge them yourself"
   exit "$2"
 )
 ```
@@ -337,26 +348,59 @@ REASONED: the missing-`ss` and missing-`curl` handling in the block above, per C
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
   case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
     a) ;;
-    n) echo "the address holds a non-ASCII character: give an ASCII IP address or the host's punycode (xn--) form; not probing"; exit 2 ;;
+    n) echo "the address holds a non-ASCII character: give one ASCII IPv4 or IPv6 address (this block refuses host names, xn-- forms included); not probing"; exit 2 ;;
     *) echo "could not switch to the C locale; not probing"; exit 2 ;;
   esac
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute the server's public address on the set -- line above; not probing"; exit 2 ;;
   esac
-  command -v curl >/dev/null || { echo "curl is not installed here; not probing"; exit 2; }
-  set -- "$1" "$(if curl -q -g -sS -o /dev/null --noproxy '*' --connect-timeout 5 --max-time 10 \
-       -w 'diag_6060 http=%{http_code} exit=%{exitcode} err=%{errormsg}\n' "http://$1:6060/debug/pprof/"; then printf '\n0'; else printf '\n%s' "$?"; fi)"   # run from a machine OUTSIDE the server's network: the diagnostic listener (section 5) must be UNREACHABLE (a refusal or timeout, never a 200)
-  set -- "$1" "${2##*$'\n'}" "${2%%$'\n'*}"   # curl's exit status, then its diag_6060 line
-  printf '%s\n' "$3"
-  case "$3" in
-    'diag_6060 http=000 '*)
-      case "$2" in
-        7|28) set -- "$1" 0 ;;          # a refusal or a timeout: the pass
-        *) echo "curl exit $2 is neither a refusal nor a timeout; inconclusive"; set -- "$1" 3 ;;
-      esac ;;
-    *) echo "FINDING: the diagnostic listener answered HTTP from outside, so it is reachable"; set -- "$1" 1 ;;
+  command -v python3 >/dev/null || { echo "python3 is not installed here; not probing"; exit 2; }
+  python3 -I -B - "$1" <<'PY'
+# run from a machine OUTSIDE the server's network: the diagnostic listener (section 5) must not accept a TCP connection on 6060
+import ipaddress
+import socket
+import sys
+
+if sys.version_info < (3, 13):
+    print("this probe needs Python 3.13 or newer, whose ipaddress module classifies the non-public ranges it refuses; not probing")
+    sys.exit(2)
+
+try:
+    address = ipaddress.ip_address(sys.argv[1])
+except ValueError:
+    print("give the server's numeric public IP address on the set -- line; not probing")
+    sys.exit(2)
+
+if (not address.is_global or address.is_multicast or address.is_reserved
+        or (address.version == 6 and address.is_site_local)):
+    print("give the server's public unicast IP address, not a private, loopback, link-local, site-local, reserved, multicast or other non-global one; not probing")
+    sys.exit(2)
+
+family = socket.AF_INET6 if address.version == 6 else socket.AF_INET
+try:
+    with socket.socket(family, socket.SOCK_STREAM) as probe:
+        probe.settimeout(5)
+        probe.connect((str(address), 6060))
+except ConnectionRefusedError:
+    print("TCP 6060 refused the connection from this host: the pass from this vantage point, unless this host's own firewall or network rejects outbound TCP 6060")
+    sys.exit(0)
+except socket.timeout:
+    print("TCP 6060 timed out from this host; inconclusive, because a dropping firewall and filtered outbound traffic from this host look the same")
+    sys.exit(3)
+except OSError as error:
+    print(f"TCP 6060 connection failed ({error.strerror or type(error).__name__}); inconclusive")
+    sys.exit(3)
+
+print("FINDING: TCP 6060 accepted a connection from this host, so the diagnostic listener is reachable")
+sys.exit(4)
+PY
+  set -- "$1" "$?"                      # the probe's status: 0 refusal, 4 finding, 2 not probing, 3 inconclusive; any other status is a Python failure
+  case "$2" in
+    0|2|3) ;;
+    4) set -- "$1" 1 ;;                 # the finding is the block's status 1
+    *) echo "python3 exit $2: the probe failed before classifying the connection; inconclusive"; set -- "$1" 3 ;;
   esac
-  echo "block exit $2; the err text is not classified: a refusal or timeout passes only if err names the server's address, not a local socket or resolver error, so judge it yourself"
+  echo "block exit $2; a refusal passes only for this address from this probe host, and only if neither this host's firewall nor its network rejects outbound TCP 6060"
   exit "$2"
 )
 ```
@@ -397,6 +441,27 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Go crypto/tls Config.curvePreferences and Config.supportsCurve (`go1.27.4`, checked December 2026), non-empty CurvePreferences replacement of default group selection and TLS version and FIPS policy filtering: https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L1281-L1308
 - Go internal/godebugs table (`go1.27.4`, checked December 2026), tlsmlkem (Changed 24, Old "0") and tlssecpmlkem (Changed 26, Old "0"): https://github.com/golang/go/blob/go1.27.4/src/internal/godebugs/table.go#L65-L66
 - Go release history (`go1.27.4`, checked December 2026), go1.27.2 crypto/tls and net/http security fixes, go1.27.3 crypto/x509 security fixes, and go1.27.4 net/http and toolchain security fixes: https://go.dev/doc/devel/release
+- curl write-out `redirect_url` (`curl-7_75_0`, checked December 2026), the URL a redirect would have gone to when the request does not follow redirects: https://github.com/curl/curl/blob/curl-7_75_0/docs/cmdline-opts/write-out.d#L91-L94
+- curl write-out `http_code` (`curl-7_75_0`, checked December 2026), the numerical response code of the last HTTP transfer: https://github.com/curl/curl/blob/curl-7_75_0/docs/cmdline-opts/write-out.d#L48-L51
+- curl `--noproxy` (`curl-7_75_0`, checked December 2026), a single `*` matches all hosts and effectively disables the proxy: https://github.com/curl/curl/blob/curl-7_75_0/docs/cmdline-opts/noproxy.d#L7-L9
+- curl `-o` / `--output` (`curl-7_75_0`, checked December 2026), writes output to the named file instead of stdout: https://github.com/curl/curl/blob/curl-7_75_0/docs/cmdline-opts/output.d#L8
+- Python `ipaddress.ip_address` (CPython `v3.15.2` documentation, checked December 2026), an IPv4Address or IPv6Address, and ValueError for anything that is not a valid IPv4 or IPv6 address: https://github.com/python/cpython/blob/v3.15.2/Doc/library/ipaddress.rst#L38-L44
+- Python `ipaddress` address `version` (CPython `v3.15.2` documentation, checked December 2026), 4 for IPv4 and 6 for IPv6: https://github.com/python/cpython/blob/v3.15.2/Doc/library/ipaddress.rst#L128-L130
+- Python `ipaddress` `is_multicast` (CPython `v3.15.2` documentation, checked December 2026), true for an address reserved for multicast use: https://github.com/python/cpython/blob/v3.15.2/Doc/library/ipaddress.rst#L180-L183
+- Python `ipaddress` `is_global` (CPython `v3.15.2` documentation, checked December 2026), true for addresses the IANA special-purpose registries define as globally reachable, with ranges reclassified in Python 3.13: https://github.com/python/cpython/blob/v3.15.2/Doc/library/ipaddress.rst#L185-L232
+- Python `ipaddress` `is_reserved` (CPython `v3.15.2` documentation, checked December 2026), true for addresses the IETF notes as reserved, a list that excludes the former IPv6 site-local `fec0::/10`: https://github.com/python/cpython/blob/v3.15.2/Doc/library/ipaddress.rst#L239-L250
+- Python `ipaddress` `is_site_local` (CPython `v3.15.2` documentation, checked December 2026), true for an IPv6 address reserved for site-local usage, deprecated by RFC 3879: https://github.com/python/cpython/blob/v3.15.2/Doc/library/ipaddress.rst#L361-L366
+- Python `socket.socket` (CPython `v3.15.2` documentation, checked December 2026), AF_INET or AF_INET6 with SOCK_STREAM: https://github.com/python/cpython/blob/v3.15.2/Doc/library/socket.rst#L1478-L1484
+- Python `socket.settimeout` (CPython `v3.15.2` documentation, checked December 2026), a non-zero value makes later socket operations raise `timeout` when it elapses: https://github.com/python/cpython/blob/v3.15.2/Doc/library/socket.rst#L2086-L2093
+- Python `socket.timeout` (CPython `v3.15.2` documentation, checked December 2026), a deprecated alias of TimeoutError and a subclass of OSError: https://github.com/python/cpython/blob/v3.15.2/Doc/library/socket.rst#L347-L361
+- Python timeouts and `connect` (CPython `v3.15.2` documentation, checked December 2026), connect is subject to the socket timeout, and the network stack may return its own connection timeout error: https://github.com/python/cpython/blob/v3.15.2/Doc/library/socket.rst#L2211-L2219
+- Python `sys.argv` (CPython `v3.15.2` documentation, checked December 2026), the list of command line arguments passed to a Python script: https://github.com/python/cpython/blob/v3.15.2/Doc/library/sys.rst#L120-L124
+- Python `sys.version_info` (CPython `v3.15.2` documentation, checked December 2026), a tuple of the major, minor, micro, releaselevel and serial version components: https://github.com/python/cpython/blob/v3.15.2/Doc/library/sys.rst#L2379-L2386
+- Python `sys.exit` (CPython `v3.15.2` documentation, checked December 2026), an integer argument is the exit status, zero is successful termination and nonzero is abnormal termination: https://github.com/python/cpython/blob/v3.15.2/Doc/library/sys.rst#L552-L567
+- Python `-` command line argument (CPython `v3.15.2` documentation, checked December 2026), reads commands from standard input and makes the first element of `sys.argv` `"-"`: https://github.com/python/cpython/blob/v3.15.2/Doc/using/cmdline.rst#L135-L142
+- Python `-B` option (CPython `v3.15.2` documentation, checked December 2026), Python does not write `.pyc` files on the import of source modules: https://github.com/python/cpython/blob/v3.15.2/Doc/using/cmdline.rst#L266-L269
+- Python `-I` option (CPython `v3.15.2` documentation, checked December 2026), isolated mode, which implies `-E`, `-P` and `-s`, in which `sys.path` contains neither the script's directory nor the user's site-packages directory and all `PYTHON*` environment variables are ignored: https://github.com/python/cpython/blob/v3.15.2/Doc/using/cmdline.rst#L320-L328
+- Python `ConnectionRefusedError` (CPython `v3.15.2` documentation, checked December 2026), a subclass of ConnectionError raised when a connection attempt is refused by the peer, corresponding to errno ECONNREFUSED: https://github.com/python/cpython/blob/v3.15.2/Doc/builtins/exceptions.rst#L780-L784
 
 
 <!-- version-basis:start -->
@@ -419,6 +484,7 @@ Components (recorded basis):
 - go-env: Go environment source (go1.27.4)
 - go-tls: Go crypto/tls source (go1.27.4)
 - go-releases: Go release history (go1.27.4)
+- py-socket: CPython socket documentation (v3.15.2)
 - http: Go net/http documentation (unknown)
 - tls: Go crypto/tls documentation (unknown)
 - bcrypt: Go bcrypt documentation (unknown)
@@ -464,16 +530,16 @@ Claims (full source mapping in the JSON block below):
 - request-deadlines (REASONED; deadlines): For long uploads/streaming, use generous server budgets and Go 1.20+ ResponseController read/write deadlines, handling unsupported operations.
 - headers (REASONED; http): Guide advice: install secure(mux) before response commit for nosniff and TLS-only HSTS max-age=63072000 with includeSubDomains.
 - http2 (REASONED; http, tls): HTTPS enables HTTP/2 automatically; Server.HTTP2 tunes it on current releases. Guide advice: retain maintained cipher/curve defaults.
-- verify-redirect (REASONED; http): HTTP should return 301 with an HTTPS Location.
+- verify-redirect (REASONED; http): HTTP should return 301 to https:// plus the canonical host, optionally with :443, and a path; a plain-HTTP 2xx or a 3xx to any other target whose scheme begins with http is a finding, and anything else is inconclusive.
 - verify-tls (REASONED; http, tls): HTTPS must succeed without -k.
 - verify-auth (REASONED; http): The guide expects /api to return 401/403 without credentials; it records no valid-credential positive control.
 - verify-bind (REASONED; http): Guide advice: inspect every listener for loopback-only application binding behind the proxy.
 - verify-diag-local (REASONED; pprof): A local 6060/debug/pprof/ response of 200 establishes local availability only.
 - verify-diag-route (REASONED; http, pprof): The public application /debug/pprof/ route should return 404, never 200.
-- verify-diag-external (REASONED; http, pprof): From outside the server network, the actual public IP on 6060 must be unreachable; the guide expects refusal or timeout, never 200.
+- verify-diag-external (REASONED; http, pprof, py-socket): From outside the server network, a TCP connection to the actual public IP on 6060 must not complete: a refusal passes from that vantage point, a completed connection is the exposed state, and a connect timeout or any other connection error is inconclusive.
 - request-host (REASONED; request): Go 1.27.4 Request.Host is supplied by the client; a fixed canonical hostname plus an origin-form path prevents forged Host or crafted request targets from selecting the redirect destination.
 - tls-pq-defaults (REASONED; go-tls): At go1.27.4, crypto/tls enables X25519MLKEM768, SecP256r1MLKEM768, and SecP384r1MLKEM1024 by default for TLS 1.3 ahead of X25519, CurveP256, CurveP384, and CurveP521 when Config.CurvePreferences is empty.
-- tls-pq-curves-override (REASONED; go-tls): A non-empty Config.CurvePreferences list replaces default group selection. Hybrid groups omitted from that list are unavailable. Inspect ConnectionState.CurveID to confirm the negotiated group. Leave CurvePreferences empty unless you need to restrict groups.
+- tls-pq-curves-override (REASONED; go-tls): A non-empty Config.CurvePreferences list replaces default group selection, so hybrid groups it omits are unavailable. On a Go-terminated connection, ConnectionState.CurveID gives the group: hybrid or MLKEM1024 is fixed, classical or zero below TLS 1.3 is exposed, and zero on TLS 1.3 or an unrecognized value is unverified. Leave CurvePreferences empty unless you must restrict groups.
 - tls-pq-godebug (REASONED; go-tls): GODEBUG tlsmlkem=0 restores the pre-Go 1.24 default key exchanges (removing all three ML-KEM hybrids from the default list) and tlssecpmlkem=0 restores the pre-Go 1.26 default key exchanges (removing SecP256r1MLKEM768 and SecP384r1MLKEM1024 from it). Guide advice: keep both at their defaults to retain the hybrid groups.
 - go-patch-releases (REASONED; go-releases): Go release history records crypto/tls and net/http security fixes in go1.27.2, crypto/x509 security fixes in go1.27.3, and net/http and toolchain security fixes in go1.27.4. Guide advice: run the newest patch release and check advisories for your exact version, as newest is not the same as safe.
 
@@ -482,7 +548,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-12-03",
   "documentation_checked": "2026-09",
-  "body_sha256": "0456beb1356ba5f539dbe70516963de0693c7ba7811b72dbbd0243f2a0e0da11",
+  "body_sha256": "53e3f0e914d33d50f7bc8a5a5eb497da30fcc05342ebd45404d6f84934fcfbeb",
   "components": {
     "x509": {
       "name": "Go certificate-store qualification",
@@ -536,6 +602,14 @@ Claims (full source mapping in the JSON block below):
       "basis": "go1.27.4",
       "sources": {
         "sb0a0ff88156d": "https://go.dev/doc/devel/release"
+      }
+    },
+    "py-socket": {
+      "name": "CPython socket documentation",
+      "basis": "v3.15.2",
+      "sources": {
+        "s9333854ceaf8": "https://github.com/python/cpython/blob/v3.15.2/Doc/library/socket.rst#L347-L361",
+        "s544eab096c3a": "https://github.com/python/cpython/blob/v3.15.2/Doc/library/socket.rst#L2211-L2219"
       }
     },
     "http": {
@@ -656,16 +730,16 @@ Claims (full source mapping in the JSON block below):
     "request-deadlines": {"text": "For long uploads/streaming, use generous server budgets and Go 1.20+ ResponseController read/write deadlines, handling unsupported operations.", "components": ["deadlines"], "sources": ["deadlines:s251e0db38b90"], "status": "REASONED"},
     "headers": {"text": "Guide advice: install secure(mux) before response commit for nosniff and TLS-only HSTS max-age=63072000 with includeSubDomains.", "components": ["http"], "sources": ["http:s75405f80decc"], "status": "REASONED"},
     "http2": {"text": "HTTPS enables HTTP/2 automatically; Server.HTTP2 tunes it on current releases. Guide advice: retain maintained cipher/curve defaults.", "components": ["http", "tls"], "sources": ["http:s75405f80decc", "tls:se2152a9c28fc"], "status": "REASONED"},
-    "verify-redirect": {"text": "HTTP should return 301 with an HTTPS Location.", "components": ["http"], "sources": ["http:s75405f80decc"], "status": "REASONED", "verify": [1]},
+    "verify-redirect": {"text": "HTTP should return 301 to https:// plus the canonical host, optionally with :443, and a path; a plain-HTTP 2xx or a 3xx to any other target whose scheme begins with http is a finding, and anything else is inconclusive.", "components": ["http"], "sources": ["http:s75405f80decc"], "status": "REASONED", "verify": [1]},
     "verify-tls": {"text": "HTTPS must succeed without -k.", "components": ["http", "tls"], "sources": ["http:s75405f80decc", "tls:se2152a9c28fc"], "status": "REASONED", "verify": [1]},
     "verify-auth": {"text": "The guide expects /api to return 401/403 without credentials; it records no valid-credential positive control.", "components": ["http"], "sources": ["http:s75405f80decc"], "status": "REASONED", "verify": [1]},
     "verify-bind": {"text": "Guide advice: inspect every listener for loopback-only application binding behind the proxy.", "components": ["http"], "sources": ["http:s75405f80decc"], "status": "REASONED", "verify": [1]},
     "verify-diag-local": {"text": "A local 6060/debug/pprof/ response of 200 establishes local availability only.", "components": ["pprof"], "sources": ["pprof:s0246034dddd1"], "status": "REASONED", "verify": [1]},
     "verify-diag-route": {"text": "The public application /debug/pprof/ route should return 404, never 200.", "components": ["http", "pprof"], "sources": ["http:s75405f80decc", "pprof:s0246034dddd1"], "status": "REASONED", "verify": [1]},
-    "verify-diag-external": {"text": "From outside the server network, the actual public IP on 6060 must be unreachable; the guide expects refusal or timeout, never 200.", "components": ["http", "pprof"], "sources": ["http:s75405f80decc", "pprof:s0246034dddd1"], "status": "REASONED", "verify": [2]},
+    "verify-diag-external": {"text": "From outside the server network, a TCP connection to the actual public IP on 6060 must not complete: a refusal passes from that vantage point, a completed connection is the exposed state, and a connect timeout or any other connection error is inconclusive.", "components": ["http", "pprof", "py-socket"], "sources": ["http:s75405f80decc", "pprof:s0246034dddd1", "py-socket:s9333854ceaf8", "py-socket:s544eab096c3a"], "status": "REASONED", "verify": [2]},
     "request-host": {"text": "Go 1.27.4 Request.Host is supplied by the client; a fixed canonical hostname plus an origin-form path prevents forged Host or crafted request targets from selecting the redirect destination.", "components": ["request"], "sources": ["request:sb13f23279d3d"], "status": "REASONED"},
     "tls-pq-defaults": {"text": "At go1.27.4, crypto/tls enables X25519MLKEM768, SecP256r1MLKEM768, and SecP384r1MLKEM1024 by default for TLS 1.3 ahead of X25519, CurveP256, CurveP384, and CurveP521 when Config.CurvePreferences is empty.", "components": ["go-tls"], "sources": ["go-tls:s55eb719f96c5", "go-tls:s54bd1b71a122", "go-tls:s4518c479eb2c", "go-tls:scf3fc4e0eef7"], "status": "REASONED"},
-    "tls-pq-curves-override": {"text": "A non-empty Config.CurvePreferences list replaces default group selection. Hybrid groups omitted from that list are unavailable. Inspect ConnectionState.CurveID to confirm the negotiated group. Leave CurvePreferences empty unless you need to restrict groups.", "components": ["go-tls"], "sources": ["go-tls:s98ae01cf746b", "go-tls:s4518c479eb2c", "go-tls:scf3fc4e0eef7"], "status": "REASONED"},
+    "tls-pq-curves-override": {"text": "A non-empty Config.CurvePreferences list replaces default group selection, so hybrid groups it omits are unavailable. On a Go-terminated connection, ConnectionState.CurveID gives the group: hybrid or MLKEM1024 is fixed, classical or zero below TLS 1.3 is exposed, and zero on TLS 1.3 or an unrecognized value is unverified. Leave CurvePreferences empty unless you must restrict groups.", "components": ["go-tls"], "sources": ["go-tls:s98ae01cf746b", "go-tls:s54bd1b71a122", "go-tls:s55eb719f96c5", "go-tls:s4518c479eb2c", "go-tls:scf3fc4e0eef7"], "status": "REASONED"},
     "tls-pq-godebug": {"text": "GODEBUG tlsmlkem=0 restores the pre-Go 1.24 default key exchanges (removing all three ML-KEM hybrids from the default list) and tlssecpmlkem=0 restores the pre-Go 1.26 default key exchanges (removing SecP256r1MLKEM768 and SecP384r1MLKEM1024 from it). Guide advice: keep both at their defaults to retain the hybrid groups.", "components": ["go-tls"], "sources": ["go-tls:s55eb719f96c5", "go-tls:s4518c479eb2c", "go-tls:s10ddf416790f"], "status": "REASONED"},
     "go-patch-releases": {"text": "Go release history records crypto/tls and net/http security fixes in go1.27.2, crypto/x509 security fixes in go1.27.3, and net/http and toolchain security fixes in go1.27.4. Guide advice: run the newest patch release and check advisories for your exact version, as newest is not the same as safe.", "components": ["go-releases"], "sources": ["go-releases:sb0a0ff88156d"], "status": "REASONED"}
   }

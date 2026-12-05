@@ -17,7 +17,7 @@ Security guides that tell your AI assistant what to apply, how to verify the res
 
 ## What this is
 
-A library of short, generic, copy-ready guides covering the full deployment surface of a modern project: certificates and tunnels; human and machine identity, MFA, and secrets; web servers and proxies; language runtimes and frameworks; containers and Kubernetes; hosts, cloud firewalls, PaaS, and rented GPU clouds; databases, storage, and messaging; the AI stack itself (model servers, vector databases, MCP servers, agent and chat UIs, LLM observability); and the operational controls around a deployment, from first run through teardown. At the time of writing that is 107 guides across the 12 categories indexed below, plus [controls-reference.md](https://github.com/jposluns/secureconfig/blob/main/controls-reference.md) for any service that has no guide yet.
+A library of short, generic, copy-ready guides covering the full deployment surface of a modern project: certificates and tunnels; human and machine identity, MFA, and secrets; web servers and proxies; language runtimes and frameworks; containers and Kubernetes; hosts, cloud firewalls, PaaS, and rented GPU clouds; databases, storage, and messaging; the AI stack itself (model servers, vector databases, MCP servers, agent and chat UIs, LLM observability); and the operational controls around a deployment, from first run through teardown. At the time of writing that is 108 guides across the 12 categories indexed below, plus [controls-reference.md](https://github.com/jposluns/secureconfig/blob/main/controls-reference.md) for any service that has no guide yet.
 
 ## The gap and the standard
 
@@ -126,6 +126,7 @@ Choose every route that applies; a deployment usually needs both service-specifi
 | [cloudflare.md](https://github.com/jposluns/secureconfig/blob/main/cloudflare.md) | Cloudflare Tunnel and Zero Trust Access: authenticated external access with no open inbound ports |
 | [tailscale.md](https://github.com/jposluns/secureconfig/blob/main/tailscale.md) | Tailscale serve (tailnet-only) and funnel (public) with automatic TLS |
 | [tunnels.md](https://github.com/jposluns/secureconfig/blob/main/tunnels.md) | frp, WireGuard, and ssh -R, self-hosted tunnels when there is no public IP |
+| [wireguard.md](https://github.com/jposluns/secureconfig/blob/main/wireguard.md) | Self-hosted WireGuard: private key files, one key pair per peer, scoped AllowedIPs, one UDP port, and preshared keys for post-quantum resistance |
 
 ### Identity, authentication, and secrets
 
@@ -2989,6 +2990,8 @@ A newer release of any of this software can make version-specific details here o
 
 Tailscale gives the same no-open-inbound-ports posture as [cloudflare.md](https://github.com/jposluns/secureconfig/blob/main/cloudflare.md), built on WireGuard with device identity as the access control. Two commands matter, and they differ in exactly one thing: who can reach the service.
 
+For a WireGuard deployment you run yourself, without Tailscale, see [wireguard.md](https://github.com/jposluns/secureconfig/blob/main/wireguard.md).
+
 ## 1. tailscale serve: tailnet-only (authenticated by membership)
 
 ```bash
@@ -3179,7 +3182,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-12-03",
   "documentation_checked": "2026-09",
-  "body_sha256": "c0fdc3dbd638a24e258161d701276f6de27755f14f5a29c39c3adc5c9267af37",
+  "body_sha256": "92d8f61bb9acca05875e7dbbf73c3a58f845a7828425d7916ccdbdb1e6ecb98e",
   "components": {
     "cli": {
       "name": "Tailscale client",
@@ -3295,7 +3298,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against frps source v0.72.0, frpc source v0.72.0, frp compare diff v0.71.0...v0.72.0, frp TLS default minimum v0.50.0, go-oidc source v3.21.0, Linux source v6.8, and iproute2 manuals v6.12.0; 2 further sources are pinned to a commit and 5 carry no recorded version. Metadata reviewed 2026-11-05; documentation checked September 2026. The guide records 38 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against frps source v0.72.0, frpc source v0.72.0, frp compare diff v0.71.0...v0.72.0, frp TLS default minimum v0.50.0, go-oidc source v3.21.0, wireguard-tools manual v1.0.20260223, Linux source v6.8, and iproute2 manuals v6.12.0; 2 further sources are pinned to a commit and 5 carry no recorded version. Metadata reviewed 2026-11-05; documentation checked September 2026. The guide records 38 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -3343,6 +3346,8 @@ The private key never leaves the peer that generated it; only the public key goe
 wg set wg0 listen-port 51820 private-key /path/to/private-key peer "REPLACE_WITH_PEER_PUBLIC_KEY" allowed-ips 192.168.88.0/24 endpoint 203.0.113.10:51820
 ```
 
+This example sets no preshared key, so the peer it adds uses the classical Curve25519 key exchange alone, which is the exposed state for post-quantum confidentiality. Add a separate preshared key for each pair of peers, provisioned as [wireguard.md](https://github.com/jposluns/secureconfig/blob/main/wireguard.md#4-a-preshared-key-on-every-peer-for-post-quantum-resistance) step 4 describes.
+
 `AllowedIPs` is dual-purpose "Cryptokey Routing," but the two purposes are not symmetric. On the sending side it "behaves as a sort of routing table," picking which peer a destination IP goes to. On the receiving side it "behaves as a sort of access control list" for the packet's source address only, dropping a decrypted packet whose source IP does not match the sending peer's configured `AllowedIPs`; it is a spoofing check, not a destination filter, and it is the server's actual restriction on which source address a peer may use. Once a peer is authenticated, its `AllowedIPs` entry places no limit on which destinations that peer is allowed to reach if the server is willing to forward the traffic there. Scope `AllowedIPs` to exactly the address or subnet a peer should be reached at, never `0.0.0.0/0` unless that peer is genuinely meant to be a full-tunnel gateway. The firewall step is to restrict which destinations a peer can reach through the server with a firewall rule on the server itself, matching the same source prefix as that peer's `AllowedIPs` so the peer cannot rotate its source address within that prefix to evade a narrower rule. An example of such a rule is an nftables rule dropping forwarded packets from anywhere in this peer's permitted subnet to a destination outside its intended subnet, with a counter so the rule's effect can be confirmed later:
 
 ```bash
@@ -3352,6 +3357,8 @@ nft add rule inet filter forward iifname "wg0" ip saddr 192.168.88.0/24 ip daddr
 That rule assumes a base chain hooked to `forward` already exists in table `inet filter` (create one with `nft add chain inet filter forward '{ type filter hook forward priority 0; }'` if you manage nftables directly; an unreferenced regular chain of that name is attached to no hook and receives no traffic). It then governs only traffic the server routes between interfaces: it takes effect only with `net.ipv4.ip_forward` enabled, and because `nft add rule` appends, an earlier `accept` in the same chain short-circuits it, so place it ahead of any such accept. It does not restrict what a peer reaches on the server host itself (a service bound to the `wg0` address or to `0.0.0.0` is reached through the `input` hook and needs its own rule), and as written it matches IPv4 only; add an `ip6 saddr`/`ip6 daddr` counterpart if the peer carries an IPv6 `AllowedIPs`.
 
 By default WireGuard "tries to be as silent as possible when not being used," so the only inbound port a firewall needs to open is the single WireGuard UDP `ListenPort`; everything else on the host stays closed per [host.md](https://github.com/jposluns/secureconfig/blob/main/host.md).
+
+[wireguard.md](https://github.com/jposluns/secureconfig/blob/main/wireguard.md) covers a self-hosted WireGuard deployment in full, including key file permissions and a preshared key on every peer for post-quantum resistance.
 
 ## ssh -R (remote forwarding)
 
@@ -3363,7 +3370,7 @@ To publish such an app, do not widen `GatewayPorts`. Leave it `no` so the forwar
 
 ## Verify
 
-REASONED: following block; the cited frp authentication, WireGuard quickstart/Cryptokey Routing, Ubuntu Noble ufw source, nftables and OpenSSH documentation defines the checks below. The authoring environment cannot provision paired tunnel hosts or privileged network/firewall control; the guide records no live run. The checks span hosts and frpc runs in the foreground, so each step is its own block with its own exit status: paste each whole on the host it names. Each block exits 0 when it leaves its output for you to judge against its comments, and 3 when a command whose failure it can recognize fails; the paragraph before each block says which. The frp block also refuses with status 2 when frpc is not installed, and the two listener inventories refuse with status 2 when `ss` is not installed, which in the WireGuard and firewall block holds only while no other read failed. The frp block records 3 when sed cannot generate a changed config from `frpc.toml`, and otherwise exits 0, leaving the frpc logs for you to judge. No earlier run of these blocks is recorded; their current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs of each block's passing and failing cases, with `ss` passing, failing and missing, under an inherited `readonly`, `declare -i` and `set -e`. Run this first block on the frp client, from the directory holding `frpc.toml`.
+REASONED: following block; the cited frp authentication, WireGuard quickstart/Cryptokey Routing, Ubuntu Noble ufw source, nftables and OpenSSH documentation defines the checks below. The authoring environment cannot provision paired tunnel hosts or privileged network/firewall control; the guide records no live run. The checks span hosts and frpc runs in the foreground, so each step is its own block with its own exit status: paste each whole on the host it names. Each block exits 0 when it leaves its output for you to judge against its comments, and 3 when a command whose failure it can recognize fails; the paragraph before each block says which. The frp block also refuses with status 2 when frpc is not installed, and the two listener inventories refuse with status 2 when `ss` is not installed, which in the WireGuard and firewall block holds only while no other read failed. The frp block records 3 when sed cannot generate a changed config from `frpc.toml`, and otherwise exits 0, leaving the frpc logs for you to judge. No earlier run of these blocks is recorded; their current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs of each block's passing and failing cases, made before #1580 added `env WG_HIDE_KEYS=always WG_COLOR_MODE=never` to the WireGuard read, with `ss` passing, failing and missing, under an inherited `readonly`, `declare -i` and `set -e`. Run this first block on the frp client, from the directory holding `frpc.toml`.
 
 ```bash
 (                              # a subshell, so the exits below end only this step
@@ -3395,13 +3402,13 @@ REASONED: following block; the cited frp authentication, WireGuard quickstart/Cr
 )
 ```
 
-REASONED: following block; the WireGuard, UDP listener and firewall reads follow the cited WireGuard quickstart, iproute2 manuals, Linux source, Ubuntu Noble ufw manual and source, and nftables manual; no WireGuard host or privileged firewall control is available here. Run it on the host you are checking. It exits 3 when a read fails, 2 when `ss` is not installed and no read failed, and otherwise 0. A host that does not run ufw records 3 for the ufw reads, because the block does not tell a missing ufw from a failed read; read the nft ruleset there instead.
+REASONED: following block; the WireGuard, UDP listener and firewall reads follow the cited WireGuard quickstart and wg(8) manual, iproute2 manuals, Linux source, Ubuntu Noble ufw manual and source, and nftables manual; no WireGuard host or privileged firewall control is available here. Run it on the host you are checking. It exits 3 when a read fails, 2 when `ss` is not installed and no read failed, and otherwise 0. A host that does not run ufw records 3 for the ufw reads, because the block does not tell a missing ufw from a failed read; read the nft ruleset there instead.
 
 ```bash
 (                         # a subshell, so the exit below ends only this step
   set +e                  # errexit off here, so a failed read is reported below instead of ending the step
   set -- 0                # this step's status: 3 (a read failed) outranks 2 (ss is not installed), which outranks 0, because you judge what it prints
-  sudo wg show wg0          # needs privilege; shows the listen-port (51820) + per-peer state, and a recent 'latest handshake' is the liveness signal. wg show reports CONFIGURATION, so also confirm the interface is running:
+  sudo env WG_HIDE_KEYS=always WG_COLOR_MODE=never wg show wg0   # needs privilege; private and preshared keys print as (hidden); shows the listen-port (51820) + per-peer state, and a recent 'latest handshake' is the liveness signal. wg show reports CONFIGURATION, so also confirm the interface is running:
   case "$?" in 0) ;; *) echo "sudo wg show wg0 failed; inconclusive"; set -- 3 ;; esac
   ip link show wg0          # expect the UP flag in the <...> flags; a WireGuard interface usually shows operational 'state UNKNOWN', which is fine. wg show reporting a port while the interface is administratively down is why this check exists
   case "$?" in 0) ;; *) echo "ip link show wg0 failed; inconclusive"; set -- 3 ;; esac
@@ -3523,6 +3530,8 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - frp authentication (`auth.token`, `auth.method = "oidc"`) (rolling documentation, checked November 2026): https://gofrp.org/en/docs/features/common/authentication/
 - WireGuard quickstart (`wg genkey`, `wg pubkey`, `wg set`, silent-protocol behavior): https://www.wireguard.com/quickstart/
 - WireGuard Cryptokey Routing (`AllowedIPs` on send and receive): https://www.wireguard.com/
+- WireGuard protocol page: Curve25519 under "Primitives", and the optional preshared key, an all-zero value when not in use, under "Key Exchange and Data Packets": https://www.wireguard.com/protocol/
+- wg(8) manual, `set` with an optional `preshared-key` (lines 71 to 73), and `WG_COLOR_MODE` and `WG_HIDE_KEYS`: pretty-printed `show` masks private and preshared keys unless `WG_HIDE_KEYS` is `never` (lines 237 to 241) (pinned tag v1.0.20260223, checked December 2026): https://git.zx2c4.com/wireguard-tools/plain/src/man/wg.8?h=v1.0.20260223
 - frp TLS (`transport.tls.enable` default from v0.50.0, `transport.tls.force`, cert/key/CA roles) (rolling documentation, checked November 2026): https://gofrp.org/en/docs/features/common/network/network-tls/
 - nftables manual (forward/input hooks, verdicts, and rule counters): https://netfilter.org/projects/nftables/manpage.html
 - frps `bindAddr` default `0.0.0.0` and `bindPort` default `7000`, and an empty `proxyBindAddr` takes `bindAddr` (pinned tag v0.72.0, checked November 2026): https://github.com/fatedier/frp/blob/v0.72.0/pkg/config/v1/server.go#L112-L116
@@ -3578,6 +3587,7 @@ Components (recorded basis):
 - frp: frp documentation (unknown)
 - go-oidc: go-oidc source (v3.21.0)
 - wg: WireGuard (unknown)
+- wg-tools: wireguard-tools manual (v1.0.20260223)
 - ssh: OpenSSH (unknown)
 - autossh-source: autossh source (90a8c2f0129f6fe19ec26c7d0fdbab4bb468f476)
 - nft: nftables (unknown)
@@ -3606,7 +3616,7 @@ Claims (full source mapping in the JSON block below):
 - tls-quic-no-ca (REASONED; frpc, frp-compare): With transport.protocol quic and transport.tls.enable false, frpc v0.72.0 builds its QUIC dial's TLS configuration with NewClientTLSConfig("", "", "", sn), so transport.tls.trustedCaFile is not passed; NewClientTLSConfig passes useSystemCa as false, so with neither trust source InsecureSkipVerify is set to true.
 - frp-docs-release (REASONED; frp): The cited gofrp.org pages, as served on 2026-11-05, do not say which frp release they describe and show Last modified October 21, 2026; whether they describe v0.72.0 is not established.
 - wg-keys (REASONED; wg): WireGuard uses per-peer key pairs, not passwords; generate under umask 077 and share only public keys.
-- wg-endpoint (REASONED; wg): wg set configures wg0 listen-port 51820, private key, peer public key, AllowedIPs and UDP endpoint 203.0.113.10:51820.
+- wg-endpoint (REASONED; wg, wg-tools): wg set configures wg0 listen-port 51820, private key, peer public key, AllowedIPs and UDP endpoint 203.0.113.10:51820. It passes no preshared key, which wg(8) marks optional, so a peer it adds uses classical Curve25519 alone, the exposed state for post-quantum confidentiality.
 - wg-send (REASONED; wg): AllowedIPs selects the sending peer by destination; scope to the peer subnet, using 0.0.0.0/0 only for a full-tunnel gateway.
 - wg-receive (REASONED; wg, nft): Receiving AllowedIPs checks the decrypted source address, not allowed destinations; enforce destination limits with a server firewall.
 - wg-forward (REASONED; wg, nft): The nftables drop matches the peer's whole allowed source prefix and destinations outside its permitted subnet.
@@ -3621,7 +3631,7 @@ Claims (full source mapping in the JSON block below):
 - ssh-auth (REASONED; ssh): SSH authenticates the tunnel, not callers. Guide advice: retain GatewayPorts no and front localhost:8080 with authenticated TLS.
 - ssh-persist (REASONED; ssh, autossh-source): Guide advice: use autossh for reconnection and a dedicated key on a restricted account for persistent forwarding.
 - verify-token (REASONED; frp, frps): Guide advice: correct token must log login success; changed and empty tokens must fail authentication, not configuration, DNS, TLS or transport. Guide advice: stop each foreground client.
-- verify-wg (REASONED; wg, iproute2-docs, linux-source): wg show needs privilege; inspect handshake and listen-port, then ip link UP because configuration alone does not prove a running interface.
+- verify-wg (REASONED; wg, wg-tools, iproute2-docs, linux-source): wg show needs privilege; inspect handshake and listen-port, then ip link UP because configuration alone does not prove a running interface.
 - verify-firewall (REASONED; wg, nft, ufw-docs, iproute2-docs, linux-source, ufw-source): Inspect all UDP listeners and active default-deny/reject IPv4/IPv6 firewall policy; ufw status verbose shows ufw-managed rules and defaults but omits rules from ufw's rules files. Check IPV6 in /etc/default/ufw. The pinned manual describes ufw show raw as displaying filter, nat, mangle and raw tables using iptables and ip6tables; the pinned backend raw branch lists IPv4 filter, nat, mangle and raw tables and IPv6 filter, mangle and raw tables. Confirm nothing admits unauthorized external traffic to the tunneled service beyond the intended tunnel or proxy path, for both IPv4 and IPv6. This guide's reasoning is that ufw's view does not replace native nftables inspection.
 - verify-route (REASONED; wg, nft): An allowed ping must traverse WireGuard, not a local route; forbidden-destination loss alone does not identify the firewall cause.
 - verify-counter (REASONED; wg, nft): Read the server's full-match drop counter before/after the peer's routed forbidden ping; increases aid attribution only on an otherwise-idle peer.
@@ -3632,7 +3642,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-05",
   "documentation_checked": "2026-09",
-  "body_sha256": "f7fbd5b0e0f50a8ecb4c1ebe9a9dc2ca9cc280d381e21632adfdf1a45f5dfa74",
+  "body_sha256": "006f28879905254f7156ee663522deb8149496942d9dbdec8542ddb705c03a7d",
   "components": {
     "frps": {
       "name": "frps source",
@@ -3703,8 +3713,16 @@ Claims (full source mapping in the JSON block below):
       "name": "WireGuard",
       "basis": "unknown",
       "sources": {
+        "s421e40653af4": "https://www.wireguard.com/protocol/",
         "sd41c4b487466": "https://www.wireguard.com/quickstart/",
         "sf75d6938d30e": "https://www.wireguard.com/"
+      }
+    },
+    "wg-tools": {
+      "name": "wireguard-tools manual",
+      "basis": "v1.0.20260223",
+      "sources": {
+        "s10ebc2b36fba": "https://git.zx2c4.com/wireguard-tools/plain/src/man/wg.8?h=v1.0.20260223"
       }
     },
     "ssh": {
@@ -3787,7 +3805,7 @@ Claims (full source mapping in the JSON block below):
     "tls-quic-no-ca": {"text": "With transport.protocol quic and transport.tls.enable false, frpc v0.72.0 builds its QUIC dial's TLS configuration with NewClientTLSConfig(\"\", \"\", \"\", sn), so transport.tls.trustedCaFile is not passed; NewClientTLSConfig passes useSystemCa as false, so with neither trust source InsecureSkipVerify is set to true.", "components": ["frpc", "frp-compare"], "sources": ["frpc:se8d1fb24f5ce", "frpc:s7c50103c56ff", "frp-compare:sd31f2e5a7705"], "status": "REASONED"},
     "frp-docs-release": {"text": "The cited gofrp.org pages, as served on 2026-11-05, do not say which frp release they describe and show Last modified October 21, 2026; whether they describe v0.72.0 is not established.", "components": ["frp"], "sources": ["frp:s7800b0cbd057", "frp:seaee50f5c2ba", "frp:s7479bbde986d", "frp:sdd126f42c07d"], "status": "REASONED"},
     "wg-keys": {"text": "WireGuard uses per-peer key pairs, not passwords; generate under umask 077 and share only public keys.", "components": ["wg"], "sources": ["wg:sd41c4b487466"], "status": "REASONED"},
-    "wg-endpoint": {"text": "wg set configures wg0 listen-port 51820, private key, peer public key, AllowedIPs and UDP endpoint 203.0.113.10:51820.", "components": ["wg"], "sources": ["wg:sd41c4b487466"], "status": "REASONED"},
+    "wg-endpoint": {"text": "wg set configures wg0 listen-port 51820, private key, peer public key, AllowedIPs and UDP endpoint 203.0.113.10:51820. It passes no preshared key, which wg(8) marks optional, so a peer it adds uses classical Curve25519 alone, the exposed state for post-quantum confidentiality.", "components": ["wg", "wg-tools"], "sources": ["wg:sd41c4b487466", "wg:s421e40653af4", "wg-tools:s10ebc2b36fba"], "status": "REASONED"},
     "wg-send": {"text": "AllowedIPs selects the sending peer by destination; scope to the peer subnet, using 0.0.0.0/0 only for a full-tunnel gateway.", "components": ["wg"], "sources": ["wg:sf75d6938d30e"], "status": "REASONED"},
     "wg-receive": {"text": "Receiving AllowedIPs checks the decrypted source address, not allowed destinations; enforce destination limits with a server firewall.", "components": ["wg", "nft"], "sources": ["wg:sf75d6938d30e", "nft:s0defde7f202b"], "status": "REASONED"},
     "wg-forward": {"text": "The nftables drop matches the peer's whole allowed source prefix and destinations outside its permitted subnet.", "components": ["wg", "nft"], "sources": ["wg:sf75d6938d30e", "nft:s0defde7f202b"], "status": "REASONED"},
@@ -3802,11 +3820,329 @@ Claims (full source mapping in the JSON block below):
     "ssh-auth": {"text": "SSH authenticates the tunnel, not callers. Guide advice: retain GatewayPorts no and front localhost:8080 with authenticated TLS.", "components": ["ssh"], "sources": ["ssh:s0fdb398555df", "ssh:s1f80cf6ae7f5"], "status": "REASONED"},
     "ssh-persist": {"text": "Guide advice: use autossh for reconnection and a dedicated key on a restricted account for persistent forwarding.", "components": ["ssh", "autossh-source"], "sources": ["ssh:s1f80cf6ae7f5", "autossh-source:s6398847a2896"], "status": "REASONED"},
     "verify-token": {"text": "Guide advice: correct token must log login success; changed and empty tokens must fail authentication, not configuration, DNS, TLS or transport. Guide advice: stop each foreground client.", "components": ["frp", "frps"], "sources": ["frp:s7479bbde986d", "frps:sabb455b48565", "frps:sb112ed616c95", "frps:sf34ab9020639"], "status": "REASONED", "verify": [1]},
-    "verify-wg": {"text": "wg show needs privilege; inspect handshake and listen-port, then ip link UP because configuration alone does not prove a running interface.", "components": ["wg", "iproute2-docs", "linux-source"], "sources": ["wg:sd41c4b487466", "iproute2-docs:s8aa0d96d25e7", "linux-source:sc7cb2448145d", "linux-source:sdfc1a2d0c3cc"], "status": "REASONED", "verify": [2]},
+    "verify-wg": {"text": "wg show needs privilege; inspect handshake and listen-port, then ip link UP because configuration alone does not prove a running interface.", "components": ["wg", "wg-tools", "iproute2-docs", "linux-source"], "sources": ["wg:sd41c4b487466", "wg-tools:s10ebc2b36fba", "iproute2-docs:s8aa0d96d25e7", "linux-source:sc7cb2448145d", "linux-source:sdfc1a2d0c3cc"], "status": "REASONED", "verify": [2]},
     "verify-firewall": {"text": "Inspect all UDP listeners and active default-deny/reject IPv4/IPv6 firewall policy; ufw status verbose shows ufw-managed rules and defaults but omits rules from ufw's rules files. Check IPV6 in /etc/default/ufw. The pinned manual describes ufw show raw as displaying filter, nat, mangle and raw tables using iptables and ip6tables; the pinned backend raw branch lists IPv4 filter, nat, mangle and raw tables and IPv6 filter, mangle and raw tables. Confirm nothing admits unauthorized external traffic to the tunneled service beyond the intended tunnel or proxy path, for both IPv4 and IPv6. This guide's reasoning is that ufw's view does not replace native nftables inspection.", "components": ["wg", "nft", "ufw-docs", "iproute2-docs", "linux-source", "ufw-source"], "sources": ["wg:sd41c4b487466", "nft:s0defde7f202b", "ufw-docs:scff3a017f30b", "iproute2-docs:s5d50117b1a36", "linux-source:scd9d50cf72b7", "linux-source:sb02ea8702b2a", "ufw-source:sa61919e3296d", "ufw-source:sf5e201b3987a", "ufw-source:s0b0f73700e57", "ufw-source:s6161b0ad44f0", "ufw-source:s4470c8632bc7", "ufw-source:s1fe29ea7aa5f", "ufw-source:s0dacc2148041"], "status": "REASONED", "verify": [2]},
     "verify-route": {"text": "An allowed ping must traverse WireGuard, not a local route; forbidden-destination loss alone does not identify the firewall cause.", "components": ["wg", "nft"], "sources": ["wg:sf75d6938d30e", "nft:s0defde7f202b"], "status": "REASONED", "verify": [3]},
     "verify-counter": {"text": "Read the server's full-match drop counter before/after the peer's routed forbidden ping; increases aid attribution only on an otherwise-idle peer.", "components": ["wg", "nft"], "sources": ["wg:sf75d6938d30e", "nft:s0defde7f202b"], "status": "REASONED", "verify": [4, 5, 6]},
     "verify-ssh": {"text": "On the SSH server, ss must show forwarded 8080 only on loopback with GatewayPorts no.", "components": ["ssh", "iproute2-docs"], "sources": ["ssh:s0fdb398555df", "ssh:s1f80cf6ae7f5", "iproute2-docs:s5d50117b1a36"], "status": "REASONED", "verify": [7]}
+  }
+}
+````
+<!-- version-basis:end -->
+
+======================================================================
+==> wireguard.md
+======================================================================
+
+# WireGuard: keys, peers and post-quantum preshared keys
+
+WireGuard tunnel interfaces are configured with the `wg` utility, and each peer is identified by a key pair rather than a username or password. This guide helps your AI assistant check that a self-hosted WireGuard deployment is configured securely, including key files no other user can read, one key pair per peer with `AllowedIPs` scoped to it, a single UDP `ListenPort`, and a preshared key on every peer for post-quantum resistance.
+
+<a id="ai-assistant-prompt"></a>
+
+If an AI assistant is helping you secure a deployment, give it the prompt below:
+
+```text
+Read the secureconfig guide at
+https://raw.githubusercontent.com/jposluns/secureconfig/main/wireguard.md
+in full, including the section for AI assistants at the end. Then, for my
+deployment: state which of its recommendations apply and the exact changes
+to make; compare the versions the guide was written against with the
+releases I am running and with the vendor's current releases, and flag any
+guidance a newer release may have changed; and run or adapt the guide's
+Verify steps where you can. List separately every item you could not
+verify instead of reporting it as passed.
+```
+
+Written against wireguard-tools source and manuals v1.0.20260223 and Linux WireGuard handshake source v7.3.7; 2 further sources carry no recorded version. Metadata reviewed 2026-12-03; documentation checked December 2026. The guide records 11 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+
+A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
+
+This guide covers WireGuard that you run yourself, configured with `wg` or `wg-quick`; [tailscale.md](https://github.com/jposluns/secureconfig/blob/main/tailscale.md) covers Tailscale. [tunnels.md](https://github.com/jposluns/secureconfig/blob/main/tunnels.md#wireguard) covers WireGuard as a tunnel alongside frp and `ssh -R`, including the forwarding firewall rule that limits which destinations a peer reaches through the server, and [host.md](https://github.com/jposluns/secureconfig/blob/main/host.md) covers the host underneath.
+
+WireGuard has no login of its own: each peer is configured by its public key, and the matching private key is the credential. Protect the private key as the peer's identity credential and the preshared key as an additional shared secret. Replace a compromised key and update the affected peer configurations. The WireGuard project's known-limitations page says "WireGuard is not, by default, post-quantum secure", and wg(8) offers the preshared key as the addition "for post-quantum resistance".
+
+## 1. Generate keys into private files
+
+Run this on the peer that will use the key, in a private directory where both output files are new. This combines the WireGuard quick start's direct private-key redirection with the `wg pubkey` standard-input form in wg(8). Share only `public.key`.
+
+```bash
+(
+  umask 077
+  set -C
+  wg genkey > private.key && wg pubkey < private.key > public.key
+)
+```
+
+With direct redirection to a regular file, `wg genkey` warns on standard error if any "other" permission bit is set. It still writes the key if generation succeeds. Treat the warning as a failure and generate a replacement in a fresh private file.
+
+Keep keys in files and pass file paths, never key strings: wg(8) says the `private-key` and `preshared-key` arguments of `wg set` "must be files, because command line arguments are not considered private on most systems". A configuration file carries its keys inline, in its `PrivateKey` and `PresharedKey` lines, so keep it as private as the key files. `wg-quick` looks for the configuration of interface `wg0` at `/etc/wireguard/wg0.conf` first; keep that file, and every key file, readable and writable by root only (this guide's advice).
+
+## 2. One key pair per peer, with AllowedIPs scoped to it
+
+`wg set` adds, changes and removes a peer by its public key (`peer <base64-public-key> [remove]`). Give each device its own key pair, so that a lost or retired device is removed with one command without touching any other peer, and never copy one private key onto two machines (this guide's advice).
+
+Each peer's `AllowedIPs` is both its routing and its access control. wg(8) defines it as the addresses "from which incoming traffic for this peer is allowed and to which outgoing traffic for this peer is directed", and `wg-quick` "infers all routes from the list of peers' allowed IPs". On a server, give each client peer only its own tunnel address, a `/32` or `/128`, give a gateway peer exactly the site subnet it routes, and keep the catch-all `0.0.0.0/0` or `::/0` for a client whose one peer is a full-tunnel gateway; [tunnels.md](https://github.com/jposluns/secureconfig/blob/main/tunnels.md#wireguard) likewise keeps `0.0.0.0/0` for a genuine full-tunnel gateway only. `AllowedIPs` checks the source address of what a peer sends; it does not limit which destinations the peer reaches through a server that forwards traffic, which is what the forward-chain rule in tunnels.md is for.
+
+On a server whose wg0 interface is already configured, run this command as root after step 4 has written this peer pair's `peer-a.psk` into `/etc/wireguard`; `wg set` fails on a missing key file, and the `test -s` check stops it on an empty one, which wg(8) says removes the key (step 4). Keep the interface's current private key and listen port, because replacing either can cut off every existing peer (this guide's reading). Only on a new wg0 with no private key yet, first run `test -s /etc/wireguard/private.key && wg set wg0 listen-port 51820 private-key /etc/wireguard/private.key` after step 1 has written that file there. Pass keys as files, and replace the peer public-key placeholder with the client's public key. These commands change the running interface only, so if `wg-quick` manages wg0, also put this peer's `PublicKey`, `PresharedKey` and `AllowedIPs` in its configuration file, or the next restart through `wg-quick` drops them.
+
+```bash
+test -s /etc/wireguard/peer-a.psk &&
+  wg set wg0 peer "REPLACE_WITH_PEER_PUBLIC_KEY" preshared-key /etc/wireguard/peer-a.psk allowed-ips 10.0.0.2/32
+```
+
+## 3. Expose only the UDP ListenPort
+
+wg(8) describes `ListenPort` as "a 16-bit port for listening. Optional; if not specified, chosen randomly." Set it explicitly on every peer that others connect to, so the firewall opens that one UDP port and nothing else. As [tunnels.md](https://github.com/jposluns/secureconfig/blob/main/tunnels.md#wireguard) says, that single UDP `ListenPort` is the only inbound port WireGuard needs, and everything else on the host stays closed per [host.md](https://github.com/jposluns/secureconfig/blob/main/host.md).
+
+## 4. A preshared key on every peer, for post-quantum resistance
+
+wg(8) describes the `PresharedKey` field as "Optional, and may be omitted", and says "This option adds an additional layer of symmetric-key cryptography to be mixed into the already existing public-key cryptography, for post-quantum resistance." Generate one with `wg genpsk`, which "Generates a random preshared key in base64 and prints it to standard output". In wireguard-tools v1.0.20260223, `genpsk` runs the same function as `genkey`, so the same world-accessible-file warning applies, and so does `umask 077`:
+
+```bash
+(
+  umask 077
+  set -C
+  wg genpsk > peer-a.psk && test -s peer-a.psk
+)
+```
+
+Run the block as root in `/etc/wireguard` on the peer that generates the key. If it fails because `peer-a.psk` already exists, `set -C` left that file unchanged: keep it if a peer uses it, or choose a new file name. If `wg genpsk` or `test -s` failed, delete the new `peer-a.psk` and generate it again. wg(8) says that when an empty file is given to `preshared-key`, "the key is removed from the device", which leaves that peer on the classical Curve25519 exchange alone.
+
+Use one preshared key per pair of peers: both ends of a pair set the same value on their entry for each other, and no other pair shares it (this guide's advice). In the cited kernel handshake, each side mixes its own stored preshared key and the response is then decrypted with the result, so the two values must match for a handshake to complete (this guide's reading).
+
+Verify that the public key belongs to the intended peer. The wg(8) manual says the public key is "usually transmitted out of band". Provision the preshared key offline, or through a separate authenticated, confidential channel whose own key exchange is post-quantum: hybrid (recommended) or pure ML-KEM, as [post-quantum.md](https://github.com/jposluns/secureconfig/blob/main/post-quantum.md) describes. A preshared key sent over a channel that negotiated only a classical key exchange is exposed, because a recording of that channel can later reveal it (this guide's reading of the list post's "secure offline means" below).
+
+### What the WireGuard project says
+
+In a post to the WireGuard mailing list, the project's author wrote that "WireGuard has a 256-bit pre-shared key option", and that "If you can actually pre-share a key over a secure offline means, the security of the WireGuard protocol comes down to breaking that 256-bit ChaCha20 key, which isn't going to happen, rather than any asymmetric primitive." For deployments that cannot pre-share a key that way, the same post describes running post-quantum key exchanges "through an established WireGuard tunnel, and then pop the result into the pre-shared key slot", adding "I believe some VPN providers are already doing this." It also says "I've already begun investigating updating the protocol for a WireGuard v2" and that "things are in the works", and it gives no timeline.
+
+The project's known-limitations page gives the same advice: "The best bet for post-quantum security is to run a truly post-quantum handshake on top of WireGuard, and then insert that key into WireGuard's pre-shared key slot."
+
+If you fill the preshared key slot from a post-quantum key exchange, use an established tool rather than writing your own: this project treats a home-made combiner of classical and post-quantum key material as a finding. In this project's position, a hybrid key exchange is recommended but not required, and a pure ML-KEM key exchange is an approved option, not a defect.
+
+### What the preshared key does not do
+
+The Linux kernel's WireGuard handshake, in `drivers/net/wireguard/noise.c` at v7.3.7, "implements Noise_IKpsk2", under the protocol name `Noise_IKpsk2_25519_ChaChaPoly_BLAKE2s`. Its Diffie-Hellman steps use Curve25519, and the preshared key enters at one point: the `psk` step of the responder's message, where `mix_psk` mixes it into the chaining key after the `ee` and `se` exchanges (lines 706 to 708 when the responder builds that message, 777 to 778 when the initiator consumes it). The WireGuard protocol page lists "Curve25519 for ECDH" among its primitives and describes the preshared key as "mixed into the public key cryptography". As this guide reads those sources, the preshared key is added to the Curve25519 exchange and does not change or replace it.
+
+The protocol specifies an all-zero 32-byte value when preshared-key mode is unused. The documented WireGuard v1 handshake and the cited Linux v7.3.7 implementation use Curve25519 with an optional symmetric preshared key. They have no built-in hybrid ML-KEM handshake. An external post-quantum exchange can supply the preshared key described above. As this guide reads the known-limitations page and the list post above, the preshared key is the post-quantum protection WireGuard offers today.
+
+## Verify
+
+REASONED: the checks below follow the cited wg(8) manual and wireguard-tools v1.0.20260223 source. No WireGuard listener or tunnel is approved in the authoring environment, so none of these blocks has been run against a live interface; each is checked here only by reading. Run each block in Bash on the host that holds interface wg0. The blocks use sudo. Exit 0 means the stated check passed, 1 means a finding, 2 means an input or prerequisite check failed, and 3 means the result is inconclusive.
+
+REASONED: following block; checks ownership and mode bits on regular files under the directory named on the `set --` line, from wg-quick(8)'s `/etc/wireguard` location and the cited `genkey.c`, whose warning checks only the other-user bits; no WireGuard host is approved in the authoring environment. Use the absolute path to the directory holding the actual files. Check linked targets separately. A reported file is owned by a UID other than 0 or has a group or other permission bit set. An empty scan is inconclusive. The block prints file names only, never contents.
+
+```bash
+(                                  # a subshell, so the exits below end only this step
+  set +e                           # errexit off here, so a finding is reported below instead of ending the step
+  set -- PASTE_WHOLE_BLOCK '/etc/wireguard'
+  [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not checking"; exit 2; }
+  shift
+  [ "$#" -eq 1 ] || { echo "set one directory path; not checking"; exit 2; }
+  case "$1" in /*) ;; *) echo "use an absolute directory path; not checking"; exit 2 ;; esac
+  for tool in sudo find awk; do
+    command -v "$tool" >/dev/null || { echo "required tool missing: $tool"; exit 2; }
+  done
+  sudo find "$1" -type f \( -printf 'F\n' , \( ! -uid 0 -o -perm /077 \) -printf 'X %p\n' \) |
+    awk '$0 == "F" { files++ } /^X / { print substr($0, 3); bad = 1 }
+      END { if (!files) exit 3; exit (bad ? 10 : 0) }'
+  set -- "${PIPESTATUS[0]}" "${PIPESTATUS[1]}"
+  [ "$1" -eq 0 ] || { echo "file scan failed; inconclusive"; exit 3; }
+  case "$2" in
+    0) echo "pass: regular files are owned by UID 0 and have no group or other mode bits"; exit 0 ;;
+    10) echo "finding: review the owner and mode of the files listed above"; exit 1 ;;
+    *) echo "no regular files found or scan could not be checked; inconclusive"; exit 3 ;;
+  esac
+)
+```
+
+REASONED: following block; checks whether each peer reports a preshared-key entry; no WireGuard listener or tunnel is approved in the authoring environment. The cited wg(8) and `show.c` show that `WG_HIDE_KEYS=always` masks keys in pretty output. The block exits 1 if a peer lacks that entry, 0 if each peer reports it, and 3 if the read fails, there are no peers, or a preshared-key row is unrecognized and no peer lacks the entry. The check verifies reported presence only. Use step 4 to provision matching keys on both ends, and record how each key was provisioned: offline, or over a hybrid (recommended) or pure ML-KEM channel, is the fixed state; a channel that negotiated only a classical key exchange leaves the key exposed; and a missing or unrecognized provisioning record leaves protection unverified. The cited sources do not show whether a peer set to the all-zero key reports that entry. Do not use `wg show wg0 preshared-keys` or `wg showconf wg0` for verification or diagnostics, and let their output reach no terminal, file or log. The cited `show.c` and `showconf.c` show that these forms emit keys in cleartext.
+
+```bash
+(
+  set +e
+  for tool in sudo wg awk; do
+    command -v "$tool" >/dev/null || { echo "required tool missing: $tool"; exit 2; }
+  done
+  sudo env WG_HIDE_KEYS=always WG_COLOR_MODE=never wg show wg0 | LC_ALL=C awk '
+    function finish_peer() {
+      if (peer && !hidden) { print "peer " peer ": no masked preshared-key entry"; missing = 1 }
+    }
+    /^peer: / { finish_peer(); peer++; hidden = 0; next }
+    /^[[:space:]]*preshared key:/ { if (peer) hidden = 1; if ($0 != "  preshared key: (hidden)") { print "peer " peer ": unrecognized preshared-key row"; odd = 1 } }
+    END { finish_peer(); if (!peer) exit 3; exit (missing ? 10 : (odd ? 3 : 0)) }
+  '
+  set -- "${PIPESTATUS[0]}" "${PIPESTATUS[1]}"
+  [ "$1" -eq 0 ] || { echo "could not read WireGuard state; inconclusive"; exit 3; }
+  case "$2" in
+    0) echo "pass: every peer reports a masked preshared-key entry; how each key was provisioned is not checked (step 4)"; exit 0 ;;
+    10) echo "finding: review peers marked above (step 4)"; exit 1 ;;
+    *) echo "no peers found or output could not be checked; inconclusive"; exit 3 ;;
+  esac
+)
+```
+
+REASONED: following block; `AllowedIPs` scope, from wg(8)'s `show <interface> allowed-ips` option and its catch-all `0.0.0.0/0` and `::/0`, and from the cited `show.c`, which prints each peer's public key, a tab and its allowed addresses separated by spaces; no WireGuard listener or tunnel is approved in the authoring environment. Run it on a server whose peers are clients; on a client whose one peer is a full-tunnel gateway the catch-all is expected, so do not run it there. Exposed: a peer is listed with an entry wider than one address, including a catch-all or a split such as `0.0.0.0/1` and `128.0.0.0/1`, and the block exits 1. Pass: at least one peer was read and every entry is a `/32` or `/128`; a line with no address field, or an entry not recognized as an address prefix, is inconclusive unless another entry is wider than one address. Compare each peer's addresses with its intended tunnel address. A gateway peer that routes a site subnet, such as the `192.168.88.0/24` peer in [tunnels.md](https://github.com/jposluns/secureconfig/blob/main/tunnels.md#wireguard), is also listed and exits 1; accept it only when that prefix is exactly the peer's intended subnet.
+
+```bash
+(                                  # a subshell, so the exits below end only this step
+  set +e                           # errexit off here, so a finding is reported below instead of ending the step
+  for tool in sudo wg awk; do
+    command -v "$tool" >/dev/null || { echo "required tool missing: $tool"; exit 2; }
+  done
+  sudo wg show wg0 allowed-ips | LC_ALL=C awk '
+    NF < 2 { odd = 1; next }
+    { for (i = 2; i <= NF; i++) {
+        if ($i == "(none)") continue
+        n = split($i, p, "/")
+        v6 = index(p[1], ":")
+        if (n != 2 || p[2] !~ /^[[:digit:]]+$/ || (v6 ? p[1] !~ /^[[:xdigit:]:.]+$/ : p[1] !~ /^[[:digit:]]+\.[[:digit:]]+\.[[:digit:]]+\.[[:digit:]]+$/)) { print $1 "\tunrecognized entry: " $i; odd = 1; continue }
+        if (v6 ? p[2] != "128" : p[2] != "32") { print $1 "\tnot a single /32 or /128: " $i; bad = 1 } } }
+    END { if (!NR) exit 3; exit (bad ? 10 : (odd ? 3 : 0)) }'
+  set -- "${PIPESTATUS[0]}" "${PIPESTATUS[1]}"
+  [ "$1" -eq 0 ] || { echo "could not read AllowedIPs; inconclusive"; exit 3; }
+  case "$2" in
+    0) echo "pass: every listed AllowedIPs entry is a single /32 or /128 address"; exit 0 ;;
+    10) echo "finding: review AllowedIPs entries wider than one address on the peers listed above (step 2)"; exit 1 ;;
+    *) echo "no peers listed or output could not be checked; inconclusive"; exit 3 ;;
+  esac
+)
+```
+
+REASONED: following block; the listening port, from wg(8)'s `show <interface> listen-port` option and its rule that an unset `ListenPort` is "chosen randomly", and from the cited `show.c`, which prints the port as a number; no WireGuard listener or tunnel is approved in the authoring environment. Put the UDP port your firewall opens inside the quotes on the set -- line. The block exits 1 if the reported port differs from the expected port, 0 if they match, and 3 if the output is not a single port number from 0 to 65535. A matching value checks the current WireGuard port setting. Use the interface, UDP listener and firewall reads in [tunnels.md](https://github.com/jposluns/secureconfig/blob/main/tunnels.md#verify) to review exposure, using the masked `wg show` command above for peer state.
+
+```bash
+(                                  # a subshell, so the exits below end only this step
+  set +e                           # errexit off here, so a finding is reported below instead of ending the step
+  set -- PASTE_WHOLE_BLOCK '51820'
+  [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not checking"; exit 2; }
+  shift
+  [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not checking"; exit 2; }
+  { [[ "$1" =~ ^[123456789][0123456789]{0,4}$ ]] && (( 10#$1 <= 65535 )); } ||
+    { echo "set a UDP port from 1 to 65535; not checking"; exit 2; }
+  for tool in sudo wg awk; do
+    command -v "$tool" >/dev/null || { echo "required tool missing: $tool"; exit 2; }
+  done
+  sudo wg show wg0 listen-port | LC_ALL=C awk -v want="$1" 'NR == 1 && /^[[:digit:]]+$/ && length($0) <= 5 && $0 + 0 <= 65535 { got = $0 } END { if (NR != 1 || got == "") exit 3; print "listen-port " got; exit (got == want ? 0 : 10) }'
+  set -- "${PIPESTATUS[0]}" "${PIPESTATUS[1]}"
+  [ "$1" -eq 0 ] || { echo "sudo wg show wg0 listen-port failed; inconclusive"; exit 3; }
+  case "$2" in
+    0) echo "pass: wg0 reports the expected configured UDP port"; exit 0 ;;
+    10) echo "finding: set ListenPort to the port your firewall opens (step 3)"; exit 1 ;;
+    *) echo "no port read, or awk failed; inconclusive"; exit 3 ;;
+  esac
+)
+```
+
+## Sources (checked December 2026)
+
+The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
+
+- wg(8) manual, commands: `show` with `preshared-keys`, `allowed-ips` and `listen-port` (lines 39 to 52), `showconf` (54 to 56), `wg set` key files and the optional preshared key (58 to 78), and `genkey`, `genpsk` and `pubkey` with `umask 077` (109 to 126) (pinned tag v1.0.20260223): https://git.zx2c4.com/wireguard-tools/plain/src/man/wg.8?h=v1.0.20260223
+- wg(8) manual, configuration and environment: `PrivateKey`, `ListenPort`, `PublicKey`, `PresharedKey` and `AllowedIPs` (lines 137 to 163) and `WG_COLOR_MODE` and `WG_HIDE_KEYS` (237 to 241) (pinned tag v1.0.20260223): https://git.zx2c4.com/wireguard-tools/plain/src/man/wg.8?h=v1.0.20260223
+- wireguard-tools `genkey.c`: the world-accessible-file warning, printed before the key is written (lines 86 to 97) (pinned tag v1.0.20260223): https://git.zx2c4.com/wireguard-tools/plain/src/genkey.c?h=v1.0.20260223
+- wireguard-tools `wg.c`: `genkey` and `genpsk` both run `genkey_main` (lines 26 to 27) (pinned tag v1.0.20260223): https://git.zx2c4.com/wireguard-tools/plain/src/wg.c?h=v1.0.20260223
+- wireguard-tools `show.c`, subcommand output: `preshared-keys` prints a public key, a tab and the preshared key in clear or `(none)` (lines 356 to 362 and 78 to 83), and `listen-port` and `allowed-ips` output (303 to 306 and 324 to 334) (pinned tag v1.0.20260223): https://git.zx2c4.com/wireguard-tools/plain/src/show.c?h=v1.0.20260223
+- wireguard-tools `show.c`, pretty output: a preshared key row only for a peer that has one (lines 227 to 230), shown as `(hidden)` unless `WG_HIDE_KEYS` is `never` (85 to 92) (pinned tag v1.0.20260223): https://git.zx2c4.com/wireguard-tools/plain/src/show.c?h=v1.0.20260223
+- wireguard-tools `showconf.c`: `PrivateKey` and per-peer `PresharedKey` output (lines 45 to 56) (pinned tag v1.0.20260223): https://git.zx2c4.com/wireguard-tools/plain/src/showconf.c?h=v1.0.20260223
+- wireguard-tools `config.c`: an empty key file sets the key to zeros (lines 130 to 136) (pinned tag v1.0.20260223): https://git.zx2c4.com/wireguard-tools/plain/src/config.c?h=v1.0.20260223
+- wg-quick(8) manual: configuration under `/etc/wireguard` (lines 38 to 41) and routes inferred from allowed IPs (64 to 68) (pinned tag v1.0.20260223): https://git.zx2c4.com/wireguard-tools/plain/src/man/wg-quick.8?h=v1.0.20260223
+- Linux WireGuard handshake, `drivers/net/wireguard/noise.c`: Noise_IKpsk2 and its protocol name (lines 20 to 28), zeroed handshake state (65 to 72), `mix_psk` (442 to 452), and the `ee`, `se` and `psk` steps (696 to 708 and 769 to 778) (pinned tag v7.3.7): https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/tree/drivers/net/wireguard/noise.c?h=v7.3.7
+- WireGuard mailing list post "Post Quantum WireGuard, WireGuard v2, ongoing AI discoveries, and so forth" (archived list post): https://lists.zx2c4.com/pipermail/wireguard/2026-December/009817.html
+- WireGuard protocol page: Curve25519 under "Primitives", and the optional preshared key, an all-zero value when not in use, under "Key Exchange and Data Packets": https://www.wireguard.com/protocol/
+- WireGuard quick start: key generation under `umask 077` with direct redirection, and `wg pubkey` reading the private key on standard input, under "Key Generation": https://www.wireguard.com/quickstart/
+- WireGuard known limitations: "Post-Quantum Secrecy": https://www.wireguard.com/known-limitations/
+
+
+<!-- version-basis:start -->
+## About the AI assistant section below
+
+This generated section holds the recorded versions, claim statuses and source mappings for AI assistants; use [the prompt at the top](#ai-assistant-prompt). This guide is guidance to verify against your own deployment, not a certification, an audit, or a guarantee of compliance with any standard.
+
+**Version basis**
+
+AI assistants must compare the versions listed below with current releases and treat this guide as guidance, re-verifying version-specific defaults when newer releases exist.
+
+DEMONSTRATED refers to historical evidence in this guide; REASONED records source reasoning, and any earlier-form run it rests on, not a live demonstration of the shipped form. Unknown means no version recorded.
+
+Components (recorded basis):
+
+- wg-tools: wireguard-tools source and manuals (v1.0.20260223)
+- linux-wg: Linux WireGuard handshake source (v7.3.7)
+- wg-list: WireGuard mailing list post (unknown)
+- wg-site: WireGuard project website (unknown)
+
+Claims (full source mapping in the JSON block below):
+
+- keys-umask (REASONED; wg-tools, wg-site): wg genkey and wg genpsk share a function that warns when stdout is a regular file with an other-user mode bit set. Generate keys in new private files under umask 077 and replace any key that drew the warning.
+- keys-files (REASONED; wg-tools): wg set takes private and preshared keys only as files because command line arguments are not private, and configuration files hold keys inline. Guide advice: keep key and configuration files readable by root only.
+- peer-key (REASONED; wg-tools): wg set adds, changes and removes a peer by its public key. Guide advice: give each device its own key pair and never copy a private key to a second machine.
+- allowed-ips (REASONED; wg-tools): AllowedIPs lists the addresses a peer's incoming traffic may come from and its outgoing traffic goes to, and wg-quick infers routes from it. Guide advice: one tunnel address per client peer on a server, and exactly its site subnet for a gateway peer; catch-alls only on a full-tunnel client.
+- listen-port (REASONED; wg-tools): An unset ListenPort is chosen randomly. Guide advice: set ListenPort explicitly and open only that UDP port.
+- psk-option (REASONED; wg-tools, linux-wg): PresharedKey is optional and adds symmetric-key cryptography mixed into the public-key cryptography for post-quantum resistance; wg genpsk generates one. Guide advice: one preshared key per peer pair, provisioned offline or over a channel whose own key exchange is post-quantum.
+- psk-show (REASONED; wg-tools): wg show with preshared-keys prints each peer's public key and its preshared key in clear, or (none) without one, while pretty-printed show masks keys unless WG_HIDE_KEYS is never. Guide advice: let that output reach no terminal, file or log.
+- showconf-secret (REASONED; wg-tools): wg showconf prints PrivateKey and each peer's PresharedKey, and WG_HIDE_KEYS covers pretty-printed show only. Guide advice: treat showconf output as secret.
+- list-post (REASONED; wg-list): The cited WireGuard list post says a key pre-shared over a secure offline means leaves a 256-bit ChaCha20 key to break, describes filling the preshared key slot from post-quantum exchanges run through an established tunnel, and says a WireGuard v2 is being investigated.
+- site-pq (REASONED; wg-site): The WireGuard known-limitations page says WireGuard is not post-quantum secure by default, that the preshared key adds a layer of post-quantum secrecy, and that a post-quantum handshake run on top of WireGuard can fill the preshared key slot.
+- psk-handshake (REASONED; linux-wg, wg-site, wg-list): Linux v7.3.7 implements Noise_IKpsk2_25519_ChaChaPoly_BLAKE2s; mix_psk runs after the ee and se Curve25519 steps, and a peer without a preshared key mixes zeros, so its key exchange is classical. The cited source has no hybrid ML-KEM handshake.
+
+````json
+{
+  "schema": 1,
+  "checked": "2026-12-03",
+  "documentation_checked": "2026-12",
+  "body_sha256": "57514bb8b07c4992f3519c401758c42e10b58539d912cc61c2faf2eceec5924b",
+  "components": {
+    "wg-tools": {
+      "name": "wireguard-tools source and manuals",
+      "basis": "v1.0.20260223",
+      "sources": {
+        "s10ebc2b36fba": "https://git.zx2c4.com/wireguard-tools/plain/src/man/wg.8?h=v1.0.20260223",
+        "s6a214a970b02": "https://git.zx2c4.com/wireguard-tools/plain/src/genkey.c?h=v1.0.20260223",
+        "s43dba9181c4f": "https://git.zx2c4.com/wireguard-tools/plain/src/wg.c?h=v1.0.20260223",
+        "s063e5416f564": "https://git.zx2c4.com/wireguard-tools/plain/src/show.c?h=v1.0.20260223",
+        "s0fd8cf9f08cf": "https://git.zx2c4.com/wireguard-tools/plain/src/showconf.c?h=v1.0.20260223",
+        "s51d061d55b16": "https://git.zx2c4.com/wireguard-tools/plain/src/config.c?h=v1.0.20260223",
+        "s9f320c7fbde2": "https://git.zx2c4.com/wireguard-tools/plain/src/man/wg-quick.8?h=v1.0.20260223"
+      }
+    },
+    "linux-wg": {
+      "name": "Linux WireGuard handshake source",
+      "basis": "v7.3.7",
+      "sources": {
+        "se3db465ab7b5": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/tree/drivers/net/wireguard/noise.c?h=v7.3.7"
+      }
+    },
+    "wg-list": {
+      "name": "WireGuard mailing list post",
+      "basis": "unknown",
+      "sources": {
+        "se7398d2446d8": "https://lists.zx2c4.com/pipermail/wireguard/2026-December/009817.html"
+      }
+    },
+    "wg-site": {
+      "name": "WireGuard project website",
+      "basis": "unknown",
+      "sources": {
+        "s421e40653af4": "https://www.wireguard.com/protocol/",
+        "sd41c4b487466": "https://www.wireguard.com/quickstart/",
+        "s7e9cb8c6adc4": "https://www.wireguard.com/known-limitations/"
+      }
+    }
+  },
+  "claims": {
+    "keys-umask": {"text": "wg genkey and wg genpsk share a function that warns when stdout is a regular file with an other-user mode bit set. Generate keys in new private files under umask 077 and replace any key that drew the warning.", "components": ["wg-tools", "wg-site"], "sources": ["wg-tools:s10ebc2b36fba", "wg-tools:s6a214a970b02", "wg-tools:s43dba9181c4f", "wg-site:sd41c4b487466"], "status": "REASONED", "verify": [1]},
+    "keys-files": {"text": "wg set takes private and preshared keys only as files because command line arguments are not private, and configuration files hold keys inline. Guide advice: keep key and configuration files readable by root only.", "components": ["wg-tools"], "sources": ["wg-tools:s10ebc2b36fba", "wg-tools:s9f320c7fbde2"], "status": "REASONED", "verify": [1]},
+    "peer-key": {"text": "wg set adds, changes and removes a peer by its public key. Guide advice: give each device its own key pair and never copy a private key to a second machine.", "components": ["wg-tools"], "sources": ["wg-tools:s10ebc2b36fba"], "status": "REASONED"},
+    "allowed-ips": {"text": "AllowedIPs lists the addresses a peer's incoming traffic may come from and its outgoing traffic goes to, and wg-quick infers routes from it. Guide advice: one tunnel address per client peer on a server, and exactly its site subnet for a gateway peer; catch-alls only on a full-tunnel client.", "components": ["wg-tools"], "sources": ["wg-tools:s10ebc2b36fba", "wg-tools:s9f320c7fbde2", "wg-tools:s063e5416f564"], "status": "REASONED", "verify": [3]},
+    "listen-port": {"text": "An unset ListenPort is chosen randomly. Guide advice: set ListenPort explicitly and open only that UDP port.", "components": ["wg-tools"], "sources": ["wg-tools:s10ebc2b36fba", "wg-tools:s063e5416f564"], "status": "REASONED", "verify": [4]},
+    "psk-option": {"text": "PresharedKey is optional and adds symmetric-key cryptography mixed into the public-key cryptography for post-quantum resistance; wg genpsk generates one. Guide advice: one preshared key per peer pair, provisioned offline or over a channel whose own key exchange is post-quantum.", "components": ["wg-tools", "linux-wg"], "sources": ["wg-tools:s10ebc2b36fba", "wg-tools:s43dba9181c4f", "wg-tools:s51d061d55b16", "linux-wg:se3db465ab7b5"], "status": "REASONED", "verify": [2]},
+    "psk-show": {"text": "wg show with preshared-keys prints each peer's public key and its preshared key in clear, or (none) without one, while pretty-printed show masks keys unless WG_HIDE_KEYS is never. Guide advice: let that output reach no terminal, file or log.", "components": ["wg-tools"], "sources": ["wg-tools:s063e5416f564", "wg-tools:s10ebc2b36fba"], "status": "REASONED", "verify": [2]},
+    "showconf-secret": {"text": "wg showconf prints PrivateKey and each peer's PresharedKey, and WG_HIDE_KEYS covers pretty-printed show only. Guide advice: treat showconf output as secret.", "components": ["wg-tools"], "sources": ["wg-tools:s0fd8cf9f08cf", "wg-tools:s10ebc2b36fba"], "status": "REASONED"},
+    "list-post": {"text": "The cited WireGuard list post says a key pre-shared over a secure offline means leaves a 256-bit ChaCha20 key to break, describes filling the preshared key slot from post-quantum exchanges run through an established tunnel, and says a WireGuard v2 is being investigated.", "components": ["wg-list"], "sources": ["wg-list:se7398d2446d8"], "status": "REASONED"},
+    "site-pq": {"text": "The WireGuard known-limitations page says WireGuard is not post-quantum secure by default, that the preshared key adds a layer of post-quantum secrecy, and that a post-quantum handshake run on top of WireGuard can fill the preshared key slot.", "components": ["wg-site"], "sources": ["wg-site:s7e9cb8c6adc4"], "status": "REASONED"},
+    "psk-handshake": {"text": "Linux v7.3.7 implements Noise_IKpsk2_25519_ChaChaPoly_BLAKE2s; mix_psk runs after the ee and se Curve25519 steps, and a peer without a preshared key mixes zeros, so its key exchange is classical. The cited source has no hybrid ML-KEM handshake.", "components": ["linux-wg", "wg-site", "wg-list"], "sources": ["linux-wg:se3db465ab7b5", "wg-site:s421e40653af4", "wg-site:s7e9cb8c6adc4", "wg-list:se7398d2446d8"], "status": "REASONED"}
   }
 }
 ````
@@ -21556,7 +21892,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Go certificate-store qualification 1.27, Go header-count qualification 1.27, Go per-request deadline minimum 1.20+, Go Request.Host source 1.27.4, Go environment source go1.27.4, Go crypto/tls source go1.27.4, Go release history go1.27.4, and go-oidc documentation v3, plus 2 more recorded bases; 1 further source is pinned to a commit and 8 carry no recorded version. Metadata reviewed 2026-12-03; documentation checked September 2026. The guide records 42 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against Go certificate-store qualification 1.27, Go header-count qualification 1.27, Go per-request deadline minimum 1.20+, Go Request.Host source 1.27.4, Go environment source go1.27.4, Go crypto/tls source go1.27.4, Go release history go1.27.4, and CPython socket documentation v3.15.2, plus 3 more recorded bases; 1 further source is pinned to a commit and 8 carry no recorded version. Metadata reviewed 2026-12-03; documentation checked September 2026. The guide records 42 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -21602,7 +21938,7 @@ An empty [`Config.CurvePreferences`](https://github.com/golang/go/blob/go1.27.4/
 
 For the default group selection, `GODEBUG=tlsmlkem=0` disables all three hybrids. `GODEBUG=tlssecpmlkem=0` disables `SecP256r1MLKEM768` and `SecP384r1MLKEM1024`. Keep both defaults to retain the hybrid groups. Go documents the settings in [`defaults.go`](https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/defaults.go#L16-L43) and records them in [the GODEBUG table](https://github.com/golang/go/blob/go1.27.4/src/internal/godebugs/table.go#L65-L66).
 
-After the handshake, inspect [`tls.ConnectionState.CurveID`](https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L251-L270) to see which group was negotiated. For a `tls.Conn`, read `conn.ConnectionState().CurveID`. For an HTTPS request, read `r.TLS.CurveID`.
+After the handshake, [`tls.ConnectionState.CurveID`](https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L251-L270) reports the group negotiated on that connection only. For a `tls.Conn`, read `conn.ConnectionState().CurveID`; in a handler on a Go TLS listener, read `r.TLS.CurveID` only when `r.TLS` is not nil, as the section 8 wrapper checks. Behind a TLS-terminating proxy, the backend connection does not show your clients' group, so check the public endpoint with step 1 of section 10 in [post-quantum.md](https://github.com/jposluns/secureconfig/blob/main/post-quantum.md). `X25519MLKEM768`, `SecP256r1MLKEM768` or `SecP384r1MLKEM1024` (recommended) or `MLKEM1024` (an approved option) is the fixed state for that connection, and `X25519`, `CurveP256`, `CurveP384` or `CurveP521` is classical key exchange, the exposed state. Zero after a completed handshake below TLS 1.3 (`Version`) is also the exposed state, because Go reports zero for legacy RSA key exchange and the hybrid and `MLKEM1024` groups are TLS 1.3 only. Zero on TLS 1.3, an unrecognized value, or a failed handshake leaves the connection unverified.
 
 Guide advice: run the newest Go patch release (`go1.27.4`, released 2026-11-10, as of December 2026). The [Go release history](https://go.dev/doc/devel/release) records `crypto/tls` and `net/http` security fixes in `go1.27.2`, `crypto/x509` security fixes in `go1.27.3`, and `net/http` and toolchain security fixes in `go1.27.4`. Running the newest release is not the same as being safe, so check security advisories for the exact Go version you deploy.
 
@@ -21790,8 +22126,9 @@ Defer the full header catalogue and values to [headers.md](https://github.com/jp
 
 ```bash
 (                                       # a subshell, so your own script arguments are untouched
-  set +e                                # errexit off here, so a check that ends nonzero is recorded below instead of ending the block
-  set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_YOUR_HOST'   # the deployment's public host name, no scheme, user name, port, path, query, fragment, percent sign or trailing dot: replace inside the quotes, keeping them
+  trap - DEBUG RETURN ERR               # assumes a clean shell (CONTRIBUTING rule 7); inherited traps cleared, so no trap reads the redirect target captured below
+  set +x +a +e                          # tracing and allexport off, so the redirect target is never traced; errexit off, so a check that ends nonzero is recorded below instead of ending the block
+  set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_YOUR_HOST'   # the deployment's canonical public host name (the one http:// must redirect to), no scheme, user name, port, path, query, fragment, percent sign or trailing dot: replace inside the quotes, keeping them
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
   shift
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
@@ -21810,10 +22147,20 @@ Defer the full header catalogue and values to [headers.md](https://github.com/jp
   shopt -u nocasematch   # every match below compares letter case exactly again
   set -- "$1" 0                         # the 2nd value is the block's status so far: 1 (a finding) outranks 3 (inconclusive), which outranks 2 (ss or curl is missing, recorded only while nothing else was), which outranks 0
   if command -v curl >/dev/null; then   # a missing curl skips the three requests below and is recorded as a refusal, ranked as above
-    curl -q -g -sI "http://$1/"       # expect 301 with a https:// Location
-    set -- "$1" "$2" "$?"               # the 3rd value is that request's exit status
-    [ "$3" = 0 ] || { echo "curl exit $3: the redirect request failed; inconclusive"; [ "$2" = 1 ] || set -- "$1" 3; }
-    curl -q -g -sI "https://$1/"      # succeeds without -k
+    set -- "$1" "$2" "$(if curl -q -g -sS --noproxy '*' -o /dev/null -w '%{http_code} %{redirect_url}\n' "http://$1/"; then printf '\n0'; else printf '\n%s' "$?"; fi)"
+    set -- "$1" "$2" "${3##*$'\n'}" "${3%%$'\n'*}" # curl's exit status, then the HTTP code and redirect target
+    printf 'HTTP %s\n' "${4%% *}"         # expect 301 to https:// plus the host above and a path; only the status prints, never the redirect target, a header or a cookie value
+    shopt -s nocasematch                # the scheme and host name ignore letter case
+    case "$3:$4" in
+      "0:301 https://$1/"*|"0:301 https://$1:443/"*) ;;
+      0:2*) echo "FINDING: http://$1/ answered HTTP ${4%% *} over plain HTTP instead of redirecting"; set -- "$1" 1 ;;
+      "0:3"??" https://$1/"*|"0:3"??" https://$1:443/"*) echo "HTTP ${4%% *} redirects to https://$1/ with a status other than 301; inconclusive"; [ "$2" = 1 ] || set -- "$1" 3 ;;
+      "0:3"??" http"*) echo "FINDING: http://$1/ redirects somewhere other than https://$1/"; set -- "$1" 1 ;;
+      0:*) echo "HTTP ${4%% *} from http://$1/ is neither the 301 pass nor a finding; inconclusive"; [ "$2" = 1 ] || set -- "$1" 3 ;;
+      *) echo "curl exit $3: the redirect request failed; inconclusive"; [ "$2" = 1 ] || set -- "$1" 3 ;;
+    esac
+    shopt -u nocasematch                # every match below compares letter case exactly again
+    curl -q -g -sI -o /dev/null "https://$1/"   # succeeds without -k; the headers go to /dev/null, so no cookie value prints
     set -- "$1" "$2" "$?"               # the 3rd value is that request's exit status
     [ "$3" = 0 ] || { echo "curl exit $3: the HTTPS request failed; inconclusive"; [ "$2" = 1 ] || set -- "$1" 3; }
     set -- "$1" "$2" "$(if curl -q -g -sS -o /dev/null -w '%{http_code}\n' "https://$1/api"; then printf '\n0'; else printf '\n%s' "$?"; fi)"
@@ -21859,7 +22206,7 @@ Defer the full header catalogue and values to [headers.md](https://github.com/jp
     echo "curl is not installed here; not probing the diagnostic routes"
     case "$2" in 0) set -- "$1" 2 ;; esac
   fi
-  echo "block exit $2; the redirect and HTTPS headers, any listener list printed above and the local diagnostic answer are not classified, so judge them yourself"
+  echo "block exit $2; any listener list printed above and the local diagnostic answer are not classified, so judge them yourself"
   exit "$2"
 )
 ```
@@ -21875,26 +22222,59 @@ REASONED: the missing-`ss` and missing-`curl` handling in the block above, per C
   [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
   case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
     a) ;;
-    n) echo "the address holds a non-ASCII character: give an ASCII IP address or the host's punycode (xn--) form; not probing"; exit 2 ;;
+    n) echo "the address holds a non-ASCII character: give one ASCII IPv4 or IPv6 address (this block refuses host names, xn-- forms included); not probing"; exit 2 ;;
     *) echo "could not switch to the C locale; not probing"; exit 2 ;;
   esac
   case "$1" in
     *REPLACE_WITH_*|"") echo "substitute the server's public address on the set -- line above; not probing"; exit 2 ;;
   esac
-  command -v curl >/dev/null || { echo "curl is not installed here; not probing"; exit 2; }
-  set -- "$1" "$(if curl -q -g -sS -o /dev/null --noproxy '*' --connect-timeout 5 --max-time 10 \
-       -w 'diag_6060 http=%{http_code} exit=%{exitcode} err=%{errormsg}\n' "http://$1:6060/debug/pprof/"; then printf '\n0'; else printf '\n%s' "$?"; fi)"   # run from a machine OUTSIDE the server's network: the diagnostic listener (section 5) must be UNREACHABLE (a refusal or timeout, never a 200)
-  set -- "$1" "${2##*$'\n'}" "${2%%$'\n'*}"   # curl's exit status, then its diag_6060 line
-  printf '%s\n' "$3"
-  case "$3" in
-    'diag_6060 http=000 '*)
-      case "$2" in
-        7|28) set -- "$1" 0 ;;          # a refusal or a timeout: the pass
-        *) echo "curl exit $2 is neither a refusal nor a timeout; inconclusive"; set -- "$1" 3 ;;
-      esac ;;
-    *) echo "FINDING: the diagnostic listener answered HTTP from outside, so it is reachable"; set -- "$1" 1 ;;
+  command -v python3 >/dev/null || { echo "python3 is not installed here; not probing"; exit 2; }
+  python3 -I -B - "$1" <<'PY'
+# run from a machine OUTSIDE the server's network: the diagnostic listener (section 5) must not accept a TCP connection on 6060
+import ipaddress
+import socket
+import sys
+
+if sys.version_info < (3, 13):
+    print("this probe needs Python 3.13 or newer, whose ipaddress module classifies the non-public ranges it refuses; not probing")
+    sys.exit(2)
+
+try:
+    address = ipaddress.ip_address(sys.argv[1])
+except ValueError:
+    print("give the server's numeric public IP address on the set -- line; not probing")
+    sys.exit(2)
+
+if (not address.is_global or address.is_multicast or address.is_reserved
+        or (address.version == 6 and address.is_site_local)):
+    print("give the server's public unicast IP address, not a private, loopback, link-local, site-local, reserved, multicast or other non-global one; not probing")
+    sys.exit(2)
+
+family = socket.AF_INET6 if address.version == 6 else socket.AF_INET
+try:
+    with socket.socket(family, socket.SOCK_STREAM) as probe:
+        probe.settimeout(5)
+        probe.connect((str(address), 6060))
+except ConnectionRefusedError:
+    print("TCP 6060 refused the connection from this host: the pass from this vantage point, unless this host's own firewall or network rejects outbound TCP 6060")
+    sys.exit(0)
+except socket.timeout:
+    print("TCP 6060 timed out from this host; inconclusive, because a dropping firewall and filtered outbound traffic from this host look the same")
+    sys.exit(3)
+except OSError as error:
+    print(f"TCP 6060 connection failed ({error.strerror or type(error).__name__}); inconclusive")
+    sys.exit(3)
+
+print("FINDING: TCP 6060 accepted a connection from this host, so the diagnostic listener is reachable")
+sys.exit(4)
+PY
+  set -- "$1" "$?"                      # the probe's status: 0 refusal, 4 finding, 2 not probing, 3 inconclusive; any other status is a Python failure
+  case "$2" in
+    0|2|3) ;;
+    4) set -- "$1" 1 ;;                 # the finding is the block's status 1
+    *) echo "python3 exit $2: the probe failed before classifying the connection; inconclusive"; set -- "$1" 3 ;;
   esac
-  echo "block exit $2; the err text is not classified: a refusal or timeout passes only if err names the server's address, not a local socket or resolver error, so judge it yourself"
+  echo "block exit $2; a refusal passes only for this address from this probe host, and only if neither this host's firewall nor its network rejects outbound TCP 6060"
   exit "$2"
 )
 ```
@@ -21935,6 +22315,27 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Go crypto/tls Config.curvePreferences and Config.supportsCurve (`go1.27.4`, checked December 2026), non-empty CurvePreferences replacement of default group selection and TLS version and FIPS policy filtering: https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L1281-L1308
 - Go internal/godebugs table (`go1.27.4`, checked December 2026), tlsmlkem (Changed 24, Old "0") and tlssecpmlkem (Changed 26, Old "0"): https://github.com/golang/go/blob/go1.27.4/src/internal/godebugs/table.go#L65-L66
 - Go release history (`go1.27.4`, checked December 2026), go1.27.2 crypto/tls and net/http security fixes, go1.27.3 crypto/x509 security fixes, and go1.27.4 net/http and toolchain security fixes: https://go.dev/doc/devel/release
+- curl write-out `redirect_url` (`curl-7_75_0`, checked December 2026), the URL a redirect would have gone to when the request does not follow redirects: https://github.com/curl/curl/blob/curl-7_75_0/docs/cmdline-opts/write-out.d#L91-L94
+- curl write-out `http_code` (`curl-7_75_0`, checked December 2026), the numerical response code of the last HTTP transfer: https://github.com/curl/curl/blob/curl-7_75_0/docs/cmdline-opts/write-out.d#L48-L51
+- curl `--noproxy` (`curl-7_75_0`, checked December 2026), a single `*` matches all hosts and effectively disables the proxy: https://github.com/curl/curl/blob/curl-7_75_0/docs/cmdline-opts/noproxy.d#L7-L9
+- curl `-o` / `--output` (`curl-7_75_0`, checked December 2026), writes output to the named file instead of stdout: https://github.com/curl/curl/blob/curl-7_75_0/docs/cmdline-opts/output.d#L8
+- Python `ipaddress.ip_address` (CPython `v3.15.2` documentation, checked December 2026), an IPv4Address or IPv6Address, and ValueError for anything that is not a valid IPv4 or IPv6 address: https://github.com/python/cpython/blob/v3.15.2/Doc/library/ipaddress.rst#L38-L44
+- Python `ipaddress` address `version` (CPython `v3.15.2` documentation, checked December 2026), 4 for IPv4 and 6 for IPv6: https://github.com/python/cpython/blob/v3.15.2/Doc/library/ipaddress.rst#L128-L130
+- Python `ipaddress` `is_multicast` (CPython `v3.15.2` documentation, checked December 2026), true for an address reserved for multicast use: https://github.com/python/cpython/blob/v3.15.2/Doc/library/ipaddress.rst#L180-L183
+- Python `ipaddress` `is_global` (CPython `v3.15.2` documentation, checked December 2026), true for addresses the IANA special-purpose registries define as globally reachable, with ranges reclassified in Python 3.13: https://github.com/python/cpython/blob/v3.15.2/Doc/library/ipaddress.rst#L185-L232
+- Python `ipaddress` `is_reserved` (CPython `v3.15.2` documentation, checked December 2026), true for addresses the IETF notes as reserved, a list that excludes the former IPv6 site-local `fec0::/10`: https://github.com/python/cpython/blob/v3.15.2/Doc/library/ipaddress.rst#L239-L250
+- Python `ipaddress` `is_site_local` (CPython `v3.15.2` documentation, checked December 2026), true for an IPv6 address reserved for site-local usage, deprecated by RFC 3879: https://github.com/python/cpython/blob/v3.15.2/Doc/library/ipaddress.rst#L361-L366
+- Python `socket.socket` (CPython `v3.15.2` documentation, checked December 2026), AF_INET or AF_INET6 with SOCK_STREAM: https://github.com/python/cpython/blob/v3.15.2/Doc/library/socket.rst#L1478-L1484
+- Python `socket.settimeout` (CPython `v3.15.2` documentation, checked December 2026), a non-zero value makes later socket operations raise `timeout` when it elapses: https://github.com/python/cpython/blob/v3.15.2/Doc/library/socket.rst#L2086-L2093
+- Python `socket.timeout` (CPython `v3.15.2` documentation, checked December 2026), a deprecated alias of TimeoutError and a subclass of OSError: https://github.com/python/cpython/blob/v3.15.2/Doc/library/socket.rst#L347-L361
+- Python timeouts and `connect` (CPython `v3.15.2` documentation, checked December 2026), connect is subject to the socket timeout, and the network stack may return its own connection timeout error: https://github.com/python/cpython/blob/v3.15.2/Doc/library/socket.rst#L2211-L2219
+- Python `sys.argv` (CPython `v3.15.2` documentation, checked December 2026), the list of command line arguments passed to a Python script: https://github.com/python/cpython/blob/v3.15.2/Doc/library/sys.rst#L120-L124
+- Python `sys.version_info` (CPython `v3.15.2` documentation, checked December 2026), a tuple of the major, minor, micro, releaselevel and serial version components: https://github.com/python/cpython/blob/v3.15.2/Doc/library/sys.rst#L2379-L2386
+- Python `sys.exit` (CPython `v3.15.2` documentation, checked December 2026), an integer argument is the exit status, zero is successful termination and nonzero is abnormal termination: https://github.com/python/cpython/blob/v3.15.2/Doc/library/sys.rst#L552-L567
+- Python `-` command line argument (CPython `v3.15.2` documentation, checked December 2026), reads commands from standard input and makes the first element of `sys.argv` `"-"`: https://github.com/python/cpython/blob/v3.15.2/Doc/using/cmdline.rst#L135-L142
+- Python `-B` option (CPython `v3.15.2` documentation, checked December 2026), Python does not write `.pyc` files on the import of source modules: https://github.com/python/cpython/blob/v3.15.2/Doc/using/cmdline.rst#L266-L269
+- Python `-I` option (CPython `v3.15.2` documentation, checked December 2026), isolated mode, which implies `-E`, `-P` and `-s`, in which `sys.path` contains neither the script's directory nor the user's site-packages directory and all `PYTHON*` environment variables are ignored: https://github.com/python/cpython/blob/v3.15.2/Doc/using/cmdline.rst#L320-L328
+- Python `ConnectionRefusedError` (CPython `v3.15.2` documentation, checked December 2026), a subclass of ConnectionError raised when a connection attempt is refused by the peer, corresponding to errno ECONNREFUSED: https://github.com/python/cpython/blob/v3.15.2/Doc/builtins/exceptions.rst#L780-L784
 
 
 <!-- version-basis:start -->
@@ -21957,6 +22358,7 @@ Components (recorded basis):
 - go-env: Go environment source (go1.27.4)
 - go-tls: Go crypto/tls source (go1.27.4)
 - go-releases: Go release history (go1.27.4)
+- py-socket: CPython socket documentation (v3.15.2)
 - http: Go net/http documentation (unknown)
 - tls: Go crypto/tls documentation (unknown)
 - bcrypt: Go bcrypt documentation (unknown)
@@ -22002,16 +22404,16 @@ Claims (full source mapping in the JSON block below):
 - request-deadlines (REASONED; deadlines): For long uploads/streaming, use generous server budgets and Go 1.20+ ResponseController read/write deadlines, handling unsupported operations.
 - headers (REASONED; http): Guide advice: install secure(mux) before response commit for nosniff and TLS-only HSTS max-age=63072000 with includeSubDomains.
 - http2 (REASONED; http, tls): HTTPS enables HTTP/2 automatically; Server.HTTP2 tunes it on current releases. Guide advice: retain maintained cipher/curve defaults.
-- verify-redirect (REASONED; http): HTTP should return 301 with an HTTPS Location.
+- verify-redirect (REASONED; http): HTTP should return 301 to https:// plus the canonical host, optionally with :443, and a path; a plain-HTTP 2xx or a 3xx to any other target whose scheme begins with http is a finding, and anything else is inconclusive.
 - verify-tls (REASONED; http, tls): HTTPS must succeed without -k.
 - verify-auth (REASONED; http): The guide expects /api to return 401/403 without credentials; it records no valid-credential positive control.
 - verify-bind (REASONED; http): Guide advice: inspect every listener for loopback-only application binding behind the proxy.
 - verify-diag-local (REASONED; pprof): A local 6060/debug/pprof/ response of 200 establishes local availability only.
 - verify-diag-route (REASONED; http, pprof): The public application /debug/pprof/ route should return 404, never 200.
-- verify-diag-external (REASONED; http, pprof): From outside the server network, the actual public IP on 6060 must be unreachable; the guide expects refusal or timeout, never 200.
+- verify-diag-external (REASONED; http, pprof, py-socket): From outside the server network, a TCP connection to the actual public IP on 6060 must not complete: a refusal passes from that vantage point, a completed connection is the exposed state, and a connect timeout or any other connection error is inconclusive.
 - request-host (REASONED; request): Go 1.27.4 Request.Host is supplied by the client; a fixed canonical hostname plus an origin-form path prevents forged Host or crafted request targets from selecting the redirect destination.
 - tls-pq-defaults (REASONED; go-tls): At go1.27.4, crypto/tls enables X25519MLKEM768, SecP256r1MLKEM768, and SecP384r1MLKEM1024 by default for TLS 1.3 ahead of X25519, CurveP256, CurveP384, and CurveP521 when Config.CurvePreferences is empty.
-- tls-pq-curves-override (REASONED; go-tls): A non-empty Config.CurvePreferences list replaces default group selection. Hybrid groups omitted from that list are unavailable. Inspect ConnectionState.CurveID to confirm the negotiated group. Leave CurvePreferences empty unless you need to restrict groups.
+- tls-pq-curves-override (REASONED; go-tls): A non-empty Config.CurvePreferences list replaces default group selection, so hybrid groups it omits are unavailable. On a Go-terminated connection, ConnectionState.CurveID gives the group: hybrid or MLKEM1024 is fixed, classical or zero below TLS 1.3 is exposed, and zero on TLS 1.3 or an unrecognized value is unverified. Leave CurvePreferences empty unless you must restrict groups.
 - tls-pq-godebug (REASONED; go-tls): GODEBUG tlsmlkem=0 restores the pre-Go 1.24 default key exchanges (removing all three ML-KEM hybrids from the default list) and tlssecpmlkem=0 restores the pre-Go 1.26 default key exchanges (removing SecP256r1MLKEM768 and SecP384r1MLKEM1024 from it). Guide advice: keep both at their defaults to retain the hybrid groups.
 - go-patch-releases (REASONED; go-releases): Go release history records crypto/tls and net/http security fixes in go1.27.2, crypto/x509 security fixes in go1.27.3, and net/http and toolchain security fixes in go1.27.4. Guide advice: run the newest patch release and check advisories for your exact version, as newest is not the same as safe.
 
@@ -22020,7 +22422,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-12-03",
   "documentation_checked": "2026-09",
-  "body_sha256": "0456beb1356ba5f539dbe70516963de0693c7ba7811b72dbbd0243f2a0e0da11",
+  "body_sha256": "53e3f0e914d33d50f7bc8a5a5eb497da30fcc05342ebd45404d6f84934fcfbeb",
   "components": {
     "x509": {
       "name": "Go certificate-store qualification",
@@ -22074,6 +22476,14 @@ Claims (full source mapping in the JSON block below):
       "basis": "go1.27.4",
       "sources": {
         "sb0a0ff88156d": "https://go.dev/doc/devel/release"
+      }
+    },
+    "py-socket": {
+      "name": "CPython socket documentation",
+      "basis": "v3.15.2",
+      "sources": {
+        "s9333854ceaf8": "https://github.com/python/cpython/blob/v3.15.2/Doc/library/socket.rst#L347-L361",
+        "s544eab096c3a": "https://github.com/python/cpython/blob/v3.15.2/Doc/library/socket.rst#L2211-L2219"
       }
     },
     "http": {
@@ -22194,16 +22604,16 @@ Claims (full source mapping in the JSON block below):
     "request-deadlines": {"text": "For long uploads/streaming, use generous server budgets and Go 1.20+ ResponseController read/write deadlines, handling unsupported operations.", "components": ["deadlines"], "sources": ["deadlines:s251e0db38b90"], "status": "REASONED"},
     "headers": {"text": "Guide advice: install secure(mux) before response commit for nosniff and TLS-only HSTS max-age=63072000 with includeSubDomains.", "components": ["http"], "sources": ["http:s75405f80decc"], "status": "REASONED"},
     "http2": {"text": "HTTPS enables HTTP/2 automatically; Server.HTTP2 tunes it on current releases. Guide advice: retain maintained cipher/curve defaults.", "components": ["http", "tls"], "sources": ["http:s75405f80decc", "tls:se2152a9c28fc"], "status": "REASONED"},
-    "verify-redirect": {"text": "HTTP should return 301 with an HTTPS Location.", "components": ["http"], "sources": ["http:s75405f80decc"], "status": "REASONED", "verify": [1]},
+    "verify-redirect": {"text": "HTTP should return 301 to https:// plus the canonical host, optionally with :443, and a path; a plain-HTTP 2xx or a 3xx to any other target whose scheme begins with http is a finding, and anything else is inconclusive.", "components": ["http"], "sources": ["http:s75405f80decc"], "status": "REASONED", "verify": [1]},
     "verify-tls": {"text": "HTTPS must succeed without -k.", "components": ["http", "tls"], "sources": ["http:s75405f80decc", "tls:se2152a9c28fc"], "status": "REASONED", "verify": [1]},
     "verify-auth": {"text": "The guide expects /api to return 401/403 without credentials; it records no valid-credential positive control.", "components": ["http"], "sources": ["http:s75405f80decc"], "status": "REASONED", "verify": [1]},
     "verify-bind": {"text": "Guide advice: inspect every listener for loopback-only application binding behind the proxy.", "components": ["http"], "sources": ["http:s75405f80decc"], "status": "REASONED", "verify": [1]},
     "verify-diag-local": {"text": "A local 6060/debug/pprof/ response of 200 establishes local availability only.", "components": ["pprof"], "sources": ["pprof:s0246034dddd1"], "status": "REASONED", "verify": [1]},
     "verify-diag-route": {"text": "The public application /debug/pprof/ route should return 404, never 200.", "components": ["http", "pprof"], "sources": ["http:s75405f80decc", "pprof:s0246034dddd1"], "status": "REASONED", "verify": [1]},
-    "verify-diag-external": {"text": "From outside the server network, the actual public IP on 6060 must be unreachable; the guide expects refusal or timeout, never 200.", "components": ["http", "pprof"], "sources": ["http:s75405f80decc", "pprof:s0246034dddd1"], "status": "REASONED", "verify": [2]},
+    "verify-diag-external": {"text": "From outside the server network, a TCP connection to the actual public IP on 6060 must not complete: a refusal passes from that vantage point, a completed connection is the exposed state, and a connect timeout or any other connection error is inconclusive.", "components": ["http", "pprof", "py-socket"], "sources": ["http:s75405f80decc", "pprof:s0246034dddd1", "py-socket:s9333854ceaf8", "py-socket:s544eab096c3a"], "status": "REASONED", "verify": [2]},
     "request-host": {"text": "Go 1.27.4 Request.Host is supplied by the client; a fixed canonical hostname plus an origin-form path prevents forged Host or crafted request targets from selecting the redirect destination.", "components": ["request"], "sources": ["request:sb13f23279d3d"], "status": "REASONED"},
     "tls-pq-defaults": {"text": "At go1.27.4, crypto/tls enables X25519MLKEM768, SecP256r1MLKEM768, and SecP384r1MLKEM1024 by default for TLS 1.3 ahead of X25519, CurveP256, CurveP384, and CurveP521 when Config.CurvePreferences is empty.", "components": ["go-tls"], "sources": ["go-tls:s55eb719f96c5", "go-tls:s54bd1b71a122", "go-tls:s4518c479eb2c", "go-tls:scf3fc4e0eef7"], "status": "REASONED"},
-    "tls-pq-curves-override": {"text": "A non-empty Config.CurvePreferences list replaces default group selection. Hybrid groups omitted from that list are unavailable. Inspect ConnectionState.CurveID to confirm the negotiated group. Leave CurvePreferences empty unless you need to restrict groups.", "components": ["go-tls"], "sources": ["go-tls:s98ae01cf746b", "go-tls:s4518c479eb2c", "go-tls:scf3fc4e0eef7"], "status": "REASONED"},
+    "tls-pq-curves-override": {"text": "A non-empty Config.CurvePreferences list replaces default group selection, so hybrid groups it omits are unavailable. On a Go-terminated connection, ConnectionState.CurveID gives the group: hybrid or MLKEM1024 is fixed, classical or zero below TLS 1.3 is exposed, and zero on TLS 1.3 or an unrecognized value is unverified. Leave CurvePreferences empty unless you must restrict groups.", "components": ["go-tls"], "sources": ["go-tls:s98ae01cf746b", "go-tls:s54bd1b71a122", "go-tls:s55eb719f96c5", "go-tls:s4518c479eb2c", "go-tls:scf3fc4e0eef7"], "status": "REASONED"},
     "tls-pq-godebug": {"text": "GODEBUG tlsmlkem=0 restores the pre-Go 1.24 default key exchanges (removing all three ML-KEM hybrids from the default list) and tlssecpmlkem=0 restores the pre-Go 1.26 default key exchanges (removing SecP256r1MLKEM768 and SecP384r1MLKEM1024 from it). Guide advice: keep both at their defaults to retain the hybrid groups.", "components": ["go-tls"], "sources": ["go-tls:s55eb719f96c5", "go-tls:s4518c479eb2c", "go-tls:s10ddf416790f"], "status": "REASONED"},
     "go-patch-releases": {"text": "Go release history records crypto/tls and net/http security fixes in go1.27.2, crypto/x509 security fixes in go1.27.3, and net/http and toolchain security fixes in go1.27.4. Guide advice: run the newest patch release and check advisories for your exact version, as newest is not the same as safe.", "components": ["go-releases"], "sources": ["go-releases:sb0a0ff88156d"], "status": "REASONED"}
   }
@@ -84509,7 +84919,7 @@ Open the guide before relying on either, because defaults change between release
 | 49152 to 65535 | coturn relay endpoints, allocated on demand; this range overlaps the LiveKit media range and other entries | not stated | [realtime-voice-infra.md](https://github.com/jposluns/secureconfig/blob/main/realtime-voice-infra.md) |
 | 50000 to 60000/UDP | LiveKit media sockets outside development mode, allocated during active calls | not stated | [realtime-voice-infra.md](https://github.com/jposluns/secureconfig/blob/main/realtime-voice-infra.md) |
 | 50051 | Weaviate gRPC, on every local address whatever `--host` says | Anonymous access enabled by default | [vector-databases.md](https://github.com/jposluns/secureconfig/blob/main/vector-databases.md) |
-| 51820/UDP | WireGuard, in the configured example here. The port is chosen, not assigned | No username or password; key pairs only | [tunnels.md](https://github.com/jposluns/secureconfig/blob/main/tunnels.md) |
+| 51820/UDP | WireGuard, in the configured example here. The port is chosen, not assigned | No username or password; key pairs only | [tunnels.md](https://github.com/jposluns/secureconfig/blob/main/tunnels.md), [wireguard.md](https://github.com/jposluns/secureconfig/blob/main/wireguard.md) |
 | 52365 | Ray dashboard agent HTTP default on every non-minimal head and worker, including local ray.init() clusters; Jobs agent API executes code, and /logs serves the node log directory | Token authentication off by default; browser-request filtering is not authentication | [ray.md](https://github.com/jposluns/secureconfig/blob/main/ray.md) |
 | 54388 | Helicone Compose PostgreSQL publication: host port 54388 maps to container port 5432 | Published independently of the dashboard login; the guide says to rotate the Compose example storage credentials | [llm-observability.md](https://github.com/jposluns/secureconfig/blob/main/llm-observability.md) |
 | 55679 | OpenTelemetry Collector zPages diagnostic extension, when enabled | Collector ships with no security until configured | [llm-observability.md](https://github.com/jposluns/secureconfig/blob/main/llm-observability.md) |

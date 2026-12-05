@@ -132,6 +132,7 @@ copy	tunnels.md	required
 copy	vault.md	required
 copy	vector-databases.md	required
 copy	web-exposure.md	required
+copy	wireguard.md	required
 copy	workflow-orchestrators.md	required
 
 # Root files the export generates for the public repository.
