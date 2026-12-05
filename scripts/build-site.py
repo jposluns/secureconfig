@@ -823,13 +823,16 @@ class Builder:
                        for n, c in items)
         return f'<div class="wide"><div class="figures">{figs}</div></div>'
 
-    def copyblock(self, pid, text, name=None):
+    def copyblock(self, pid, text, name=None, *, keep_words=False):
         # name, where given, tells several Copy buttons apart by their accessible names: the
         # button's own text (Copy, or Copied while copy.js shows that) and then the caption the
         # caller puts before the block with the id {pid}-label, so the name follows the text.
         label = f' id="{pid}-button" aria-labelledby="{pid}-button {pid}-label"' if name else ""
+        payload = esc(text)
+        if keep_words:
+            payload = re.sub(r'\S+', r'<span class="mono">\g<0></span>', payload)
         return (f'<pre id="{pid}" class="hascopy"><button class="copy" type="button" '
-                f'data-copy="{pid}"{label} hidden>Copy</button>{esc(text)}</pre>')
+                f'data-copy="{pid}"{label} hidden>Copy</button>{payload}</pre>')
 
     # ---- pages ----
     def home(self):
@@ -902,12 +905,12 @@ class Builder:
             body.append(f'<p>{self.inline(a["jump"]["text"])}</p>')
         body += ['<p class="lbl accent blk">Note</p>',
                  f'<div class="callout"><p>{self.inline(a["note"]["text"])}</p></div>',
-                 f'<p class="lbl sec">The {self.counts["rules"]} rules</p>',
                  f'<h2 id="rules">The {self.counts["rules"]} rules</h2>',
                  f'<div class="wide"><ol class="steps">{"".join(rules)}</ol></div>',
                  '<p class="lbl sec">Fetch</p>', '<h2 id="fetch">Fetch the guides</h2>',
-                 f'<p>{self.inline(a["fetch"]["text"])}</p>', '<p class="lbl blk">Pattern</p>',
-                 self.copyblock("raw-pattern", a["pattern"]),
+                 f'<p>{self.inline(a["fetch"]["text"])}</p>',
+                 '<p class="lbl blk" id="raw-pattern-label">guide URL pattern</p>',
+                 self.copyblock("raw-pattern", a["pattern"], "guide URL pattern"),
                  f'<p>{self.inline(a["files"]["text"])}</p>']
         if "attach" in a:
             body.append(f'<p>{self.inline(a["attach"]["text"])}</p>')
@@ -981,7 +984,7 @@ class Builder:
             check = self.inline(r["check"])
             if "code" in r:
                 caption = f'<td id="{pid}-label">{check}</td>'
-                how = self.copyblock(pid, r["code"], check)
+                how = self.copyblock(pid, r["code"], check, keep_words=True)
             else:
                 caption = f"<td>{check}</td>"
                 how = self.inline(r["method"])
@@ -994,7 +997,7 @@ class Builder:
         body = [f'<p class="meta">{self.inline(c["meta"]["text"])}</p>']
         if "record" in c:
             body.append(f'<p>{self.inline(c["record"]["text"])}</p>')
-        body += ['<p class="lbl blk">Purpose</p>', f'<p>{self.inline(c["scope"]["text"])}</p>',
+        body += ['<p class="lbl blk">Scope</p>', f'<p>{self.inline(c["scope"]["text"])}</p>',
                  '<p class="lbl accent blk">Rule</p>',
                  f'<div class="callout rule"><p>{self.inline(c["rule"]["text"])}</p></div>',
                  f'<p class="lbl blk">Checklist, {n} items</p>', table,
