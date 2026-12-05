@@ -908,6 +908,26 @@ def main():
     if first_p < 0 or not after_h1.startswith(lifecycle, first_p) or human.count(lifecycle) != 1:
         failures.append("install/index.html does not carry the lifecycle sentence once, as the "
                         "first paragraph of its body")
+    # The owner's request of 2026-12-05: each page notes once, in its install section, that
+    # tooling for other AI assistants is coming soon, as a paragraph of its own after the default
+    # route's last block and before the collapsed second route. The For AI assistants page shows
+    # it after the default route's shell block; the Install page, in the session form, after the
+    # default route's session block. The sentence is written out here, so a content.json edit
+    # cannot change the expectation too.
+    soon = "Tooling for other AI assistants is coming soon."
+    for name, note, default_key in (
+            ("for-ai/index.html", install.get("soon", {}).get("text"), "shared_shell"),
+            ("install/index.html", builder.c["install"].get("soon", {}).get("text"),
+             "shared_session")):
+        page = pages[name]
+        para = f"<p>{builder.inline(soon)}</p>"
+        default = install_block(builder, default_key, builder.install[default_key])
+        at, end = page.find(para), page.find(default) + len(default)
+        if (note != soon or page.count(soon) != 1 or page.count(para) != 1
+                or page.count(default) != 1 or not end <= at < page.find("<details")):
+            failures.append(f"{name} does not carry the coming-soon note once, as a paragraph "
+                            f"after the default route's {default_key} block and before the "
+                            f"collapsed second route")
     # The owner's ruling of 2026-12-05: on both pages the default route stays in view and the
     # second route (SECOND_ROUTE) sits in a native <details> element under its <summary> line,
     # collapsed by default, so its start tag carries no open attribute (nor any other). The For AI
