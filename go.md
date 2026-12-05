@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Go certificate-store qualification 1.27, Go header-count qualification 1.27, Go per-request deadline minimum 1.20+, Go Request.Host source 1.27.0, Go environment source go1.27.0, go-oidc documentation v3, pquerna/otp v1.5.0, and Authelia source v4.39.28; 1 further source is pinned to a commit and 8 carry no recorded version. Metadata reviewed 2026-10-19; documentation checked September 2026. The guide records 38 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against Go certificate-store qualification 1.27, Go header-count qualification 1.27, Go per-request deadline minimum 1.20+, Go Request.Host source 1.27.4, Go environment source go1.27.4, Go crypto/tls source go1.27.4, Go release history go1.27.4, and go-oidc documentation v3, plus 2 more recorded bases; 1 further source is pinned to a commit and 8 carry no recorded version. Metadata reviewed 2026-12-03; documentation checked September 2026. The guide records 42 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -57,6 +57,16 @@ log.Fatal(srv.ListenAndServeTLS("/etc/ssl/certs/server.crt", "/etc/ssl/private/s
 Set `canonicalHost` to your canonical hostname (no scheme or path) and append only an origin-form path (falling back to `/` for non-path values from opaque or absolute-form targets), so neither a forged Host nor a crafted request target can turn this into an open redirect.
 
 crypto/tls already defaults to a TLS 1.2 minimum (as of September 2026); setting `MinVersion` keeps that true when a config is copied or a default shifts. Binding ports below 1024 needs root or `CAP_NET_BIND_SERVICE` on Linux's usual configuration (the per-namespace `net.ipv4.ip_unprivileged_port_start` defaults to 1024 but is configurable), one more reason to prefer the proxy layout.
+
+Hybrid post-quantum key exchange is recommended for TLS 1.3. See [post-quantum.md](post-quantum.md). With the standard `go1.27.4` defaults, [`crypto/tls`](https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/defaults.go#L16-L43) prefers `X25519MLKEM768`, `SecP256r1MLKEM768`, and `SecP384r1MLKEM1024` ahead of `X25519`, `CurveP256`, `CurveP384`, and `CurveP521`. Pure `MLKEM1024` is an approved option. Add it to `Config.CurvePreferences` to make it eligible for [TLS 1.3](https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L155-L168), subject to [Go's policy filters](https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L1281-L1308).
+
+An empty [`Config.CurvePreferences`](https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L807-L821) uses the defaults. A non-empty list [replaces the default group selection](https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L1281-L1308) and omits any hybrid groups absent from that list. Leave it empty unless you need to restrict groups.
+
+For the default group selection, `GODEBUG=tlsmlkem=0` disables all three hybrids. `GODEBUG=tlssecpmlkem=0` disables `SecP256r1MLKEM768` and `SecP384r1MLKEM1024`. Keep both defaults to retain the hybrid groups. Go documents the settings in [`defaults.go`](https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/defaults.go#L16-L43) and records them in [the GODEBUG table](https://github.com/golang/go/blob/go1.27.4/src/internal/godebugs/table.go#L65-L66).
+
+After the handshake, inspect [`tls.ConnectionState.CurveID`](https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L251-L270) to see which group was negotiated. For a `tls.Conn`, read `conn.ConnectionState().CurveID`. For an HTTPS request, read `r.TLS.CurveID`.
+
+Guide advice: run the newest Go patch release (`go1.27.4`, released 2026-11-10, as of December 2026). The [Go release history](https://go.dev/doc/devel/release) records `crypto/tls` and `net/http` security fixes in `go1.27.2`, `crypto/x509` security fixes in `go1.27.3`, and `net/http` and toolchain security fixes in `go1.27.4`. Running the newest release is not the same as being safe, so check security advisories for the exact Go version you deploy.
 
 ## 2. Behind a proxy
 
@@ -115,7 +125,7 @@ if !loginLimiter.Allow() { http.Error(w, "too many requests", http.StatusTooMany
 
 This snippet imports `golang.org/x/time/rate` from the `golang.org/x/time` module ([v0.16.0 package page](https://pkg.go.dev/golang.org/x/time@v0.16.0/rate), [module proxy record](https://proxy.golang.org/golang.org/x/time/@v/v0.16.0.info)). Add that release with `go get golang.org/x/time@v0.16.0`, which is the form `go get example.com/theirmodule@v1.3.4` that [Managing dependencies](https://go.dev/doc/modules/managing-dependencies) gives for a specific numbered version, applied to this module path and release.
 
-Guide advice: API keys and tokens come from the environment, never from literals in the source; generate them per [authentication.md](authentication.md). Go go1.27.0 documents [`os.Getenv(key)` and `os.LookupEnv(key)`](https://github.com/golang/go/blob/go1.27.0/src/os/env.go#L98-L115): `Getenv` returns the value, or an empty string when unset; `LookupEnv` returns the value (possibly empty) and `true` when present, or an empty string and `false` when unset. If configuration needs to distinguish an unset token from an empty one, use the boolean returned by `LookupEnv`. These APIs load values; token generation stays delegated to [authentication.md](authentication.md).
+Guide advice: API keys and tokens come from the environment, never from literals in the source; generate them per [authentication.md](authentication.md). Go go1.27.4 documents [`os.Getenv(key)` and `os.LookupEnv(key)`](https://github.com/golang/go/blob/go1.27.4/src/os/env.go#L98-L115): `Getenv` returns the value, or an empty string when unset; `LookupEnv` returns the value (possibly empty) and `true` when present, or an empty string and `false` when unset. If configuration needs to distinguish an unset token from an empty one, use the boolean returned by `LookupEnv`. These APIs load values; token generation stays delegated to [authentication.md](authentication.md).
 
 SSO: `github.com/coreos/go-oidc/v3/oidc` pairs with `golang.org/x/oauth2`; `oidc.NewProvider(ctx, issuer)` discovers the provider and `provider.Verifier(&oidc.Config{ClientID: clientID})` checks ID token signature, issuer, audience, and expiry. The allowlist checks that follow are in [oidc-integration.md](oidc-integration.md).
 
@@ -356,9 +366,9 @@ REASONED: the missing-`ss` and missing-`curl` handling in the block above, per C
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
 
 - net/http (Server, ListenAndServeTLS, Cookie, SameSite, Redirect, Transport.TLSClientConfig): https://pkg.go.dev/net/http
-- net/http Request.Host (Go 1.27.0, supplied by the client): https://pkg.go.dev/net/http@go1.27.0#Request
+- net/http Request.Host (Go 1.27.4, supplied by the client): https://pkg.go.dev/net/http@go1.27.4#Request
 - crypto/tls (Config.MinVersion, InsecureSkipVerify, RootCAs): https://pkg.go.dev/crypto/tls
-- crypto/x509 (SystemCertPool, SSL_CERT_FILE, AppendCertsFromPEM) (Go 1.27): https://pkg.go.dev/crypto/x509@go1.27.0
+- crypto/x509 (SystemCertPool, SSL_CERT_FILE, AppendCertsFromPEM) (Go 1.27): https://pkg.go.dev/crypto/x509@go1.27.4
 - golang.org/x/crypto/bcrypt: https://pkg.go.dev/golang.org/x/crypto/bcrypt
 - golang.org/x/crypto/bcrypt package page, module golang.org/x/crypto (v0.59.0, checked November 2026): https://pkg.go.dev/golang.org/x/crypto@v0.59.0/bcrypt
 - golang.org/x/crypto module proxy version record (v0.59.0, checked November 2026): https://proxy.golang.org/golang.org/x/crypto/@v/v0.59.0.info
@@ -370,16 +380,23 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Go standard library index, the standard-library import paths in the snippets (checked November 2026): https://pkg.go.dev/std
 - go-oidc: https://pkg.go.dev/github.com/coreos/go-oidc/v3/oidc
 - net/http/pprof and expvar register on DefaultServeMux: https://pkg.go.dev/net/http/pprof
-- net/http MaxBytesReader, MaxBytesError, Server.MaxHeaderBytes / MaxHeaderValueCount (Go 1.27): https://pkg.go.dev/net/http@go1.27.0#MaxBytesReader
+- net/http MaxBytesReader, MaxBytesError, Server.MaxHeaderBytes / MaxHeaderValueCount (Go 1.27): https://pkg.go.dev/net/http@go1.27.4#MaxBytesReader
 - net/http Server timeouts (ReadTimeout, WriteTimeout, IdleTimeout, ReadHeaderTimeout): https://pkg.go.dev/net/http#Server
 - net/http ResponseController (per-request deadlines) (Go 1.20+): https://pkg.go.dev/net/http#ResponseController
 - expvar (registers /debug/vars on the default mux): https://pkg.go.dev/expvar
 - Linux ip-sysctl, ip_unprivileged_port_start (the privileged-port threshold is configurable): https://docs.kernel.org/networking/ip-sysctl.html#ip-unprivileged-port-start
 - pquerna/otp TOTP support (v1.5.0, checked October 2026): https://github.com/pquerna/otp/blob/v1.5.0/README.md#L9
-- Go environment loading (`go1.27.0`, checked October 2026), Getenv and LookupEnv including unset and empty values; token generation remains delegated to authentication.md: https://github.com/golang/go/blob/go1.27.0/src/os/env.go#L98-L115
+- Go environment loading (`go1.27.4`, checked December 2026), Getenv and LookupEnv including unset and empty values; token generation remains delegated to authentication.md: https://github.com/golang/go/blob/go1.27.4/src/os/env.go#L98-L115
 - Cloudflare documentation `c896795b8e8bab68d05ae78d64c9cbcda1fdb104`, independent MFA and TOTP/WebAuthn factors (checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/access-settings/independent-mfa.mdx#L15-L24
 - Cloudflare documentation `c896795b8e8bab68d05ae78d64c9cbcda1fdb104`, MFA enforcement, policy precedence and organization-level prerequisite (checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/policies/mfa-requirements.mdx#L17-L85
 - Authelia source `v4.39.28`, single-factor passkey login and password prompt when a request requires MFA (checked October 2026): https://github.com/authelia/authelia/blob/v4.39.28/docs/content/configuration/second-factor/webauthn.md#L69-L75
+- Go crypto/tls defaults (`go1.27.4`, checked December 2026), defaultCurveEnabled, curvePreferenceOrder, and tlsmlkem / tlssecpmlkem GODEBUG settings: https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/defaults.go#L16-L43
+- Go crypto/tls CurveID constants and isTLS13OnlyKeyExchange (`go1.27.4`, checked December 2026), X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024 and MLKEM1024 restricted to TLS 1.3: https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L155-L168
+- Go crypto/tls ConnectionState.CurveID (`go1.27.4`, checked December 2026), negotiated key exchange mechanism reported on the connection: https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L251-L270
+- Go crypto/tls Config.CurvePreferences comment (`go1.27.4`, checked December 2026), default X25519MLKEM768, SecP256r1MLKEM768, and SecP384r1MLKEM1024 hybrid key exchanges and GODEBUG overrides: https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L807-L821
+- Go crypto/tls Config.curvePreferences and Config.supportsCurve (`go1.27.4`, checked December 2026), non-empty CurvePreferences replacement of default group selection and TLS version and FIPS policy filtering: https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L1281-L1308
+- Go internal/godebugs table (`go1.27.4`, checked December 2026), tlsmlkem (Changed 24, Old "0") and tlssecpmlkem (Changed 26, Old "0"): https://github.com/golang/go/blob/go1.27.4/src/internal/godebugs/table.go#L65-L66
+- Go release history (`go1.27.4`, checked December 2026), go1.27.2 crypto/tls and net/http security fixes, go1.27.3 crypto/x509 security fixes, and go1.27.4 net/http and toolchain security fixes: https://go.dev/doc/devel/release
 
 
 <!-- version-basis:start -->
@@ -398,8 +415,10 @@ Components (recorded basis):
 - x509: Go certificate-store qualification (1.27)
 - headers: Go header-count qualification (1.27)
 - deadlines: Go per-request deadline minimum (1.20+)
-- request: Go Request.Host source (1.27.0)
-- go-env: Go environment source (go1.27.0)
+- request: Go Request.Host source (1.27.4)
+- go-env: Go environment source (go1.27.4)
+- go-tls: Go crypto/tls source (go1.27.4)
+- go-releases: Go release history (go1.27.4)
 - http: Go net/http documentation (unknown)
 - tls: Go crypto/tls documentation (unknown)
 - bcrypt: Go bcrypt documentation (unknown)
@@ -425,7 +444,7 @@ Claims (full source mapping in the JSON block below):
 - argon (REASONED; argon): IDKey returns raw bytes. The argon2 package docs say to remember to get a good random salt. Guide advice: retain random salt and parameters. RFC 9106 choices are time=1/memory=2 GiB/threads=4 or time=3/memory=64 MiB/threads=4.
 - cookies (REASONED; http): Guide advice: set session cookie Path=/, Secure, HttpOnly and SameSite=Lax.
 - login-limit (REASONED; rate): A limiter every three seconds with burst five allows about 20/minute. Guide advice: use separate limiters keyed by trusted client address for per-client limits.
-- tokens (REASONED; oidc, go-env): Guide advice: load tokens from the environment, never source literals, and generate them per authentication.md; generation stays delegated. Go go1.27.0 Getenv returns an empty string when unset or empty; use LookupEnv's boolean to distinguish them (false when unset, true when present).
+- tokens (REASONED; oidc, go-env): Guide advice: load tokens from the environment, never source literals, and generate them per authentication.md; generation stays delegated. Go go1.27.4 Getenv returns an empty string when unset or empty; use LookupEnv's boolean to distinguish them (false when unset, true when present).
 - oidc (REASONED; oidc): NewProvider discovers the issuer; Verifier with ClientID checks ID-token signature, issuer, audience and expiry. Guide advice: apply separate allowlists.
 - mfa (REASONED; oidc, otp, cf-docs, authelia-source): Guide advice: use app-level TOTP with pquerna/otp v1.5.0 or a fronting layer such as Cloudflare Access or Authelia; follow mfa.md. Configured Access policies or Authelia's MFA-required passkey flow can add a factor; the citations do not establish default MFA or deployed enforcement.
 - client-validation (REASONED; tls): InsecureSkipVerify accepts any certificate and hostname unless custom VerifyConnection/VerifyPeerCertificate checks replace validation.
@@ -452,27 +471,31 @@ Claims (full source mapping in the JSON block below):
 - verify-diag-local (REASONED; pprof): A local 6060/debug/pprof/ response of 200 establishes local availability only.
 - verify-diag-route (REASONED; http, pprof): The public application /debug/pprof/ route should return 404, never 200.
 - verify-diag-external (REASONED; http, pprof): From outside the server network, the actual public IP on 6060 must be unreachable; the guide expects refusal or timeout, never 200.
-- request-host (REASONED; request): Go 1.27.0 Request.Host is supplied by the client; a fixed canonical hostname plus an origin-form path prevents forged Host or crafted request targets from selecting the redirect destination.
+- request-host (REASONED; request): Go 1.27.4 Request.Host is supplied by the client; a fixed canonical hostname plus an origin-form path prevents forged Host or crafted request targets from selecting the redirect destination.
+- tls-pq-defaults (REASONED; go-tls): At go1.27.4, crypto/tls enables X25519MLKEM768, SecP256r1MLKEM768, and SecP384r1MLKEM1024 by default for TLS 1.3 ahead of X25519, CurveP256, CurveP384, and CurveP521 when Config.CurvePreferences is empty.
+- tls-pq-curves-override (REASONED; go-tls): A non-empty Config.CurvePreferences list replaces default group selection. Hybrid groups omitted from that list are unavailable. Inspect ConnectionState.CurveID to confirm the negotiated group. Leave CurvePreferences empty unless you need to restrict groups.
+- tls-pq-godebug (REASONED; go-tls): GODEBUG tlsmlkem=0 restores the pre-Go 1.24 default key exchanges (removing all three ML-KEM hybrids from the default list) and tlssecpmlkem=0 restores the pre-Go 1.26 default key exchanges (removing SecP256r1MLKEM768 and SecP384r1MLKEM1024 from it). Guide advice: keep both at their defaults to retain the hybrid groups.
+- go-patch-releases (REASONED; go-releases): Go release history records crypto/tls and net/http security fixes in go1.27.2, crypto/x509 security fixes in go1.27.3, and net/http and toolchain security fixes in go1.27.4. Guide advice: run the newest patch release and check advisories for your exact version, as newest is not the same as safe.
 
 ````json
 {
   "schema": 1,
-  "checked": "2026-10-19",
+  "checked": "2026-12-03",
   "documentation_checked": "2026-09",
-  "body_sha256": "3deec075d51a47fd2130c621b199cded0c9cfbe0fc18429e549d91f08d5f3a12",
+  "body_sha256": "0456beb1356ba5f539dbe70516963de0693c7ba7811b72dbbd0243f2a0e0da11",
   "components": {
     "x509": {
       "name": "Go certificate-store qualification",
       "basis": "1.27",
       "sources": {
-        "se65b937f9e1e": "https://pkg.go.dev/crypto/x509@go1.27.0"
+        "s1ea9cf450edd": "https://pkg.go.dev/crypto/x509@go1.27.4"
       }
     },
     "headers": {
       "name": "Go header-count qualification",
       "basis": "1.27",
       "sources": {
-        "sa4a9473fc6f8": "https://pkg.go.dev/net/http@go1.27.0#MaxBytesReader"
+        "sb03097511d59": "https://pkg.go.dev/net/http@go1.27.4#MaxBytesReader"
       }
     },
     "deadlines": {
@@ -484,16 +507,35 @@ Claims (full source mapping in the JSON block below):
     },
     "request": {
       "name": "Go Request.Host source",
-      "basis": "1.27.0",
+      "basis": "1.27.4",
       "sources": {
-        "sfdeabbeca746": "https://pkg.go.dev/net/http@go1.27.0#Request"
+        "sb13f23279d3d": "https://pkg.go.dev/net/http@go1.27.4#Request"
       }
     },
     "go-env": {
       "name": "Go environment source",
-      "basis": "go1.27.0",
+      "basis": "go1.27.4",
       "sources": {
-        "s41d67ab4a28d": "https://github.com/golang/go/blob/go1.27.0/src/os/env.go#L98-L115"
+        "sf0df05aec2f1": "https://github.com/golang/go/blob/go1.27.4/src/os/env.go#L98-L115"
+      }
+    },
+    "go-tls": {
+      "name": "Go crypto/tls source",
+      "basis": "go1.27.4",
+      "sources": {
+        "s55eb719f96c5": "https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/defaults.go#L16-L43",
+        "s54bd1b71a122": "https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L155-L168",
+        "s98ae01cf746b": "https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L251-L270",
+        "s4518c479eb2c": "https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L807-L821",
+        "scf3fc4e0eef7": "https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L1281-L1308",
+        "s10ddf416790f": "https://github.com/golang/go/blob/go1.27.4/src/internal/godebugs/table.go#L65-L66"
+      }
+    },
+    "go-releases": {
+      "name": "Go release history",
+      "basis": "go1.27.4",
+      "sources": {
+        "sb0a0ff88156d": "https://go.dev/doc/devel/release"
       }
     },
     "http": {
@@ -585,7 +627,7 @@ Claims (full source mapping in the JSON block below):
   },
   "claims": {
     "tls": {"text": "Direct TLS listens on :443 using the leaf-plus-intermediates certificate and private key; ReadHeaderTimeout is 10 seconds.", "components": ["http", "tls"], "sources": ["http:s75405f80decc", "tls:se2152a9c28fc"], "status": "REASONED"},
-    "redirect": {"text": "Port :80 sends a 301 to https:// plus the fixed canonicalHost and an origin-form request path; empty or non-path RequestURI values fall back to /. Never build the destination from r.Host.", "components": ["http", "request"], "sources": ["http:s75405f80decc", "request:sfdeabbeca746"], "status": "REASONED"},
+    "redirect": {"text": "Port :80 sends a 301 to https:// plus the fixed canonicalHost and an origin-form request path; empty or non-path RequestURI values fall back to /. Never build the destination from r.Host.", "components": ["http", "request"], "sources": ["http:s75405f80decc", "request:sb13f23279d3d"], "status": "REASONED"},
     "tls-min": {"text": "crypto/tls defaults to TLS 1.2 minimum as of September 2026; explicitly set MinVersion=VersionTLS12.", "components": ["tls"], "sources": ["tls:se2152a9c28fc"], "status": "REASONED"},
     "privilege": {"text": "Linux privileged-port threshold defaults to 1024 but is configurable per namespace; root or CAP_NET_BIND_SERVICE is needed below it in the usual configuration.", "components": ["linux"], "sources": ["linux:s12e5a0911ec2"], "status": "REASONED"},
     "proxy": {"text": "Guide advice: bind 127.0.0.1:8080 behind a TLS proxy. net/http has no proxy trust setting. Guide advice: accept forwarded headers only from the isolated, overwriting proxy.", "components": ["http"], "sources": ["http:s75405f80decc"], "status": "REASONED"},
@@ -594,18 +636,18 @@ Claims (full source mapping in the JSON block below):
     "argon": {"text": "IDKey returns raw bytes. The argon2 package docs say to remember to get a good random salt. Guide advice: retain random salt and parameters. RFC 9106 choices are time=1/memory=2 GiB/threads=4 or time=3/memory=64 MiB/threads=4.", "components": ["argon"], "sources": ["argon:s95fa46eac674"], "status": "REASONED"},
     "cookies": {"text": "Guide advice: set session cookie Path=/, Secure, HttpOnly and SameSite=Lax.", "components": ["http"], "sources": ["http:s75405f80decc"], "status": "REASONED"},
     "login-limit": {"text": "A limiter every three seconds with burst five allows about 20/minute. Guide advice: use separate limiters keyed by trusted client address for per-client limits.", "components": ["rate"], "sources": ["rate:s5c3fdae5a0af"], "status": "REASONED"},
-    "tokens": {"text": "Guide advice: load tokens from the environment, never source literals, and generate them per authentication.md; generation stays delegated. Go go1.27.0 Getenv returns an empty string when unset or empty; use LookupEnv's boolean to distinguish them (false when unset, true when present).", "components": ["oidc", "go-env"], "sources": ["oidc:s60cc1d7a8fe6", "go-env:s41d67ab4a28d"], "status": "REASONED"},
+    "tokens": {"text": "Guide advice: load tokens from the environment, never source literals, and generate them per authentication.md; generation stays delegated. Go go1.27.4 Getenv returns an empty string when unset or empty; use LookupEnv's boolean to distinguish them (false when unset, true when present).", "components": ["oidc", "go-env"], "sources": ["oidc:s60cc1d7a8fe6", "go-env:sf0df05aec2f1"], "status": "REASONED"},
     "oidc": {"text": "NewProvider discovers the issuer; Verifier with ClientID checks ID-token signature, issuer, audience and expiry. Guide advice: apply separate allowlists.", "components": ["oidc"], "sources": ["oidc:s60cc1d7a8fe6"], "status": "REASONED"},
     "mfa": {"text": "Guide advice: use app-level TOTP with pquerna/otp v1.5.0 or a fronting layer such as Cloudflare Access or Authelia; follow mfa.md. Configured Access policies or Authelia's MFA-required passkey flow can add a factor; the citations do not establish default MFA or deployed enforcement.", "components": ["oidc", "otp", "cf-docs", "authelia-source"], "sources": ["oidc:s60cc1d7a8fe6", "otp:scdd6f451714e", "cf-docs:s7e793d13cf31", "cf-docs:s6f6104362214", "authelia-source:s38726e46de86"], "status": "REASONED"},
     "client-validation": {"text": "InsecureSkipVerify accepts any certificate and hostname unless custom VerifyConnection/VerifyPeerCertificate checks replace validation.", "components": ["tls"], "sources": ["tls:se2152a9c28fc"], "status": "REASONED"},
-    "client-ca": {"text": "Use SystemCertPool plus a checked AppendCertsFromPEM result and RootCAs, or override CA locations with SSL_CERT_FILE/SSL_CERT_DIR.", "components": ["tls", "x509"], "sources": ["tls:se2152a9c28fc", "x509:se65b937f9e1e"], "status": "REASONED"},
-    "platform-ca": {"text": "Go 1.27 certificate-file/directory overrides bypass macOS/Windows platform verification unless GODEBUG=x509sslcertoverrideplatform=0 is also set.", "components": ["x509"], "sources": ["x509:se65b937f9e1e"], "status": "REASONED"},
+    "client-ca": {"text": "Use SystemCertPool plus a checked AppendCertsFromPEM result and RootCAs, or override CA locations with SSL_CERT_FILE/SSL_CERT_DIR.", "components": ["tls", "x509"], "sources": ["tls:se2152a9c28fc", "x509:s1ea9cf450edd"], "status": "REASONED"},
+    "platform-ca": {"text": "Go 1.27 certificate-file/directory overrides bypass macOS/Windows platform verification unless GODEBUG=x509sslcertoverrideplatform=0 is also set.", "components": ["x509"], "sources": ["x509:s1ea9cf450edd"], "status": "REASONED"},
     "pprof": {"text": "Importing pprof registers /debug/pprof/ on DefaultServeMux; profiles, traces, cmdline and forced GC can disclose data or exhaust resources.", "components": ["pprof"], "sources": ["pprof:s0246034dddd1"], "status": "REASONED"},
     "expvar": {"text": "Importing expvar registers /debug/vars with cmdline and memstats on DefaultServeMux.", "components": ["expvar"], "sources": ["expvar:se49529035a0c"], "status": "REASONED"},
     "diag-bind": {"text": "Imports do not start listeners; nil handlers serve DefaultServeMux. Guide advice: give the app its own mux and diagnostics a separate 127.0.0.1:6060 mux, never public proxy routing.", "components": ["http", "pprof", "expvar"], "sources": ["http:s75405f80decc", "pprof:s0246034dddd1", "expvar:se49529035a0c"], "status": "REASONED"},
-    "body-limit": {"text": "Wrap the body with MaxBytesReader before decoding; the example 1 MiB policy requires explicit MaxBytesError handling to return 413.", "components": ["headers"], "sources": ["headers:sa4a9473fc6f8"], "status": "REASONED"},
+    "body-limit": {"text": "Wrap the body with MaxBytesReader before decoding; the example 1 MiB policy requires explicit MaxBytesError handling to return 413.", "components": ["headers"], "sources": ["headers:sb03097511d59"], "status": "REASONED"},
     "header-size": {"text": "MaxHeaderBytes defaults to 1 MiB for request line and headers, independently of body limits.", "components": ["http"], "sources": ["http:s75405f80decc"], "status": "REASONED"},
-    "header-count": {"text": "Go 1.27 adds MaxHeaderValueCount with default 500; this is separate from body limits.", "components": ["headers"], "sources": ["headers:sa4a9473fc6f8"], "status": "REASONED"},
+    "header-count": {"text": "Go 1.27 adds MaxHeaderValueCount with default 500; this is separate from body limits.", "components": ["headers"], "sources": ["headers:sb03097511d59"], "status": "REASONED"},
     "read-timeout": {"text": "ReadTimeout bounds the whole request including body; example 30 seconds, zero or negative disables it.", "components": ["http"], "sources": ["http:s6ab9e32b7795"], "status": "REASONED"},
     "write-timeout": {"text": "WriteTimeout bounds writing; example 60 seconds, zero or negative disables it.", "components": ["http"], "sources": ["http:s6ab9e32b7795"], "status": "REASONED"},
     "header-timeout": {"text": "ReadHeaderTimeout bounds headers; example 10 seconds, zero falls back to ReadTimeout and negative disables it.", "components": ["http"], "sources": ["http:s6ab9e32b7795"], "status": "REASONED"},
@@ -621,7 +663,11 @@ Claims (full source mapping in the JSON block below):
     "verify-diag-local": {"text": "A local 6060/debug/pprof/ response of 200 establishes local availability only.", "components": ["pprof"], "sources": ["pprof:s0246034dddd1"], "status": "REASONED", "verify": [1]},
     "verify-diag-route": {"text": "The public application /debug/pprof/ route should return 404, never 200.", "components": ["http", "pprof"], "sources": ["http:s75405f80decc", "pprof:s0246034dddd1"], "status": "REASONED", "verify": [1]},
     "verify-diag-external": {"text": "From outside the server network, the actual public IP on 6060 must be unreachable; the guide expects refusal or timeout, never 200.", "components": ["http", "pprof"], "sources": ["http:s75405f80decc", "pprof:s0246034dddd1"], "status": "REASONED", "verify": [2]},
-    "request-host": {"text": "Go 1.27.0 Request.Host is supplied by the client; a fixed canonical hostname plus an origin-form path prevents forged Host or crafted request targets from selecting the redirect destination.", "components": ["request"], "sources": ["request:sfdeabbeca746"], "status": "REASONED"}
+    "request-host": {"text": "Go 1.27.4 Request.Host is supplied by the client; a fixed canonical hostname plus an origin-form path prevents forged Host or crafted request targets from selecting the redirect destination.", "components": ["request"], "sources": ["request:sb13f23279d3d"], "status": "REASONED"},
+    "tls-pq-defaults": {"text": "At go1.27.4, crypto/tls enables X25519MLKEM768, SecP256r1MLKEM768, and SecP384r1MLKEM1024 by default for TLS 1.3 ahead of X25519, CurveP256, CurveP384, and CurveP521 when Config.CurvePreferences is empty.", "components": ["go-tls"], "sources": ["go-tls:s55eb719f96c5", "go-tls:s54bd1b71a122", "go-tls:s4518c479eb2c", "go-tls:scf3fc4e0eef7"], "status": "REASONED"},
+    "tls-pq-curves-override": {"text": "A non-empty Config.CurvePreferences list replaces default group selection. Hybrid groups omitted from that list are unavailable. Inspect ConnectionState.CurveID to confirm the negotiated group. Leave CurvePreferences empty unless you need to restrict groups.", "components": ["go-tls"], "sources": ["go-tls:s98ae01cf746b", "go-tls:s4518c479eb2c", "go-tls:scf3fc4e0eef7"], "status": "REASONED"},
+    "tls-pq-godebug": {"text": "GODEBUG tlsmlkem=0 restores the pre-Go 1.24 default key exchanges (removing all three ML-KEM hybrids from the default list) and tlssecpmlkem=0 restores the pre-Go 1.26 default key exchanges (removing SecP256r1MLKEM768 and SecP384r1MLKEM1024 from it). Guide advice: keep both at their defaults to retain the hybrid groups.", "components": ["go-tls"], "sources": ["go-tls:s55eb719f96c5", "go-tls:s4518c479eb2c", "go-tls:s10ddf416790f"], "status": "REASONED"},
+    "go-patch-releases": {"text": "Go release history records crypto/tls and net/http security fixes in go1.27.2, crypto/x509 security fixes in go1.27.3, and net/http and toolchain security fixes in go1.27.4. Guide advice: run the newest patch release and check advisories for your exact version, as newest is not the same as safe.", "components": ["go-releases"], "sources": ["go-releases:sb0a0ff88156d"], "status": "REASONED"}
   }
 }
 ````
