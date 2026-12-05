@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Disclosure | SecureConfig.ai</title>
-<meta name="description" content="What the project claims, the limit of each claim, and the evidence for both, from how the guides are sourced to what the site loads.">
+<meta name="description" content="What the project claims and the evidence for those claims, from how the guides are sourced to what the site loads.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="SecureConfig.ai">
 <meta property="og:url" content="https://secureconfig.ai/disclosure/">
 <meta property="og:title" content="Disclosure | SecureConfig.ai">
-<meta property="og:description" content="What the project claims, the limit of each claim, and the evidence for both, from how the guides are sourced to what the site loads.">
+<meta property="og:description" content="What the project claims and the evidence for those claims, from how the guides are sourced to what the site loads.">
 <meta property="og:image" content="https://secureconfig.ai/images/secureconfig-card.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
@@ -17,7 +17,7 @@
 <meta property="og:image:alt" content="SecureConfig.ai: The secure option at every decision. TLS, identity, MFA, secrets, network.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Disclosure | SecureConfig.ai">
-<meta name="twitter:description" content="What the project claims, the limit of each claim, and the evidence for both, from how the guides are sourced to what the site loads.">
+<meta name="twitter:description" content="What the project claims and the evidence for those claims, from how the guides are sourced to what the site loads.">
 <meta name="twitter:image" content="https://secureconfig.ai/images/secureconfig-card.png">
 <meta name="twitter:image:alt" content="SecureConfig.ai: The secure option at every decision. TLS, identity, MFA, secrets, network.">
 <link rel="icon" href="/assets/baseline/logos/secureconfig-favicon.svg" type="image/svg+xml">
@@ -36,7 +36,7 @@
 <div class="wrap"><div class="doc"><p class="lbl first">Disclosure</p>
 <h1>Disclosure</h1>
 <nav class="rail" aria-label="On this page"><img class="rail-logo" src="/assets/baseline/logos/secureconfig.svg" alt="A terminal window with a padlock and a small shield"><p class="lbl">On this page</p><ol><li><a href="#d-1">How the guides are sourced</a></li><li><a href="#d-2">What a Verify step rests on</a></li><li><a href="#d-3">The verification checklist</a></li><li><a href="#d-4">Versions and dates</a></li><li><a href="#d-5">Scope</a></li><li><a href="#d-6">What the site loads</a></li><li><a href="#d-7">What ships as code</a></li><li><a href="#d-8">Automated checks</a></li><li><a href="#d-9">Licence</a></li></ol></nav>
-<p class="meta">This page sets out what the project claims, the limit of each claim, and the evidence for both. Each entry covers 1 thing the project does: the claim and its limitation stand side by side, each pointing to the evidence.</p>
+<p class="meta">Each entry describes what the project claims and links to the evidence. Some entries also note a limit.</p>
 <p class="lbl sec">Entry 1</p>
 <h2 id="d-1">How the guides are sourced</h2>
 <p><strong>Claim:</strong> The contribution rules require every configuration line, flag, or variable name in a guide to come from the vendor's documentation, with that page linked in the guide's dated Sources section. Where a tool has no native control, the guide says so and gives a fronting-layer pattern instead of inventing an option.</p>
@@ -50,7 +50,6 @@
 <p class="lbl sec">Entry 3</p>
 <h2 id="d-3">The verification checklist</h2>
 <p><strong>Claim:</strong> The checklist sets out 12 checks to run before reporting completion, with each result recorded as pass, fail, untested, or not applicable, and a control reported as verified only for the checks that passed.</p>
-<p><strong>Limitation:</strong> Every item is REASONED and records that it was not run against a deployment. Items 1 to 4 record local syntax checks and stub runs only, and item 8 names tools without a command or a pass threshold.</p>
 <p><strong>Evidence:</strong> <a href="/checklist/">The checklist</a> <a href="https://github.com/jposluns/secureconfig/blob/main/README.sources.md" target="_blank" rel="noopener noreferrer">Its sources<span class="vh"> (opens in a new tab)</span></a></p>
 <p class="lbl sec">Entry 4</p>
 <h2 id="d-4">Versions and dates</h2>
@@ -64,7 +63,7 @@
 <p><strong>Evidence:</strong> <a href="https://github.com/jposluns/secureconfig/blob/main/README.md#scope-and-currency" target="_blank" rel="noopener noreferrer">Scope and currency<span class="vh"> (opens in a new tab)</span></a> <a href="https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md#scope" target="_blank" rel="noopener noreferrer">Contribution scope<span class="vh"> (opens in a new tab)</span></a></p>
 <p class="lbl sec">Entry 6</p>
 <h2 id="d-6">What the site loads</h2>
-<p><strong>Claim:</strong> These pages load only files from this site: 3 stylesheets, the template's fonts, logos and marks, and 3 scripts: 1 reveals the copy buttons on 3 pages, 1 marks the section the reader is on in the contents list on 2 pages, and 1, on every page, shows the light and dark switch and applies the reader's choice. That script keeps the choice in the browser's local storage under the name scheme, only once the reader presses the switch, and sends nothing. The pages' own code sets no cookies, and the site's gates refuse inline script, inline style, and event-handler attributes in its pages.</p>
+<p><strong>Claim:</strong> These pages load only files from this site: 3 stylesheets, the template's fonts, logos and marks, and 3 scripts: 1 reveals the copy buttons on 4 pages, 1 marks the section the reader is on in the contents list on 2 pages, and 1, on every page, shows the light and dark switch and applies the reader's choice. That script keeps the choice in the browser's local storage under the name scheme, only once the reader presses the switch, and sends nothing. The pages' own code sets no cookies, and the site's gates refuse inline script, inline style, and event-handler attributes in its pages.</p>
 <p><strong>Limitation:</strong> Cloudflare, which serves the site, can add its own scripts. The site's Content-Security-Policy allows Cloudflare's script and analytics hosts and inline scripts for its JavaScript Detections, by the owner's decision of 3 November 2026.</p>
 <p><strong>Evidence:</strong> <a href="https://github.com/jposluns/secureconfig/blob/main/site/_headers" target="_blank" rel="noopener noreferrer">The headers file<span class="vh"> (opens in a new tab)</span></a> <a href="https://github.com/jposluns/secureconfig/blob/main/tools/check_csp_hashes.py" target="_blank" rel="noopener noreferrer">The page gate<span class="vh"> (opens in a new tab)</span></a></p>
 <p class="lbl sec">Entry 7</p>

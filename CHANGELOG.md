@@ -26,6 +26,8 @@ drops is not archived; it stays in git history and pull request bodies.
 ## 2026-12-05
 
 - The README, Install and For AI pages give the jposluns/plugins catalogue as the default install route (#1589)
+- Updated `tunnels.md` (#1590)
+- The Checklist and For AI pages are reorganized, and the Checklist adds copy buttons (#1588)
 - The site uses version 1.17.0 of its shared template (#1585)
 - Updated `haproxy.md` for HAProxy 3.5.0 (#1579)
 - tailscale.md updates its post-quantum check of WireGuard handshakes for Tailscale v1.106.3 (#1583)

@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against frps source v0.72.0, frpc source v0.72.0, frp compare diff v0.71.0...v0.72.0, frp TLS default minimum v0.50.0, go-oidc source v3.21.0, wireguard-tools manual v1.0.20260223, Linux source v6.8, and iproute2 manuals v6.12.0; 2 further sources are pinned to a commit and 5 carry no recorded version. Metadata reviewed 2026-11-05; documentation checked September 2026. The guide records 38 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against frps source v0.72.0, frpc source v0.72.0, frp compare diff v0.71.0...v0.72.0, frp TLS default minimum v0.50.0, go-oidc source v3.21.0, wireguard-tools manual and source v1.0.20260223, Linux source v6.8, and iproute2 manuals v6.12.0; 2 further sources are pinned to a commit and 5 carry no recorded version. Metadata reviewed 2026-11-05; documentation checked September 2026. The guide records 39 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -90,7 +90,7 @@ To publish such an app, do not widen `GatewayPorts`. Leave it `no` so the forwar
 
 ## Verify
 
-REASONED: following block; the cited frp authentication, WireGuard quickstart/Cryptokey Routing, Ubuntu Noble ufw source, nftables and OpenSSH documentation defines the checks below. The authoring environment cannot provision paired tunnel hosts or privileged network/firewall control; the guide records no live run. The checks span hosts and frpc runs in the foreground, so each step is its own block with its own exit status: paste each whole on the host it names. Each block exits 0 when it leaves its output for you to judge against its comments, and 3 when a command whose failure it can recognize fails; the paragraph before each block says which. The frp block also refuses with status 2 when frpc is not installed, and the two listener inventories refuse with status 2 when `ss` is not installed, which in the WireGuard and firewall block holds only while no other read failed. The frp block records 3 when sed cannot generate a changed config from `frpc.toml`, and otherwise exits 0, leaving the frpc logs for you to judge. No earlier run of these blocks is recorded; their current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs of each block's passing and failing cases, made before #1580 added `env WG_HIDE_KEYS=always WG_COLOR_MODE=never` to the WireGuard read, with `ss` passing, failing and missing, under an inherited `readonly`, `declare -i` and `set -e`. Run this first block on the frp client, from the directory holding `frpc.toml`.
+REASONED: following block; the cited frp authentication, WireGuard quickstart/Cryptokey Routing, Ubuntu Noble ufw source, nftables and OpenSSH documentation defines the checks below. The authoring environment cannot provision paired tunnel hosts or privileged network/firewall control; the guide records no live run. The checks span hosts and frpc runs in the foreground, so each step is its own block with its own exit status: paste each whole on the host it names. Each block other than the preshared-key check exits 0 when it leaves its output for you to judge against its comments, and 3 when a command whose failure it can recognize fails; the paragraph before each block says which. The frp block also refuses with status 2 when frpc is not installed, and the two listener inventories refuse with status 2 when `ss` is not installed, which in the WireGuard and firewall block holds only while no other read failed. The frp block records 3 when sed cannot generate a changed config from `frpc.toml`, and otherwise exits 0, leaving the frpc logs for you to judge. The preshared-key check records its provenance below. No earlier run of the other blocks is recorded. Their current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs of each block's passing and failing cases, made before #1580 added `env WG_HIDE_KEYS=always WG_COLOR_MODE=never` to the WireGuard read, with `ss` passing, failing and missing, under an inherited `readonly`, `declare -i` and `set -e`. Run this first block on the frp client, from the directory holding `frpc.toml`.
 
 ```bash
 (                              # a subshell, so the exits below end only this step
@@ -158,6 +158,125 @@ REASONED: following block; the WireGuard, UDP listener and firewall reads follow
   case "$?" in 0) ;; *) echo "sudo nft list ruleset failed; inconclusive"; set -- 3 ;; esac
   echo "block exit $1; the WireGuard, UDP listener and firewall output above is not classified, so judge it against the comments yourself"
   exit "$1"
+)
+```
+
+REASONED: following block; the pinned wg(8) and show.c explain how the check distinguishes reported preshared-key presence from absence. Bash syntax and ShellCheck 0.11.0 passed. This form was exercised with a stub `wg` under `GNU bash, version 5.3.9(1)-release (x86_64-pc-linux-gnu)`. The awk version banners were `GNU Awk 5.3.2, API 4.0, PMA Avon 8-g1, (GNU MPFR 4.2.2, GNU MP 6.3.0)`, `mawk 1.3.4 20260129` and `BusyBox v1.37.0 (Ubuntu 1:1.37.0-7ubuntu1) multi-call binary.` Each returned 0 for masked rows, 1 for a well-formed peer missing its row, 2 for refusals and 3 for malformed framing or failed reads. No key text appeared in the block's output. The check needs only one local interface with configured peers, not a peer pair or a handshake, but the authoring environment has no privileged network control to create such an interface, so the check has no live result. Paste the whole block in a fresh Bash shell on each tunnel endpoint. If Linux requires elevated privileges, start an authorized root shell in the interface's network namespace first. Substitute your local interface name, such as `wg0`, inside the single quotes. A well-formed peer record with no preshared-key row gives exit 1. Exit 0 means every peer on the named interface reported a masked row, as expected in the fixed configuration. Refused input or a missing tool gives exit 2. The filter recognizes the interface and peer row types that the pinned show.c prints, checks the shape of their values, and requires each row to appear at most once per section in printer order. An unknown, duplicated or misplaced row makes its section unclassifiable. A failed read, zero peers or output that cannot be classified gives exit 3. A malformed interface section, a repeated peer key, a second interface section, an invalid blank-line boundary or an unterminated final row gives exit 3. On a successful, correctly delimited read of the named interface, a clearly missing row takes precedence over ambiguous rows in another peer's record. The check reports fixed messages and writes no files. The raw selector and showconf can emit key values. The [WireGuard protocol page](https://www.wireguard.com/protocol/) specifies an all-zero value when the preshared key is unused. A masked row establishes reported presence only. How an explicitly all-zero key is rendered remains unverified. Confirm matching nonzero keys and their provisioning for both endpoints using [WireGuard step 4](wireguard.md#4-a-preshared-key-on-every-peer-for-post-quantum-resistance).
+
+```bash
+(
+  set +e +x
+  set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_WIREGUARD_INTERFACE'
+  [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line"; exit 2; }
+  shift
+  [ "$#" -eq 1 ] || { echo "supply exactly one interface name"; exit 2; }
+  case "$1" in
+    *REPLACE_WITH_*|"") echo "substitute the local interface name"; exit 2 ;;
+  esac
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in
+    a) ;;
+    n) echo "non-ASCII interface refused (punycode, xn--, is for hostnames)"; exit 2 ;;
+    *) echo "could not check the interface name in the C locale"; exit 2 ;;
+  esac
+  if [[ $1 == all || $1 == interfaces || $1 == help || $1 == -* ]] ||
+     ! [[ $1 =~ ^([ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.=+]|[-])+$ ]]; then
+    echo "use one literal WireGuard interface name"; exit 2
+  fi
+  command -v env >/dev/null || { echo "required tool missing: env"; exit 2; }
+  command -v wg >/dev/null || { echo "required tool missing: wg"; exit 2; }
+  command -v awk >/dev/null || { echo "required tool missing: awk"; exit 2; }
+
+  # $0 in the filter is an awk record. Rows follow show.c pretty_print, each once, in its order.
+  # shellcheck disable=SC2016
+  (
+    command env LC_ALL=C WG_HIDE_KEYS=always WG_COLOR_MODE=never wg show "$1" &&
+      printf '%s\n' WG_VERIFY_END
+  ) 2>/dev/null |
+    command env LC_ALL=C awk -v "iface=$1" '
+    function finish_peer() {
+      if (!peer) return
+      if (odd_peer || !allowed) odd = 1
+      else if (!hidden) missing = 1
+      peer = 0
+    }
+    function row(r) {
+      if (gap || r <= rank) return 0
+      rank = r
+      return 1
+    }
+    BEGIN {
+      d = "[[:digit:]]+"
+      dot = "[.]"
+      v4 = d dot d dot d dot d
+      v6 = "[[:digit:]abcdef.]*:[[:digit:]abcdef:.]*"
+      net = "(" v4 "|" v6 ")/" d
+      t = d " (year|day|hour|minute|second)s?"
+      t = t "(, " t ")*"
+      b = "(" d " B|" d "[.][[:digit:]][[:digit:]] (KiB|MiB|GiB|TiB))"
+      lb = "[[]"
+      rb = "]"
+      scope = "([[:alnum:]_.=+]|[-])+"
+      ep = "^  endpoint: (" v4 "|" lb v6 "(%" scope ")?" rb "):" d "$"
+      al = "^  allowed ips: ([(]none[)]|" net "(, " net ")*)$"
+      hs = "^  latest handshake: (Now|[(]System clock wound backward; connection problems may ensue[.][)]|" t " ago)$"
+      tr = "^  transfer: " b " received, " b " sent$"
+      ka = "^  persistent keepalive: every " t "$"
+    }
+    NR == 1 { if ($0 != "interface: " iface) bad_read = 1; next }
+    end_seen { bad_read = 1; next }
+    $0 == "WG_VERIFY_END" { end_seen = 1; next }
+    /^interface:/ { bad_read = 1; next }
+    /^$/ { if (gap) bad_read = 1; gap = 1; next }
+    /^peer:/ {
+      if (!gap) bad_read = 1
+      finish_peer()
+      gap = 0
+      rank = 1
+      hidden = allowed = odd_peer = 0
+      seen_peer = 1
+      if ($0 !~ "^peer: [ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/]+=$" || length($0) != 50) odd = 1
+      else if (keys[$0]++) bad_read = 1
+      else { peer = 1; peers++ }
+      next
+    }
+    gap { bad_read = 1; next }
+    !seen_peer {
+      r = 0
+      if ($0 ~ "^  public key: [ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/]+=$" && length($0) == 58) r = 1
+      else if ($0 == "  private key: (hidden)") r = 2
+      else if ($0 ~ "^  listening port: [123456789][[:digit:]]*$") r = 3
+      else if ($0 ~ "^  fwmark: 0x[123456789abcdef][[:digit:]abcdef]*$") r = 4
+      if (!r || !row(r)) bad_read = 1
+      next
+    }
+    !peer { odd = 1; next }
+    {
+      r = 0
+      if ($0 == "  preshared key: (hidden)") r = 2
+      else if ($0 ~ ep) r = 3
+      else if ($0 ~ al) r = 4
+      else if ($0 ~ hs) r = 5
+      else if ($0 ~ tr) r = 6
+      else if ($0 ~ ka) r = 7
+      if (!r || !row(r)) odd_peer = 1
+      else if (r == 2) hidden = 1
+      else if (r == 4) allowed = 1
+    }
+    END {
+      finish_peer()
+      if (bad_read || gap || !end_seen || !peers) exit 3
+      if (missing) exit (odd ? 11 : 10)
+      if (odd) exit 3
+    }
+  ' 2>/dev/null
+  set -- "${PIPESTATUS[@]}"
+  [ "$1" -eq 0 ] || { echo "could not read WireGuard state; inconclusive"; exit 3; }
+  case "$2" in
+    0) echo "pass: every peer reports a masked preshared-key entry"; exit 0 ;;
+    10) echo "finding: a peer reports no preshared key"; exit 1 ;;
+    11) echo "finding: a peer reports no preshared key; some output could not be classified"; exit 1 ;;
+    *) echo "no peers or unrecognized WireGuard output; inconclusive"; exit 3 ;;
+  esac
 )
 ```
 
@@ -251,7 +370,9 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - WireGuard quickstart (`wg genkey`, `wg pubkey`, `wg set`, silent-protocol behavior): https://www.wireguard.com/quickstart/
 - WireGuard Cryptokey Routing (`AllowedIPs` on send and receive): https://www.wireguard.com/
 - WireGuard protocol page: Curve25519 under "Primitives", and the optional preshared key, an all-zero value when not in use, under "Key Exchange and Data Packets": https://www.wireguard.com/protocol/
-- wg(8) manual, `set` with an optional `preshared-key` (lines 71 to 73), and `WG_COLOR_MODE` and `WG_HIDE_KEYS`: pretty-printed `show` masks private and preshared keys unless `WG_HIDE_KEYS` is `never` (lines 237 to 241) (pinned tag v1.0.20260223, checked December 2026): https://git.zx2c4.com/wireguard-tools/plain/src/man/wg.8?h=v1.0.20260223
+- wg(8) manual: pretty `show` and raw selectors (lines 39 to 52), `showconf` (54 to 56), optional preshared keys and removal (63 to 73), `PresharedKey` (153 to 156), and colour and key masking (237 to 241) (pinned tag v1.0.20260223, checked December 2026): https://git.zx2c4.com/wireguard-tools/plain/src/man/wg.8?h=v1.0.20260223
+- wireguard-tools `show.c`: masking and `(none)` (lines 78 to 92), pretty interface and peer rows (208 to 250), raw preshared-key rows (356 to 362), and named-interface reads (437 to 452) (pinned tag v1.0.20260223, checked December 2026): https://git.zx2c4.com/wireguard-tools/plain/src/show.c?h=v1.0.20260223
+- wireguard-tools `showconf.c`: private and preshared key values in configuration output (lines 45 to 56) (pinned tag v1.0.20260223, checked December 2026): https://git.zx2c4.com/wireguard-tools/plain/src/showconf.c?h=v1.0.20260223
 - frp TLS (`transport.tls.enable` default from v0.50.0, `transport.tls.force`, cert/key/CA roles) (rolling documentation, checked November 2026): https://gofrp.org/en/docs/features/common/network/network-tls/
 - nftables manual (forward/input hooks, verdicts, and rule counters): https://netfilter.org/projects/nftables/manpage.html
 - frps `bindAddr` default `0.0.0.0` and `bindPort` default `7000`, and an empty `proxyBindAddr` takes `bindAddr` (pinned tag v0.72.0, checked November 2026): https://github.com/fatedier/frp/blob/v0.72.0/pkg/config/v1/server.go#L112-L116
@@ -307,7 +428,7 @@ Components (recorded basis):
 - frp: frp documentation (unknown)
 - go-oidc: go-oidc source (v3.21.0)
 - wg: WireGuard (unknown)
-- wg-tools: wireguard-tools manual (v1.0.20260223)
+- wg-tools: wireguard-tools manual and source (v1.0.20260223)
 - ssh: OpenSSH (unknown)
 - autossh-source: autossh source (90a8c2f0129f6fe19ec26c7d0fdbab4bb468f476)
 - nft: nftables (unknown)
@@ -353,6 +474,7 @@ Claims (full source mapping in the JSON block below):
 - verify-token (REASONED; frp, frps): Guide advice: correct token must log login success; changed and empty tokens must fail authentication, not configuration, DNS, TLS or transport. Guide advice: stop each foreground client.
 - verify-wg (REASONED; wg, wg-tools, iproute2-docs, linux-source): wg show needs privilege; inspect handshake and listen-port, then ip link UP because configuration alone does not prove a running interface.
 - verify-firewall (REASONED; wg, nft, ufw-docs, iproute2-docs, linux-source, ufw-source): Inspect all UDP listeners and active default-deny/reject IPv4/IPv6 firewall policy; ufw status verbose shows ufw-managed rules and defaults but omits rules from ufw's rules files. Check IPV6 in /etc/default/ufw. The pinned manual describes ufw show raw as displaying filter, nat, mangle and raw tables using iptables and ip6tables; the pinned backend raw branch lists IPv4 filter, nat, mangle and raw tables and IPv6 filter, mangle and raw tables. Confirm nothing admits unauthorized external traffic to the tunneled service beyond the intended tunnel or proxy path, for both IPv4 and IPv6. This guide's reasoning is that ufw's view does not replace native nftables inspection.
+- verify-wg-psk (REASONED; wg, wg-tools): The WireGuard protocol uses an all-zero value when the preshared key is unused. With wireguard-tools v1.0.20260223, a well-formed peer record with no preshared-key row is reported as missing a preshared key. A pass means all peers report masked rows. The check leaves all-zero display, key matching and provisioning unverified.
 - verify-route (REASONED; wg, nft): An allowed ping must traverse WireGuard, not a local route; forbidden-destination loss alone does not identify the firewall cause.
 - verify-counter (REASONED; wg, nft): Read the server's full-match drop counter before/after the peer's routed forbidden ping; increases aid attribution only on an otherwise-idle peer.
 - verify-ssh (REASONED; ssh, iproute2-docs): On the SSH server, ss must show forwarded 8080 only on loopback with GatewayPorts no.
@@ -362,7 +484,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-05",
   "documentation_checked": "2026-09",
-  "body_sha256": "006f28879905254f7156ee663522deb8149496942d9dbdec8542ddb705c03a7d",
+  "body_sha256": "d1b97cd250ab177cf503e30f6059460243e983c6e1daa8a9ceee264cfb50f303",
   "components": {
     "frps": {
       "name": "frps source",
@@ -439,10 +561,12 @@ Claims (full source mapping in the JSON block below):
       }
     },
     "wg-tools": {
-      "name": "wireguard-tools manual",
+      "name": "wireguard-tools manual and source",
       "basis": "v1.0.20260223",
       "sources": {
-        "s10ebc2b36fba": "https://git.zx2c4.com/wireguard-tools/plain/src/man/wg.8?h=v1.0.20260223"
+        "s10ebc2b36fba": "https://git.zx2c4.com/wireguard-tools/plain/src/man/wg.8?h=v1.0.20260223",
+        "s063e5416f564": "https://git.zx2c4.com/wireguard-tools/plain/src/show.c?h=v1.0.20260223",
+        "s0fd8cf9f08cf": "https://git.zx2c4.com/wireguard-tools/plain/src/showconf.c?h=v1.0.20260223"
       }
     },
     "ssh": {
@@ -542,9 +666,10 @@ Claims (full source mapping in the JSON block below):
     "verify-token": {"text": "Guide advice: correct token must log login success; changed and empty tokens must fail authentication, not configuration, DNS, TLS or transport. Guide advice: stop each foreground client.", "components": ["frp", "frps"], "sources": ["frp:s7479bbde986d", "frps:sabb455b48565", "frps:sb112ed616c95", "frps:sf34ab9020639"], "status": "REASONED", "verify": [1]},
     "verify-wg": {"text": "wg show needs privilege; inspect handshake and listen-port, then ip link UP because configuration alone does not prove a running interface.", "components": ["wg", "wg-tools", "iproute2-docs", "linux-source"], "sources": ["wg:sd41c4b487466", "wg-tools:s10ebc2b36fba", "iproute2-docs:s8aa0d96d25e7", "linux-source:sc7cb2448145d", "linux-source:sdfc1a2d0c3cc"], "status": "REASONED", "verify": [2]},
     "verify-firewall": {"text": "Inspect all UDP listeners and active default-deny/reject IPv4/IPv6 firewall policy; ufw status verbose shows ufw-managed rules and defaults but omits rules from ufw's rules files. Check IPV6 in /etc/default/ufw. The pinned manual describes ufw show raw as displaying filter, nat, mangle and raw tables using iptables and ip6tables; the pinned backend raw branch lists IPv4 filter, nat, mangle and raw tables and IPv6 filter, mangle and raw tables. Confirm nothing admits unauthorized external traffic to the tunneled service beyond the intended tunnel or proxy path, for both IPv4 and IPv6. This guide's reasoning is that ufw's view does not replace native nftables inspection.", "components": ["wg", "nft", "ufw-docs", "iproute2-docs", "linux-source", "ufw-source"], "sources": ["wg:sd41c4b487466", "nft:s0defde7f202b", "ufw-docs:scff3a017f30b", "iproute2-docs:s5d50117b1a36", "linux-source:scd9d50cf72b7", "linux-source:sb02ea8702b2a", "ufw-source:sa61919e3296d", "ufw-source:sf5e201b3987a", "ufw-source:s0b0f73700e57", "ufw-source:s6161b0ad44f0", "ufw-source:s4470c8632bc7", "ufw-source:s1fe29ea7aa5f", "ufw-source:s0dacc2148041"], "status": "REASONED", "verify": [2]},
-    "verify-route": {"text": "An allowed ping must traverse WireGuard, not a local route; forbidden-destination loss alone does not identify the firewall cause.", "components": ["wg", "nft"], "sources": ["wg:sf75d6938d30e", "nft:s0defde7f202b"], "status": "REASONED", "verify": [3]},
-    "verify-counter": {"text": "Read the server's full-match drop counter before/after the peer's routed forbidden ping; increases aid attribution only on an otherwise-idle peer.", "components": ["wg", "nft"], "sources": ["wg:sf75d6938d30e", "nft:s0defde7f202b"], "status": "REASONED", "verify": [4, 5, 6]},
-    "verify-ssh": {"text": "On the SSH server, ss must show forwarded 8080 only on loopback with GatewayPorts no.", "components": ["ssh", "iproute2-docs"], "sources": ["ssh:s0fdb398555df", "ssh:s1f80cf6ae7f5", "iproute2-docs:s5d50117b1a36"], "status": "REASONED", "verify": [7]}
+    "verify-wg-psk": {"text": "The WireGuard protocol uses an all-zero value when the preshared key is unused. With wireguard-tools v1.0.20260223, a well-formed peer record with no preshared-key row is reported as missing a preshared key. A pass means all peers report masked rows. The check leaves all-zero display, key matching and provisioning unverified.", "components": ["wg", "wg-tools"], "sources": ["wg:s421e40653af4", "wg-tools:s10ebc2b36fba", "wg-tools:s063e5416f564", "wg-tools:s0fd8cf9f08cf"], "status": "REASONED", "verify": [3]},
+    "verify-route": {"text": "An allowed ping must traverse WireGuard, not a local route; forbidden-destination loss alone does not identify the firewall cause.", "components": ["wg", "nft"], "sources": ["wg:sf75d6938d30e", "nft:s0defde7f202b"], "status": "REASONED", "verify": [4]},
+    "verify-counter": {"text": "Read the server's full-match drop counter before/after the peer's routed forbidden ping; increases aid attribution only on an otherwise-idle peer.", "components": ["wg", "nft"], "sources": ["wg:sf75d6938d30e", "nft:s0defde7f202b"], "status": "REASONED", "verify": [5, 6, 7]},
+    "verify-ssh": {"text": "On the SSH server, ss must show forwarded 8080 only on loopback with GatewayPorts no.", "components": ["ssh", "iproute2-docs"], "sources": ["ssh:s0fdb398555df", "ssh:s1f80cf6ae7f5", "iproute2-docs:s5d50117b1a36"], "status": "REASONED", "verify": [8]}
   }
 }
 ````
