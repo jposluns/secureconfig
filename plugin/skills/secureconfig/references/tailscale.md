@@ -129,7 +129,31 @@ REASONED: preceding block; direct-backend isolation and the allowed tailnet path
 
 REASONED: preceding block; Serve status, allowed access, policy assertions and public Serve/Funnel reachability, per the guide's cited Tailscale serve, Tailscale policy-file tests and Tailscale funnel. No tailnet, policy submission access or allowed/excluded devices are available. bash -n and ShellCheck 0.11.0 exited 0 without diagnostics on an earlier form of the block, two top-level commands whose status was curl's. Its current form, which prints the Serve configuration and only the request's HTTP status, discarding the response headers since they can carry a session cookie, and exits 3 when either command fails and 0 otherwise, passes the repository's shell-block gate (bash -n and ShellCheck 0.11.0); no stub run of it is recorded here. No live status, policy evaluation or request was observed. Exposed allow-all admits excluded identities; fixed policy accepts the intended identity and denies the excluded one, with failing assertions rejecting the policy file. Public Serve should remain unreachable; public Funnel remains reachable and therefore needs application login. An allowed device connects under both the default allow-all policy and a correctly scoped one, so a request that works here does not prove the section-1 restriction took hold. Assert it in the tailnet policy file's `tests` (an `accept` from the intended identity to this host and port, and a `deny` from an excluded tailnet identity); Tailscale rejects a policy file whose `tests` fail. From a non-tailnet network the serve URL is unreachable while a funnel URL is reachable, so a funneled app must gate every request with its own login.
 
-REASONED: On v1.106.3, `Received handshake response` records the response mode before session keys are derived. No tailnet of v1.106.3 peers is available, so no handshake was observed, and this item names no command. Classify a peer as fixed for a confirmed hybrid session or exposed for a confirmed classical session only when evidence identifies the mode of the installed session keypair. With only the response log, record unverified. Record only the classification.
+REASONED: following block; per-peer handshake mode from the initiating node's verbose wireguard-go log, per the guide's cited Tailscale wireguard-go a8c4fbf26d6c receive and noise-protocol source. No tailnet of v1.106.3 peers is available, so no handshake was observed, and the guide cites no source for how tailscaled v1.106.3 records wireguard-go verbose lines; a log without them leaves every peer unverified. The fork rejects a response whose mode disagrees with the handshake it sent, logs `Received handshake response`, then derives the session keypair, taking its mode from that handshake, and logs `Failed to derive keypair` if derivation fails. A peer whose latest response line ends `(hybrid)` or `(hybrid, retry)` with no later failure line is fixed (exit 0); one whose latest response line has no suffix and no later failure line is exposed (exit 1); a later failure, an unrecognized suffix or a log with no response line is unverified (exit 3). It classifies only peers this node initiated to, so run it on the other node too. The block is covered by the repository's shell-block gate (bash -n and ShellCheck 0.11.0); no stub run of it is recorded here. These log lines name each peer by an abbreviation of its public key, so the block prints only counts; record only the classification.
+
+```bash
+(                                                   # a subshell, so the exits below end only the subshell, not your shell
+  set -- 'REPLACE_WITH_THE_SAVED_LOG_PATH'          # a tailscaled log saved on the INITIATING node with wireguard-go verbose lines; replace inside the quotes
+  case "$1" in *REPLACE_WITH_*|"") echo "substitute the saved log's path on the set -- line above; not reading"; exit 2 ;; esac
+  [ -r "$1" ] || { echo "the log cannot be read; inconclusive"; exit 3; }
+  if awk '{ i = index($0, "peer("); if (!i) next; p = substr($0, i); p = substr(p, 1, index(p, ")")) }
+    index($0, " - Received handshake response") { if (!(p in r)) t++; r[p] = "u"
+      if ($0 ~ / - Received handshake response$/) r[p] = "x"
+      else if ($0 ~ / - Received handshake response \((hybrid|hybrid, retry)\)$/) r[p] = "f" }
+    index($0, " - Failed to derive keypair") && (p in r) { r[p] = "u" }
+    END { for (p in r) { if (r[p] == "f") fx++; else if (r[p] == "x") ex++; else un++ }
+      printf "peers: fixed=%d exposed=%d unverified=%d\n", fx, ex, un
+      exit (ex ? 1 : ((un || !t) ? 3 : 0)) }' "$1"; then   # prints counts only; the peer labels abbreviate public keys
+    echo "pass: every peer with a response line here has a hybrid latest handshake and no later key-derivation failure"; exit 0
+  else
+    case "$?" in
+      1) echo "FINDING: a peer's latest handshake is classical, the exposed state"; exit 1 ;;
+      3) echo "no response line, a later key-derivation failure or an unrecognized suffix; inconclusive"; exit 3 ;;
+      *) echo "awk could not read the log; inconclusive"; exit 3 ;;
+    esac
+  fi
+)
+```
 
 ## Sources (checked September 2026)
 
@@ -151,8 +175,10 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Tailscale wireguard-go a8c4fbf26d6c, the classical and hybrid Noise constructions (pinned commit a8c4fbf26d6c, checked December 2026): https://github.com/tailscale/wireguard-go/blob/a8c4fbf26d6c/device/noise-protocol.go#L53-L54
 - Tailscale wireguard-go a8c4fbf26d6c, verbose initiation suffixes `(hybrid)` and `(hybrid, retry)` (pinned commit a8c4fbf26d6c, checked December 2026): https://github.com/tailscale/wireguard-go/blob/a8c4fbf26d6c/device/send.go#L199-L208
 - Tailscale wireguard-go a8c4fbf26d6c, verbose response suffixes `(hybrid)` and `(hybrid, retry)` (pinned commit a8c4fbf26d6c, checked December 2026): https://github.com/tailscale/wireguard-go/blob/a8c4fbf26d6c/device/receive.go#L393-L401
+- Tailscale wireguard-go a8c4fbf26d6c derives the session keypair after the response line and logs `Failed to derive keypair` when that fails (pinned commit a8c4fbf26d6c, checked December 2026): https://github.com/tailscale/wireguard-go/blob/a8c4fbf26d6c/device/receive.go#L410-L417
 - Tailscale wireguard-go a8c4fbf26d6c rejects handshake initiations with the wrong mode (pinned commit a8c4fbf26d6c, checked December 2026): https://github.com/tailscale/wireguard-go/blob/a8c4fbf26d6c/device/noise-protocol.go#L534-L538
 - Tailscale wireguard-go a8c4fbf26d6c rejects handshake responses with the wrong mode (pinned commit a8c4fbf26d6c, checked December 2026): https://github.com/tailscale/wireguard-go/blob/a8c4fbf26d6c/device/noise-protocol.go#L742-L749
+- Tailscale wireguard-go a8c4fbf26d6c takes the session keypair's hybrid mode from the handshake that produced it (pinned commit a8c4fbf26d6c, checked December 2026): https://github.com/tailscale/wireguard-go/blob/a8c4fbf26d6c/device/noise-protocol.go#L888-L910
 - Tailscale post-quantum cryptography concepts page, last validated May 2, 2025, which predates the v1.106.3 change (checked December 2026): https://tailscale.com/docs/concepts/post-quantum-cryptography
 - Tailscale security bulletins, TS-2026-019 and the affected versions (checked December 2026): https://tailscale.com/security-bulletins
 - ss(8), the `sport` filter expression used above: https://manpages.ubuntu.com/manpages/noble/man8/ss.8.html
@@ -207,7 +233,7 @@ Claims (full source mapping in the JSON block below):
 - verify-public (REASONED; ts): From a non-tailnet network Serve is unreachable and Funnel reachable; the funneled app must authenticate every request.
 - pq-handshake (REASONED; cli, wg, ts): In v1.106.3, WireGuard handshakes between supported peers include ML-KEM-768, the hybrid Noise IKhfs construction of Tailscale's wireguard-go fork.
 - pq-conditions (REASONED; cli, wg): Tailscale v1.106.3 selects hybrid mode per peer at capability 152 or higher unless the peer has the temporary disable-hybrid-handshakes attribute. Below 152 it selects classical mode. The fork rejects a handshake that differs from its configured mode for that peer.
-- pq-no-setting (REASONED; cli, wg): In v1.106.3, neither tailscale up nor tailscale set exposes a hybrid flag. The verbose initiation and response logs mark hybrid messages with (hybrid) or (hybrid, retry). A response line shows the response mode, not that session keys exist, so on its own it is unverified; a confirmed classical session is the exposed state.
+- pq-no-setting (REASONED; cli, wg): In v1.106.3, neither tailscale up nor tailscale set exposes a hybrid flag. The verbose initiation and response logs mark hybrid messages with (hybrid) or (hybrid, retry). A response line precedes key derivation, so a peer's latest one is fixed if hybrid and exposed if unsuffixed only when no later Failed to derive keypair line names that peer; otherwise unverified.
 - pq-scope (REASONED; ts): The v1.106.3 changelog describes post-quantum protection for the peer-to-peer WireGuard key exchange; the guide infers it covers only traffic keyed by a hybrid handshake.
 - pq-docs-stale (REASONED; ts): Tailscale's Post-quantum cryptography concepts page, last validated May 2, 2025, predates the v1.106.3 change and still says Tailscale cannot use ML-KEM in WireGuard directly.
 - update-version (REASONED; ts): Run Tailscale 1.106.3 or later and check the security bulletins for your exact version. TS-2026-019 affects the dedicated Kubernetes API server proxy in 1.96.0 through 1.106.2. Run the k8s-proxy image at v1.106.3 or later if you use that proxy.
@@ -217,7 +243,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-12-03",
   "documentation_checked": "2026-09",
-  "body_sha256": "b7228f6b0abcaa7af176cde7d6587ee2322efb8800f1aa5f2f9537a3eae30b04",
+  "body_sha256": "6367e9751c88f4ec747dd4c5261811972ff5b091f72757773d7b81daa64793d1",
   "components": {
     "cli": {
       "name": "Tailscale client",
@@ -240,8 +266,10 @@ Claims (full source mapping in the JSON block below):
         "sbaef1d2c3847": "https://github.com/tailscale/wireguard-go/blob/a8c4fbf26d6c/device/noise-protocol.go#L53-L54",
         "s5b4fa040144b": "https://github.com/tailscale/wireguard-go/blob/a8c4fbf26d6c/device/send.go#L199-L208",
         "s35c964213a51": "https://github.com/tailscale/wireguard-go/blob/a8c4fbf26d6c/device/receive.go#L393-L401",
+        "scaee048f845d": "https://github.com/tailscale/wireguard-go/blob/a8c4fbf26d6c/device/receive.go#L410-L417",
         "s129a125d0903": "https://github.com/tailscale/wireguard-go/blob/a8c4fbf26d6c/device/noise-protocol.go#L534-L538",
-        "s324f929abde3": "https://github.com/tailscale/wireguard-go/blob/a8c4fbf26d6c/device/noise-protocol.go#L742-L749"
+        "s324f929abde3": "https://github.com/tailscale/wireguard-go/blob/a8c4fbf26d6c/device/noise-protocol.go#L742-L749",
+        "scd7f8852d803": "https://github.com/tailscale/wireguard-go/blob/a8c4fbf26d6c/device/noise-protocol.go#L888-L910"
       }
     },
     "ts": {
@@ -301,7 +329,7 @@ Claims (full source mapping in the JSON block below):
     "verify-public": {"text": "From a non-tailnet network Serve is unreachable and Funnel reachable; the funneled app must authenticate every request.", "components": ["ts"], "sources": ["ts:s5b9a9b15ae80", "ts:s43c0c1d7112d"], "status": "REASONED"},
     "pq-handshake": {"text": "In v1.106.3, WireGuard handshakes between supported peers include ML-KEM-768, the hybrid Noise IKhfs construction of Tailscale's wireguard-go fork.", "components": ["cli", "wg", "ts"], "sources": ["cli:s44c74d9d07ab", "wg:sbaef1d2c3847", "ts:s238ac79c0fea"], "status": "REASONED"},
     "pq-conditions": {"text": "Tailscale v1.106.3 selects hybrid mode per peer at capability 152 or higher unless the peer has the temporary disable-hybrid-handshakes attribute. Below 152 it selects classical mode. The fork rejects a handshake that differs from its configured mode for that peer.", "components": ["cli", "wg"], "sources": ["cli:s7b2026a1f333", "cli:scddb85b57bf1", "cli:s4b2255baac40", "wg:s129a125d0903", "wg:s324f929abde3"], "status": "REASONED"},
-    "pq-no-setting": {"text": "In v1.106.3, neither tailscale up nor tailscale set exposes a hybrid flag. The verbose initiation and response logs mark hybrid messages with (hybrid) or (hybrid, retry). A response line shows the response mode, not that session keys exist, so on its own it is unverified; a confirmed classical session is the exposed state.", "components": ["cli", "wg"], "sources": ["cli:s3ccaad73cc4e", "cli:s588bf2b07ebf", "cli:s4b2255baac40", "wg:s5b4fa040144b", "wg:s35c964213a51"], "status": "REASONED"},
+    "pq-no-setting": {"text": "In v1.106.3, neither tailscale up nor tailscale set exposes a hybrid flag. The verbose initiation and response logs mark hybrid messages with (hybrid) or (hybrid, retry). A response line precedes key derivation, so a peer's latest one is fixed if hybrid and exposed if unsuffixed only when no later Failed to derive keypair line names that peer; otherwise unverified.", "components": ["cli", "wg"], "sources": ["cli:s3ccaad73cc4e", "cli:s588bf2b07ebf", "cli:s4b2255baac40", "wg:s5b4fa040144b", "wg:s35c964213a51", "wg:scaee048f845d", "wg:s324f929abde3", "wg:scd7f8852d803"], "status": "REASONED", "verify": [4]},
     "pq-scope": {"text": "The v1.106.3 changelog describes post-quantum protection for the peer-to-peer WireGuard key exchange; the guide infers it covers only traffic keyed by a hybrid handshake.", "components": ["ts"], "sources": ["ts:s238ac79c0fea"], "status": "REASONED"},
     "pq-docs-stale": {"text": "Tailscale's Post-quantum cryptography concepts page, last validated May 2, 2025, predates the v1.106.3 change and still says Tailscale cannot use ML-KEM in WireGuard directly.", "components": ["ts"], "sources": ["ts:sa91711b35db7", "ts:s238ac79c0fea"], "status": "REASONED"},
     "update-version": {"text": "Run Tailscale 1.106.3 or later and check the security bulletins for your exact version. TS-2026-019 affects the dedicated Kubernetes API server proxy in 1.96.0 through 1.106.2. Run the k8s-proxy image at v1.106.3 or later if you use that proxy.", "components": ["ts"], "sources": ["ts:s8be69ef1ae05", "ts:s238ac79c0fea"], "status": "REASONED"}
