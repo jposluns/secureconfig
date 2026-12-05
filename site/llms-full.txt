@@ -3759,11 +3759,10 @@ Keep keys in files and pass file paths, never key strings: wg(8) says the `priva
 
 Each peer's `AllowedIPs` is both its routing and its access control. wg(8) defines it as the addresses "from which incoming traffic for this peer is allowed and to which outgoing traffic for this peer is directed", and `wg-quick` "infers all routes from the list of peers' allowed IPs". On a server, give each client peer only its own tunnel address, a `/32` or `/128`, give a gateway peer exactly the site subnet it routes, and keep the catch-all `0.0.0.0/0` or `::/0` for a client whose one peer is a full-tunnel gateway; [tunnels.md](https://github.com/jposluns/secureconfig/blob/main/tunnels.md#wireguard) likewise keeps `0.0.0.0/0` for a genuine full-tunnel gateway only. `AllowedIPs` checks the source address of what a peer sends; it does not limit which destinations the peer reaches through a server that forwards traffic, which is what the forward-chain rule in tunnels.md is for.
 
-On a server with an existing wg0 interface, run these commands as root after step 1 has written the server's `private.key` and step 4 has written this peer pair's `peer-a.psk` into `/etc/wireguard`; `wg set` fails on a missing key file, and the `test -s` checks stop it on an empty one, which wg(8) says removes the key (step 4). Pass the private and preshared keys as files, and replace the peer public-key placeholder with the client's public key. These commands change the running interface only, so if `wg-quick` manages wg0, also put this peer's `PublicKey`, `PresharedKey` and `AllowedIPs` in its configuration file, or the next restart through `wg-quick` drops them.
+On a server whose wg0 interface is already configured, run this command as root after step 4 has written this peer pair's `peer-a.psk` into `/etc/wireguard`; `wg set` fails on a missing key file, and the `test -s` check stops it on an empty one, which wg(8) says removes the key (step 4). Keep the interface's current private key and listen port, because replacing either can cut off every existing peer (this guide's reading). Only on a new wg0 with no private key yet, first run `test -s /etc/wireguard/private.key && wg set wg0 listen-port 51820 private-key /etc/wireguard/private.key` after step 1 has written that file there. Pass keys as files, and replace the peer public-key placeholder with the client's public key. These commands change the running interface only, so if `wg-quick` manages wg0, also put this peer's `PublicKey`, `PresharedKey` and `AllowedIPs` in its configuration file, or the next restart through `wg-quick` drops them.
 
 ```bash
-test -s /etc/wireguard/private.key && test -s /etc/wireguard/peer-a.psk &&
-  wg set wg0 listen-port 51820 private-key /etc/wireguard/private.key &&
+test -s /etc/wireguard/peer-a.psk &&
   wg set wg0 peer "REPLACE_WITH_PEER_PUBLIC_KEY" preshared-key /etc/wireguard/peer-a.psk allowed-ips 10.0.0.2/32
 ```
 
@@ -3833,7 +3832,7 @@ REASONED: following block; checks ownership and mode bits on regular files under
 )
 ```
 
-REASONED: following block; checks whether each peer reports a preshared-key entry; no WireGuard listener or tunnel is approved in the authoring environment. The cited wg(8) and `show.c` show that `WG_HIDE_KEYS=always` masks keys in pretty output. The block exits 1 if a peer lacks that entry, 0 if each peer reports it, and 3 if the read fails, there are no peers, or a preshared-key row is unrecognized and no peer lacks the entry. The check verifies reported presence. Use step 4 to provision matching keys on both ends. The cited sources do not show whether a peer set to the all-zero key reports that entry. Do not use `wg show wg0 preshared-keys` or `wg showconf wg0` for verification or diagnostics, and let their output reach no terminal, file or log. The cited `show.c` and `showconf.c` show that these forms emit keys in cleartext.
+REASONED: following block; checks whether each peer reports a preshared-key entry; no WireGuard listener or tunnel is approved in the authoring environment. The cited wg(8) and `show.c` show that `WG_HIDE_KEYS=always` masks keys in pretty output. The block exits 1 if a peer lacks that entry, 0 if each peer reports it, and 3 if the read fails, there are no peers, or a preshared-key row is unrecognized and no peer lacks the entry. The check verifies reported presence only. Use step 4 to provision matching keys on both ends, and record how each key was provisioned: offline, or over a hybrid (recommended) or pure ML-KEM channel, is the fixed state; a channel that negotiated only a classical key exchange leaves the key exposed; and a missing or unrecognized provisioning record leaves protection unverified. The cited sources do not show whether a peer set to the all-zero key reports that entry. Do not use `wg show wg0 preshared-keys` or `wg showconf wg0` for verification or diagnostics, and let their output reach no terminal, file or log. The cited `show.c` and `showconf.c` show that these forms emit keys in cleartext.
 
 ```bash
 (
@@ -3852,7 +3851,7 @@ REASONED: following block; checks whether each peer reports a preshared-key entr
   set -- "${PIPESTATUS[0]}" "${PIPESTATUS[1]}"
   [ "$1" -eq 0 ] || { echo "could not read WireGuard state; inconclusive"; exit 3; }
   case "$2" in
-    0) echo "pass: every peer reports a masked preshared-key entry"; exit 0 ;;
+    0) echo "pass: every peer reports a masked preshared-key entry; how each key was provisioned is not checked (step 4)"; exit 0 ;;
     10) echo "finding: review peers marked above (step 4)"; exit 1 ;;
     *) echo "no peers found or output could not be checked; inconclusive"; exit 3 ;;
   esac
@@ -3900,12 +3899,12 @@ REASONED: following block; the listening port, from wg(8)'s `show <interface> li
   for tool in sudo wg awk; do
     command -v "$tool" >/dev/null || { echo "required tool missing: $tool"; exit 2; }
   done
-  sudo wg show wg0 listen-port | LC_ALL=C awk -v want="$1" 'NR == 1 && /^[[:digit:]]+$/ && length($0) <= 5 && $0 + 0 <= 65535 { got = $0 } END { if (NR != 1 || got == "") exit 3; print "listen-port " got; exit (got == want ? 0 : 1) }'
+  sudo wg show wg0 listen-port | LC_ALL=C awk -v want="$1" 'NR == 1 && /^[[:digit:]]+$/ && length($0) <= 5 && $0 + 0 <= 65535 { got = $0 } END { if (NR != 1 || got == "") exit 3; print "listen-port " got; exit (got == want ? 0 : 10) }'
   set -- "${PIPESTATUS[0]}" "${PIPESTATUS[1]}"
   [ "$1" -eq 0 ] || { echo "sudo wg show wg0 listen-port failed; inconclusive"; exit 3; }
   case "$2" in
     0) echo "pass: wg0 reports the expected configured UDP port"; exit 0 ;;
-    1) echo "finding: set ListenPort to the port your firewall opens (step 3)"; exit 1 ;;
+    10) echo "finding: set ListenPort to the port your firewall opens (step 3)"; exit 1 ;;
     *) echo "no port read, or awk failed; inconclusive"; exit 3 ;;
   esac
 )
@@ -3968,7 +3967,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-12-03",
   "documentation_checked": "2026-12",
-  "body_sha256": "cd34ab4cc19d7a5ae677c82185710d9f7727f9fcac2afd71145737c8567dd5b0",
+  "body_sha256": "57514bb8b07c4992f3519c401758c42e10b58539d912cc61c2faf2eceec5924b",
   "components": {
     "wg-tools": {
       "name": "wireguard-tools source and manuals",
