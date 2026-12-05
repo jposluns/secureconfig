@@ -46,13 +46,14 @@ Keep keys in files and pass file paths, never key strings: wg(8) says the `priva
 
 `wg set` adds, changes and removes a peer by its public key (`peer <base64-public-key> [remove]`). Give each device its own key pair, so that a lost or retired device is removed with one command without touching any other peer, and never copy one private key onto two machines (this guide's advice).
 
-Each peer's `AllowedIPs` is both its routing and its access control. wg(8) defines it as the addresses "from which incoming traffic for this peer is allowed and to which outgoing traffic for this peer is directed", and `wg-quick` "infers all routes from the list of peers' allowed IPs". On a server, give each peer only its own tunnel address, a `/32` or `/128`, and keep the catch-all `0.0.0.0/0` or `::/0` for a client whose one peer is a full-tunnel gateway; [tunnels.md](tunnels.md#wireguard) likewise keeps `0.0.0.0/0` for a genuine full-tunnel gateway only. `AllowedIPs` checks the source address of what a peer sends; it does not limit which destinations the peer reaches through a server that forwards traffic, which is what the forward-chain rule in tunnels.md is for.
+Each peer's `AllowedIPs` is both its routing and its access control. wg(8) defines it as the addresses "from which incoming traffic for this peer is allowed and to which outgoing traffic for this peer is directed", and `wg-quick` "infers all routes from the list of peers' allowed IPs". On a server, give each client peer only its own tunnel address, a `/32` or `/128`, give a gateway peer exactly the site subnet it routes, and keep the catch-all `0.0.0.0/0` or `::/0` for a client whose one peer is a full-tunnel gateway; [tunnels.md](tunnels.md#wireguard) likewise keeps `0.0.0.0/0` for a genuine full-tunnel gateway only. `AllowedIPs` checks the source address of what a peer sends; it does not limit which destinations the peer reaches through a server that forwards traffic, which is what the forward-chain rule in tunnels.md is for.
 
-On a server with an existing wg0 interface, run these commands as root after step 1 has written the server's `private.key` and step 4 has written this peer pair's `peer-a.psk` into `/etc/wireguard`; `wg set` fails on a missing key file. Pass the private and preshared keys as files, and replace the peer public-key placeholder with the client's public key. These commands change the running interface only, so if `wg-quick` manages wg0, also put this peer's `PublicKey`, `PresharedKey` and `AllowedIPs` in its configuration file, or the next restart through `wg-quick` drops them.
+On a server with an existing wg0 interface, run these commands as root after step 1 has written the server's `private.key` and step 4 has written this peer pair's `peer-a.psk` into `/etc/wireguard`; `wg set` fails on a missing key file, and the `test -s` checks stop it on an empty one, which wg(8) says removes the key (step 4). Pass the private and preshared keys as files, and replace the peer public-key placeholder with the client's public key. These commands change the running interface only, so if `wg-quick` manages wg0, also put this peer's `PublicKey`, `PresharedKey` and `AllowedIPs` in its configuration file, or the next restart through `wg-quick` drops them.
 
 ```bash
-wg set wg0 listen-port 51820 private-key /etc/wireguard/private.key
-wg set wg0 peer "REPLACE_WITH_PEER_PUBLIC_KEY" preshared-key /etc/wireguard/peer-a.psk allowed-ips 10.0.0.2/32
+test -s /etc/wireguard/private.key && test -s /etc/wireguard/peer-a.psk &&
+  wg set wg0 listen-port 51820 private-key /etc/wireguard/private.key &&
+  wg set wg0 peer "REPLACE_WITH_PEER_PUBLIC_KEY" preshared-key /etc/wireguard/peer-a.psk allowed-ips 10.0.0.2/32
 ```
 
 ## 3. Expose only the UDP ListenPort
@@ -71,11 +72,11 @@ wg(8) describes the `PresharedKey` field as "Optional, and may be omitted", and 
 )
 ```
 
-If that block fails, delete `peer-a.psk` and generate it again. wg(8) says that when an empty file is given to `preshared-key`, "the key is removed from the device", which leaves that peer on the classical Curve25519 exchange alone.
+Run the block as root in `/etc/wireguard` on the peer that generates the key. If it fails because `peer-a.psk` already exists, `set -C` left that file unchanged: keep it if a peer uses it, or choose a new file name. If `wg genpsk` or `test -s` failed, delete the new `peer-a.psk` and generate it again. wg(8) says that when an empty file is given to `preshared-key`, "the key is removed from the device", which leaves that peer on the classical Curve25519 exchange alone.
 
 Use one preshared key per pair of peers: both ends of a pair set the same value on their entry for each other, and no other pair shares it (this guide's advice). In the cited kernel handshake, each side mixes its own stored preshared key and the response is then decrypted with the result, so the two values must match for a handshake to complete (this guide's reading).
 
-Verify that the public key belongs to the intended peer. The wg(8) manual says the public key is "usually transmitted out of band". Provision the preshared key through a separate authenticated, confidential channel.
+Verify that the public key belongs to the intended peer. The wg(8) manual says the public key is "usually transmitted out of band". Provision the preshared key offline, or through a separate authenticated, confidential channel whose own key exchange is post-quantum: hybrid (recommended) or pure ML-KEM, as [post-quantum.md](post-quantum.md) describes. A preshared key sent over a channel that negotiated only a classical key exchange is exposed, because a recording of that channel can later reveal it (this guide's reading of the list post's "secure offline means" below).
 
 ### What the WireGuard project says
 
@@ -134,7 +135,7 @@ REASONED: following block; checks whether each peer reports a preshared-key entr
       if (peer && !hidden) { print "peer " peer ": no masked preshared-key entry"; missing = 1 }
     }
     /^peer: / { finish_peer(); peer++; hidden = 0; next }
-    /^  preshared key:/ { if (peer) hidden = 1; if ($0 != "  preshared key: (hidden)") { print "peer " peer ": unrecognized preshared-key row"; odd = 1 } }
+    /^[[:space:]]*preshared key:/ { if (peer) hidden = 1; if ($0 != "  preshared key: (hidden)") { print "peer " peer ": unrecognized preshared-key row"; odd = 1 } }
     END { finish_peer(); if (!peer) exit 3; exit (missing ? 10 : (odd ? 3 : 0)) }
   '
   set -- "${PIPESTATUS[0]}" "${PIPESTATUS[1]}"
@@ -147,7 +148,7 @@ REASONED: following block; checks whether each peer reports a preshared-key entr
 )
 ```
 
-REASONED: following block; `AllowedIPs` scope, from wg(8)'s `show <interface> allowed-ips` option and its catch-all `0.0.0.0/0` and `::/0`, and from the cited `show.c`, which prints each peer's public key, a tab and its allowed addresses separated by spaces; no WireGuard listener or tunnel is approved in the authoring environment. Run it on a server whose peers are clients; on a client whose one peer is a full-tunnel gateway the catch-all is expected, so do not run it there. Exposed: a peer is listed with an entry wider than one address, including a catch-all or a split such as `0.0.0.0/1` and `128.0.0.0/1`, and the block exits 1. Pass: at least one peer was read and every entry is a `/32` or `/128`; a line with no address field is inconclusive. Compare each peer's addresses with its intended tunnel address.
+REASONED: following block; `AllowedIPs` scope, from wg(8)'s `show <interface> allowed-ips` option and its catch-all `0.0.0.0/0` and `::/0`, and from the cited `show.c`, which prints each peer's public key, a tab and its allowed addresses separated by spaces; no WireGuard listener or tunnel is approved in the authoring environment. Run it on a server whose peers are clients; on a client whose one peer is a full-tunnel gateway the catch-all is expected, so do not run it there. Exposed: a peer is listed with an entry wider than one address, including a catch-all or a split such as `0.0.0.0/1` and `128.0.0.0/1`, and the block exits 1. Pass: at least one peer was read and every entry is a `/32` or `/128`; a line with no address field, or an entry not recognized as an address prefix, is inconclusive unless another entry is wider than one address. Compare each peer's addresses with its intended tunnel address. A gateway peer that routes a site subnet, such as the `192.168.88.0/24` peer in [tunnels.md](tunnels.md#wireguard), is also listed and exits 1; accept it only when that prefix is exactly the peer's intended subnet.
 
 ```bash
 (                                  # a subshell, so the exits below end only this step
@@ -160,7 +161,9 @@ REASONED: following block; `AllowedIPs` scope, from wg(8)'s `show <interface> al
     { for (i = 2; i <= NF; i++) {
         if ($i == "(none)") continue
         n = split($i, p, "/")
-        if (n != 2 || (index(p[1], ":") ? p[2] != "128" : p[2] != "32")) { print $1 "\tnot a single /32 or /128: " $i; bad = 1 } } }
+        v6 = index(p[1], ":")
+        if (n != 2 || p[2] !~ /^[[:digit:]]+$/ || (v6 ? p[1] !~ /^[[:xdigit:]:.]+$/ : p[1] !~ /^[[:digit:]]+\.[[:digit:]]+\.[[:digit:]]+\.[[:digit:]]+$/)) { print $1 "\tunrecognized entry: " $i; odd = 1; continue }
+        if (v6 ? p[2] != "128" : p[2] != "32") { print $1 "\tnot a single /32 or /128: " $i; bad = 1 } } }
     END { if (!NR) exit 3; exit (bad ? 10 : (odd ? 3 : 0)) }'
   set -- "${PIPESTATUS[0]}" "${PIPESTATUS[1]}"
   [ "$1" -eq 0 ] || { echo "could not read AllowedIPs; inconclusive"; exit 3; }
@@ -172,7 +175,7 @@ REASONED: following block; `AllowedIPs` scope, from wg(8)'s `show <interface> al
 )
 ```
 
-REASONED: following block; the listening port, from wg(8)'s `show <interface> listen-port` option and its rule that an unset `ListenPort` is "chosen randomly", and from the cited `show.c`, which prints the port as a number; no WireGuard listener or tunnel is approved in the authoring environment. Put the UDP port your firewall opens inside the quotes on the set -- line. The block exits 1 if the reported port differs from the expected port, 0 if they match, and 3 if the output is not a single number. A matching value checks the current WireGuard port setting. Use the interface, UDP listener and firewall reads in [tunnels.md](tunnels.md#verify) to review exposure, using the masked `wg show` command above for peer state.
+REASONED: following block; the listening port, from wg(8)'s `show <interface> listen-port` option and its rule that an unset `ListenPort` is "chosen randomly", and from the cited `show.c`, which prints the port as a number; no WireGuard listener or tunnel is approved in the authoring environment. Put the UDP port your firewall opens inside the quotes on the set -- line. The block exits 1 if the reported port differs from the expected port, 0 if they match, and 3 if the output is not a single port number from 0 to 65535. A matching value checks the current WireGuard port setting. Use the interface, UDP listener and firewall reads in [tunnels.md](tunnels.md#verify) to review exposure, using the masked `wg show` command above for peer state.
 
 ```bash
 (                                  # a subshell, so the exits below end only this step
@@ -186,7 +189,7 @@ REASONED: following block; the listening port, from wg(8)'s `show <interface> li
   for tool in sudo wg awk; do
     command -v "$tool" >/dev/null || { echo "required tool missing: $tool"; exit 2; }
   done
-  sudo wg show wg0 listen-port | LC_ALL=C awk -v want="$1" 'NR == 1 && /^[[:digit:]]+$/ { got = $0 } END { if (NR != 1 || got == "") exit 3; print "listen-port " got; exit (got == want ? 0 : 1) }'
+  sudo wg show wg0 listen-port | LC_ALL=C awk -v want="$1" 'NR == 1 && /^[[:digit:]]+$/ && length($0) <= 5 && $0 + 0 <= 65535 { got = $0 } END { if (NR != 1 || got == "") exit 3; print "listen-port " got; exit (got == want ? 0 : 1) }'
   set -- "${PIPESTATUS[0]}" "${PIPESTATUS[1]}"
   [ "$1" -eq 0 ] || { echo "sudo wg show wg0 listen-port failed; inconclusive"; exit 3; }
   case "$2" in
@@ -240,9 +243,9 @@ Claims (full source mapping in the JSON block below):
 - keys-umask (REASONED; wg-tools, wg-site): wg genkey and wg genpsk share a function that warns when stdout is a regular file with an other-user mode bit set. Generate keys in new private files under umask 077 and replace any key that drew the warning.
 - keys-files (REASONED; wg-tools): wg set takes private and preshared keys only as files because command line arguments are not private, and configuration files hold keys inline. Guide advice: keep key and configuration files readable by root only.
 - peer-key (REASONED; wg-tools): wg set adds, changes and removes a peer by its public key. Guide advice: give each device its own key pair and never copy a private key to a second machine.
-- allowed-ips (REASONED; wg-tools): AllowedIPs lists the addresses a peer's incoming traffic may come from and its outgoing traffic goes to, and wg-quick infers routes from it. Guide advice: one tunnel address per peer on a server; catch-alls only on a full-tunnel client.
+- allowed-ips (REASONED; wg-tools): AllowedIPs lists the addresses a peer's incoming traffic may come from and its outgoing traffic goes to, and wg-quick infers routes from it. Guide advice: one tunnel address per client peer on a server, and exactly its site subnet for a gateway peer; catch-alls only on a full-tunnel client.
 - listen-port (REASONED; wg-tools): An unset ListenPort is chosen randomly. Guide advice: set ListenPort explicitly and open only that UDP port.
-- psk-option (REASONED; wg-tools, linux-wg): PresharedKey is optional and adds symmetric-key cryptography mixed into the public-key cryptography for post-quantum resistance; wg genpsk generates one. Guide advice: one preshared key per peer pair, sent over a separate secure channel.
+- psk-option (REASONED; wg-tools, linux-wg): PresharedKey is optional and adds symmetric-key cryptography mixed into the public-key cryptography for post-quantum resistance; wg genpsk generates one. Guide advice: one preshared key per peer pair, provisioned offline or over a channel whose own key exchange is post-quantum.
 - psk-show (REASONED; wg-tools): wg show with preshared-keys prints each peer's public key and its preshared key in clear, or (none) without one, while pretty-printed show masks keys unless WG_HIDE_KEYS is never. Guide advice: let that output reach no terminal, file or log.
 - showconf-secret (REASONED; wg-tools): wg showconf prints PrivateKey and each peer's PresharedKey, and WG_HIDE_KEYS covers pretty-printed show only. Guide advice: treat showconf output as secret.
 - list-post (REASONED; wg-list): The cited WireGuard list post says a key pre-shared over a secure offline means leaves a 256-bit ChaCha20 key to break, describes filling the preshared key slot from post-quantum exchanges run through an established tunnel, and says a WireGuard v2 is being investigated.
@@ -254,7 +257,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-12-03",
   "documentation_checked": "2026-12",
-  "body_sha256": "289127d1b348494572669a253ef2f92c1805fd57992aae7323684fc6ae015df5",
+  "body_sha256": "cd34ab4cc19d7a5ae677c82185710d9f7727f9fcac2afd71145737c8567dd5b0",
   "components": {
     "wg-tools": {
       "name": "wireguard-tools source and manuals",
@@ -297,9 +300,9 @@ Claims (full source mapping in the JSON block below):
     "keys-umask": {"text": "wg genkey and wg genpsk share a function that warns when stdout is a regular file with an other-user mode bit set. Generate keys in new private files under umask 077 and replace any key that drew the warning.", "components": ["wg-tools", "wg-site"], "sources": ["wg-tools:s10ebc2b36fba", "wg-tools:s6a214a970b02", "wg-tools:s43dba9181c4f", "wg-site:sd41c4b487466"], "status": "REASONED", "verify": [1]},
     "keys-files": {"text": "wg set takes private and preshared keys only as files because command line arguments are not private, and configuration files hold keys inline. Guide advice: keep key and configuration files readable by root only.", "components": ["wg-tools"], "sources": ["wg-tools:s10ebc2b36fba", "wg-tools:s9f320c7fbde2"], "status": "REASONED", "verify": [1]},
     "peer-key": {"text": "wg set adds, changes and removes a peer by its public key. Guide advice: give each device its own key pair and never copy a private key to a second machine.", "components": ["wg-tools"], "sources": ["wg-tools:s10ebc2b36fba"], "status": "REASONED"},
-    "allowed-ips": {"text": "AllowedIPs lists the addresses a peer's incoming traffic may come from and its outgoing traffic goes to, and wg-quick infers routes from it. Guide advice: one tunnel address per peer on a server; catch-alls only on a full-tunnel client.", "components": ["wg-tools"], "sources": ["wg-tools:s10ebc2b36fba", "wg-tools:s9f320c7fbde2", "wg-tools:s063e5416f564"], "status": "REASONED", "verify": [3]},
+    "allowed-ips": {"text": "AllowedIPs lists the addresses a peer's incoming traffic may come from and its outgoing traffic goes to, and wg-quick infers routes from it. Guide advice: one tunnel address per client peer on a server, and exactly its site subnet for a gateway peer; catch-alls only on a full-tunnel client.", "components": ["wg-tools"], "sources": ["wg-tools:s10ebc2b36fba", "wg-tools:s9f320c7fbde2", "wg-tools:s063e5416f564"], "status": "REASONED", "verify": [3]},
     "listen-port": {"text": "An unset ListenPort is chosen randomly. Guide advice: set ListenPort explicitly and open only that UDP port.", "components": ["wg-tools"], "sources": ["wg-tools:s10ebc2b36fba", "wg-tools:s063e5416f564"], "status": "REASONED", "verify": [4]},
-    "psk-option": {"text": "PresharedKey is optional and adds symmetric-key cryptography mixed into the public-key cryptography for post-quantum resistance; wg genpsk generates one. Guide advice: one preshared key per peer pair, sent over a separate secure channel.", "components": ["wg-tools", "linux-wg"], "sources": ["wg-tools:s10ebc2b36fba", "wg-tools:s43dba9181c4f", "wg-tools:s51d061d55b16", "linux-wg:se3db465ab7b5"], "status": "REASONED", "verify": [2]},
+    "psk-option": {"text": "PresharedKey is optional and adds symmetric-key cryptography mixed into the public-key cryptography for post-quantum resistance; wg genpsk generates one. Guide advice: one preshared key per peer pair, provisioned offline or over a channel whose own key exchange is post-quantum.", "components": ["wg-tools", "linux-wg"], "sources": ["wg-tools:s10ebc2b36fba", "wg-tools:s43dba9181c4f", "wg-tools:s51d061d55b16", "linux-wg:se3db465ab7b5"], "status": "REASONED", "verify": [2]},
     "psk-show": {"text": "wg show with preshared-keys prints each peer's public key and its preshared key in clear, or (none) without one, while pretty-printed show masks keys unless WG_HIDE_KEYS is never. Guide advice: let that output reach no terminal, file or log.", "components": ["wg-tools"], "sources": ["wg-tools:s063e5416f564", "wg-tools:s10ebc2b36fba"], "status": "REASONED", "verify": [2]},
     "showconf-secret": {"text": "wg showconf prints PrivateKey and each peer's PresharedKey, and WG_HIDE_KEYS covers pretty-printed show only. Guide advice: treat showconf output as secret.", "components": ["wg-tools"], "sources": ["wg-tools:s0fd8cf9f08cf", "wg-tools:s10ebc2b36fba"], "status": "REASONED"},
     "list-post": {"text": "The cited WireGuard list post says a key pre-shared over a secure offline means leaves a 256-bit ChaCha20 key to break, describes filling the preshared key slot from post-quantum exchanges run through an established tunnel, and says a WireGuard v2 is being investigated.", "components": ["wg-list"], "sources": ["wg-list:se7398d2446d8"], "status": "REASONED"},

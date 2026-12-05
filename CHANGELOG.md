@@ -29,6 +29,7 @@ drops is not archived; it stays in git history and pull request bodies.
 - tunnels.md and tailscale.md each gain one line pointing to wireguard.md, and exposure-index.md cites wireguard.md on 51820/UDP, with digests rebound. The new guide is wired into README.md, site/llms.txt, scripts/build-llms-full.sh, .aiqt/gensrc.json, tools/version_basis_guides.txt, tools/guide_quality.tsv and export/public-allowlist.txt (#1580)
 - wireguard.md's AllowedIPs check now flags any entry wider than one address, and its preshared-key check treats an unrecognized row as inconclusive. Step 4 refuses an empty preshared-key file, which wg(8) says removes the key (#1580)
 - wireguard.md's port check treats malformed output as inconclusive, and step 2 says which key files must exist first. In tunnels.md, the WireGuard read now masks keys explicitly with `WG_HIDE_KEYS=always`, and its digest is rebound (#1580)
+- wireguard.md says to provision the preshared key offline or over a post-quantum channel, and allows a gateway peer its exact site subnet. Step 2 refuses empty key files, step 4 keeps existing key files, and Verify treats unexpected preshared-key rows, AllowedIPs entries and ports as inconclusive. In tunnels.md, `WG_HIDE_KEYS` now cites wg(8), and the guide says its stub runs predate the masked read (#1580)
 
 ## 2026-12-03
 

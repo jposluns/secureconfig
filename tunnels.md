@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against frps source v0.72.0, frpc source v0.72.0, frp compare diff v0.71.0...v0.72.0, frp TLS default minimum v0.50.0, go-oidc source v3.21.0, Linux source v6.8, and iproute2 manuals v6.12.0; 2 further sources are pinned to a commit and 5 carry no recorded version. Metadata reviewed 2026-11-05; documentation checked September 2026. The guide records 38 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against frps source v0.72.0, frpc source v0.72.0, frp compare diff v0.71.0...v0.72.0, frp TLS default minimum v0.50.0, go-oidc source v3.21.0, wireguard-tools manual v1.0.20260223, Linux source v6.8, and iproute2 manuals v6.12.0; 2 further sources are pinned to a commit and 5 carry no recorded version. Metadata reviewed 2026-11-05; documentation checked September 2026. The guide records 38 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -88,7 +88,7 @@ To publish such an app, do not widen `GatewayPorts`. Leave it `no` so the forwar
 
 ## Verify
 
-REASONED: following block; the cited frp authentication, WireGuard quickstart/Cryptokey Routing, Ubuntu Noble ufw source, nftables and OpenSSH documentation defines the checks below. The authoring environment cannot provision paired tunnel hosts or privileged network/firewall control; the guide records no live run. The checks span hosts and frpc runs in the foreground, so each step is its own block with its own exit status: paste each whole on the host it names. Each block exits 0 when it leaves its output for you to judge against its comments, and 3 when a command whose failure it can recognize fails; the paragraph before each block says which. The frp block also refuses with status 2 when frpc is not installed, and the two listener inventories refuse with status 2 when `ss` is not installed, which in the WireGuard and firewall block holds only while no other read failed. The frp block records 3 when sed cannot generate a changed config from `frpc.toml`, and otherwise exits 0, leaving the frpc logs for you to judge. No earlier run of these blocks is recorded; their current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs of each block's passing and failing cases, with `ss` passing, failing and missing, under an inherited `readonly`, `declare -i` and `set -e`. Run this first block on the frp client, from the directory holding `frpc.toml`.
+REASONED: following block; the cited frp authentication, WireGuard quickstart/Cryptokey Routing, Ubuntu Noble ufw source, nftables and OpenSSH documentation defines the checks below. The authoring environment cannot provision paired tunnel hosts or privileged network/firewall control; the guide records no live run. The checks span hosts and frpc runs in the foreground, so each step is its own block with its own exit status: paste each whole on the host it names. Each block exits 0 when it leaves its output for you to judge against its comments, and 3 when a command whose failure it can recognize fails; the paragraph before each block says which. The frp block also refuses with status 2 when frpc is not installed, and the two listener inventories refuse with status 2 when `ss` is not installed, which in the WireGuard and firewall block holds only while no other read failed. The frp block records 3 when sed cannot generate a changed config from `frpc.toml`, and otherwise exits 0, leaving the frpc logs for you to judge. No earlier run of these blocks is recorded; their current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs of each block's passing and failing cases, made before #1580 added `env WG_HIDE_KEYS=always WG_COLOR_MODE=never` to the WireGuard read, with `ss` passing, failing and missing, under an inherited `readonly`, `declare -i` and `set -e`. Run this first block on the frp client, from the directory holding `frpc.toml`.
 
 ```bash
 (                              # a subshell, so the exits below end only this step
@@ -120,13 +120,13 @@ REASONED: following block; the cited frp authentication, WireGuard quickstart/Cr
 )
 ```
 
-REASONED: following block; the WireGuard, UDP listener and firewall reads follow the cited WireGuard quickstart, iproute2 manuals, Linux source, Ubuntu Noble ufw manual and source, and nftables manual; no WireGuard host or privileged firewall control is available here. Run it on the host you are checking. It exits 3 when a read fails, 2 when `ss` is not installed and no read failed, and otherwise 0. A host that does not run ufw records 3 for the ufw reads, because the block does not tell a missing ufw from a failed read; read the nft ruleset there instead.
+REASONED: following block; the WireGuard, UDP listener and firewall reads follow the cited WireGuard quickstart and wg(8) manual, iproute2 manuals, Linux source, Ubuntu Noble ufw manual and source, and nftables manual; no WireGuard host or privileged firewall control is available here. Run it on the host you are checking. It exits 3 when a read fails, 2 when `ss` is not installed and no read failed, and otherwise 0. A host that does not run ufw records 3 for the ufw reads, because the block does not tell a missing ufw from a failed read; read the nft ruleset there instead.
 
 ```bash
 (                         # a subshell, so the exit below ends only this step
   set +e                  # errexit off here, so a failed read is reported below instead of ending the step
   set -- 0                # this step's status: 3 (a read failed) outranks 2 (ss is not installed), which outranks 0, because you judge what it prints
-  sudo env WG_HIDE_KEYS=always WG_COLOR_MODE=never wg show wg0   # needs privilege; keys print as (hidden); shows the listen-port (51820) + per-peer state, and a recent 'latest handshake' is the liveness signal. wg show reports CONFIGURATION, so also confirm the interface is running:
+  sudo env WG_HIDE_KEYS=always WG_COLOR_MODE=never wg show wg0   # needs privilege; private and preshared keys print as (hidden); shows the listen-port (51820) + per-peer state, and a recent 'latest handshake' is the liveness signal. wg show reports CONFIGURATION, so also confirm the interface is running:
   case "$?" in 0) ;; *) echo "sudo wg show wg0 failed; inconclusive"; set -- 3 ;; esac
   ip link show wg0          # expect the UP flag in the <...> flags; a WireGuard interface usually shows operational 'state UNKNOWN', which is fine. wg show reporting a port while the interface is administratively down is why this check exists
   case "$?" in 0) ;; *) echo "ip link show wg0 failed; inconclusive"; set -- 3 ;; esac
@@ -248,6 +248,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - frp authentication (`auth.token`, `auth.method = "oidc"`) (rolling documentation, checked November 2026): https://gofrp.org/en/docs/features/common/authentication/
 - WireGuard quickstart (`wg genkey`, `wg pubkey`, `wg set`, silent-protocol behavior): https://www.wireguard.com/quickstart/
 - WireGuard Cryptokey Routing (`AllowedIPs` on send and receive): https://www.wireguard.com/
+- wg(8) manual, `WG_COLOR_MODE` and `WG_HIDE_KEYS`: pretty-printed `show` masks private and preshared keys unless `WG_HIDE_KEYS` is `never` (lines 237 to 241) (pinned tag v1.0.20260223, checked December 2026): https://git.zx2c4.com/wireguard-tools/plain/src/man/wg.8?h=v1.0.20260223
 - frp TLS (`transport.tls.enable` default from v0.50.0, `transport.tls.force`, cert/key/CA roles) (rolling documentation, checked November 2026): https://gofrp.org/en/docs/features/common/network/network-tls/
 - nftables manual (forward/input hooks, verdicts, and rule counters): https://netfilter.org/projects/nftables/manpage.html
 - frps `bindAddr` default `0.0.0.0` and `bindPort` default `7000`, and an empty `proxyBindAddr` takes `bindAddr` (pinned tag v0.72.0, checked November 2026): https://github.com/fatedier/frp/blob/v0.72.0/pkg/config/v1/server.go#L112-L116
@@ -303,6 +304,7 @@ Components (recorded basis):
 - frp: frp documentation (unknown)
 - go-oidc: go-oidc source (v3.21.0)
 - wg: WireGuard (unknown)
+- wg-tools: wireguard-tools manual (v1.0.20260223)
 - ssh: OpenSSH (unknown)
 - autossh-source: autossh source (90a8c2f0129f6fe19ec26c7d0fdbab4bb468f476)
 - nft: nftables (unknown)
@@ -346,7 +348,7 @@ Claims (full source mapping in the JSON block below):
 - ssh-auth (REASONED; ssh): SSH authenticates the tunnel, not callers. Guide advice: retain GatewayPorts no and front localhost:8080 with authenticated TLS.
 - ssh-persist (REASONED; ssh, autossh-source): Guide advice: use autossh for reconnection and a dedicated key on a restricted account for persistent forwarding.
 - verify-token (REASONED; frp, frps): Guide advice: correct token must log login success; changed and empty tokens must fail authentication, not configuration, DNS, TLS or transport. Guide advice: stop each foreground client.
-- verify-wg (REASONED; wg, iproute2-docs, linux-source): wg show needs privilege; inspect handshake and listen-port, then ip link UP because configuration alone does not prove a running interface.
+- verify-wg (REASONED; wg, wg-tools, iproute2-docs, linux-source): wg show needs privilege; inspect handshake and listen-port, then ip link UP because configuration alone does not prove a running interface.
 - verify-firewall (REASONED; wg, nft, ufw-docs, iproute2-docs, linux-source, ufw-source): Inspect all UDP listeners and active default-deny/reject IPv4/IPv6 firewall policy; ufw status verbose shows ufw-managed rules and defaults but omits rules from ufw's rules files. Check IPV6 in /etc/default/ufw. The pinned manual describes ufw show raw as displaying filter, nat, mangle and raw tables using iptables and ip6tables; the pinned backend raw branch lists IPv4 filter, nat, mangle and raw tables and IPv6 filter, mangle and raw tables. Confirm nothing admits unauthorized external traffic to the tunneled service beyond the intended tunnel or proxy path, for both IPv4 and IPv6. This guide's reasoning is that ufw's view does not replace native nftables inspection.
 - verify-route (REASONED; wg, nft): An allowed ping must traverse WireGuard, not a local route; forbidden-destination loss alone does not identify the firewall cause.
 - verify-counter (REASONED; wg, nft): Read the server's full-match drop counter before/after the peer's routed forbidden ping; increases aid attribution only on an otherwise-idle peer.
@@ -357,7 +359,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-05",
   "documentation_checked": "2026-09",
-  "body_sha256": "1a6c2562e9399eb5e4a78413fece41334e14063727f112211831501bedd7230e",
+  "body_sha256": "2d513c77124a7423450f090db2f944c56dd688e3cfb276fdfa9edf03c320e599",
   "components": {
     "frps": {
       "name": "frps source",
@@ -430,6 +432,13 @@ Claims (full source mapping in the JSON block below):
       "sources": {
         "sd41c4b487466": "https://www.wireguard.com/quickstart/",
         "sf75d6938d30e": "https://www.wireguard.com/"
+      }
+    },
+    "wg-tools": {
+      "name": "wireguard-tools manual",
+      "basis": "v1.0.20260223",
+      "sources": {
+        "s10ebc2b36fba": "https://git.zx2c4.com/wireguard-tools/plain/src/man/wg.8?h=v1.0.20260223"
       }
     },
     "ssh": {
@@ -527,7 +536,7 @@ Claims (full source mapping in the JSON block below):
     "ssh-auth": {"text": "SSH authenticates the tunnel, not callers. Guide advice: retain GatewayPorts no and front localhost:8080 with authenticated TLS.", "components": ["ssh"], "sources": ["ssh:s0fdb398555df", "ssh:s1f80cf6ae7f5"], "status": "REASONED"},
     "ssh-persist": {"text": "Guide advice: use autossh for reconnection and a dedicated key on a restricted account for persistent forwarding.", "components": ["ssh", "autossh-source"], "sources": ["ssh:s1f80cf6ae7f5", "autossh-source:s6398847a2896"], "status": "REASONED"},
     "verify-token": {"text": "Guide advice: correct token must log login success; changed and empty tokens must fail authentication, not configuration, DNS, TLS or transport. Guide advice: stop each foreground client.", "components": ["frp", "frps"], "sources": ["frp:s7479bbde986d", "frps:sabb455b48565", "frps:sb112ed616c95", "frps:sf34ab9020639"], "status": "REASONED", "verify": [1]},
-    "verify-wg": {"text": "wg show needs privilege; inspect handshake and listen-port, then ip link UP because configuration alone does not prove a running interface.", "components": ["wg", "iproute2-docs", "linux-source"], "sources": ["wg:sd41c4b487466", "iproute2-docs:s8aa0d96d25e7", "linux-source:sc7cb2448145d", "linux-source:sdfc1a2d0c3cc"], "status": "REASONED", "verify": [2]},
+    "verify-wg": {"text": "wg show needs privilege; inspect handshake and listen-port, then ip link UP because configuration alone does not prove a running interface.", "components": ["wg", "wg-tools", "iproute2-docs", "linux-source"], "sources": ["wg:sd41c4b487466", "wg-tools:s10ebc2b36fba", "iproute2-docs:s8aa0d96d25e7", "linux-source:sc7cb2448145d", "linux-source:sdfc1a2d0c3cc"], "status": "REASONED", "verify": [2]},
     "verify-firewall": {"text": "Inspect all UDP listeners and active default-deny/reject IPv4/IPv6 firewall policy; ufw status verbose shows ufw-managed rules and defaults but omits rules from ufw's rules files. Check IPV6 in /etc/default/ufw. The pinned manual describes ufw show raw as displaying filter, nat, mangle and raw tables using iptables and ip6tables; the pinned backend raw branch lists IPv4 filter, nat, mangle and raw tables and IPv6 filter, mangle and raw tables. Confirm nothing admits unauthorized external traffic to the tunneled service beyond the intended tunnel or proxy path, for both IPv4 and IPv6. This guide's reasoning is that ufw's view does not replace native nftables inspection.", "components": ["wg", "nft", "ufw-docs", "iproute2-docs", "linux-source", "ufw-source"], "sources": ["wg:sd41c4b487466", "nft:s0defde7f202b", "ufw-docs:scff3a017f30b", "iproute2-docs:s5d50117b1a36", "linux-source:scd9d50cf72b7", "linux-source:sb02ea8702b2a", "ufw-source:sa61919e3296d", "ufw-source:sf5e201b3987a", "ufw-source:s0b0f73700e57", "ufw-source:s6161b0ad44f0", "ufw-source:s4470c8632bc7", "ufw-source:s1fe29ea7aa5f", "ufw-source:s0dacc2148041"], "status": "REASONED", "verify": [2]},
     "verify-route": {"text": "An allowed ping must traverse WireGuard, not a local route; forbidden-destination loss alone does not identify the firewall cause.", "components": ["wg", "nft"], "sources": ["wg:sf75d6938d30e", "nft:s0defde7f202b"], "status": "REASONED", "verify": [3]},
     "verify-counter": {"text": "Read the server's full-match drop counter before/after the peer's routed forbidden ping; increases aid attribution only on an otherwise-idle peer.", "components": ["wg", "nft"], "sources": ["wg:sf75d6938d30e", "nft:s0defde7f202b"], "status": "REASONED", "verify": [4, 5, 6]},
