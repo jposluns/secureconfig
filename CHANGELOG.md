@@ -25,7 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-05
 
-- The Checklist and For AI pages are reorganized to follow the owner's page plan. The Checklist now has copy buttons, and the Disclosure page drops a limitation it listed twice (#PENDING)
+- The Checklist and For AI pages are reorganized, and the Checklist adds copy buttons (#PENDING)
 - The sitemap gives the home and Guides pages the date they last changed (#1586)
 - Adds wireguard.md for self-hosted WireGuard: private key files, one key pair per peer, scoped `AllowedIPs`, one UDP `ListenPort` and a preshared key per peer. Its post-quantum section quotes wg(8), the WireGuard list post and website, and Linux v7.3.7 `noise.c`. Its REASONED Verify steps cite `show.c` and check peer state with key values masked (#1580)
 - tunnels.md and tailscale.md each gain one line pointing to wireguard.md, and exposure-index.md cites wireguard.md on 51820/UDP, with digests rebound. The new guide is wired into README.md, site/llms.txt, scripts/build-llms-full.sh, .aiqt/gensrc.json, tools/version_basis_guides.txt, tools/guide_quality.tsv and export/public-allowlist.txt (#1580)

@@ -51,7 +51,7 @@
       {"rule": 8, "old": "and never serve dotfiles, database dumps, or client secrets per", "new": "and block web access to dotfiles, database dumps, and client secrets per", "source": "README.md rule 8: positive wording on this page, same scope"},
       {"rule": 10, "old": "instead of asserting that it passed", "new": "as untested", "source": "README.md rule 10: positive wording on this page; an item reported as untested is not reported as passed"}
     ],
-    "rule_names": ["Loopback by default", "Access path first", "Full coverage", "HTTPS only", "Authenticate non-public endpoints", "Authorize after login", "Scoped secrets", "Limit the reach", "AI and data tools", "Verify before reporting"],
+    "rule_names": ["Loopback by default", "Access path first", "Full coverage", "Serve over HTTPS", "Authenticate non-public endpoints", "Authorize after login", "Scoped secrets", "Limit the reach", "AI and data tools", "Verify before reporting"],
     "rule_names_source": "Editorial names for this page, one per rule in the order of README.md, Instructions for AI development assistants; README.md gives the rules no names",
     "rule_points": [
       {"rule": 1, "starts": ["Bind services"]},
