@@ -34,7 +34,7 @@ gitops-controllers.md	C	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	8ffc930fb8420bacf771
 go.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	0456beb1356ba5f539dbe70516963de0693c7ba7811b72dbbd0243f2a0e0da11	2026-11-10	tool	current
 gpu-clouds.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	1d618c9fc39ce29de6640aba6b39e25c9b9bfe5e015e017efa35758b1fd970f4	2026-11-10	tool	current
 gradio.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	3c32f824920ddd717807b162cbdcea61ba5b92fbaac9a4932b1c172b3aa0658a	2026-11-10	tool	current
-haproxy.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	3964d7c9c019e068543cc7d641e17f63df85ee7fe6546045d7c092484492400c	2026-11-10	tool	current
+haproxy.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	9c280717a4f36591fb7e88e27373921f99720a6b71643404d9691f319ba438e6	2026-11-10	tool	current
 headers.md	X	P	?	?	?	P	?	?	?	?	?	SOLID	2c379502ae9648b7672c989a3f0ba8fac03d13ada958d151d40f2d572ee54280	2026-11-10	tool	current
 headless-browser-services.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	c46a6f5e83b66f23c9e86aa59c64073fd81b73065731b4b643fb0fa4ba886c85	2026-11-10	tool	current
 headless-cms-instant-api.md	C	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	07aa858c7682b198c268eae66c318ab244e33aa2543f5612c35988c5a31bd598	2026-11-10	tool	current
