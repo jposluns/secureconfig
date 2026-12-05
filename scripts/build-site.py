@@ -34,15 +34,15 @@ The install commands have 1 source, README.md's "Install in Claude Code" section
 site-src/content.json carries none of them. The build reads that section with install_blocks()
 below, a small standard-library fence reader, not a Markdown parser. The section must hold exactly
 4 fenced blocks, each opened at the start of a line and closed by a fence of the same character
-and length, and each holding 1 route, so that each block's Copy button copies 1 route: this
-repository's marketplace as an in-session block, info string `text`, every line starting
+and length, and each holding 1 route, so that each block's Copy button copies 1 route: the shared
+catalogue's marketplace as an in-session block, info string `text`, every line starting
 `/plugin `, then as a shell block, info string `bash`, every line starting `claude plugin `; then
-the shared catalogue's marketplace in the same 2 forms. A route is 2 lines, `marketplace add`
+this repository's marketplace in the same 2 forms. A route is 2 lines, `marketplace add`
 and then `install`, each with exactly 1 argument. The install line's argument is the plugin's
 name, `@`, and the name of the marketplace that the block's add line registers
 (INSTALL_MARKETPLACES), and the 2 blocks of a route add the same marketplace and install the same
 plugin, while the 2 routes add different marketplaces. The first 2 blocks must add
-jposluns/secureconfig and the last 2 jposluns/plugins (INSTALL_ROUTES), so 2 routes swapped are
+jposluns/plugins and the last 2 jposluns/secureconfig (INSTALL_ROUTES), so 2 routes swapped are
 refused. Marketplaces are compared without case,
 and an owner/repo and its GitHub URL are the same marketplace. Any other count, a block holding
 both routes and anything else is refused (exit 2), and so is a README with no such section or
@@ -114,18 +114,17 @@ VERSIONED = Path("tools") / "version_basis_guides.txt"
 QUALITY_TSV = Path("tools") / "guide_quality.tsv"
 # The README section that is the only source of the install commands on the For AI assistants
 # and Install pages, and its 4 fenced blocks in order: (key, info string, the start of every
-# line). Each block is 1 route in 1 form, so that its Copy button copies 1 route: this
-# repository's marketplace in a session and in a shell, then the shared catalogue's in the same
-# 2 forms. The key names the block's entry in site-src/content.json (the sentence before it)
-# and its copy block id.
+# line). Each Copy button copies 1 route in 1 form. The shared catalogue comes
+# first, in a session and in a shell, followed by this repository in the same
+# 2 forms. The key identifies the caption in site-src/content.json and the copy
+# block ID.
 INSTALL = "## Install in Claude Code"
-INSTALL_FENCES = (("project_session", "text", "/plugin "), ("project_shell", "bash", "claude plugin "),
-                  ("shared_session", "text", "/plugin "), ("shared_shell", "bash", "claude plugin "))
+INSTALL_FENCES = (("shared_session", "text", "/plugin "), ("shared_shell", "bash", "claude plugin "),
+                  ("project_session", "text", "/plugin "), ("project_shell", "bash", "claude plugin "))
 # The 2 routes, each as the positions in INSTALL_FENCES of its in-session and its shell block,
 # and the marketplace, as install_marketplace() gives it, that the route in those positions must
-# add, so that the page's fixed labels (INSTALL_LABELS) sit over that route's own commands and 2
-# routes swapped are refused.
-INSTALL_ROUTES = ((0, 1, "jposluns/secureconfig"), (2, 3, "jposluns/plugins"))
+# add. This binds each route's labels to its own commands and lets the build refuse swapped routes.
+INSTALL_ROUTES = ((0, 1, "jposluns/plugins"), (2, 3, "jposluns/secureconfig"))
 # The plugin every route installs, and the name of the marketplace each `marketplace add` source
 # registers, keyed by its owner/repo in lower case (install_marketplace()): the install line's
 # argument must be that plugin, `@`, and that name. This repository's name is the `name` field of
@@ -136,11 +135,13 @@ INSTALL_MARKETPLACES = {"jposluns/secureconfig": "secureconfig", "jposluns/plugi
 # An owner/repo, or its GitHub URL, as a `marketplace add` argument.
 GITHUB_REPO = re.compile(r"(?:https?://(?:www\.)?github\.com/)?([\w.-]+)/([\w.-]+?)(?:\.git)?/?",
                          re.ASCII | re.IGNORECASE)
-# The label the For AI assistants and Install pages set above each block.
-INSTALL_LABELS = {"project_session": "This repository, in a session",
-                  "project_shell": "This repository, in a shell",
-                  "shared_session": "Shared catalogue, in a session",
-                  "shared_shell": "Shared catalogue, in a shell"}
+# A nonempty route name enables aria-labelledby in copyblock(). The rendered
+# caption comes from content.json. tools/test_build_site.py checks that it
+# equals the route name followed by a colon.
+INSTALL_LABELS = {"project_session": "Second option (this repository), in a session",
+                  "project_shell": "Second option (this repository), in a shell",
+                  "shared_session": "Default route (shared catalogue), in a session",
+                  "shared_shell": "Default route (shared catalogue), in a shell"}
 COPIED = "assets/baseline/"  # the copied template files, which this build does not write
 SITE_CSS = "assets/site.css"  # the optional per-site constants file (baseline README), hand-written
 # The files the root holds beside the pages and the copied template files; a root --check refuses
@@ -262,7 +263,8 @@ CONTENT_SCHEMA = {
                "next": NEXT},
     "for_humans": {"description": TEXT, "meta": TEXT,
                    "tasks": [{"id": str, "title": str, "prompt": str}], "next": NEXT},
-    "install": {**{key: TEXT for key in ("description", "h1", "meta", "routes", "shell", "copy",
+    "install": {**{key: TEXT for key in ("description", "h1", "lifecycle", "meta", "routes",
+                                         "shell", "copy",
                                          *(fence[0] for fence in INSTALL_FENCES))},
                 "next": NEXT},
     "checklist": {"description": TEXT, "meta": TEXT, "scope": TEXT, "rule": TEXT,
@@ -875,11 +877,10 @@ class Builder:
         body += ['<p class="lbl sec">Install</p>',
                  f'<h2 id="install">{esc(inst["h2"]["text"])}</h2>',
                  f'<p>{self.inline(inst["lead"]["text"])}</p>']
-        # 1 copy block per README block, so that each Copy button copies 1 route in 1 form.
-        for key, _, _ in INSTALL_FENCES:
-            body += [f'<p>{self.inline(inst[key]["text"])}</p>',
-                     f'<p class="lbl blk" id="{install_id(key)}-label">'
-                     f'{esc(INSTALL_LABELS[key])}</p>',
+        # Show the default route first, with 1 copy block per command format.
+        for key in self.install:
+            body += [f'<p class="lbl blk" id="{install_id(key)}-label">'
+                     f'{self.inline(inst[key]["text"])}</p>',
                      self.copyblock(install_id(key), self.install[key], INSTALL_LABELS[key])]
         body += [f'<p>{self.inline(inst["copy"]["text"])}</p>',
                  f'<p>{self.inline(inst["always"]["text"])}</p>', self.next_block(a["next"])]
@@ -916,13 +917,15 @@ class Builder:
         def blocks(keys):
             out = []
             for key in keys:
-                out += [f'<p>{self.inline(p[key]["text"])}</p>',
-                        f'<p class="lbl blk" id="{install_id(key)}-label">'
-                        f'{esc(INSTALL_LABELS[key])}</p>',
+                out += [f'<p class="lbl blk" id="{install_id(key)}-label">'
+                        f'{self.inline(p[key]["text"])}</p>',
                         self.copyblock(install_id(key), self.install[key], INSTALL_LABELS[key])]
             return out
 
-        body = [f'<p class="meta">{self.inline(p["meta"]["text"])}</p>',
+        # The owner's shared install-page sentence (ruling of 2026-12-05) is the first paragraph of
+        # the page body, above the intro and the install steps.
+        body = [f'<p>{self.inline(p["lifecycle"]["text"])}</p>',
+                f'<p class="meta">{self.inline(p["meta"]["text"])}</p>',
                 '<p class="lbl sec">In a session</p>', '<h2 id="session">In a Claude Code session</h2>',
                 f'<p>{self.inline(p["routes"]["text"])}</p>', *blocks(session),
                 '<p class="lbl sec">In a shell</p>', '<h2 id="shell">From a shell</h2>',

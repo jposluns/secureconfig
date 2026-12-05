@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-05
 
+- The README, Install and For AI pages give the jposluns/plugins catalogue as the default install route (#1589)
 - Updated `haproxy.md` for HAProxy 3.5.0 (#1579)
 - tailscale.md updates its post-quantum check of WireGuard handshakes for Tailscale v1.106.3 (#1583)
 - tunnels.md explains that its `wg set` example adds a peer without a preshared key, and points to wireguard.md step 4 for adding one. Its claim inventory now cites wg(8) and the WireGuard protocol page for that sentence (#1587)
