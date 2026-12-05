@@ -105,6 +105,7 @@ jobs:
             './site/guides/index.html'
             './site/for-ai/index.html'
             './site/for-humans/index.html'
+            './site/install/index.html'
             './site/checklist/index.html'
             './site/disclosure/index.html'
             './site/license/index.html'

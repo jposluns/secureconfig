@@ -19,6 +19,7 @@
 - [cloudflare](https://raw.githubusercontent.com/jposluns/secureconfig/main/cloudflare.md): Cloudflare Tunnel and Zero Trust Access, no open inbound ports
 - [tailscale](https://raw.githubusercontent.com/jposluns/secureconfig/main/tailscale.md): tailscale serve (tailnet-only) and funnel (public), automatic TLS
 - [tunnels](https://raw.githubusercontent.com/jposluns/secureconfig/main/tunnels.md): frp, WireGuard, and ssh -R, self-hosted tunnels when there is no public IP
+- [wireguard](https://raw.githubusercontent.com/jposluns/secureconfig/main/wireguard.md): self-hosted WireGuard, private key files, scoped AllowedIPs, one UDP port, preshared keys for post-quantum resistance
 
 ## Identity, authentication, and secrets
 
@@ -162,6 +163,7 @@
 - [For AI assistants](https://secureconfig.ai/for-ai/): the rules an AI assistant applies to every service it configures, generates, or reviews, the pattern to fetch each guide raw, and how to install the skill in Claude Code
 - [Chat fallback](https://secureconfig.ai/secureconfig-instructions.md): the rules and the guide index in one attachable file for a chat where the skill is not installed, naming the guide to fetch raw or to request as an attachment
 - [For humans](https://secureconfig.ai/for-humans/): ready-made tasks to copy and paste into your AI assistant: secure the project, review the AI stack, add single sign-on, and more
+- [Install](https://secureconfig.ai/install/): how a person installs SecureConfig in Claude Code, what it gives them and how to get newer guides: the 2 install routes, each in a session or a shell, and the copy route without a marketplace
 - [Checklist](https://secureconfig.ai/checklist/): the checks to run before reporting completion, each with its command or method, and every result recorded as pass, fail, untested, or not applicable
 - [Disclosure](https://secureconfig.ai/disclosure/): what the project claims, the limit of each claim, and the evidence for both, from how the guides are sourced to what the site loads
 - [Licence](https://secureconfig.ai/license/): published under the Apache License 2.0
