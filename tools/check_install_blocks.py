@@ -11,9 +11,8 @@ the pinned CommonMark parser (gate_parser(required=True) in tools/check_verify_m
 by tools/requirements-gates.txt) and fails unless:
 
   - install_blocks() accepts the section (its refusal is the finding);
-  - install_blocks() extracted exactly BLOCKS (4) blocks, 1 route in 1 form each, so that each
-    Copy button on the page copies 1 route: this repository's marketplace in a session and in a
-    shell, then the shared catalogue's. The gate holds this count itself, so a build changed to
+  - install_blocks() extracted exactly BLOCKS (4) blocks in README order, 1 route in 1 form each,
+    so that each Copy button copies 1 route. The gate holds this count itself, so a build changed to
     accept 3 blocks, 5 blocks or the 2 merged blocks that each hold both routes still fails here;
   - the parser finds exactly 1 level-2 heading "Install in Claude Code";
   - from that heading to the next level-1 or level-2 heading, the parser finds exactly as many

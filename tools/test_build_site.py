@@ -793,11 +793,11 @@ def main():
 
     def install_block(built, key, text):
         # The route's caption, whose id the Copy button's aria-labelledby names, then its block.
-        return (f'<p class="lbl blk" id="{pids[key]}-label">{build_site.esc(copy_names[key])}'
+        return (f'<p class="lbl blk" id="{pids[key]}-label">{build_site.esc(copy_names[key])}:'
                 f'</p>\n' + built.copyblock(pids[key], text, copy_names[key]))
-    if len(keys) != 4 or sorted(builder.install) != sorted(keys):
-        failures.append(f"the build reads the install blocks {sorted(builder.install)!r}, where "
-                        f"the page needs exactly 4, 1 route in 1 form each")
+    if tuple(builder.install) != ("shared_session", "shared_shell", "project_session",
+                                  "project_shell"):
+        failures.append(f"the build reads the install blocks in this order: {list(builder.install)!r}")
     for key, pid in pids.items():
         if "commands" in install[key]:
             failures.append(f"site-src/content.json for_ai.install.{key} carries commands; they "
@@ -822,6 +822,9 @@ def main():
     copies = for_ai.count('<pre id="install-')
     if copies != 4:
         failures.append(f"for-ai/index.html carries {copies} install copy blocks, not 4")
+    if re.findall(r'<pre id="install-([^"]+)"', for_ai) != [
+            "shared-session", "shared-shell", "project-session", "project-shell"]:
+        failures.append("for-ai/index.html does not show both forms of the default route first")
     if for_ai.count('<h2 id="install">Install in Claude Code</h2>') != 1:
         failures.append("for-ai/index.html does not carry the install heading once")
     # The Install page carries the same 4 README blocks, 1 copy block each, in the owner's order:
@@ -838,6 +841,14 @@ def main():
         if positions != sorted(positions):
             failures.append("install/index.html does not show the shared catalogue first, in a "
                             "session and then in a shell")
+    # The owner's shared install-page sentence (ruling of 2026-12-05) is the first paragraph of the
+    # Install page's body: the first <p> after the h1 and its rail, before the intro.
+    lifecycle = f'<p>{builder.inline(builder.c["install"]["lifecycle"]["text"])}</p>'
+    after_h1 = human.split("</h1>", 1)[-1]
+    first_p = after_h1.find("<p")
+    if first_p < 0 or not after_h1.startswith(lifecycle, first_p) or human.count(lifecycle) != 1:
+        failures.append("install/index.html does not carry the lifecycle sentence once, as the "
+                        "first paragraph of its body")
     # The name the build expects this repository's install line to end with, and the plugin it
     # installs, are those of .claude-plugin/marketplace.json.
     catalogue = json.loads((ROOT / ".claude-plugin" / "marketplace.json")
@@ -852,6 +863,9 @@ def main():
     info = {key: fence for key, fence, _ in build_site.INSTALL_FENCES}
     text = {key: builder.install.get(key, "") for key in keys}
     block = {key: f"```{info[key]}\n{text[key]}\n```\n" for key in keys}
+    for key in keys:
+        if f"\n{copy_names[key]}:\n\n{block[key]}" not in readme:
+            failures.append(f"README.md does not introduce the {key} block with its page label")
     session, shell = text["project_session"], text["project_shell"]
     session_block, shell_block = block["project_session"], block["project_shell"]
     shared_session_block, shared_shell_block = block["shared_session"], block["shared_shell"]
@@ -894,7 +908,7 @@ def main():
             "the merged layout, both routes in each of 2 blocks":
                 (merged, "holds 2 fenced blocks"),
             "4 blocks, the first holding both routes":
-                (readme.replace(session_block, merged_session, 1), "is not 1 route"),
+                (readme.replace(shared_session_block, merged_session, 1), "is not 1 route"),
             "a route's shell block adding the other route's marketplace":
                 (readme.replace(shell_block, shared_shell_block, 1), "1 route in 2 forms"),
             "both routes adding the same marketplace":
@@ -913,7 +927,7 @@ def main():
                 (readme.replace(session_block, f"```text\n{session}\n````\n", 1),
                  "is not closed"),
             "an empty in-session block":
-                (readme.replace(session_block, "```text\n```\n", 1), "fenced block 1"),
+                (readme.replace(session_block, "```text\n```\n", 1), "fenced block 3"),
             "the in-session block holding 1 install line only":
                 (readme.replace(session_block, f"```text\n{wrong}\n```\n", 1), "is not 1 route"),
             "the shell block indented in a list item":
@@ -921,9 +935,9 @@ def main():
                     "\n", "\n  ").rstrip(" ") + "\n", 1), "is an indented fence"),
             "the blocks swapped":
                 (readme.replace(session_block, "\0", 1).replace(shell_block, session_block, 1)
-                 .replace("\0", shell_block, 1), "fenced block 1"),
+                 .replace("\0", shell_block, 1), "fenced block 3"),
             "the shell block given the in-session commands":
-                (readme.replace(shell_block, f"```bash\n{session}\n```\n", 1), "fenced block 2"),
+                (readme.replace(shell_block, f"```bash\n{session}\n```\n", 1), "fenced block 4"),
             "no install section":
                 (readme.replace(build_site.INSTALL + "\n", "## Installing\n", 1), "has 0 lines"),
             "a second install section":
@@ -947,10 +961,10 @@ def main():
             "a marketplace whose name the build does not know":
                 (shared_as("other/plugins", "secureconfig@other"),
                  "whose name the build does not know"),
-            "both routes adding this repository's marketplace, the second in another case":
+            "both routes adding this repository's marketplace, the first in another case":
                 (shared_as("JPosluns/SecureConfig", "secureconfig@secureconfig"),
                  "each route adds its own"),
-            "both routes adding this repository's marketplace, the second by its GitHub URL":
+            "both routes adding this repository's marketplace, the first by its GitHub URL":
                 (shared_as("https://github.com/jposluns/secureconfig.git",
                            "secureconfig@secureconfig"), "each route adds its own"),
             "an extra argument after the add line's argument":
@@ -968,7 +982,7 @@ def main():
                  .replace(shared_session_block, session_block, 1)
                  .replace(shared_shell_block, shell_block, 1)
                  .replace("\0", shared_session_block, 1).replace("\1", shared_shell_block, 1),
-                 "must add 'jposluns/secureconfig'"),
+                 "must add 'jposluns/plugins'"),
         }
         # (README text, key, the commands the page must then carry for that key)
         followed_cases = {

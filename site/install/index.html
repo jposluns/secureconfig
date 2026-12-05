@@ -36,27 +36,24 @@
 <div class="wrap"><div class="doc"><p class="lbl first">Install</p>
 <h1>Install SecureConfig in Claude Code</h1>
 <div class="rail"><img class="rail-logo" src="/assets/baseline/logos/secureconfig.svg" alt="A terminal window with a padlock and a small shield"></div>
+<p>The <a href="https://posluns.ca/lifecycle/" target="_blank" rel="noopener noreferrer">lifecycle page<span class="vh"> (opens in a new tab)</span></a> shows where SecureConfig fits among the phases a solution moves through. Projects with a plugin install from one place, jposluns/plugins, so one source gives you every project that can help you.</p>
 <p class="meta">If you use Claude Code, installing adds SecureConfig to it as a skill, so your AI assistant has the SecureConfig guides at hand while it deploys or checks a service: what to set, how to check the result, and what to report, including anything it could not test. You can use the bundled guides offline. If you installed the plugin, go online and ask Claude Code to refresh your SecureConfig guides. The skill checks the latest published release and downloads its guides if that release is newer than your copy. If you copied the skill folder, refresh it by copying the folder again.</p>
 <p class="lbl sec">In a session</p>
 <h2 id="session">In a Claude Code session</h2>
-<p>The 2 routes install the same plugin from 2 catalogues: a shared catalogue, and the catalogue in this repository, the SecureConfig repository on GitHub. The shared catalogue is updated separately from this repository, so the version it installs may not be the one this repository's own catalogue serves. Use 1 route, not both, so that the plugin is installed once. The technical detail, and how to load the rules with your project instructions instead, is in the <a href="https://github.com/jposluns/secureconfig/blob/main/README.md#install-in-claude-code" target="_blank" rel="noopener noreferrer">README's install section<span class="vh"> (opens in a new tab)</span></a>.</p>
-<p>From the shared catalogue, in a Claude Code session:</p>
-<p class="lbl blk" id="install-shared-session-label">Shared catalogue, in a session</p>
+<p>SecureConfig's entry in the <code>jposluns/plugins</code> catalogue is updated separately from this repository, so it can install an older version than the repository's newest release. Compare your installed plugin version with the newest version listed in <a href="https://github.com/jposluns/secureconfig/releases" target="_blank" rel="noopener noreferrer">this repository's releases<span class="vh"> (opens in a new tab)</span></a>. Use 1 route, not both, so that the plugin is installed once. The technical detail, and how to load the rules with your project instructions instead, is in the <a href="https://github.com/jposluns/secureconfig/blob/main/README.md#install-in-claude-code" target="_blank" rel="noopener noreferrer">README's install section<span class="vh"> (opens in a new tab)</span></a>.</p>
+<p class="lbl blk" id="install-shared-session-label">Default route (shared catalogue), in a session:</p>
 <pre id="install-shared-session" class="hascopy"><button class="copy" type="button" data-copy="install-shared-session" id="install-shared-session-button" aria-labelledby="install-shared-session-button install-shared-session-label" hidden>Copy</button>/plugin marketplace add jposluns/plugins
 /plugin install secureconfig@jposluns</pre>
-<p>Or from this repository's own catalogue, in a Claude Code session:</p>
-<p class="lbl blk" id="install-project-session-label">This repository, in a session</p>
+<p class="lbl blk" id="install-project-session-label">Second option (this repository), in a session:</p>
 <pre id="install-project-session" class="hascopy"><button class="copy" type="button" data-copy="install-project-session" id="install-project-session-button" aria-labelledby="install-project-session-button install-project-session-label" hidden>Copy</button>/plugin marketplace add jposluns/secureconfig
 /plugin install secureconfig@secureconfig</pre>
 <p class="lbl sec">In a shell</p>
 <h2 id="shell">From a shell</h2>
 <p>The same 2 routes from a shell, with the <code>claude</code> command. Again, use 1 route, not both.</p>
-<p>From the shared catalogue:</p>
-<p class="lbl blk" id="install-shared-shell-label">Shared catalogue, in a shell</p>
+<p class="lbl blk" id="install-shared-shell-label">Default route (shared catalogue), in a shell:</p>
 <pre id="install-shared-shell" class="hascopy"><button class="copy" type="button" data-copy="install-shared-shell" id="install-shared-shell-button" aria-labelledby="install-shared-shell-button install-shared-shell-label" hidden>Copy</button>claude plugin marketplace add jposluns/plugins
 claude plugin install secureconfig@jposluns</pre>
-<p>Or from this repository's own catalogue:</p>
-<p class="lbl blk" id="install-project-shell-label">This repository, in a shell</p>
+<p class="lbl blk" id="install-project-shell-label">Second option (this repository), in a shell:</p>
 <pre id="install-project-shell" class="hascopy"><button class="copy" type="button" data-copy="install-project-shell" id="install-project-shell-button" aria-labelledby="install-project-shell-button install-project-shell-label" hidden>Copy</button>claude plugin marketplace add jposluns/secureconfig
 claude plugin install secureconfig@secureconfig</pre>
 <p class="lbl sec">No marketplace</p>
