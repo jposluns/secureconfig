@@ -250,7 +250,8 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - frp authentication (`auth.token`, `auth.method = "oidc"`) (rolling documentation, checked November 2026): https://gofrp.org/en/docs/features/common/authentication/
 - WireGuard quickstart (`wg genkey`, `wg pubkey`, `wg set`, silent-protocol behavior): https://www.wireguard.com/quickstart/
 - WireGuard Cryptokey Routing (`AllowedIPs` on send and receive): https://www.wireguard.com/
-- wg(8) manual, `WG_COLOR_MODE` and `WG_HIDE_KEYS`: pretty-printed `show` masks private and preshared keys unless `WG_HIDE_KEYS` is `never` (lines 237 to 241) (pinned tag v1.0.20260223, checked December 2026): https://git.zx2c4.com/wireguard-tools/plain/src/man/wg.8?h=v1.0.20260223
+- WireGuard protocol page: Curve25519 under "Primitives", and the optional preshared key, an all-zero value when not in use, under "Key Exchange and Data Packets": https://www.wireguard.com/protocol/
+- wg(8) manual, `set` with an optional `preshared-key` (lines 71 to 73), and `WG_COLOR_MODE` and `WG_HIDE_KEYS`: pretty-printed `show` masks private and preshared keys unless `WG_HIDE_KEYS` is `never` (lines 237 to 241) (pinned tag v1.0.20260223, checked December 2026): https://git.zx2c4.com/wireguard-tools/plain/src/man/wg.8?h=v1.0.20260223
 - frp TLS (`transport.tls.enable` default from v0.50.0, `transport.tls.force`, cert/key/CA roles) (rolling documentation, checked November 2026): https://gofrp.org/en/docs/features/common/network/network-tls/
 - nftables manual (forward/input hooks, verdicts, and rule counters): https://netfilter.org/projects/nftables/manpage.html
 - frps `bindAddr` default `0.0.0.0` and `bindPort` default `7000`, and an empty `proxyBindAddr` takes `bindAddr` (pinned tag v0.72.0, checked November 2026): https://github.com/fatedier/frp/blob/v0.72.0/pkg/config/v1/server.go#L112-L116
@@ -335,7 +336,7 @@ Claims (full source mapping in the JSON block below):
 - tls-quic-no-ca (REASONED; frpc, frp-compare): With transport.protocol quic and transport.tls.enable false, frpc v0.72.0 builds its QUIC dial's TLS configuration with NewClientTLSConfig("", "", "", sn), so transport.tls.trustedCaFile is not passed; NewClientTLSConfig passes useSystemCa as false, so with neither trust source InsecureSkipVerify is set to true.
 - frp-docs-release (REASONED; frp): The cited gofrp.org pages, as served on 2026-11-05, do not say which frp release they describe and show Last modified October 21, 2026; whether they describe v0.72.0 is not established.
 - wg-keys (REASONED; wg): WireGuard uses per-peer key pairs, not passwords; generate under umask 077 and share only public keys.
-- wg-endpoint (REASONED; wg): wg set configures wg0 listen-port 51820, private key, peer public key, AllowedIPs and UDP endpoint 203.0.113.10:51820.
+- wg-endpoint (REASONED; wg, wg-tools): wg set configures wg0 listen-port 51820, private key, peer public key, AllowedIPs and UDP endpoint 203.0.113.10:51820. It passes no preshared key, which wg(8) marks optional, so a peer it adds uses classical Curve25519 alone, the exposed state for post-quantum confidentiality.
 - wg-send (REASONED; wg): AllowedIPs selects the sending peer by destination; scope to the peer subnet, using 0.0.0.0/0 only for a full-tunnel gateway.
 - wg-receive (REASONED; wg, nft): Receiving AllowedIPs checks the decrypted source address, not allowed destinations; enforce destination limits with a server firewall.
 - wg-forward (REASONED; wg, nft): The nftables drop matches the peer's whole allowed source prefix and destinations outside its permitted subnet.
@@ -361,7 +362,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-05",
   "documentation_checked": "2026-09",
-  "body_sha256": "72c95904705f1330b55ab19634ccb5b4943569ae0384a6bb7ca4909443e621a1",
+  "body_sha256": "006f28879905254f7156ee663522deb8149496942d9dbdec8542ddb705c03a7d",
   "components": {
     "frps": {
       "name": "frps source",
@@ -432,6 +433,7 @@ Claims (full source mapping in the JSON block below):
       "name": "WireGuard",
       "basis": "unknown",
       "sources": {
+        "s421e40653af4": "https://www.wireguard.com/protocol/",
         "sd41c4b487466": "https://www.wireguard.com/quickstart/",
         "sf75d6938d30e": "https://www.wireguard.com/"
       }
@@ -523,7 +525,7 @@ Claims (full source mapping in the JSON block below):
     "tls-quic-no-ca": {"text": "With transport.protocol quic and transport.tls.enable false, frpc v0.72.0 builds its QUIC dial's TLS configuration with NewClientTLSConfig(\"\", \"\", \"\", sn), so transport.tls.trustedCaFile is not passed; NewClientTLSConfig passes useSystemCa as false, so with neither trust source InsecureSkipVerify is set to true.", "components": ["frpc", "frp-compare"], "sources": ["frpc:se8d1fb24f5ce", "frpc:s7c50103c56ff", "frp-compare:sd31f2e5a7705"], "status": "REASONED"},
     "frp-docs-release": {"text": "The cited gofrp.org pages, as served on 2026-11-05, do not say which frp release they describe and show Last modified October 21, 2026; whether they describe v0.72.0 is not established.", "components": ["frp"], "sources": ["frp:s7800b0cbd057", "frp:seaee50f5c2ba", "frp:s7479bbde986d", "frp:sdd126f42c07d"], "status": "REASONED"},
     "wg-keys": {"text": "WireGuard uses per-peer key pairs, not passwords; generate under umask 077 and share only public keys.", "components": ["wg"], "sources": ["wg:sd41c4b487466"], "status": "REASONED"},
-    "wg-endpoint": {"text": "wg set configures wg0 listen-port 51820, private key, peer public key, AllowedIPs and UDP endpoint 203.0.113.10:51820.", "components": ["wg"], "sources": ["wg:sd41c4b487466"], "status": "REASONED"},
+    "wg-endpoint": {"text": "wg set configures wg0 listen-port 51820, private key, peer public key, AllowedIPs and UDP endpoint 203.0.113.10:51820. It passes no preshared key, which wg(8) marks optional, so a peer it adds uses classical Curve25519 alone, the exposed state for post-quantum confidentiality.", "components": ["wg", "wg-tools"], "sources": ["wg:sd41c4b487466", "wg:s421e40653af4", "wg-tools:s10ebc2b36fba"], "status": "REASONED"},
     "wg-send": {"text": "AllowedIPs selects the sending peer by destination; scope to the peer subnet, using 0.0.0.0/0 only for a full-tunnel gateway.", "components": ["wg"], "sources": ["wg:sf75d6938d30e"], "status": "REASONED"},
     "wg-receive": {"text": "Receiving AllowedIPs checks the decrypted source address, not allowed destinations; enforce destination limits with a server firewall.", "components": ["wg", "nft"], "sources": ["wg:sf75d6938d30e", "nft:s0defde7f202b"], "status": "REASONED"},
     "wg-forward": {"text": "The nftables drop matches the peer's whole allowed source prefix and destinations outside its permitted subnet.", "components": ["wg", "nft"], "sources": ["wg:sf75d6938d30e", "nft:s0defde7f202b"], "status": "REASONED"},
