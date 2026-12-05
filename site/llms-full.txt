@@ -21556,7 +21556,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Go certificate-store qualification 1.27, Go header-count qualification 1.27, Go per-request deadline minimum 1.20+, Go Request.Host source 1.27.4, Go environment source go1.27.4, Go crypto/tls source go1.27.4, Go release history go1.27.4, and go-oidc documentation v3, plus 2 more recorded bases; 1 further source is pinned to a commit and 8 carry no recorded version. Metadata reviewed 2026-12-03; documentation checked September 2026. The guide records 42 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against Go certificate-store qualification 1.27, Go header-count qualification 1.27, Go per-request deadline minimum 1.20+, Go Request.Host source 1.27.4, Go environment source go1.27.4, Go crypto/tls source go1.27.4, Go release history go1.27.4, and CPython socket documentation 3.15, plus 3 more recorded bases; 1 further source is pinned to a commit and 8 carry no recorded version. Metadata reviewed 2026-12-03; documentation checked September 2026. The guide records 42 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach the maintainer as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -21929,9 +21929,14 @@ except OSError as error:
     sys.exit(3)
 
 print("FINDING: TCP 6060 accepted a connection from this host, so the diagnostic listener is reachable")
-sys.exit(1)
+sys.exit(4)
 PY
-  set -- "$1" "$?"                      # the probe's status: 0 refusal, 1 finding, 2 not probing, 3 inconclusive
+  set -- "$1" "$?"                      # the probe's status: 0 refusal, 4 finding, 2 not probing, 3 inconclusive; any other status is a Python failure
+  case "$2" in
+    0|2|3) ;;
+    4) set -- "$1" 1 ;;                 # the finding is the block's status 1
+    *) echo "python3 exit $2: the probe failed before classifying the connection; inconclusive"; set -- "$1" 3 ;;
+  esac
   echo "block exit $2; a refusal passes only for this address from this probe host, and only if neither this host's firewall nor its network rejects outbound TCP 6060"
   exit "$2"
 )
@@ -21985,6 +21990,13 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Python `socket.settimeout` (CPython `3.15` documentation, checked December 2026), a non-zero value makes later socket operations raise `timeout` when it elapses: https://github.com/python/cpython/blob/3.15/Doc/library/socket.rst#L2089-L2096
 - Python `socket.timeout` (CPython `3.15` documentation, checked December 2026), a deprecated alias of TimeoutError and a subclass of OSError: https://github.com/python/cpython/blob/3.15/Doc/library/socket.rst#L347-L361
 - Python timeouts and `connect` (CPython `3.15` documentation, checked December 2026), connect is subject to the socket timeout, and the network stack may return its own connection timeout error: https://github.com/python/cpython/blob/3.15/Doc/library/socket.rst#L2214-L2222
+- Python `sys.argv` (CPython `3.15` documentation, checked December 2026), the list of command line arguments passed to a Python script: https://github.com/python/cpython/blob/3.15/Doc/library/sys.rst#L120-L124
+- Python `sys.version_info` (CPython `3.15` documentation, checked December 2026), a tuple of the major, minor, micro, releaselevel and serial version components: https://github.com/python/cpython/blob/3.15/Doc/library/sys.rst#L2406-L2413
+- Python `sys.exit` (CPython `3.15` documentation, checked December 2026), an integer argument is the exit status, zero is successful termination and nonzero is abnormal termination: https://github.com/python/cpython/blob/3.15/Doc/library/sys.rst#L552-L567
+- Python `-` command line argument (CPython `3.15` documentation, checked December 2026), reads commands from standard input and makes the first element of `sys.argv` `"-"`: https://github.com/python/cpython/blob/3.15/Doc/using/cmdline.rst#L135-L142
+- Python `-B` option (CPython `3.15` documentation, checked December 2026), Python does not write `.pyc` files on the import of source modules: https://github.com/python/cpython/blob/3.15/Doc/using/cmdline.rst#L266-L269
+- Python `-I` option (CPython `3.15` documentation, checked December 2026), isolated mode, which implies `-E`, `-P` and `-s`, does not prepend the potentially unsafe path `sys._path0` to `sys.path`, and ignores all `PYTHON*` environment variables: https://github.com/python/cpython/blob/3.15/Doc/using/cmdline.rst#L320-L330
+- Python `ConnectionRefusedError` (CPython `3.15` documentation, checked December 2026), a subclass of ConnectionError raised when a connection attempt is refused by the peer, corresponding to errno ECONNREFUSED: https://github.com/python/cpython/blob/3.15/Doc/builtins/exceptions.rst#L774-L778
 
 
 <!-- version-basis:start -->
@@ -22007,6 +22019,7 @@ Components (recorded basis):
 - go-env: Go environment source (go1.27.4)
 - go-tls: Go crypto/tls source (go1.27.4)
 - go-releases: Go release history (go1.27.4)
+- py-socket: CPython socket documentation (3.15)
 - http: Go net/http documentation (unknown)
 - tls: Go crypto/tls documentation (unknown)
 - bcrypt: Go bcrypt documentation (unknown)
@@ -22058,7 +22071,7 @@ Claims (full source mapping in the JSON block below):
 - verify-bind (REASONED; http): Guide advice: inspect every listener for loopback-only application binding behind the proxy.
 - verify-diag-local (REASONED; pprof): A local 6060/debug/pprof/ response of 200 establishes local availability only.
 - verify-diag-route (REASONED; http, pprof): The public application /debug/pprof/ route should return 404, never 200.
-- verify-diag-external (REASONED; http, pprof): From outside the server network, a TCP connection to the actual public IP on 6060 must not complete: a refusal passes from that vantage point, a completed connection is the exposed state, and a connect timeout or any other connection error is inconclusive.
+- verify-diag-external (REASONED; http, pprof, py-socket): From outside the server network, a TCP connection to the actual public IP on 6060 must not complete: a refusal passes from that vantage point, a completed connection is the exposed state, and a connect timeout or any other connection error is inconclusive.
 - request-host (REASONED; request): Go 1.27.4 Request.Host is supplied by the client; a fixed canonical hostname plus an origin-form path prevents forged Host or crafted request targets from selecting the redirect destination.
 - tls-pq-defaults (REASONED; go-tls): At go1.27.4, crypto/tls enables X25519MLKEM768, SecP256r1MLKEM768, and SecP384r1MLKEM1024 by default for TLS 1.3 ahead of X25519, CurveP256, CurveP384, and CurveP521 when Config.CurvePreferences is empty.
 - tls-pq-curves-override (REASONED; go-tls): A non-empty Config.CurvePreferences list replaces default group selection, so hybrid groups it omits are unavailable. On a Go-terminated connection, ConnectionState.CurveID gives the group: hybrid or MLKEM1024 is fixed, classical or zero on TLS 1.2 (RSA) is exposed, and zero on TLS 1.3 or an unrecognized value is unverified. Leave CurvePreferences empty unless you must restrict groups.
@@ -22070,7 +22083,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-12-03",
   "documentation_checked": "2026-09",
-  "body_sha256": "2ce83bacb0e62a835f1d38413ce6244fb7051350b231cb7d4e219ffcee020715",
+  "body_sha256": "0ac9b33f0d33efdf585d29f5a0f03e85c15a57cc90f406743de8e5b9f3deb812",
   "components": {
     "x509": {
       "name": "Go certificate-store qualification",
@@ -22124,6 +22137,14 @@ Claims (full source mapping in the JSON block below):
       "basis": "go1.27.4",
       "sources": {
         "sb0a0ff88156d": "https://go.dev/doc/devel/release"
+      }
+    },
+    "py-socket": {
+      "name": "CPython socket documentation",
+      "basis": "3.15",
+      "sources": {
+        "s180314c90d76": "https://github.com/python/cpython/blob/3.15/Doc/library/socket.rst#L347-L361",
+        "s457c2c14dc6b": "https://github.com/python/cpython/blob/3.15/Doc/library/socket.rst#L2214-L2222"
       }
     },
     "http": {
@@ -22250,7 +22271,7 @@ Claims (full source mapping in the JSON block below):
     "verify-bind": {"text": "Guide advice: inspect every listener for loopback-only application binding behind the proxy.", "components": ["http"], "sources": ["http:s75405f80decc"], "status": "REASONED", "verify": [1]},
     "verify-diag-local": {"text": "A local 6060/debug/pprof/ response of 200 establishes local availability only.", "components": ["pprof"], "sources": ["pprof:s0246034dddd1"], "status": "REASONED", "verify": [1]},
     "verify-diag-route": {"text": "The public application /debug/pprof/ route should return 404, never 200.", "components": ["http", "pprof"], "sources": ["http:s75405f80decc", "pprof:s0246034dddd1"], "status": "REASONED", "verify": [1]},
-    "verify-diag-external": {"text": "From outside the server network, a TCP connection to the actual public IP on 6060 must not complete: a refusal passes from that vantage point, a completed connection is the exposed state, and a connect timeout or any other connection error is inconclusive.", "components": ["http", "pprof"], "sources": ["http:s75405f80decc", "pprof:s0246034dddd1"], "status": "REASONED", "verify": [2]},
+    "verify-diag-external": {"text": "From outside the server network, a TCP connection to the actual public IP on 6060 must not complete: a refusal passes from that vantage point, a completed connection is the exposed state, and a connect timeout or any other connection error is inconclusive.", "components": ["http", "pprof", "py-socket"], "sources": ["http:s75405f80decc", "pprof:s0246034dddd1", "py-socket:s180314c90d76", "py-socket:s457c2c14dc6b"], "status": "REASONED", "verify": [2]},
     "request-host": {"text": "Go 1.27.4 Request.Host is supplied by the client; a fixed canonical hostname plus an origin-form path prevents forged Host or crafted request targets from selecting the redirect destination.", "components": ["request"], "sources": ["request:sb13f23279d3d"], "status": "REASONED"},
     "tls-pq-defaults": {"text": "At go1.27.4, crypto/tls enables X25519MLKEM768, SecP256r1MLKEM768, and SecP384r1MLKEM1024 by default for TLS 1.3 ahead of X25519, CurveP256, CurveP384, and CurveP521 when Config.CurvePreferences is empty.", "components": ["go-tls"], "sources": ["go-tls:s55eb719f96c5", "go-tls:s54bd1b71a122", "go-tls:s4518c479eb2c", "go-tls:scf3fc4e0eef7"], "status": "REASONED"},
     "tls-pq-curves-override": {"text": "A non-empty Config.CurvePreferences list replaces default group selection, so hybrid groups it omits are unavailable. On a Go-terminated connection, ConnectionState.CurveID gives the group: hybrid or MLKEM1024 is fixed, classical or zero on TLS 1.2 (RSA) is exposed, and zero on TLS 1.3 or an unrecognized value is unverified. Leave CurvePreferences empty unless you must restrict groups.", "components": ["go-tls"], "sources": ["go-tls:s98ae01cf746b", "go-tls:s54bd1b71a122", "go-tls:s55eb719f96c5", "go-tls:s4518c479eb2c", "go-tls:scf3fc4e0eef7"], "status": "REASONED"},
