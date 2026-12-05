@@ -98,7 +98,7 @@ sqlite.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	872659b3cee568a0225f6f54573f00bd
 streamlit.md	S	PARTIAL(M1)	?	?	?	P	?	?	?(G1)	?	?	SOLID	fb208bcbd81e5740e404b4a94d55087c0b2770fc95d3c03ec94e9eeddf8f6f48	2026-11-10	tool	current
 supabase-self-hosted.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	ac23e80c172960efc2b7f2879e42c8c2a7cc12ef559efd6acddc8489f5123adc	2026-11-10	tool	current
 surrealdb.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	cf683d07607bb415c2f29775e5984fc035f94aa5626c8cbc88c7c55c89c8215b	2026-11-10	tool	current
-tailscale.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	fd4e8436157bb01f858f0618cca83a28314ccf7e8903ff3ebad388db6c908194	2026-11-10	tool	current
+tailscale.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	a7c0d17a1de96e06782fcc9995fa460f7a218e0a987ec156cce47eedbadf6329	2026-11-10	tool	current
 time-series-metrics-stores.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	6a98e63f8bbe9cba6148917de52d1006d1ff97b99582790c14cc68daf8b1e44e	2026-11-10	tool	current
 traefik.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	100ec5fc753a1e35d699214f9b932b205f6f053d4594d7563196547ba0d4af3b	2026-11-10	tool	current
 transactional-email-posture.md	X	P	?	?	?	P	?	?	?	?	?	SOLID	d08d36a6ff536230ddde0dd8585f8707dc7db3a3d6ac1d3006967cc5dec3dea1	2026-11-10	tool	current
