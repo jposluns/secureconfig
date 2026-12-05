@@ -8,6 +8,11 @@ parser:
   - AGREE: README.md as it is, the shell block edited, the shell block fenced with tildes, and
     README.md with CRLF line endings pass, and compare() returns the 4 blocks install_blocks()
     read;
+  - DETAILS: README.md holds the second route in a <details> block collapsed by default (the
+    owner's ruling of 2026-12-05): to the pinned parser a top-level HTML block opening exactly
+    `<details>` (no open attribute) with a nonempty <summary> line, and a `</details>` HTML block,
+    with the 2 default-route fences before the opening one and the 2 second-route fences between
+    them;
   - MISREAD: layouts install_blocks() accepts but reads differently from CommonMark fail, and
     install_blocks() is first shown to accept each, so the gate is what catches it, and each fails
     for its own reason: the in-session block commented out, the in-session block inside an HTML
@@ -191,6 +196,32 @@ def main():
         found, got = gate.compare(text, parser)
         if found or len(got) != 4:
             failures.append(f"{desc}: the gate should pass with 4 blocks: {found!r}, {got!r}")
+    # DETAILS: by the owner's ruling of 2026-12-05 README.md holds the second route in a
+    # <details> block, collapsed by default. To the pinned parser the <details> line, with its
+    # <summary> line, and the </details> line are each a top-level HTML block; the 2 default-route
+    # fences come before the opening one, and the 2 second-route fences between the 2, where the
+    # AGREE case above shows that they are still the top-level fences install_blocks() reads.
+    cases += 1
+    tokens = parser.parse(readme)
+    opens = [t for t in tokens if t.type == "html_block" and t.content.startswith("<details")]
+    closes = [t for t in tokens if t.type == "html_block" and t.content.startswith("</details>")]
+    lines = [line for _, line, _ in blocks]
+    if len(opens) != 1 or len(closes) != 1:
+        failures.append(f"README.md: the pinned parser finds {len(opens)} <details> and "
+                        f"{len(closes)} </details> HTML blocks, where the second route needs 1 each")
+    else:
+        head = opens[0].content.split("\n")
+        at, to = opens[0].map[0] + 1, closes[0].map[0] + 1
+        if (opens[0].level != 0 or closes[0].level != 0 or head[0] != "<details>"
+                or len(head) < 2 or not head[1].startswith("<summary>")
+                or not head[1].endswith("</summary>") or len(head[1]) <= len("<summary></summary>")):
+            failures.append(f"README.md: the second route's details block opens with {head[:2]!r} "
+                            f"at depth {opens[0].level}, not a top-level <details> with no open "
+                            f"attribute and a nonempty <summary> line")
+        if not (lines[0] < lines[1] < at < lines[2] < lines[3] < to):
+            failures.append(f"README.md: the install fences open at lines {lines} and the details "
+                            f"block runs from line {at} to line {to}, so the second route, and "
+                            f"only it, is not inside it")
     for desc, (text, reason) in misread.items():
         cases += 1
         if text == readme:
@@ -280,7 +311,8 @@ def main():
             print(f"  FAIL  {f}")
         return 1
     print(f"  ok    {cases} cases for the install-section gate: {len(agree)} layouts both readers "
-          f"agree on, {len(misread)} the site build's reader misreads and the gate catches, "
+          f"agree on, the second route in a collapsed <details> block to the pinned parser, "
+          f"{len(misread)} the site build's reader misreads and the gate catches, "
           f"{len(field)} fields of a block each caught on its own, {len(refused)} the build "
           f"refuses, {len(count)} builds accepting another count that the gate's own count of 4 "
           f"catches, and the gate run on this checkout, on a lock pinning another version and on "

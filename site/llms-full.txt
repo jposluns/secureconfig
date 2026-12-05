@@ -79,6 +79,9 @@ claude plugin marketplace add jposluns/plugins
 claude plugin install secureconfig@jposluns
 ```
 
+<details>
+<summary>If the shared catalogue does not work for you</summary>
+
 Second option (this repository, jposluns/secureconfig), in a session:
 
 ```text
@@ -92,6 +95,8 @@ Second option (this repository, jposluns/secureconfig), in a shell:
 claude plugin marketplace add jposluns/secureconfig
 claude plugin install secureconfig@secureconfig
 ```
+
+</details>
 
 Without a marketplace, copy the skill's folder, [plugin/skills/secureconfig/](https://github.com/jposluns/secureconfig/tree/main/plugin/skills/secureconfig/), to `~/.claude/skills/secureconfig/` for all your projects or to `.claude/skills/secureconfig/` in one project ([skills](https://code.claude.com/docs/en/skills)). Refresh a copied folder by copying it again: its `scripts/update-guides.sh` reads the `plugin.json` two folders above it, which a copied skill folder does not carry, and stops without changing anything.
 

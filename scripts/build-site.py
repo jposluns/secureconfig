@@ -43,7 +43,9 @@ name, `@`, and the name of the marketplace that the block's add line registers
 (INSTALL_MARKETPLACES), and the 2 blocks of a route add the same marketplace and install the same
 plugin, while the 2 routes add different marketplaces. The first 2 blocks must add
 jposluns/plugins and the last 2 jposluns/secureconfig (INSTALL_ROUTES), so 2 routes swapped are
-refused. Marketplaces are compared without case,
+refused. On both pages the default route stays in view and the second route (SECOND_ROUTE) sits in
+a native <details> element with a <summary>, collapsed by default (no open attribute), by the
+owner's ruling of 2026-12-05. Marketplaces are compared without case,
 and an owner/repo and its GitHub URL are the same marketplace. Any other count, a block holding
 both routes and anything else is refused (exit 2), and so is a README with no such section or
 more than 1. The reader does not know HTML comments, indented code blocks, lists or block
@@ -125,6 +127,10 @@ INSTALL_FENCES = (("shared_session", "text", "/plugin "), ("shared_shell", "bash
 # and the marketplace, as install_marketplace() gives it, that the route in those positions must
 # add. This binds each route's labels to its own commands and lets the build refuse swapped routes.
 INSTALL_ROUTES = ((0, 1, "jposluns/plugins"), (2, 3, "jposluns/secureconfig"))
+# The second route's blocks, which both pages put in a <details> element collapsed by default,
+# under the summary line content.json gives as second_summary (owner ruling of 2026-12-05: the
+# default route stays in view, the second route is for readers who have an issue with it).
+SECOND_ROUTE = ("project_session", "project_shell")
 # The plugin every route installs, and the name of the marketplace each `marketplace add` source
 # registers, keyed by its owner/repo in lower case (install_marketplace()): the install line's
 # argument must be that plugin, `@`, and that name. This repository's name is the `name` field of
@@ -258,14 +264,15 @@ CONTENT_SCHEMA = {
                "rule_edits?": [{"rule": int, "old": str, "new": str}], "fetch": TEXT,
                "pattern": str, "files": TEXT,
                "install": {key: TEXT for key in ("h2", "lead",
-                                                 *(fence[0] for fence in INSTALL_FENCES), "copy",
-                                                 "always")},
+                                                 *(fence[0] for fence in INSTALL_FENCES),
+                                                 "second_summary", "copy", "always")},
                "next": NEXT},
     "for_humans": {"description": TEXT, "meta": TEXT,
                    "tasks": [{"id": str, "title": str, "prompt": str}], "next": NEXT},
     "install": {**{key: TEXT for key in ("description", "h1", "lifecycle", "meta", "routes",
                                          "shell", "copy",
-                                         *(fence[0] for fence in INSTALL_FENCES))},
+                                         *(fence[0] for fence in INSTALL_FENCES),
+                                         "second_summary")},
                 "next": NEXT},
     "checklist": {"description": TEXT, "meta": TEXT, "scope": TEXT, "rule": TEXT,
                   "rows": [Either("code", {"quote": str, "check": str, "code": str},
@@ -806,6 +813,13 @@ class Builder:
         return (f'<pre id="{pid}" class="hascopy"><button class="copy" type="button" '
                 f'data-copy="{pid}"{label} hidden>Copy</button>{esc(text)}</pre>')
 
+    def collapsed(self, summary, parts):
+        # A native disclosure, collapsed by default: the <details> start tag carries no open
+        # attribute, so the reader opens it from the summary line, and it needs no script.
+        # baseline.css styles details and summary itself (D-097), so no site rule is added.
+        return (f"<details><summary>{self.inline(summary)}</summary>\n" + "\n".join(parts)
+                + "\n</details>")
+
     # ---- pages ----
     def home(self):
         h = self.c["home"]
@@ -877,12 +891,16 @@ class Builder:
         body += ['<p class="lbl sec">Install</p>',
                  f'<h2 id="install">{esc(inst["h2"]["text"])}</h2>',
                  f'<p>{self.inline(inst["lead"]["text"])}</p>']
-        # Show the default route first, with 1 copy block per command format.
+        # Show the default route first, with 1 copy block per command format, and the second route
+        # after it in 1 details element collapsed by default (owner ruling of 2026-12-05).
+        second = []
         for key in self.install:
-            body += [f'<p class="lbl blk" id="{install_id(key)}-label">'
-                     f'{self.inline(inst[key]["text"])}</p>',
-                     self.copyblock(install_id(key), self.install[key], INSTALL_LABELS[key])]
-        body += [f'<p>{self.inline(inst["copy"]["text"])}</p>',
+            (second if key in SECOND_ROUTE else body).extend(
+                [f'<p class="lbl blk" id="{install_id(key)}-label">'
+                 f'{self.inline(inst[key]["text"])}</p>',
+                 self.copyblock(install_id(key), self.install[key], INSTALL_LABELS[key])])
+        body += [self.collapsed(inst["second_summary"]["text"], second),
+                 f'<p>{self.inline(inst["copy"]["text"])}</p>',
                  f'<p>{self.inline(inst["always"]["text"])}</p>', self.next_block(a["next"])]
         return self.page("For AI assistants", "for-ai/",
                          self.doc("For AI assistants", a["h1"]["text"], self.rail(), body),
@@ -910,17 +928,20 @@ class Builder:
         # detail left on the For AI assistants page and in README.md). It carries the same 4
         # README blocks as the For AI assistants page, 1 copy block each, in this page's order:
         # each route in a session, the shared catalogue first, then the same 2 routes in a shell.
+        # In each form the second route sits after the default route in a details element
+        # collapsed by default (owner ruling of 2026-12-05).
         p = self.c["install"]
         session = ("shared_session", "project_session")
         shell = ("shared_shell", "project_shell")
 
         def blocks(keys):
-            out = []
+            out, second = [], []
             for key in keys:
-                out += [f'<p class="lbl blk" id="{install_id(key)}-label">'
-                        f'{self.inline(p[key]["text"])}</p>',
-                        self.copyblock(install_id(key), self.install[key], INSTALL_LABELS[key])]
-            return out
+                (second if key in SECOND_ROUTE else out).extend(
+                    [f'<p class="lbl blk" id="{install_id(key)}-label">'
+                     f'{self.inline(p[key]["text"])}</p>',
+                     self.copyblock(install_id(key), self.install[key], INSTALL_LABELS[key])])
+            return out + ([self.collapsed(p["second_summary"]["text"], second)] if second else [])
 
         # The owner's shared install-page sentence (ruling of 2026-12-05) is the first paragraph of
         # the page body, above the intro and the install steps.

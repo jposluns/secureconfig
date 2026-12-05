@@ -43,6 +43,13 @@ marketplace; a marketplace whose name the build does not know; both routes addin
 named in another case or by its GitHub URL; an extra argument on an add or an install line; and
 the 2 routes swapped, since the first 2 blocks must add jposluns/plugins and the last 2
 jposluns/secureconfig.
+By the owner's ruling of 2026-12-05 the default route stays in view on the For AI assistants and
+Install pages and the second route (SECOND_ROUTE) sits in a native <details> element with a
+<summary>, collapsed by default (a start tag with no attribute, so no open): 1 element holding
+both second-route blocks on the For AI assistants page, and 1 per form on the Install page, each
+summary the second_summary line of site-src/content.json and no default-route block inside one.
+README.md's install section holds the second route in 1 such <details> block, after the default
+route, under the same summary line.
 The marketplace name and plugin the build expects for this repository's route are those of
 .claude-plugin/marketplace.json. None of these cases needs a Markdown parser. What the
 reader cannot see, such as a block hidden in an HTML comment, is for tools/check_install_blocks.py
@@ -849,6 +856,44 @@ def main():
     if first_p < 0 or not after_h1.startswith(lifecycle, first_p) or human.count(lifecycle) != 1:
         failures.append("install/index.html does not carry the lifecycle sentence once, as the "
                         "first paragraph of its body")
+    # The owner's ruling of 2026-12-05: on both pages the default route stays in view and the
+    # second route (SECOND_ROUTE) sits in a native <details> element under its <summary> line,
+    # collapsed by default, so its start tag carries no open attribute (nor any other). The For AI
+    # assistants page holds both second-route blocks in 1 details element; the Install page holds
+    # 1 in each form, after that form's default-route block. No default-route block is in one.
+    second_route = getattr(build_site, "SECOND_ROUTE", ())
+    if tuple(second_route) != ("project_session", "project_shell"):
+        failures.append(f"SECOND_ROUTE is {second_route!r}, not this repository's 2 blocks")
+    shared_keys = [key for key in keys if key not in second_route]
+    for name, summary, groups in (
+            ("for-ai/index.html", install.get("second_summary", {}).get("text"),
+             (("project_session", "project_shell"),)),
+            ("install/index.html",
+             builder.c["install"].get("second_summary", {}).get("text"),
+             (("project_session",), ("project_shell",)))):
+        page = pages[name]
+        found = re.findall(r"<details\b([^>]*)>\s*<summary>(.*?)</summary>(.*?)</details>", page,
+                           re.S)
+        if (summary is None or len(found) != len(groups)
+                or page.count("<details") != len(groups) or page.count("</details>") != len(groups)):
+            failures.append(f"{name} does not carry {len(groups)} details element(s), each with a "
+                            f"summary, for the second route")
+            continue
+        for (attrs, shown, inner), group in zip(found, groups):
+            if attrs.strip():
+                failures.append(f"{name}: a second-route details element carries {attrs.strip()!r}; "
+                                f"it is collapsed by default, with no open attribute")
+            if shown != builder.inline(summary):
+                failures.append(f"{name}: a second-route summary reads {shown!r}, not the "
+                                f"second_summary line of site-src/content.json")
+            for key in group:
+                if inner.count(install_block(builder, key, builder.install[key])) != 1:
+                    failures.append(f"{name}: the {key} block is not inside its collapsed details "
+                                    f"element, with its caption")
+            for key in shared_keys:
+                if f'<pre id="{pids[key]}"' in inner or f'id="{pids[key]}-label"' in inner:
+                    failures.append(f"{name}: the default route's {key} block is inside a details "
+                                    f"element; the default route stays in view")
     # The name the build expects this repository's install line to end with, and the plugin it
     # installs, are those of .claude-plugin/marketplace.json.
     catalogue = json.loads((ROOT / ".claude-plugin" / "marketplace.json")
@@ -866,6 +911,23 @@ def main():
     for key in keys:
         if f"\n{copy_names[key]}:\n\n{block[key]}" not in readme:
             failures.append(f"README.md does not introduce the {key} block with its page label")
+    # The same ruling in README.md: its install section holds the second route, caption and block
+    # in each form, in 1 <details> block with no open attribute, under the same summary line as the
+    # pages, and holds the default route before it; tools/test_install_blocks.py checks that the
+    # pinned parser still reads the 2 second-route fences there as top-level fences.
+    summary = install.get("second_summary", {}).get("text", "")
+    section = readme.split(f"\n{build_site.INSTALL}\n", 1)[-1].split("\n## ", 1)[0]
+    opening = f"\n<details>\n<summary>{summary}</summary>\n\n"
+    start, end = section.find(opening), section.find("\n</details>\n")
+    inside, before = (section[start:end], section[:start]) if 0 <= start < end else ("", "")
+    if (not summary or summary != builder.c["install"].get("second_summary", {}).get("text")
+            or section.count(opening) != 1 or section.count("<details") != 1
+            or section.count("</details>") != 1
+            or any(f"\n{copy_names[key]}:\n\n{block[key]}" not in inside for key in second_route)
+            or any(block[key] not in before for key in shared_keys)):
+        failures.append("README.md's install section does not hold the second route, and only it, "
+                        "in 1 <details> block collapsed by default, after the default route and "
+                        "under the summary line both pages carry")
     session, shell = text["project_session"], text["project_shell"]
     session_block, shell_block = block["project_session"], block["project_shell"]
     shared_session_block, shared_shell_block = block["shared_session"], block["shared_shell"]
