@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-05
 
+- The Install and For AI pages note that tooling for other AI assistants is coming soon (#1591)
 - The README, Install and For AI pages give the jposluns/plugins catalogue as the default install route (#1589)
 - Updated `tunnels.md` (#1590)
 - The Checklist and For AI pages are reorganized, and the Checklist adds copy buttons (#1588)

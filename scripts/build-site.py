@@ -266,14 +266,14 @@ CONTENT_SCHEMA = {
                "fetch": TEXT, "pattern": str, "files": TEXT, "attach?": TEXT,
                "install": {key: TEXT for key in ("h2", "lead",
                                                  *(fence[0] for fence in INSTALL_FENCES),
-                                                 "second_summary", "copy", "always")},
+                                                 "soon", "second_summary", "copy", "always")},
                "next": NEXT},
     "for_humans": {"description": TEXT, "meta": TEXT,
                    "tasks": [{"id": str, "title": str, "prompt": str}], "next": NEXT},
     "install": {**{key: TEXT for key in ("description", "h1", "lifecycle", "meta", "routes",
                                          "shell", "copy",
                                          *(fence[0] for fence in INSTALL_FENCES),
-                                         "second_summary")},
+                                         "soon", "second_summary")},
                 "next": NEXT},
     "checklist": {"description": TEXT, "meta": TEXT, "record?": TEXT, "scope": TEXT, "rule": TEXT,
                   "rows": [Either("code", {"quote": str, "check": str, "code": str},
@@ -933,14 +933,17 @@ class Builder:
                  f'<h2 id="install">{esc(inst["h2"]["text"])}</h2>',
                  f'<p>{self.inline(inst["lead"]["text"])}</p>']
         # Show the default route first, with 1 copy block per command format, and the second route
-        # after it in 1 details element collapsed by default (owner ruling of 2026-12-05).
+        # after it in 1 details element collapsed by default (owner ruling of 2026-12-05). The note
+        # that tooling for other AI assistants is coming soon (owner request of 2026-12-05) sits
+        # between them, once.
         second = []
         for key in self.install:
             (second if key in SECOND_ROUTE else body).extend(
                 [f'<p class="lbl blk" id="{install_id(key)}-label">'
                  f'{self.inline(inst[key]["text"])}</p>',
                  self.copyblock(install_id(key), self.install[key], INSTALL_LABELS[key])])
-        body += [self.collapsed(inst["second_summary"]["text"], second),
+        body += [f'<p>{self.inline(inst["soon"]["text"])}</p>',
+                 self.collapsed(inst["second_summary"]["text"], second),
                  f'<p>{self.inline(inst["copy"]["text"])}</p>',
                  f'<p>{self.inline(inst["always"]["text"])}</p>', self.next_block(a["next"])]
         return self.page("For AI assistants", "for-ai/",
@@ -976,21 +979,26 @@ class Builder:
         session = ("shared_session", "project_session")
         shell = ("shared_shell", "project_shell")
 
-        def blocks(keys):
+        def blocks(keys, note=()):
+            # `note` is any paragraph to show between the default route and the collapsed second
+            # route: the session form carries the coming-soon note (owner request of 2026-12-05),
+            # so the page shows it once.
             out, second = [], []
             for key in keys:
                 (second if key in SECOND_ROUTE else out).extend(
                     [f'<p class="lbl blk" id="{install_id(key)}-label">'
                      f'{self.inline(p[key]["text"])}</p>',
                      self.copyblock(install_id(key), self.install[key], INSTALL_LABELS[key])])
-            return out + ([self.collapsed(p["second_summary"]["text"], second)] if second else [])
+            return (out + list(note)
+                    + ([self.collapsed(p["second_summary"]["text"], second)] if second else []))
 
         # The owner's shared install-page sentence (ruling of 2026-12-05) is the first paragraph of
         # the page body, above the intro and the install steps.
         body = [f'<p>{self.inline(p["lifecycle"]["text"])}</p>',
                 f'<p class="meta">{self.inline(p["meta"]["text"])}</p>',
                 '<p class="lbl sec">In a session</p>', '<h2 id="session">In a Claude Code session</h2>',
-                f'<p>{self.inline(p["routes"]["text"])}</p>', *blocks(session),
+                f'<p>{self.inline(p["routes"]["text"])}</p>',
+                *blocks(session, [f'<p>{self.inline(p["soon"]["text"])}</p>']),
                 '<p class="lbl sec">In a shell</p>', '<h2 id="shell">From a shell</h2>',
                 f'<p>{self.inline(p["shell"]["text"])}</p>', *blocks(shell),
                 '<p class="lbl sec">No marketplace</p>', '<h2 id="copy">Without a marketplace</h2>',
