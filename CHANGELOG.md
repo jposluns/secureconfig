@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-05
 
+- The Checklist and For AI pages are reorganized, and the Checklist adds copy buttons (#1588)
 - tailscale.md updates its post-quantum check of WireGuard handshakes for Tailscale v1.106.3 (#1583)
 - tunnels.md explains that its `wg set` example adds a peer without a preshared key, and points to wireguard.md step 4 for adding one. Its claim inventory now cites wg(8) and the WireGuard protocol page for that sentence (#1587)
 - `go.md` classifies `ConnectionState.CurveID`, treating zero below TLS 1.3 as exposed classical key exchange, and cites CPython pages and curl's `-w`, `--noproxy` and `-o` pages. Verify checks the port-80 redirect by direct GET, accepts an explicit `:443`, and reports the status and outcome without printing or tracing the redirect target. The external probe needs Python 3.13 and a public unicast address, passes a TCP refusal, fails a completed connection and treats anything else as inconclusive (#1582)

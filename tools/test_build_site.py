@@ -359,9 +359,29 @@ def schema_cases():
                 ("a next line that is a number", ("guides", "next"),
                  lambda p: p.__setitem__("line", 1),
                  "guides.next.line is an integer, where the build reads a string or null"),
+                ("a checklist recording paragraph that is a number", ("checklist",),
+                 lambda p: p.__setitem__("record", 1),
+                 "checklist.record is an integer, where the build reads an object"),
                 ("a null rule edits list", ("for_ai",),
                  lambda p: p.__setitem__("rule_edits", None),
-                 "for_ai.rule_edits is null, where the build reads a list")):
+                 "for_ai.rule_edits is null, where the build reads a list"),
+                ("1 rule name too few", ("for_ai", "rule_names"), lambda p: p.pop(),
+                 f"for_ai.rule_names must name each {build_site.README} rule"),
+                ("a repeated rule_points rule", ("for_ai", "rule_points"),
+                 lambda p: p.append({"rule": 1, "starts": ["Bind services"]}),
+                 "invalid or repeated for_ai.rule_points rule 1"),
+                ("a rule_points rule past the last rule", ("for_ai", "rule_points"),
+                 lambda p: p.append({"rule": 11, "starts": []}),
+                 "invalid or repeated for_ai.rule_points rule 11"),
+                ("an empty paragraph start", ("for_ai", "rule_points", 0),
+                 lambda p: p.__setitem__("starts", [""]),
+                 "invalid or out-of-order paragraph start '' in rule 1"),
+                ("a paragraph start not in its rule", ("for_ai", "rule_points", 0),
+                 lambda p: p.__setitem__("starts", ["No such sentence"]),
+                 "invalid or out-of-order paragraph start 'No such sentence' in rule 1"),
+                ("paragraph starts out of order", ("for_ai", "rule_points", 1),
+                 lambda p: p.__setitem__("starts", ["A tailnet", "A public DNS name"]),
+                 "invalid or out-of-order paragraph start 'A public DNS name' in rule 2")):
             count += 1
             why = attempt(edited(where, change))
             if why != f"SourceError: {build_site.CONTENT}: {expected}":
@@ -809,7 +829,7 @@ def main():
             failures.append(f"for-ai/index.html: the copy block {pid} does not hold exactly 1 route")
     # Each Copy button's accessible name comes from aria-labelledby, so every id it names exists
     # exactly once on its page; the name then follows the Copied text copy.js shows.
-    for name in ("for-ai/index.html", "install/index.html"):
+    for name in ("for-ai/index.html", "install/index.html", "checklist/index.html"):
         refs = re.findall(r'aria-labelledby="([^"]*)"', pages[name])
         if not refs:
             failures.append(f"{name} carries no aria-labelledby")
@@ -824,6 +844,36 @@ def main():
         failures.append(f"for-ai/index.html carries {copies} install copy blocks, not 4")
     if for_ai.count('<h2 id="install">Install in Claude Code</h2>') != 1:
         failures.append("for-ai/index.html does not carry the install heading once")
+    for fragment in ('href="#fetch"', 'href="/install/">Install page</a>',
+                     '<strong>Full coverage.</strong>',
+                     '<p>For that service, verify its native controls'):
+        if fragment not in for_ai:
+            failures.append(f"for-ai/index.html lacks {fragment!r}")
+    checklist = pages["checklist/index.html"]
+    # Each command row's Copy button names its own 2 ids, written out here rather than built
+    # with copyblock(), so a builder change that drops a name cannot change the expectation too.
+    for i, row in enumerate(builder.c["checklist"]["rows"], 1):
+        if "code" in row:
+            caption = f'<td id="check-{i}-label">{builder.inline(row["check"])}</td>'
+            block = (f'<pre id="check-{i}" class="hascopy"><button class="copy" type="button" '
+                     f'data-copy="check-{i}" id="check-{i}-button" '
+                     f'aria-labelledby="check-{i}-button check-{i}-label" hidden>Copy</button>'
+                     f'{build_site.esc(row["code"])}</pre>')
+            if checklist.count(caption) != 1 or checklist.count(block) != 1:
+                failures.append(f"checklist/index.html lacks one labelled copy block for check {i}")
+        elif f'<pre id="check-{i}"' in checklist:
+            failures.append(f"checklist/index.html carries a copy block for method row {i}")
+    record = builder.c["checklist"].get("record")
+    lead = builder.inline(builder.c["checklist"]["meta"]["text"])
+    if record is None or (f'<p class="meta">{lead}</p>\n<p>{builder.inline(record["text"])}</p>'
+                          not in checklist):
+        failures.append("checklist/index.html does not place the recording paragraph after the lead")
+    disclosure = pages["disclosure/index.html"]
+    for entry in builder.c["disclosure"]["entries"]:
+        start = f'<h2 id="{entry["id"]}">'
+        section = disclosure.partition(start)[2].split('<h2 ', 1)[0]
+        if not section or ('<strong>Limitation:</strong>' in section) != ("limitation" in entry):
+            failures.append(f"disclosure/index.html has incorrect limitation markup for {entry['id']}")
     # The Install page carries the same 4 README blocks, 1 copy block each, in the owner's order:
     # the shared catalogue first, then this repository's, in a session, then both in a shell.
     human = pages["install/index.html"]
