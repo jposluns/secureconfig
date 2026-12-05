@@ -530,7 +530,7 @@ Claims (full source mapping in the JSON block below):
 - request-deadlines (REASONED; deadlines): For long uploads/streaming, use generous server budgets and Go 1.20+ ResponseController read/write deadlines, handling unsupported operations.
 - headers (REASONED; http): Guide advice: install secure(mux) before response commit for nosniff and TLS-only HSTS max-age=63072000 with includeSubDomains.
 - http2 (REASONED; http, tls): HTTPS enables HTTP/2 automatically; Server.HTTP2 tunes it on current releases. Guide advice: retain maintained cipher/curve defaults.
-- verify-redirect (REASONED; http): HTTP should return 301 with an HTTPS Location.
+- verify-redirect (REASONED; http): HTTP should return 301 to https:// plus the canonical host, optionally with :443, and a path; a plain-HTTP 2xx or a 3xx to any other target whose scheme begins with http is a finding, and anything else is inconclusive.
 - verify-tls (REASONED; http, tls): HTTPS must succeed without -k.
 - verify-auth (REASONED; http): The guide expects /api to return 401/403 without credentials; it records no valid-credential positive control.
 - verify-bind (REASONED; http): Guide advice: inspect every listener for loopback-only application binding behind the proxy.
@@ -730,7 +730,7 @@ Claims (full source mapping in the JSON block below):
     "request-deadlines": {"text": "For long uploads/streaming, use generous server budgets and Go 1.20+ ResponseController read/write deadlines, handling unsupported operations.", "components": ["deadlines"], "sources": ["deadlines:s251e0db38b90"], "status": "REASONED"},
     "headers": {"text": "Guide advice: install secure(mux) before response commit for nosniff and TLS-only HSTS max-age=63072000 with includeSubDomains.", "components": ["http"], "sources": ["http:s75405f80decc"], "status": "REASONED"},
     "http2": {"text": "HTTPS enables HTTP/2 automatically; Server.HTTP2 tunes it on current releases. Guide advice: retain maintained cipher/curve defaults.", "components": ["http", "tls"], "sources": ["http:s75405f80decc", "tls:se2152a9c28fc"], "status": "REASONED"},
-    "verify-redirect": {"text": "HTTP should return 301 with an HTTPS Location.", "components": ["http"], "sources": ["http:s75405f80decc"], "status": "REASONED", "verify": [1]},
+    "verify-redirect": {"text": "HTTP should return 301 to https:// plus the canonical host, optionally with :443, and a path; a plain-HTTP 2xx or a 3xx to any other target whose scheme begins with http is a finding, and anything else is inconclusive.", "components": ["http"], "sources": ["http:s75405f80decc"], "status": "REASONED", "verify": [1]},
     "verify-tls": {"text": "HTTPS must succeed without -k.", "components": ["http", "tls"], "sources": ["http:s75405f80decc", "tls:se2152a9c28fc"], "status": "REASONED", "verify": [1]},
     "verify-auth": {"text": "The guide expects /api to return 401/403 without credentials; it records no valid-credential positive control.", "components": ["http"], "sources": ["http:s75405f80decc"], "status": "REASONED", "verify": [1]},
     "verify-bind": {"text": "Guide advice: inspect every listener for loopback-only application binding behind the proxy.", "components": ["http"], "sources": ["http:s75405f80decc"], "status": "REASONED", "verify": [1]},
