@@ -855,10 +855,7 @@ def main():
     for i, row in enumerate(builder.c["checklist"]["rows"], 1):
         if "code" in row:
             caption = f'<td id="check-{i}-label">{builder.inline(row["check"])}</td>'
-            payload = "".join(
-                part if part.isspace() else f'<span class="mono">{build_site.esc(part)}</span>'
-                for part in re.split(r"(\s+)", row["code"]) if part
-            )
+            payload = build_site.esc(row["code"])
             block = (f'<pre id="check-{i}" class="hascopy"><button class="copy" type="button" '
                      f'data-copy="check-{i}" id="check-{i}-button" '
                      f'aria-labelledby="check-{i}-button check-{i}-label" hidden>Copy</button>'

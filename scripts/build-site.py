@@ -823,16 +823,14 @@ class Builder:
                        for n, c in items)
         return f'<div class="wide"><div class="figures">{figs}</div></div>'
 
-    def copyblock(self, pid, text, name=None, *, keep_words=False):
+    def copyblock(self, pid, text, name=None, *, scroll=False):
         # name, where given, tells several Copy buttons apart by their accessible names: the
         # button's own text (Copy, or Copied while copy.js shows that) and then the caption the
         # caller puts before the block with the id {pid}-label, so the name follows the text.
         label = f' id="{pid}-button" aria-labelledby="{pid}-button {pid}-label"' if name else ""
-        payload = esc(text)
-        if keep_words:
-            payload = re.sub(r'\S+', r'<span class="mono">\g<0></span>', payload)
-        return (f'<pre id="{pid}" class="hascopy"><button class="copy" type="button" '
-                f'data-copy="{pid}"{label} hidden>Copy</button>{payload}</pre>')
+        pre_attrs = ('class="hascopy mono tablewrap" tabindex="0"' if scroll else 'class="hascopy"')
+        return (f'<pre id="{pid}" {pre_attrs}><button class="copy" type="button" '
+                f'data-copy="{pid}"{label} hidden>Copy</button>{esc(text)}</pre>')
 
     # ---- pages ----
     def home(self):
@@ -910,7 +908,7 @@ class Builder:
                  '<p class="lbl sec">Fetch</p>', '<h2 id="fetch">Fetch the guides</h2>',
                  f'<p>{self.inline(a["fetch"]["text"])}</p>',
                  '<p class="lbl blk" id="raw-pattern-label">guide URL pattern</p>',
-                 self.copyblock("raw-pattern", a["pattern"], "guide URL pattern"),
+                 self.copyblock("raw-pattern", a["pattern"], "guide URL pattern", scroll=True),
                  f'<p>{self.inline(a["files"]["text"])}</p>']
         if "attach" in a:
             body.append(f'<p>{self.inline(a["attach"]["text"])}</p>')
@@ -984,7 +982,7 @@ class Builder:
             check = self.inline(r["check"])
             if "code" in r:
                 caption = f'<td id="{pid}-label">{check}</td>'
-                how = self.copyblock(pid, r["code"], check, keep_words=True)
+                how = self.copyblock(pid, r["code"], check)
             else:
                 caption = f"<td>{check}</td>"
                 how = self.inline(r["method"])
