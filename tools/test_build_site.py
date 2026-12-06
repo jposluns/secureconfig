@@ -890,9 +890,18 @@ def main():
              "components are set out below.")
     paragraphs = re.findall(r"<p(?:\s[^>]*)?>.*?</p>", licence, re.DOTALL)
     disclaimer = "<p>The licence texts govern. This page is a summary, not legal advice.</p>"
-    if paragraphs[:3] != [f"<p>{callout}</p>", f"<p>{terms}</p>", disclaimer]:
-        failures.append("license/index.html does not open with the callout, licence line and "
-                        "page-wide summary disclaimer")
+    # Owner direction of 2026-12-06: the licence line opens the page as plain text, directly
+    # after the title (and the rail beside it), then the disclaimer; the owner's note, word for
+    # word, closes <main> as its only callout, after every licence section.
+    opening = f"<h1>Licences and terms</h1>\n{builder.rail()}\n<p>{terms}</p>\n{disclaimer}\n"
+    closing = f'<div class="callout"><p>{callout}</p></div>\n</div></div>\n'
+    if paragraphs[:2] != [f"<p>{terms}</p>", disclaimer] or opening not in licence:
+        failures.append("license/index.html does not open with the licence line, as plain text "
+                        "directly after the title, and the page-wide summary disclaimer")
+    if (licence.count(callout) != 1 or licence.count('class="callout"') != 1
+            or paragraphs[-1] != f"<p>{callout}</p>" or not licence.endswith(closing)):
+        failures.append("license/index.html does not close <main> with the owner's note as its "
+                        "only callout")
     for fragment in ("guides, configuration samples, code and site are licensed under the "
                      "Apache License, Version 2.0, with the exceptions below",
                      'From version 1.15.0, the shared site template uses the Apache License, '

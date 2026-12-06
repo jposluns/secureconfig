@@ -1067,8 +1067,10 @@ class Builder:
                 summary.append("<ul>" + "".join(f"<li>{self.inline(x)}</li>" for x in p["list"]) + "</ul>")
             else:
                 summary.append(f"<p>{self.inline(p['text'])}</p>")
-        body = [f'<div class="callout"><p>{esc(lic["note"]["text"])}</p></div>',
-                f'<p>{esc(lic["terms"]["text"])}</p>',
+        # Owner direction of 2026-12-06: the licence line opens the page as plain text, directly
+        # after the title, and the owner's note, word for word, closes <main> as its only callout,
+        # after every licence section.
+        body = [f'<p>{esc(lic["terms"]["text"])}</p>',
                 f'<p>{esc(lic["governs"]["text"])}</p>',
                 "<h2>Apache License 2.0</h2>",
                 f'<p>{self.inline(lic["scope"]["text"])}</p>',
@@ -1077,7 +1079,8 @@ class Builder:
                 "<h2>SIL Open Font License 1.1</h2>",
                 f'<p>{esc(lic["font_pointer"]["text"])}</p>',
                 f'<p>{self.inline(lic["fonts"]["text"])}</p>',
-                self.next_block(lic["next"])]
+                self.next_block(lic["next"]),
+                f'<div class="callout"><p>{esc(lic["note"]["text"])}</p></div>']
         return self.page("Licence", "license/", self.doc(None, "Licences and terms", self.rail(), body),
                          **self.indexable("license", "license/"))
 
