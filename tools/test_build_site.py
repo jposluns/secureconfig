@@ -889,8 +889,26 @@ def main():
              "SIL Open Font License 1.1; what each covers, its exceptions and the third-party "
              "components are set out below.")
     paragraphs = re.findall(r"<p(?:\s[^>]*)?>.*?</p>", licence, re.DOTALL)
-    if paragraphs[:2] != [f"<p>{callout}</p>", f"<p>{terms}</p>"]:
-        failures.append("license/index.html does not open with the callout and licence line")
+    disclaimer = "<p>The licence texts govern. This page is a summary, not legal advice.</p>"
+    if paragraphs[:3] != [f"<p>{callout}</p>", f"<p>{terms}</p>", disclaimer]:
+        failures.append("license/index.html does not open with the callout, licence line and "
+                        "page-wide summary disclaimer")
+    for fragment in ("with the exceptions below", "with 3 exceptions", "From version 1.15.0",
+                     "intentionally submitted to the Licensor",
+                     "if and wherever third-party notices normally appear",
+                     "are trademarks of their owners"):
+        if fragment not in licence:
+            failures.append(f"license/index.html lacks {fragment!r}")
+    for font in ("dancing-script", "jetbrains-mono", "newsreader", "public-sans"):
+        href = f'href="/assets/baseline/fonts/{font}-LICENSE.txt"'
+        if licence.count(href) != 1:
+            failures.append(f"license/index.html does not link once to the {font} licence")
+    if 'href="https://github.com/jposluns/secureconfig/blob/main/.baseline/card-fonts/inter-LICENSE.txt"' not in licence:
+        failures.append("license/index.html lacks the card builder's Inter licence link")
+    description = 'content="SecureConfig.ai is published under the Apache License 2.0."'
+    for attribute in ('name="description"', 'property="og:description"', 'name="twitter:description"'):
+        if f"<meta {attribute} {description}>" not in pages["license/index.html"]:
+            failures.append(f"license/index.html lacks the Apache statement in {attribute}")
     disclosure = pages["disclosure/index.html"]
     for entry in builder.c["disclosure"]["entries"]:
         start = f'<h2 id="{entry["id"]}">'

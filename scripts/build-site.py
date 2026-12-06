@@ -283,7 +283,7 @@ CONTENT_SCHEMA = {
                    "entries": [{"id": str, "title": str, "claim": str, "limitation?": str,
                                 "evidence": [(str, str)]}],
                    "browser": TEXT, "security": TEXT, "next": NEXT},
-    "license": {"description": TEXT, "terms": TEXT, "meta": TEXT, "scope": TEXT,
+    "license": {"description": TEXT, "terms": TEXT, "scope": TEXT,
                 "parts": [TEXT], "apache": [Either("list", {"list": [str]}, TEXT)],
                 "fonts": [TEXT],
                 "governs": TEXT, "note": TEXT, "next": NEXT},
@@ -1069,14 +1069,14 @@ class Builder:
                 summary.append(f"<p>{self.inline(p['text'])}</p>")
         body = [f'<div class="callout"><p>{esc(lic["note"]["text"])}</p></div>',
                 f'<p>{esc(lic["terms"]["text"])}</p>',
+                f'<p>{esc(lic["governs"]["text"])}</p>',
                 "<h2>Apache License 2.0</h2>",
-                f'<p>{self.inline(lic["meta"]["text"])}</p>',
                 f'<p>{self.inline(lic["scope"]["text"])}</p>',
                 "<h3>Parts with their own notices</h3>", f"<ul>{parts}</ul>",
                 "<h3>What you may do</h3>", "".join(summary),
                 "<h2>SIL Open Font License 1.1</h2>"]
         body.extend(f"<p>{self.inline(p['text'])}</p>" for p in lic["fonts"])
-        body += [f'<p>{esc(lic["governs"]["text"])}</p>', self.next_block(lic["next"])]
+        body.append(self.next_block(lic["next"]))
         return self.page("Licence", "license/", self.doc(None, "Licences and terms", self.rail(), body),
                          **self.indexable("license", "license/"))
 
