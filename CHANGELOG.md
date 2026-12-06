@@ -26,6 +26,8 @@ drops is not archived; it stays in git history and pull request bodies.
 ## 2026-12-06
 
 - The Licence page opens with the project's licensing statement and names its licences (#1592)
+- Updated `open-webui.md` (#1595)
+- Updated `open-webui.md` (#1593)
 
 ## 2026-12-05
 
