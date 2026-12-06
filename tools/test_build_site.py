@@ -893,18 +893,27 @@ def main():
     if paragraphs[:3] != [f"<p>{callout}</p>", f"<p>{terms}</p>", disclaimer]:
         failures.append("license/index.html does not open with the callout, licence line and "
                         "page-wide summary disclaimer")
-    for fragment in ("with the exceptions below", "with 3 exceptions", "From version 1.15.0",
+    for fragment in ("guides, configuration samples, code and site are licensed under the "
+                     "Apache License, Version 2.0, with the exceptions below",
+                     'From version 1.15.0, the shared site template uses the Apache License, '
+                     'Version 2.0, as stated in its <a href="/assets/baseline/NOTICE.md">notice</a>.',
+                     "baseline 1.17.0, copyright 2026 Jeff Posluns) has 3 exceptions",
                      "intentionally submitted to the Licensor",
                      "if and wherever third-party notices normally appear",
                      "are trademarks of their owners"):
         if fragment not in licence:
             failures.append(f"license/index.html lacks {fragment!r}")
+    font_section = licence.partition("<h2>SIL Open Font License 1.1</h2>")[2]
+    font_section = font_section.partition('<div class="next">')[0].strip()
+    if not re.fullmatch(r"<p>Read the font licence files for [^\n]*</p>", font_section):
+        failures.append("license/index.html lacks a single font licence pointer paragraph")
     for font in ("dancing-script", "jetbrains-mono", "newsreader", "public-sans"):
         href = f'href="/assets/baseline/fonts/{font}-LICENSE.txt"'
-        if licence.count(href) != 1:
+        if font_section.count(href) != 1:
             failures.append(f"license/index.html does not link once to the {font} licence")
-    if 'href="https://github.com/jposluns/secureconfig/blob/main/.baseline/card-fonts/inter-LICENSE.txt"' not in licence:
-        failures.append("license/index.html lacks the card builder's Inter licence link")
+    inter = "https://github.com/jposluns/secureconfig/blob/main/.baseline/card-fonts/inter-LICENSE.txt"
+    if font_section.count(f'href="{inter}"') != 1:
+        failures.append("license/index.html does not link once to the Inter licence")
     description = 'content="SecureConfig.ai is published under the Apache License 2.0."'
     for attribute in ('name="description"', 'property="og:description"', 'name="twitter:description"'):
         if f"<meta {attribute} {description}>" not in pages["license/index.html"]:
