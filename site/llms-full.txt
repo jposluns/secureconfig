@@ -53652,7 +53652,8 @@ The native password-signin limiter is **15 attempts per 180 seconds per email ad
         curl -q -g -s --noproxy '*' --connect-timeout 5 --max-time 20 -w '\n%{http_code}' "${1%/}/api/config" 2>/dev/null |
           {
             if command -v python3 >/dev/null; then
-              python3 -I -c 'if True:
+              python3 -I - 3<&0 <<'PY_CONFIG'
+if True:
                 import json, sys
                 def unique(pairs):
                     result = {}
@@ -53663,7 +53664,8 @@ The native password-signin limiter is **15 attempts per 180 seconds per email ad
                     return result
                 def refuse(name):
                     raise ValueError("not JSON: " + name)
-                body, _, status = sys.stdin.buffer.read().rpartition(b"\n")
+                with open(3, "rb") as response:
+                    body, _, status = response.read().rpartition(b"\n")
                 if status != b"200":
                     sys.stdout.write("http")
                     sys.exit()
@@ -53688,7 +53690,7 @@ The native password-signin limiter is **15 attempts per 180 seconds per email ad
                     or ("auth" in features and not isinstance(auth, bool))):
                     flags.append("other")
                 sys.stdout.write(" ".join(flags))
-              '
+PY_CONFIG
             else
               printf 'fallback '
               # Check the body with the published text match, reserving the last line for curl's HTTP code.
@@ -54055,7 +54057,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-27",
   "documentation_checked": "2026-09",
-  "body_sha256": "33468fc1043279c5fe9a15f52f05414abf27bec34000e4082b84e97ad57d8077",
+  "body_sha256": "27998c622734f2b6f3dc3d03eca300e45fb5fa06ede2fea6059a24eb54864163",
   "components": {
     "webui": {
       "name": "Open WebUI",
