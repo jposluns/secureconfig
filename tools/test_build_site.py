@@ -908,18 +908,6 @@ def main():
                      "baseline 1.17.0, copyright 2026 Jeff Posluns) is licensed under "
                      "Apache License 2.0 with 3 exceptions: the fonts, the third-party "
                      "icons, and the project names on the logos and the projects' domain names",
-                     "perpetual, worldwide, non-exclusive, no-charge, royalty-free, "
-                     "irrevocable patent licence",
-                     "add your own copyright statement to your modifications",
-                     "intentionally submitted to the Licensor for inclusion in the work",
-                     "without any additional terms or conditions",
-                     "without express or implied warranties or conditions of any kind",
-                     "assume the risks of exercising the licence permissions",
-                     "Unless required by applicable law (for example, for deliberate and "
-                     "grossly negligent acts) or agreed to in writing, no contributor is liable",
-                     "offer and charge a fee for support, warranty, indemnity or other "
-                     "liability obligations consistent with the licence",
-                     "if and wherever third-party notices normally appear",
                      "are trademarks of their owners"):
         if fragment not in licence:
             failures.append(f"license/index.html lacks {fragment!r}")

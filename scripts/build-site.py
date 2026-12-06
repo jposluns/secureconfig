@@ -284,7 +284,7 @@ CONTENT_SCHEMA = {
                                 "evidence": [(str, str)]}],
                    "browser": TEXT, "security": TEXT, "next": NEXT},
     "license": {"description": TEXT, "terms": TEXT, "scope": TEXT,
-                "parts": [TEXT], "apache": [Either("list", {"list": [str]}, TEXT)],
+                "parts": [TEXT],
                 "font_pointer": TEXT, "fonts": TEXT,
                 "governs": TEXT, "note": TEXT, "next": NEXT},
     "notfound": {"lead": TEXT, "next": NEXT},
@@ -1061,12 +1061,6 @@ class Builder:
     def license(self):
         lic = self.c["license"]
         parts = "".join(f"<li>{self.inline(p['text'])}</li>" for p in lic["parts"])
-        summary = []
-        for p in lic["apache"]:
-            if "list" in p:
-                summary.append("<ul>" + "".join(f"<li>{self.inline(x)}</li>" for x in p["list"]) + "</ul>")
-            else:
-                summary.append(f"<p>{self.inline(p['text'])}</p>")
         # Owner direction of 2026-12-06: the licence line opens the page as plain text, directly
         # after the title, and the owner's note, word for word, closes <main> as its only callout,
         # after every licence section.
@@ -1075,7 +1069,6 @@ class Builder:
                 "<h2>Apache License 2.0</h2>",
                 f'<p>{self.inline(lic["scope"]["text"])}</p>',
                 "<h3>Parts with their own notices</h3>", f"<ul>{parts}</ul>",
-                "<h3>What you may do</h3>", "".join(summary),
                 "<h2>SIL Open Font License 1.1</h2>",
                 f'<p>{esc(lic["font_pointer"]["text"])}</p>',
                 f'<p>{self.inline(lic["fonts"]["text"])}</p>',
