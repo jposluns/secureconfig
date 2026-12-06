@@ -285,7 +285,7 @@ CONTENT_SCHEMA = {
                    "browser": TEXT, "security": TEXT, "next": NEXT},
     "license": {"description": TEXT, "terms": TEXT, "scope": TEXT,
                 "parts": [TEXT], "apache": [Either("list", {"list": [str]}, TEXT)],
-                "fonts": TEXT,
+                "font_pointer": TEXT, "fonts": TEXT,
                 "governs": TEXT, "note": TEXT, "next": NEXT},
     "notfound": {"lead": TEXT, "next": NEXT},
     "advisory_n8n": {**{key: TEXT for key in ("label", "h1", "status", "intro", "report_summary",
@@ -1075,6 +1075,7 @@ class Builder:
                 "<h3>Parts with their own notices</h3>", f"<ul>{parts}</ul>",
                 "<h3>What you may do</h3>", "".join(summary),
                 "<h2>SIL Open Font License 1.1</h2>",
+                f'<p>{esc(lic["font_pointer"]["text"])}</p>',
                 f'<p>{self.inline(lic["fonts"]["text"])}</p>',
                 self.next_block(lic["next"])]
         return self.page("Licence", "license/", self.doc(None, "Licences and terms", self.rail(), body),
