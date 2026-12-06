@@ -53603,7 +53603,7 @@ The native password-signin limiter is **15 attempts per 180 seconds per email ad
 
 ### Private binding, TLS, and ordinary signup
 
-**REASONED:** This needs a deployed container, TLS ingress, and a second LAN/VPC host, unavailable here. The original listener, TLS, feature-flag, and browser checks are retained below with guarded URL substitution. Substitute your actual HTTPS origin inside the quotes on the `set --` line. Paste the whole block; do not put credentials in URLs. Values containing a literal apostrophe require proper shell quoting rather than direct substitution. This declaration covers the following block's listener read, certificate-validated HTTPS request, `/api/config` signup flag and browser registration attempt. No live Open WebUI, TLS ingress or second LAN/VPC host was supplied for marking review; publication expectations rest on the cited Docker port publishing entry and signup expectations on the cited Open WebUI auth routes and configuration defaults. During marking review (October 2026), the then-current block ran from files under Bash 5.3.9(1)-release with stub ss and curl: the written placeholder, empty value, literal LF and angle-bracket value printed the substitution refusal; zero or two values printed the exactly-one-origin refusal; omitting the initial `set --` line with a caller argument printed the whole-block refusal. The same October 2026 run printed the HTTPS-without-credentials refusal for HTTP, the three userinfo forms `https://user:pw@chat.internal`, `https://user@chat.internal` and `https://@chat.internal`, and an @ in a path, query or fragment. Each substitution, exactly-one-origin, whole-block and HTTPS-without-credentials refusal case in that October 2026 run exited 1 without calling a stub. Valid `https://chat.internal`, its trailing-slash form, an explicit port and a bracketed IPv6 origin reached `ss -tlnp` and both curl stubs and exited 0; the valid origin also exited 0 under `bash -u`. These October 2026 marking-review stub runs covered the following block in an earlier form, whose guard refusals exited with status 1. The recorded gate checks covered the earlier block that printed response headers and content. On 2026-10-31, an earlier form of the block, which printed the HTTPS response headers, curl error text and the `/api/config` response body, ran whole with scratch-confined ss and curl stubs in a plain shell and under inherited readonly and integer variables and an inherited `set -e`, with the same exit status in each. The fixed state exited 0, a failing ss 3, and a missing ss 2 with `ss is not installed here; not listing sockets` printed once. A port 3000 listener on 0.0.0.0, or `enable_signup: true` with ss missing or failing, exited 1. A failed HTTPS request with ss missing exited 3, and the unsubstituted placeholder exited 2 without calling a stub. In December 2026, the author reports that an earlier output-suppressing form of block 1 ran whole from a file under Bash 5.3.9(1)-release with scratch-confined ss and curl stubs in plain Bash, under `bash -e -u -o pipefail` and under `bash --posix` with inherited `SHELLOPTS=errexit:nounset:pipefail`, with the same exit status in each. Those December 2026 runs printed the stubbed listener table and none of the stubbed header, body or curl error text, and they accepted a stubbed HTTP 401 with curl exit 0. The December author matrix omitted the inherited readonly and integer variable states from the October 31 runs. The revised block passed local Bash 5.3.9(1)-release syntax checking and ShellCheck 0.11.0. Local stub runs in the three shell modes above and under `bash -x` emitted none of the header, body or curl error sentinels. Static reasoning: an HTTPS authority containing userinfo has a literal @ and matches the refusal arm, whereas a valid HTTPS origin has no @. Inputs with a path, query or fragment are URLs rather than origins. The guard is not a complete origin validator. No listener, TLS, feature-flag or browser result was observed. Expected exposed signup reports `features.enable_signup: true` and admits pending registration; fixed signup reports `false` and refuses registration. At commit 926f826 (changelog through v0.13.5), an anonymous `/api/config` request [reports `onboarding: true` while no user exists, and reports `features.auth` from `WEBUI_AUTH`](https://github.com/open-webui/open-webui/blob/926f826eaef6179c092a936eede6c7363e425975/backend/open_webui/main.py#L2384-L2522), so the block also exits 1 when the top-level `onboarding` is `true` or `features.auth` is `false`. It reads these flags and `features.enable_signup` from JSON with Python 3 and prints only fixed messages about the flags. If Python 3 is missing, the block still reports `enable_signup: true` by the published text match but does not read `onboarding` or `features.auth`, and otherwise exits 3 unless another check gives a finding; if the parser fails, the block reports the config check as inconclusive and exits 3 unless another check gives a finding. Expected exposed publication is reachable externally or lacks working certificate-validated HTTPS; the fixed deployment serves HTTPS and publishes only the intended loopback mapping. A certificate error, local socket error or DNS failure does not prove private ingress. See [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/).
+**REASONED:** This needs a deployed container, TLS ingress, and a second LAN/VPC host, unavailable here. The original listener, TLS, feature-flag, and browser checks are retained below with guarded URL substitution. Substitute your actual HTTPS origin inside the quotes on the `set --` line. Paste the whole block; do not put credentials in URLs. Values containing a literal apostrophe require proper shell quoting rather than direct substitution. This declaration covers the following block's listener read, certificate-validated HTTPS request, `/api/config` signup flag and browser registration attempt. No live Open WebUI, TLS ingress or second LAN/VPC host was supplied for marking review; publication expectations rest on the cited Docker port publishing entry and signup expectations on the cited Open WebUI auth routes and configuration defaults. During marking review (October 2026), the then-current block ran from files under Bash 5.3.9(1)-release with stub ss and curl: the written placeholder, empty value, literal LF and angle-bracket value printed the substitution refusal; zero or two values printed the exactly-one-origin refusal; omitting the initial `set --` line with a caller argument printed the whole-block refusal. The same October 2026 run printed the HTTPS-without-credentials refusal for HTTP, the three userinfo forms `https://user:pw@chat.internal`, `https://user@chat.internal` and `https://@chat.internal`, and an @ in a path, query or fragment. Each substitution, exactly-one-origin, whole-block and HTTPS-without-credentials refusal case in that October 2026 run exited 1 without calling a stub. Valid `https://chat.internal`, its trailing-slash form, an explicit port and a bracketed IPv6 origin reached `ss -tlnp` and both curl stubs and exited 0; the valid origin also exited 0 under `bash -u`. These October 2026 marking-review stub runs covered the following block in an earlier form, whose guard refusals exited with status 1. The recorded gate checks covered the earlier block that printed response headers and content. On 2026-10-31, an earlier form of the block, which printed the HTTPS response headers, curl error text and the `/api/config` response body, ran whole with scratch-confined ss and curl stubs in a plain shell and under inherited readonly and integer variables and an inherited `set -e`, with the same exit status in each. The fixed state exited 0, a failing ss 3, and a missing ss 2 with `ss is not installed here; not listing sockets` printed once. A port 3000 listener on 0.0.0.0, or `enable_signup: true` with ss missing or failing, exited 1. A failed HTTPS request with ss missing exited 3, and the unsubstituted placeholder exited 2 without calling a stub. In December 2026, the author reports that an earlier output-suppressing form of block 1 ran whole from a file under Bash 5.3.9(1)-release with scratch-confined ss and curl stubs in plain Bash, under `bash -e -u -o pipefail` and under `bash --posix` with inherited `SHELLOPTS=errexit:nounset:pipefail`, with the same exit status in each. Those December 2026 runs printed the stubbed listener table and none of the stubbed header, body or curl error text, and they accepted a stubbed HTTP 401 with curl exit 0. The December author matrix omitted the inherited readonly and integer variable states from the October 31 runs. The revised block passed local Bash 5.3.9(1)-release syntax checking and ShellCheck 0.11.0. Local stub runs in the three shell modes above and under `bash -x` emitted none of the header, body or curl error sentinels. Static reasoning: an HTTPS authority containing userinfo has a literal @ and matches the refusal arm, whereas a valid HTTPS origin has no @. Inputs with a path, query or fragment are URLs rather than origins. The guard is not a complete origin validator. No listener, TLS, feature-flag or browser result was observed. Expected exposed signup reports `features.enable_signup: true` and admits pending registration; fixed signup reports `false` and refuses registration. At commit 926f826 (changelog through v0.13.5), an anonymous `/api/config` request [reports `onboarding: true` while no user exists, and reports `features.auth` from `WEBUI_AUTH`](https://github.com/open-webui/open-webui/blob/926f826eaef6179c092a936eede6c7363e425975/backend/open_webui/main.py#L2384-L2522), so the block also exits 1 when the top-level `onboarding` is `true` or `features.auth` is `false`. The block classifies `/api/config` only after curl succeeds and the server answers HTTP 200. Python 3 reads strict UTF-8 JSON, rejecting NaN, Infinity and repeated members anywhere in the document. The signup flag must be a JSON boolean, and the onboarding and auth flags must be JSON booleans when present. Missing signup or a nonboolean flag makes the check inconclusive unless a finding takes precedence. If Python 3 is missing, the block can still report `enable_signup: true` using the published text match after HTTP 200. That fallback checks only the signup text and otherwise exits 3 unless another check gives a finding. The block prints fixed diagnostics and findings while suppressing response headers, bodies and curl error text. Expected exposed publication is reachable externally or lacks working certificate-validated HTTPS; the fixed deployment serves HTTPS and publishes only the intended loopback mapping. A certificate error, local socket error or DNS failure does not prove private ingress. See [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/).
 
 ```bash
 (
@@ -53648,67 +53648,86 @@ The native password-signin limiter is **15 attempts per 180 seconds per email ad
                                            # serves over TLS without -k; --noproxy so a client proxy cannot answer
       case "$?" in 0) ;; *) echo "the HTTPS request failed, and a certificate error, local socket error or DNS failure does not prove private ingress; inconclusive"; [ "$2" = 1 ] || set -- "$1" 3 ;; esac
       # Signup state, programmatically: Open WebUI serves its feature flags at /api/config.
-      if command -v python3 >/dev/null; then
-        set -- "$1" "$2" "$(
-          curl -q -g -s --noproxy '*' --connect-timeout 5 --max-time 20 "${1%/}/api/config" 2>/dev/null |
-            python3 -I -c 'if True:
-              import json, sys
-              config = json.load(sys.stdin.buffer)
-              if not isinstance(config, dict):
-                  sys.exit()
-              features = config.get("features")
-              if not isinstance(features, dict):
-                  features = {}
-              flags = list()
-              if config.get("onboarding") is True:
-                  flags.append("onboarding")
-              if features.get("auth") is False:
-                  flags.append("no-auth")
-              signup = features.get("enable_signup")
-              if signup is True:
-                  flags.append("signup-on")
-              elif signup is False:
-                  flags.append("signup-off")
-              sys.stdout.write(" ".join(flags) )
-            ' 2>/dev/null
-          printf '\n%s\n%s' "${PIPESTATUS[1]}" "${PIPESTATUS[0]}"
-        )"
-        set -- "$1" "$2" "${3##*$'\n'}" "${3%$'\n'*}"
-        set -- "$1" "$2" "$3" " ${4%$'\n'*} " "${4##*$'\n'}"
-        if [ "$5" != 0 ]; then
-          if [ "$3" != 0 ]; then
-            echo "curl exit $3: the /api/config request failed; inconclusive"
-          fi
-          echo "python3 exit $5: the /api/config response could not be read as JSON; inconclusive"
-          [ "$2" = 1 ] || set -- "$1" 3
-        else
-          case "$4" in
-            *" onboarding "*) echo "FINDING: /api/config reports onboarding true, so the next account to register becomes the administrator"; set -- "$1" 1 "$3" "$4" "$5" ;;
-          esac
-          case "$4" in
-            *" no-auth "*) echo "FINDING: /api/config reports auth false, so Open WebUI runs without sign-in"; set -- "$1" 1 "$3" "$4" "$5" ;;
-          esac
-          case "$4" in
-            *" signup-on "*) echo "FINDING: /api/config reports enable_signup true, so ordinary signup is open"; set -- "$1" 1 ;;
-            *)
-              if [ "$3" != 0 ]; then
-                echo "curl exit $3: the /api/config request failed; inconclusive"; [ "$2" = 1 ] || set -- "$1" 3
-              elif [[ "$4" != *" signup-off "* ]]; then
-                echo "/api/config reported enable_signup as neither true nor false; inconclusive"; [ "$2" = 1 ] || set -- "$1" 3
-              fi
-              ;;
-          esac
-        fi
+      set -- "$1" "$2" "$(
+        curl -q -g -s --noproxy '*' --connect-timeout 5 --max-time 20 -w '\n%{http_code}' "${1%/}/api/config" 2>/dev/null |
+          {
+            if command -v python3 >/dev/null; then
+              python3 -I -c 'if True:
+                import json, sys
+                def unique(pairs):
+                    result = {}
+                    for key, value in pairs:
+                        if key in result:
+                            raise ValueError("repeated member")
+                        result[key] = value
+                    return result
+                def refuse(name):
+                    raise ValueError("not JSON: " + name)
+                body, _, status = sys.stdin.buffer.read().rpartition(b"\n")
+                if status != b"200":
+                    sys.stdout.write("http")
+                    sys.exit()
+                config = json.loads(body.decode("utf-8"), object_pairs_hook=unique, parse_constant=refuse)
+                if not isinstance(config, dict):
+                    raise ValueError("expected a JSON object")
+                features = config.get("features")
+                if not isinstance(features, dict):
+                    features = {}
+                onboarding = config.get("onboarding")
+                auth = features.get("auth")
+                signup = features.get("enable_signup")
+                flags = []
+                if onboarding is True:
+                    flags.append("onboarding")
+                if auth is False:
+                    flags.append("no-auth")
+                if signup is True:
+                    flags.append("signup-on")
+                if (not isinstance(signup, bool)
+                    or ("onboarding" in config and not isinstance(onboarding, bool))
+                    or ("auth" in features and not isinstance(auth, bool))):
+                    flags.append("other")
+                sys.stdout.write(" ".join(flags))
+              '
+            else
+              printf 'fallback '
+              # Check the body with the published text match, reserving the last line for curl's HTTP code.
+              awk 'NR > 1 && previous ~ /"enable_signup" *: *true/ { found = 1 }
+                   { previous = $0 }
+                   END { printf "%s", previous != "200" ? "http" : found ? "signup-on" : "other" }'
+            fi
+          } 2>/dev/null
+        printf '\n%s\n%s' "${PIPESTATUS[1]}" "${PIPESTATUS[0]}"
+      )"
+      set -- "$1" "$2" "${3##*$'\n'}" "${3%$'\n'*}"
+      set -- "$1" "$2" "$3" " ${4%$'\n'*} " "${4##*$'\n'}"
+      case "$4" in
+        *" fallback "*) echo "python3 is not installed here; onboarding and auth flags not read; inconclusive" ;;
+      esac
+      if [ "$3" != 0 ]; then
+        echo "curl exit $3: the /api/config request failed; inconclusive"; [ "$2" = 1 ] || set -- "$1" 3
+      elif [ "$5" != 0 ]; then
+        echo "the /api/config response could not be read as strict UTF-8 JSON; inconclusive"; [ "$2" = 1 ] || set -- "$1" 3
+      elif [[ "$4" == *" http "* ]]; then
+        echo "/api/config did not answer HTTP 200; inconclusive"; [ "$2" = 1 ] || set -- "$1" 3
       else
-        echo "python3 is not installed here; onboarding and auth flags not read; inconclusive"
-        set -- "$1" "$2" "$(if curl -q -g -s --noproxy '*' --connect-timeout 5 --max-time 20 "${1%/}/api/config" 2>/dev/null; then printf '\n0'; else printf '\n%s' "$?"; fi)"
-        set -- "$1" "$2" "${3##*$'\n'}" "${3%$'\n'*}"
-        if grep -q '"enable_signup" *: *true' <<<"$4"; then
-          echo "FINDING: /api/config reports enable_signup true, so ordinary signup is open"; set -- "$1" 1
-        else
-          [ "$3" = 0 ] || echo "curl exit $3: the /api/config request failed; inconclusive"
-          [ "$2" = 1 ] || set -- "$1" 3
-        fi
+        case "$4" in
+          *" onboarding "*) echo "FINDING: /api/config reports onboarding true, so the next account to register becomes the administrator"; set -- "$1" 1 "$3" "$4" "$5" ;;
+        esac
+        case "$4" in
+          *" no-auth "*) echo "FINDING: /api/config reports auth false, so Open WebUI runs without sign-in"; set -- "$1" 1 "$3" "$4" "$5" ;;
+        esac
+        case "$4" in
+          *" signup-on "*) echo "FINDING: /api/config reports enable_signup true, so ordinary signup is open"; set -- "$1" 1 "$3" "$4" "$5" ;;
+        esac
+        case "$4" in
+          *" other "*)
+            if [[ "$4" != *" fallback "* ]]; then
+              echo "/api/config needs boolean features.enable_signup and boolean onboarding and features.auth when present; inconclusive"
+            fi
+            [ "$2" = 1 ] || set -- "$1" 3
+            ;;
+        esac
       fi
       # In a private browser window, AFTER your admin account exists: the sign-up option is absent AND an actual
       # registration attempt is REFUSED (a missing button alone is not proof). With signup on, registering a new
@@ -54036,7 +54055,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-27",
   "documentation_checked": "2026-09",
-  "body_sha256": "3827c2ff1d9903cf292bda8e665030b5a85548f8969bf98103eab15b921adbfe",
+  "body_sha256": "9924ef75d0b0eba4671f2d3b0b18a7724ff590be5cf21e61559e4e27d22c35a1",
   "components": {
     "webui": {
       "name": "Open WebUI",
