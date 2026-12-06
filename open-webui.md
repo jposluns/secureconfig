@@ -255,7 +255,7 @@ The native password-signin limiter is **15 attempts per 180 seconds per email ad
                     for key, value in pairs:
                         if key in result:
                             raise ValueError("repeated member")
-                        result[key] = value
+                        result.setdefault(key, value)
                     return result
                 def refuse(name):
                     raise ValueError("not JSON: " + name)
@@ -272,7 +272,7 @@ The native password-signin limiter is **15 attempts per 180 seconds per email ad
                 onboarding = config.get("onboarding")
                 auth = features.get("auth")
                 signup = features.get("enable_signup")
-                flags = []
+                flags = list()
                 if onboarding is True:
                     flags.append("onboarding")
                 if auth is False:
@@ -651,7 +651,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-27",
   "documentation_checked": "2026-09",
-  "body_sha256": "9924ef75d0b0eba4671f2d3b0b18a7724ff590be5cf21e61559e4e27d22c35a1",
+  "body_sha256": "33468fc1043279c5fe9a15f52f05414abf27bec34000e4082b84e97ad57d8077",
   "components": {
     "webui": {
       "name": "Open WebUI",
