@@ -880,6 +880,57 @@ def main():
     if record is None or (f'<p class="meta">{lead}</p>\n<p>{builder.inline(record["text"])}</p>'
                           not in checklist):
         failures.append("checklist/index.html does not place the recording paragraph after the lead")
+    licence = pages["license/index.html"].partition('<main id="main-content">')[2]
+    licence = licence.partition("</main>")[0]
+    callout = ("Jeff Posluns prefers to publish openly and releases each project under the "
+               "licence that best fits it.")
+    terms = ("This project's licences and terms are the Apache License 2.0 and the "
+             "SIL Open Font License 1.1; what each covers, its exceptions and the third-party "
+             "components are set out below.")
+    paragraphs = re.findall(r"<p(?:\s[^>]*)?>.*?</p>", licence, re.DOTALL)
+    disclaimer = "<p>The licence texts govern. This page is a summary, not legal advice.</p>"
+    # Owner direction of 2026-12-06: the licence line opens the page as plain text, directly
+    # after the title (and the rail beside it), then the disclaimer; the owner's note, word for
+    # word, closes <main> as its only callout, after every licence section.
+    opening = f"<h1>Licences and terms</h1>\n{builder.rail()}\n<p>{terms}</p>\n{disclaimer}\n"
+    closing = f'<div class="callout"><p>{callout}</p></div>\n</div></div>\n'
+    if paragraphs[:2] != [f"<p>{terms}</p>", disclaimer] or opening not in licence:
+        failures.append("license/index.html does not open with the licence line, as plain text "
+                        "directly after the title, and the page-wide summary disclaimer")
+    if (licence.count(callout) != 1 or licence.count('class="callout"') != 1
+            or paragraphs[-1] != f"<p>{callout}</p>" or not licence.endswith(closing)):
+        failures.append("license/index.html does not close <main> with the owner's note as its "
+                        "only callout")
+    for fragment in ("guides, configuration samples, code and site are licensed under the "
+                     "Apache License, Version 2.0, with the exceptions below",
+                     'From version 1.15.0, the shared site template uses the Apache License, '
+                     'Version 2.0, as stated in its <a href="/assets/baseline/NOTICE.md">notice</a>.',
+                     "baseline 1.17.0, copyright 2026 Jeff Posluns) is licensed under "
+                     "Apache License 2.0 with 3 exceptions: the fonts, the third-party "
+                     "icons, and the project names on the logos and the projects' domain names",
+                     "are trademarks of their owners"):
+        if fragment not in licence:
+            failures.append(f"license/index.html lacks {fragment!r}")
+    font_section = licence.partition("<h2>SIL Open Font License 1.1</h2>")[2]
+    font_section = font_section.partition('<div class="next">')[0].strip()
+    font_paragraphs = (
+        r"<p>Read the font licence files linked below for their terms\.</p>\s*"
+        r"<p>The served font families [^\n]+ and the card builder's [^\n]+ font "
+        r"\(not served\) are each licensed by their authors under the SIL Open Font License 1\.1\.</p>"
+    )
+    if not re.fullmatch(font_paragraphs, font_section):
+        failures.append("license/index.html lacks the font licence pointer or coverage paragraph")
+    for font in ("dancing-script", "jetbrains-mono", "newsreader", "public-sans"):
+        href = f'href="/assets/baseline/fonts/{font}-LICENSE.txt"'
+        if font_section.count(href) != 1:
+            failures.append(f"license/index.html does not link once to the {font} licence")
+    inter = "https://github.com/jposluns/secureconfig/blob/main/.baseline/card-fonts/inter-LICENSE.txt"
+    if font_section.count(f'href="{inter}"') != 1:
+        failures.append("license/index.html does not link once to the Inter licence")
+    description = 'content="SecureConfig.ai is published under the Apache License 2.0."'
+    for attribute in ('name="description"', 'property="og:description"', 'name="twitter:description"'):
+        if f"<meta {attribute} {description}>" not in pages["license/index.html"]:
+            failures.append(f"license/index.html lacks the Apache statement in {attribute}")
     disclosure = pages["disclosure/index.html"]
     for entry in builder.c["disclosure"]["entries"]:
         start = f'<h2 id="{entry["id"]}">'

@@ -283,8 +283,9 @@ CONTENT_SCHEMA = {
                    "entries": [{"id": str, "title": str, "claim": str, "limitation?": str,
                                 "evidence": [(str, str)]}],
                    "browser": TEXT, "security": TEXT, "next": NEXT},
-    "license": {"description": TEXT, "meta": TEXT, "scope": TEXT, "parts": [TEXT],
-                "apache": [Either("list", {"list": [str]}, TEXT)],
+    "license": {"description": TEXT, "terms": TEXT, "scope": TEXT,
+                "parts": [TEXT],
+                "font_pointer": TEXT, "fonts": TEXT,
                 "governs": TEXT, "note": TEXT, "next": NEXT},
     "notfound": {"lead": TEXT, "next": NEXT},
     "advisory_n8n": {**{key: TEXT for key in ("label", "h1", "status", "intro", "report_summary",
@@ -823,7 +824,8 @@ class Builder:
 
     def doc(self, label, h1, rail, body, full_measure=False):
         classes = "doc measure-full" if full_measure else "doc"
-        return (f'<div class="wrap"><div class="{classes}"><p class="lbl first">{esc(label)}</p>\n'
+        label_html = "" if label is None else f'<p class="lbl first">{esc(label)}</p>\n'
+        return (f'<div class="wrap"><div class="{classes}">{label_html}'
                 f"<h1>{esc(h1)}</h1>\n{rail}\n" + "\n".join(body) + "\n</div></div>")
 
     @staticmethod
@@ -1059,20 +1061,20 @@ class Builder:
     def license(self):
         lic = self.c["license"]
         parts = "".join(f"<li>{self.inline(p['text'])}</li>" for p in lic["parts"])
-        summary = []
-        for p in lic["apache"]:
-            if "list" in p:
-                summary.append("<ul>" + "".join(f"<li>{self.inline(x)}</li>" for x in p["list"]) + "</ul>")
-            else:
-                summary.append(f"<p>{self.inline(p['text'])}</p>")
-        body = [f'<p class="meta">{self.inline(lic["meta"]["text"])}</p>',
-                '<p class="lbl blk">The licence</p>', f'<p>{self.inline(lic["scope"]["text"])}</p>',
-                '<p class="lbl sec">Parts</p>', "<h2>Parts with their own notices</h2>",
-                f"<ul>{parts}</ul>", '<p class="lbl sec">In plain language</p>', "<h2>What you may do</h2>",
-                "".join(summary), f'<p>{esc(lic["governs"]["text"])}</p>',
-                '<p class="lbl accent blk">Note</p>',
-                f'<div class="callout"><p>{esc(lic["note"]["text"])}</p></div>', self.next_block(lic["next"])]
-        return self.page("Licence", "license/", self.doc("Licence", "Apache License 2.0", self.rail(), body),
+        # Owner direction of 2026-12-06: the licence line opens the page as plain text, directly
+        # after the title, and the owner's note, word for word, closes <main> as its only callout,
+        # after every licence section.
+        body = [f'<p>{esc(lic["terms"]["text"])}</p>',
+                f'<p>{esc(lic["governs"]["text"])}</p>',
+                "<h2>Apache License 2.0</h2>",
+                f'<p>{self.inline(lic["scope"]["text"])}</p>',
+                "<h3>Parts with their own notices</h3>", f"<ul>{parts}</ul>",
+                "<h2>SIL Open Font License 1.1</h2>",
+                f'<p>{esc(lic["font_pointer"]["text"])}</p>',
+                f'<p>{self.inline(lic["fonts"]["text"])}</p>',
+                self.next_block(lic["next"]),
+                f'<div class="callout"><p>{esc(lic["note"]["text"])}</p></div>']
+        return self.page("Licence", "license/", self.doc(None, "Licences and terms", self.rail(), body),
                          **self.indexable("license", "license/"))
 
     def notfound(self):
