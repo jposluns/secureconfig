@@ -72,7 +72,7 @@ object-storage.md	C	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	86f6eae634af8b
 observability-components.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	afc09050c92a3aa978d98a119a66b600ed83a654e7833254c0451d5ef20ca56e	2026-11-10	tool	current
 oidc-integration.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	0824349054d8b96b3d8833892418d56ae34693becd85063393bc5e3112ee1734	2026-11-10	tool	current
 ollama.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	03365ade10b882789a3f7d887e73c1987cf4191757f690d2c44701caf589218b	2026-11-10	tool	current
-open-webui.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	4e44984f66aadb5dd13916bfab51d06b1e2fa25473e6a1d5909bb28ff7ae6d09	2026-11-10	tool	current
+open-webui.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	9f1379bb4bc2562a96a8675494e1267eb0813363f63e4e40ac03639d9ddf6291	2026-11-10	tool	current
 openclaw.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	a17dba97d914aa00b1a633c648fc42de67c1eb7593bf8616e578e27c66496877	2026-11-10	tool	current
 paas.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	d9d2e8db562be47a49cb3c4debab17707dcfe536242ad8d1440737322d498ff7	2026-11-10	tool	current
 php.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	a125f4c36586aa1c3aa9d05e32d05b33f0583958802d3b44de56f8ecb5705fa9	2026-11-10	tool	current
