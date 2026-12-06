@@ -880,6 +880,17 @@ def main():
     if record is None or (f'<p class="meta">{lead}</p>\n<p>{builder.inline(record["text"])}</p>'
                           not in checklist):
         failures.append("checklist/index.html does not place the recording paragraph after the lead")
+    licence = pages["license/index.html"].partition('<main id="main-content">')[2]
+    licence = licence.partition("</main>")[0]
+    callout = ("Jeff Posluns prefers to publish openly and releases each project under the "
+               "licence that best fits it: open source licences for software, and Creative "
+               "Commons licences for documentation and content.")
+    terms = ("This project's licences and terms are the Apache License 2.0 and the "
+             "SIL Open Font License 1.1; what each covers, its exceptions and the third-party "
+             "components are set out below.")
+    paragraphs = re.findall(r"<p(?:\s[^>]*)?>.*?</p>", licence, re.DOTALL)
+    if paragraphs[:2] != [f"<p>{callout}</p>", f"<p>{terms}</p>"]:
+        failures.append("license/index.html does not open with the callout and licence line")
     disclosure = pages["disclosure/index.html"]
     for entry in builder.c["disclosure"]["entries"]:
         start = f'<h2 id="{entry["id"]}">'

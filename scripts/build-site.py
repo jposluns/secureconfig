@@ -283,8 +283,9 @@ CONTENT_SCHEMA = {
                    "entries": [{"id": str, "title": str, "claim": str, "limitation?": str,
                                 "evidence": [(str, str)]}],
                    "browser": TEXT, "security": TEXT, "next": NEXT},
-    "license": {"description": TEXT, "meta": TEXT, "scope": TEXT, "parts": [TEXT],
-                "apache": [Either("list", {"list": [str]}, TEXT)],
+    "license": {"description": TEXT, "terms": TEXT, "meta": TEXT, "scope": TEXT,
+                "parts": [TEXT], "apache": [Either("list", {"list": [str]}, TEXT)],
+                "fonts": [TEXT],
                 "governs": TEXT, "note": TEXT, "next": NEXT},
     "notfound": {"lead": TEXT, "next": NEXT},
     "advisory_n8n": {**{key: TEXT for key in ("label", "h1", "status", "intro", "report_summary",
@@ -823,7 +824,8 @@ class Builder:
 
     def doc(self, label, h1, rail, body, full_measure=False):
         classes = "doc measure-full" if full_measure else "doc"
-        return (f'<div class="wrap"><div class="{classes}"><p class="lbl first">{esc(label)}</p>\n'
+        label_html = "" if label is None else f'<p class="lbl first">{esc(label)}</p>\n'
+        return (f'<div class="wrap"><div class="{classes}">{label_html}'
                 f"<h1>{esc(h1)}</h1>\n{rail}\n" + "\n".join(body) + "\n</div></div>")
 
     @staticmethod
@@ -1065,14 +1067,17 @@ class Builder:
                 summary.append("<ul>" + "".join(f"<li>{self.inline(x)}</li>" for x in p["list"]) + "</ul>")
             else:
                 summary.append(f"<p>{self.inline(p['text'])}</p>")
-        body = [f'<p class="meta">{self.inline(lic["meta"]["text"])}</p>',
-                '<p class="lbl blk">The licence</p>', f'<p>{self.inline(lic["scope"]["text"])}</p>',
-                '<p class="lbl sec">Parts</p>', "<h2>Parts with their own notices</h2>",
-                f"<ul>{parts}</ul>", '<p class="lbl sec">In plain language</p>', "<h2>What you may do</h2>",
-                "".join(summary), f'<p>{esc(lic["governs"]["text"])}</p>',
-                '<p class="lbl accent blk">Note</p>',
-                f'<div class="callout"><p>{esc(lic["note"]["text"])}</p></div>', self.next_block(lic["next"])]
-        return self.page("Licence", "license/", self.doc("Licence", "Apache License 2.0", self.rail(), body),
+        body = [f'<div class="callout"><p>{esc(lic["note"]["text"])}</p></div>',
+                f'<p>{esc(lic["terms"]["text"])}</p>',
+                "<h2>Apache License 2.0</h2>",
+                f'<p>{self.inline(lic["meta"]["text"])}</p>',
+                f'<p>{self.inline(lic["scope"]["text"])}</p>',
+                "<h3>Parts with their own notices</h3>", f"<ul>{parts}</ul>",
+                "<h3>What you may do</h3>", "".join(summary),
+                "<h2>SIL Open Font License 1.1</h2>"]
+        body.extend(f"<p>{self.inline(p['text'])}</p>" for p in lic["fonts"])
+        body += [f'<p>{esc(lic["governs"]["text"])}</p>', self.next_block(lic["next"])]
+        return self.page("Licence", "license/", self.doc(None, "Licences and terms", self.rail(), body),
                          **self.indexable("license", "license/"))
 
     def notfound(self):
