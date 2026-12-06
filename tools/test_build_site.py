@@ -880,6 +880,61 @@ def main():
     if record is None or (f'<p class="meta">{lead}</p>\n<p>{builder.inline(record["text"])}</p>'
                           not in checklist):
         failures.append("checklist/index.html does not place the recording paragraph after the lead")
+    licence = pages["license/index.html"].partition('<main id="main-content">')[2]
+    licence = licence.partition("</main>")[0]
+    callout = ("Jeff Posluns prefers to publish openly and releases each project under the "
+               "licence that best fits it: open source licences for software, and Creative "
+               "Commons licences for documentation and content.")
+    terms = ("This project's licences and terms are the Apache License 2.0 and the "
+             "SIL Open Font License 1.1; what each covers, its exceptions and the third-party "
+             "components are set out below.")
+    paragraphs = re.findall(r"<p(?:\s[^>]*)?>.*?</p>", licence, re.DOTALL)
+    disclaimer = "<p>The licence texts govern. This page is a summary, not legal advice.</p>"
+    if paragraphs[:3] != [f"<p>{callout}</p>", f"<p>{terms}</p>", disclaimer]:
+        failures.append("license/index.html does not open with the callout, licence line and "
+                        "page-wide summary disclaimer")
+    for fragment in ("guides, configuration samples, code and site are licensed under the "
+                     "Apache License, Version 2.0, with the exceptions below",
+                     'From version 1.15.0, the shared site template uses the Apache License, '
+                     'Version 2.0, as stated in its <a href="/assets/baseline/NOTICE.md">notice</a>.',
+                     "baseline 1.17.0, copyright 2026 Jeff Posluns) is licensed under "
+                     "Apache License 2.0 with 3 exceptions: the fonts, the third-party "
+                     "icons, and the project names on the logos and the projects' domain names",
+                     "perpetual, worldwide, non-exclusive, no-charge, royalty-free, "
+                     "irrevocable patent licence",
+                     "add your own copyright statement to your modifications",
+                     "intentionally submitted to the Licensor for inclusion in the work",
+                     "without any additional terms or conditions",
+                     "without express or implied warranties or conditions of any kind",
+                     "assume the risks of exercising the licence permissions",
+                     "Unless required by applicable law (for example, for deliberate and "
+                     "grossly negligent acts) or agreed to in writing, no contributor is liable",
+                     "offer and charge a fee for support, warranty, indemnity or other "
+                     "liability obligations consistent with the licence",
+                     "if and wherever third-party notices normally appear",
+                     "are trademarks of their owners"):
+        if fragment not in licence:
+            failures.append(f"license/index.html lacks {fragment!r}")
+    font_section = licence.partition("<h2>SIL Open Font License 1.1</h2>")[2]
+    font_section = font_section.partition('<div class="next">')[0].strip()
+    font_paragraphs = (
+        r"<p>Read the font licence files linked below for their terms\.</p>\s*"
+        r"<p>The served font families [^\n]+ and the card builder's [^\n]+ font "
+        r"\(not served\) are each licensed by their authors under the SIL Open Font License 1\.1\.</p>"
+    )
+    if not re.fullmatch(font_paragraphs, font_section):
+        failures.append("license/index.html lacks the font licence pointer or coverage paragraph")
+    for font in ("dancing-script", "jetbrains-mono", "newsreader", "public-sans"):
+        href = f'href="/assets/baseline/fonts/{font}-LICENSE.txt"'
+        if font_section.count(href) != 1:
+            failures.append(f"license/index.html does not link once to the {font} licence")
+    inter = "https://github.com/jposluns/secureconfig/blob/main/.baseline/card-fonts/inter-LICENSE.txt"
+    if font_section.count(f'href="{inter}"') != 1:
+        failures.append("license/index.html does not link once to the Inter licence")
+    description = 'content="SecureConfig.ai is published under the Apache License 2.0."'
+    for attribute in ('name="description"', 'property="og:description"', 'name="twitter:description"'):
+        if f"<meta {attribute} {description}>" not in pages["license/index.html"]:
+            failures.append(f"license/index.html lacks the Apache statement in {attribute}")
     disclosure = pages["disclosure/index.html"]
     for entry in builder.c["disclosure"]["entries"]:
         start = f'<h2 id="{entry["id"]}">'

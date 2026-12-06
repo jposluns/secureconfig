@@ -23,6 +23,10 @@ Each new or changed bullet has at most 3 sentences of at most 25 words each, as
 `VERSION` holds. Older bullets are rewritten to that rule in batches. The detail a rewrite
 drops is not archived; it stays in git history and pull request bodies.
 
+## 2026-12-06
+
+- The Licence page opens with the project's licensing statement and names its licences (#1592)
+
 ## 2026-12-05
 
 - The Install and For AI pages note that tooling for other AI assistants is coming soon (#1591)
