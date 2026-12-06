@@ -883,8 +883,7 @@ def main():
     licence = pages["license/index.html"].partition('<main id="main-content">')[2]
     licence = licence.partition("</main>")[0]
     callout = ("Jeff Posluns prefers to publish openly and releases each project under the "
-               "licence that best fits it: open source licences for software, and Creative "
-               "Commons licences for documentation and content.")
+               "licence that best fits it.")
     terms = ("This project's licences and terms are the Apache License 2.0 and the "
              "SIL Open Font License 1.1; what each covers, its exceptions and the third-party "
              "components are set out below.")
