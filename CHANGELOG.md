@@ -25,7 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-06
 
-- Updated `open-webui.md` (#PENDING)
+- Updated `open-webui.md` (#1593)
 
 ## 2026-12-05
 
