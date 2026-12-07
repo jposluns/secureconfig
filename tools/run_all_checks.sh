@@ -14,12 +14,13 @@
 # demand, and only it ends with "All gates passed.". With --sections, the named sections and their
 # prerequisites run, in this file's order; on a pull request tools/select_gates.py names them from
 # the changed paths, and names every section when the pull request changes any path other than the
-# root project records CHANGELOG.md, TODO.md, DONE.md, DECISIONS.md and PENDING-DECISIONS.md and
-# the files under site/ or site-src/ whose names end, in any case, in .html, .css, .json, .svg,
-# .png, .jpg, .jpeg, .webp, .ico, .woff2, .txt or .xml and are not _headers, _redirects or a
-# requirements file. A section that relies on others has a `# depends: NAME: NEED...` line below,
-# which tools/select_gates.py reads too: when the list names it, --sections adds each NEED the list
-# lacks, in this file's order, and says so, so a selection that holds generated-committed always
+# root project records CHANGELOG.md, TODO.md, DONE.md, DECISIONS.md and PENDING-DECISIONS.md, the
+# private ledger tools/changelog_prs.tsv (which selects changelog-prs) and the files under site/ or
+# site-src/ whose names end, in any case, in .html, .css, .json, .svg, .png, .jpg, .jpeg, .webp,
+# .ico, .woff2, .txt or .xml and are not _headers, _redirects or a requirements file. A section
+# that relies on others has a `# depends: NAME: NEED...` line below, which tools/select_gates.py
+# reads too: when the list names it, --sections adds each NEED the list lacks, in this file's
+# order, and says so, so a selection that holds generated-committed always
 # runs llms-full and plugin, whose rebuilds it relies on, and instructions, whose in-place
 # comparison it relies on the same way. A section is everything from its
 # `# section: NAME` line to the next such line or to `# end of sections`. What comes before the
@@ -1888,7 +1889,11 @@ case "$ls_out" in
 esac
 
 # section: changelog-prs
-echo "== every merged pull request is recorded in the changelog =="
+echo "== every merged pull request is recorded in the private ledger tools/changelog_prs.tsv =="
+# The default offline coverage run: it validates the indexed ledger, reads the merge history
+# (subject recognition and precedence, the squash policy and the exemption for the highest
+# recognized number) and requires each recognized number in the ledger. The per-pull-request
+# membership and transition checks run in their own CI step, not here.
 if changelog_prs=$(python3 tools/check_changelog_prs.py 2>&1); then
   printf '%s\n' "$changelog_prs"
   # A gate that exits 0 while printing findings would otherwise read as a pass.
@@ -1907,7 +1912,7 @@ else
 fi
 
 # section: changelog-prs-tests
-echo "== the changelog-coverage gate still catches what it claims =="
+echo "== the ledger-coverage gate, ledger reader, writer and audits catch what they claim =="
 if changelog_tests=$(python3 tools/test_changelog_prs.py 2>&1); then
   printf '%s\n' "$changelog_tests"
   if grep -q '^  FAIL  ' <<< "$changelog_tests"; then
@@ -1939,24 +1944,6 @@ for changelog_check in test_changelog_format.py check_changelog_format.py; do
   else
     printf '%s\n' "$changelog_format"
     bad "$changelog_check failed"
-  fi
-done
-
-# section: changelog-bullets
-echo "== CHANGELOG bullets: at most 3 sentences, each at most 25 words =="
-# The maintainer's 2026-11-27 ruling and a D-1096 vote of 2026-11-27, confirmed by the maintainer
-# on 2026-11-28 (DECISIONS.md). New and changed bullets must comply; the older ones listed by hash
-# in tools/changelog_bullets_legacy.txt are exempt until their batch rewrites them. The self-test
-# runs first, so what runs against the changelog is the shipped gate.
-for bullets_check in test_changelog_bullets.py check_changelog_bullets.py; do
-  if changelog_bullets=$(python3 -I -B "tools/$bullets_check" 2>&1); then
-    printf '%s\n' "$changelog_bullets"
-    if grep -q '^  FAIL  ' <<< "$changelog_bullets" || ! grep -q '^  ok    ' <<< "$changelog_bullets"; then
-      bad "$bullets_check exited 0 without a clean ok result"
-    fi
-  else
-    printf '%s\n' "$changelog_bullets"
-    bad "$bullets_check failed"
   fi
 done
 

@@ -17,6 +17,24 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
 
 ## Rulings
 
+- **Maintainer ruling of 2026-12-07 that the private ledger's exact path selects only the changelog-prs gate (changelog PR 3).**
+  The maintainer gave this ruling on 2026-12-07 at 14:55 Toronto time (19:55Z), through the decision dialog, after
+  a review vote of 5 to 4 in favour of this option. No reasoning was recorded
+  beyond the ruling's text. The one exact path `tools/changelog_prs.tsv` selects only the `changelog-prs` gate
+  section plus the universal sections (`secrets`, `local-links`, `llms-full-links` and `export-lists`), and it is
+  matched literally, with no glob.
+  - Conditions. A test pins that the ledger alone selects only that section and that any other path in the same
+    change keeps its own selection. The exception is recorded in `CLAUDE.md`, `AGENTS.md` and this file, citing
+    this ruling. A reviewer also asked that the ledger gate refuse a row that describes its change
+    wrongly, where that can be checked offline; that request is not part of the ruling.
+  - Effect. `tools/select_gates.py` maps `tools/changelog_prs.tsv`, a pattern with no `*` that matches case
+    exactly, to `changelog-prs`, and `tools/test_select_gates.py` pins the literal match, its near misses and the
+    ledger beside every other case path. What follows in this bullet is this pull request's reading, not the
+    ruling's. Before merge, the workflow's ledger step refuses a candidate whose added row is not the pull
+    request's own number. No gate yet checks, after landing, that each landing adds exactly the row its subject
+    records, so that part of the condition is open.
+  - Revert. The revert path is a later maintainer ruling that replaces this one.
+
 - **Maintainer ruling of 2026-12-02 that the quality page is public and linked from the Guides and Disclosure pages (#1549).**
   The maintainer gave this ruling on 2026-12-02, choosing "(a) link it". No reasoning was recorded beyond those
   words. The site's quality page is treated as a public page, and the Guides and Disclosure pages link to it.

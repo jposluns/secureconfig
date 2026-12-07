@@ -110,7 +110,11 @@ through an allowlist that fails closed. A file under `site/` or `site-src/` whos
 any case, in `.html`, `.css`, `.json`, `.svg`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.ico`,
 `.woff2`, `.txt` or `.xml` and is not `_headers`, `_redirects` or a requirements file, and the
 root project records `CHANGELOG.md`, `TODO.md`, `DONE.md`, `DECISIONS.md` and
-`PENDING-DECISIONS.md`, run their mapped sections. A requirements file is a file whose name
+`PENDING-DECISIONS.md`, run their mapped sections. By the maintainer's ruling of 2026-12-07 in
+`DECISIONS.md`, one exact path under `tools/` is scoped too: the private ledger
+`tools/changelog_prs.tsv`, matched literally with no glob, selects only the `changelog-prs`
+section and the sections every scoped path takes, and any other path in the same change keeps its
+own selection, as `tools/test_select_gates.py` pins. A requirements file is a file whose name
 contains `requirements`, or any file in a directory named `requirements`, in any case. A
 `CHANGELOG.md` change also selects
 `version-basis`, `llms-full`, `plugin` and `generated-committed`, and
@@ -119,10 +123,10 @@ that names `generated-committed`, as its `# depends:` line says. Every other fil
 `site-src/` (`_headers`, which holds the CSP, `_redirects`, requirements files, scripts,
 Markdown, YAML such as `action.yml`, unknown types and files without a suffix) runs the whole
 suite. So does any other changed path: every guide,
-`README.md`, `controls-reference.md`, `plugin/`, every file under `tools/`, `scripts/`,
-`.baseline/`, `.aiqt/` and `.github/`, any requirements file, `CLAUDE.md`, `AGENTS.md`,
-`CONTRIBUTING.md`, `SECURITY.md`, `NOTICE.md`, `LICENSE`, `VERSION` and any path the map does not
-name; so does an empty change. The whole suite also runs weekly and on demand
+`README.md`, `controls-reference.md`, `plugin/`, every file under `tools/` but the ledger, every
+file under `scripts/`, `.baseline/`, `.aiqt/` and `.github/`, any requirements file, `CLAUDE.md`,
+`AGENTS.md`, `CONTRIBUTING.md`, `SECURITY.md`, `NOTICE.md`, `LICENSE`, `VERSION` and any path the
+map does not name; so does an empty change. The whole suite also runs weekly and on demand
 (`workflow_dispatch`), not on a push to `main`, and a release requires a successful
 `workflow_dispatch` run of it on the target, so a release targets the merge of #1194 or a
 later one. A local run can do either: with no argument the suite runs every section, and with

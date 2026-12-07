@@ -13,13 +13,16 @@ SCOPED CONTENT is the only content that runs less than every section, and it is 
 that fails closed: a file under site/ or site-src/ (the pages, their sources, the served
 stylesheets, fonts and images, and the palettes) whose name ends, in any case, in one of
 SITE_CONTENT (.html, .css, .json, .svg, .png, .jpg, .jpeg, .webp, .ico, .woff2, .txt or .xml)
-and is not `_headers`, `_redirects` or a requirements file, and the root project records
-CHANGELOG.md, TODO.md, DONE.md, DECISIONS.md and PENDING-DECISIONS.md. Every other file under
+and is not `_headers`, `_redirects` or a requirements file, the root project records
+CHANGELOG.md, TODO.md, DONE.md, DECISIONS.md and PENDING-DECISIONS.md, and the private ledger
+tools/changelog_prs.tsv, the one project record under tools/ (the scoping exception of the
+maintainer's ruling of 2026-12-07 in DECISIONS.md: that exact path, matched literally with no
+glob), which takes changelog-prs. Every other file under
 site/ or site-src/ runs every section: `_headers` (the CSP and the other served headers) and
 `_redirects` at any depth, a requirements file even with a listed suffix, the scripts and their
 source maps, Markdown, YAML such as an action.yml, any type not in SITE_CONTENT and a name with
 no suffix. Every other path runs every section too: every guide, README.md, controls-reference.md,
-plugin/, every file under tools/, scripts/, .baseline/, .aiqt/ and .github/, any requirements
+plugin/, every other file under tools/, scripts/, .baseline/, .aiqt/ and .github/, any requirements
 file, CLAUDE.md, AGENTS.md, CONTRIBUTING.md, SECURITY.md, NOTICE.md, LICENSE, VERSION and any other
 path.
 
@@ -33,7 +36,8 @@ including none, and a final `**` the rest of the path. An ALL pattern matches in
 case, since matching more paths only runs more sections; a scoped pattern matches case exactly,
 except a name ending after a `*` in its last segment, which matches in any case, so
 `site/**/*.html` takes INDEX.HTML too. A section belongs to a scoped path when it reads that
-path: a project record feeds the Markdown gates, and site/ and site-src/ feed the site gates.
+path: a project record feeds the Markdown gates, the ledger feeds only the coverage gate, and
+site/ and site-src/ feed the site gates.
 CHANGELOG.md also feeds version-basis, llms-full, plugin and generated-committed:
 tools/version_basis.py reads its newest dated heading, and both bundle builds run that check and
 list it as an input. site/marketplace.json, the generated hosted catalog, is allowed content
@@ -104,8 +108,15 @@ MAP = (
     # The root project records. Every other path, code and guides included, matches nothing here
     # and runs every section. tools/version_basis.py reads CHANGELOG.md's newest dated heading,
     # and the llms-full and plugin builds run it.
-    ("CHANGELOG.md", MARKDOWN + ("changelog-prs", "changelog-format", "changelog-bullets",
+    ("CHANGELOG.md", MARKDOWN + ("changelog-prs", "changelog-format",
                                  "version-basis", "llms-full", "plugin", "generated-committed")),
+    # The private project-record scoping exception: the exact path of the private ledger of
+    # merged pull request numbers, which every landing changes by one row. Only the coverage
+    # gate reads it, so it takes changelog-prs; every other file under tools/ matches nothing
+    # here and runs every section. The maintainer's ruling of 2026-12-07 (DECISIONS.md) grants
+    # it: the pattern holds no `*`, so it matches only this exact path, in this case, and any
+    # other path in the same change keeps its own selection. tools/test_select_gates.py pins both.
+    ("tools/changelog_prs.tsv", ("changelog-prs",)),
     ("TODO.md", MARKDOWN + ("todo-rows",)),
     ("DONE.md", MARKDOWN),
     ("DECISIONS.md", MARKDOWN),

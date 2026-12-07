@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check that every merged pull request is referenced in CHANGELOG.md.
+"""Check that every merged pull request is recorded in the private ledger.
 
 WHAT THIS CATCHES: a merged pull request whose work is never recorded, so the history
 cannot be mapped back to the changes that produced it. Eight such pull requests had
@@ -11,9 +11,20 @@ It also catches a careless measurement of that gap. The first attempt matched a 
 `(#N)` and silently missed `(#38, #41)`, reporting a larger gap than existed. A gate does
 not get to be approximately right.
 
-WHAT IT CHECKS: every merged pull request must appear somewhere in CHANGELOG.md as
-`#N`. A commit subject records a merged pull request in one of two shapes, and the gate
-reads both:
+THE PRIVATE LEDGER (changelog PR 3): pull request numbers are recorded in
+`tools/changelog_prs.tsv`, not in CHANGELOG.md, so the public changelog no longer has to
+carry `#N` references. The ledger is private: `deny<TAB>tools/**` in
+export/private-paths.txt keeps it out of the public export. At a committed revision it is
+a regular Git blob at mode 100644. It is zero bytes for an empty set; otherwise each row is
+exactly ASCII `#[1-9][0-9]*` followed by LF, and the valid rows decode to a set of integers
+whatever their order or repetition. Anything else (a blank row, a leading zero, `#0`, a BOM,
+a CR, a missing final LF, any other byte) is malformed.
+
+WHAT IT CHECKS by default: every merged pull request must be a row of the indexed ledger.
+The ledger is read as `read_ledger` reads it: the working-tree file must be a readable
+regular file without executable bits, opened without following a symlink, and its bytes
+must equal the stage-0 blob at mode 100644 in the Git index. A commit subject records a
+merged pull request in one of two shapes, and the gate reads both:
 
 - a squash merge, whose subject ends in a `(#N)` suffix; the early history used these,
   and pull requests land this way again after the move to squash merges that the
@@ -63,28 +74,49 @@ nothing about this repository; run the gate where `origin` is this repository, a
 checkout of it is, to check this repository's `main`.
 
 THE ONE EXEMPTION: the highest-numbered merged pull request, even when a lower-numbered
-one merged after it. A pull request cannot reference its own number until it is opened,
-so the highest-numbered one may be missing its entry. That is a tolerance, not a
-convention: CONTRIBUTING.md's "Shipping a change" section says to record the change in
-`CHANGELOG.md` "in the same pull request, not in a later bookkeeping one". The
-exemption covers exactly one: let a second pull request merge without its entry and this
-gate goes red.
+one merged after it, may be missing from the ledger. The exemption covers exactly one: let
+a second pull request merge without its row and this gate goes red. The required
+`--require-pr` step in .github/workflows/checks.yml grants no exemption, so every ready
+pull request carries its own row before it merges.
 
 WHY IT FAILS ON A SHALLOW CLONE rather than skipping: `actions/checkout` fetches one
 commit by default, and with one commit this gate would find nothing missing and report a
 pass. A check whose failure is indistinguishable from its success is the defect this
 repository keeps finding, so an unusable history is an error, not a skip. The workflow
-sets `fetch-depth: 0` to make the history available.
+sets `fetch-depth: 0` to make the history available. An empty history and a directory that
+is not a Git checkout fail the same way.
 
-This gate is deterministic and offline: it reads the local git history and one file.
+OTHER MODES, each offline:
+
+- `--require-pr N` validates exactly one positive ASCII decimal without a leading zero and
+  requires N in the indexed ledger. It reads no history and no main ref, and grants no
+  exemption.
+- `--check-transition BASE_REF N` validates N and the indexed candidate ledger, requires N
+  in it, then reads the ledger committed at BASE_REF and requires N absent from that base
+  set and the candidate set equal to the base set plus N. When BASE_REF's tree has no
+  ledger path it prints that the seed audit governs and exits 0; every other base read
+  failure fails.
+- `--write-ledger N [N ...]` validates the arguments, the stage-0 index entry's mode and the
+  working-tree file's type, permissions and bytes, adds the numbers and atomically replaces
+  the working-tree file with one row per distinct number in ascending numeric order. It
+  never stages; the caller does. Invalid inputs leave the bytes intact.
+- `--recognized-at REV` prints, one per line in ascending order, every number the subject
+  logic above recognizes in the commits reachable from REV. It writes nothing.
+- `--audit-seed BASE_REF N [M ...]` runs `audit_seed` for PR 3's assigned number N and the
+  confirmed subject misses M.
+
+Exit 0 on a pass, 1 on a finding, 2 on an unusable argument list.
 """
 
+import os
 import re
+import stat
 import subprocess
 import sys
 from pathlib import Path
 
 CHANGELOG = "CHANGELOG.md"
+LEDGER = "tools/changelog_prs.tsv"
 
 # A squash merge puts the pull request number in the subject, as a parenthesised
 # suffix. Anchored at end of line so a number mentioned mid-subject is not a merge.
@@ -95,14 +127,29 @@ MERGE_SUFFIX = re.compile(r"\(#(\d+)\)$")
 # with the phrase is not read as one.
 MERGE_COMMIT = re.compile(r"^Merge pull request #(\d+) from ")
 
-# Any `#N` token in the changelog counts as a reference. Deliberately looser than the
-# merge pattern: `(#38, #41)`, `#45`, and `see #12` are all references, and a gate that
-# recognised only one shape is what produced the mismeasurement described above.
+# Any `#N` token in a text counts as a reference. Kept for the legacy release callers
+# (tools/check_release.py imports it); the coverage gate itself now reads the ledger.
 REFERENCE = re.compile(r"#(\d+)")
 
 # The refs that name `main`, in the order they are tried. CI's checkout with fetch-depth 0
 # has the remote-tracking ref; a fresh local repository may have only the branch.
 MAIN_REFS = ("refs/remotes/origin/main", "refs/heads/main")
+
+# One ledger row, without its LF, and one pull request number argument. Bytes and an
+# explicit ASCII class, so no other Unicode digit can pass.
+LEDGER_ROW = re.compile(rb"#[1-9][0-9]*")
+NUMBER_ARG = re.compile(r"[1-9][0-9]*")
+
+# The only index mode and Git object type a committed ledger may have.
+LEDGER_MODE = "100644"
+
+
+class LedgerError(ValueError):
+    """The ledger cannot be read, or its bytes break the shared format."""
+
+
+class LedgerPathAbsent(LedgerError):
+    """The revision's tree confirmably has no entry at the ledger path."""
 
 
 def run(args, root):
@@ -111,16 +158,219 @@ def run(args, root):
     ).stdout
 
 
-def main_ref(root):
-    """The first ref in MAIN_REFS that names a commit, or None."""
-    for ref in MAIN_REFS:
-        probe = subprocess.run(
-            ["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"],
-            cwd=root, capture_output=True, text=True, timeout=30,
+def git_bytes(root, *args):
+    """Run git in root and return (returncode, stdout bytes, stderr text)."""
+    r = subprocess.run(
+        ["git", "--literal-pathspecs", *args], cwd=root, capture_output=True, timeout=30
+    )
+    return r.returncode, r.stdout, r.stderr.decode("utf-8", "replace").strip()
+
+
+def parse_ledger(data):
+    """The set of numbers in ledger bytes, or LedgerError naming the first bad row."""
+    if not isinstance(data, bytes):
+        raise LedgerError("ledger bytes must be bytes")
+    if data == b"":
+        return frozenset()
+    if not data.endswith(b"\n"):
+        raise LedgerError(f"{LEDGER}: the last row does not end in LF")
+    numbers = set()
+    for index, row in enumerate(data[:-1].split(b"\n"), start=1):
+        if not LEDGER_ROW.fullmatch(row):
+            raise LedgerError(
+                f"{LEDGER}: row {index} is {row!r}, not ASCII #N with N a positive decimal "
+                "without a leading zero"
+            )
+        numbers.add(int(row[1:]))
+    return frozenset(numbers)
+
+
+def format_ledger(numbers):
+    """The ledger bytes for a set of numbers: one row per number, ascending."""
+    return b"".join(b"#%d\n" % n for n in sorted(set(numbers)))
+
+
+def parse_number(text):
+    """A pull request number from one argument, or LedgerError."""
+    if not isinstance(text, str) or not text.isascii() or not NUMBER_ARG.fullmatch(text):
+        raise LedgerError(
+            f"{text!r} is not a positive ASCII decimal without a leading zero"
         )
-        if probe.returncode == 0:
-            return ref
-    return None
+    return int(text)
+
+
+def _read_working_file(root):
+    """The working-tree ledger's bytes: a readable regular file without executable bits,
+    opened without following a symlink and without blocking on a FIFO."""
+    root = Path(root)
+    tools = root / "tools"
+    try:
+        tools_stat = os.lstat(tools)
+    except OSError as exc:
+        raise LedgerError(f"{LEDGER}: cannot stat tools/: {exc.strerror}") from None
+    if not stat.S_ISDIR(tools_stat.st_mode):
+        raise LedgerError(f"{LEDGER}: tools/ is not a directory (a symlink is refused)")
+    path = root / LEDGER
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open(path, flags)
+    except FileNotFoundError:
+        raise LedgerError(f"{LEDGER} is missing from the working tree") from None
+    except OSError as exc:
+        if os.path.islink(path):
+            raise LedgerError(f"{LEDGER} is a symlink, not a regular file") from None
+        raise LedgerError(f"{LEDGER} cannot be opened: {exc.strerror}") from None
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise LedgerError(f"{LEDGER} is not a regular file")
+        if st.st_mode & 0o111:
+            raise LedgerError(f"{LEDGER} has an executable bit set (mode {st.st_mode & 0o7777:o})")
+        chunks = []
+        while True:
+            try:
+                chunk = os.read(fd, 65536)
+            except OSError as exc:
+                raise LedgerError(f"{LEDGER} cannot be read: {exc.strerror}") from None
+            if not chunk:
+                break
+            chunks.append(chunk)
+        return b"".join(chunks)
+    finally:
+        os.close(fd)
+
+
+def index_entry(root):
+    """(mode, object id) of the ledger's one stage-0 index entry, or LedgerError."""
+    code, out, err = git_bytes(root, "ls-files", "--stage", "-z", "--", LEDGER)
+    if code != 0:
+        raise LedgerError(f"{LEDGER}: the Git index cannot be read: {err}")
+    entries = [e for e in out.split(b"\0") if e]
+    if not entries:
+        raise LedgerError(f"{LEDGER} has no entry in the Git index (untracked or absent)")
+    parsed = []
+    for entry in entries:
+        meta, _, name = entry.partition(b"\t")
+        fields = meta.decode("ascii", "replace").split(" ")
+        if name != LEDGER.encode() or len(fields) != 3:
+            raise LedgerError(f"{LEDGER}: unexpected index entry {entry!r}")
+        parsed.append(fields)
+    if len(parsed) != 1 or parsed[0][2] != "0":
+        raise LedgerError(f"{LEDGER} is unmerged in the Git index; resolve it to one stage-0 entry")
+    mode, oid, _ = parsed[0]
+    if mode != LEDGER_MODE:
+        raise LedgerError(f"{LEDGER} is at index mode {mode}, not {LEDGER_MODE}")
+    return mode, oid
+
+
+def _blob(root, oid, what):
+    code, out, err = git_bytes(root, "cat-file", "blob", oid)
+    if code != 0:
+        raise LedgerError(f"{what}: the blob {oid} cannot be read: {err}")
+    return out
+
+
+def read_ledger(root, *, require_git_index=True):
+    """The ledger's number set from the working tree.
+
+    By default the stage-0 index entry must be a blob at mode 100644 whose bytes equal the
+    working-tree file's. `require_git_index=False` is for direct reader fixtures only.
+    """
+    data = _read_working_file(root)
+    numbers = parse_ledger(data)
+    if require_git_index:
+        _, oid = index_entry(root)
+        if _blob(root, oid, f"{LEDGER} in the index") != data:
+            raise LedgerError(
+                f"{LEDGER}: the working-tree bytes differ from the indexed blob; stage the file "
+                "or restore it"
+            )
+    return numbers
+
+
+def resolve_commit(root, rev):
+    """The full commit id rev names, or LedgerError."""
+    if not isinstance(rev, str) or not rev or rev.startswith("-") or "\0" in rev:
+        raise LedgerError(f"{rev!r} is not a usable revision")
+    code, out, err = git_bytes(root, "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}")
+    if code != 0:
+        raise LedgerError(f"{rev!r} does not name a commit{': ' + err if err else ''}")
+    return out.decode("ascii").strip()
+
+
+def ledger_entry_at(root, commit):
+    """(mode, type, object id) of the ledger path in commit's tree, or LedgerPathAbsent."""
+    code, out, err = git_bytes(root, "ls-tree", "-z", "--full-tree", commit, "--", LEDGER)
+    if code != 0:
+        raise LedgerError(f"{LEDGER} at {commit[:12]}: the tree cannot be read: {err}")
+    entries = [e for e in out.split(b"\0") if e]
+    if not entries:
+        raise LedgerPathAbsent(f"{commit[:12]} has no {LEDGER} in its tree")
+    if len(entries) != 1:
+        raise LedgerError(f"{LEDGER} at {commit[:12]}: unexpected tree entries {entries!r}")
+    meta, _, name = entries[0].partition(b"\t")
+    fields = meta.decode("ascii", "replace").split(" ")
+    if name != LEDGER.encode() or len(fields) != 3:
+        raise LedgerError(f"{LEDGER} at {commit[:12]}: unexpected tree entry {entries[0]!r}")
+    return tuple(fields)
+
+
+def read_ledger_at(root, rev):
+    """The number set of the ledger committed at rev, read through ls-tree and cat-file.
+
+    Raises LedgerError (a ValueError) for an invalid revision, a wrong entry type or mode, an
+    unreadable object or malformed rows, and its subtype LedgerPathAbsent when the tree
+    confirmably has no ledger path.
+    """
+    commit = resolve_commit(root, rev)
+    mode, kind, oid = ledger_entry_at(root, commit)
+    if kind != "blob" or mode != LEDGER_MODE:
+        raise LedgerError(
+            f"{LEDGER} at {commit[:12]} is a {kind} at mode {mode}, not a blob at {LEDGER_MODE}"
+        )
+    return parse_ledger(_blob(root, oid, f"{LEDGER} at {commit[:12]}"))
+
+
+def transition_findings(base, candidate, pr_number):
+    """The shared single-PR transition predicate: findings, empty when it holds."""
+    findings = []
+    if not isinstance(pr_number, int) or isinstance(pr_number, bool) or pr_number < 1:
+        return [f"{pr_number!r} is not a positive pull request number"]
+    if pr_number in base:
+        findings.append(f"#{pr_number} is already in the base ledger, so it is not a fresh row")
+    want = set(base) | {pr_number}
+    for n in sorted(want - set(candidate)):
+        findings.append(f"#{n} is in the base ledger plus #{pr_number} but not in the candidate")
+    for n in sorted(set(candidate) - want):
+        findings.append(f"#{n} is in the candidate but not in the base ledger plus #{pr_number}")
+    return findings
+
+
+def audit_transition(root, *, base_ref, pr_number):
+    """(findings, note) for the single-PR transition from base_ref to the indexed ledger.
+
+    The number and the indexed candidate ledger, with its membership, are checked before
+    the base ledger is opened. A base tree with no ledger path returns no findings and a
+    note that the seed audit governs; every other base read failure is a finding.
+    """
+    if not isinstance(pr_number, int) or isinstance(pr_number, bool) or pr_number < 1:
+        return [f"{pr_number!r} is not a positive pull request number"], ""
+    try:
+        candidate = read_ledger(root)
+    except LedgerError as exc:
+        return [str(exc)], ""
+    if pr_number not in candidate:
+        return [f"#{pr_number} is not a row of the indexed {LEDGER}"], ""
+    try:
+        base = read_ledger_at(root, base_ref)
+    except LedgerPathAbsent as exc:
+        return [], f"{exc}, so the seed audit governs this transition"
+    except LedgerError as exc:
+        return [f"base {base_ref}: {exc}"], ""
+    findings = transition_findings(base, candidate, pr_number)
+    note = (f"the indexed {LEDGER} is the base {base_ref[:12]} ledger plus #{pr_number} "
+            f"({len(candidate)} rows)")
+    return findings, note
 
 
 def squash_subjects(root, ref):
@@ -179,9 +429,10 @@ def merged_number(subject):
     return int(m.group(1)) if m else None
 
 
-def merged_pull_requests(root):
-    """Every pull request number a commit subject records as merged, with its subject."""
-    out = run(["git", "log", "--format=%s"], root)
+def merged_pull_requests(root, rev="HEAD"):
+    """Every pull request number a commit subject reachable from rev records as merged,
+    with its subject."""
+    out = run(["git", "log", "--format=%s", rev, "--"], root)
     found = {}
     for line in out.splitlines():
         number = merged_number(line.strip())
@@ -190,42 +441,176 @@ def merged_pull_requests(root):
     return found
 
 
-def referenced(text):
-    return {int(n) for n in REFERENCE.findall(text)}
+def recognized_at(root, rev):
+    """The set of numbers the subject logic recognizes in the commits reachable from rev."""
+    commit = resolve_commit(root, rev)
+    try:
+        return frozenset(merged_pull_requests(root, commit))
+    except subprocess.CalledProcessError as exc:
+        raise LedgerError(f"the history of {rev!r} cannot be read: {exc.stderr.strip()}") from None
 
 
-def main():
-    root = Path(__file__).resolve().parent.parent
+def audit_seed(root, *, base_ref, pr_number, reconciled_prs=()):
+    """Findings for PR 3's seed: the indexed ledger must equal exactly the numbers the
+    subject logic recognizes through base_ref, the confirmed subject misses in
+    reconciled_prs and PR 3's assigned pr_number. Empty when the seed is exact.
+
+    A confirmed miss the subject logic already recognizes, or an assigned number already
+    recognized at the base, is a recognition conflict and a finding, not a pass.
+    """
     findings = []
+    for n in (pr_number, *reconciled_prs):
+        if not isinstance(n, int) or isinstance(n, bool) or n < 1:
+            findings.append(f"{n!r} is not a positive pull request number")
+    if findings:
+        return findings
+    misses = list(reconciled_prs)
+    if len(set(misses)) != len(misses):
+        findings.append(f"the confirmed subject misses repeat a number: {sorted(misses)!r}")
+    try:
+        recognized = recognized_at(root, base_ref)
+        ledger = read_ledger(root)
+    except LedgerError as exc:
+        return [str(exc)]
+    if not recognized:
+        findings.append(f"no merged pull request is recognized through {base_ref}")
+    if pr_number in recognized:
+        findings.append(f"the assigned #{pr_number} is already recognized at {base_ref}")
+    for n in sorted(set(misses) & recognized):
+        findings.append(f"#{n} is recognized from a subject at {base_ref}, so it is not a "
+                        "confirmed subject miss")
+    if pr_number in misses:
+        findings.append(f"the assigned #{pr_number} is also listed as a confirmed subject miss")
+    want = set(recognized) | set(misses) | {pr_number}
+    for n in sorted(want - ledger):
+        findings.append(f"#{n} belongs in the seed but is not a row of the indexed {LEDGER}")
+    for n in sorted(ledger - want):
+        findings.append(f"#{n} is a row of the indexed {LEDGER} that the seed rule does not admit")
+    return findings
+
+
+def audit_seed_index(root, *, seed_commit, seed_ledger_blob, entries):
+    """Findings for the reviewed private index of every seed number to its landing OID.
+
+    entries is an iterable of (pr, landing_oid) taken from the merged-PR records,
+    independently of subject recognition. The ledger committed at seed_commit must be the
+    blob seed_ledger_blob, the index must map exactly its numbers one to one, and each
+    landing OID must be a distinct full commit id on seed_commit's first-parent chain (the
+    seed commit included).
+    """
+    findings = []
+    try:
+        commit = resolve_commit(root, seed_commit)
+        mode, kind, oid = ledger_entry_at(root, commit)
+        committed = read_ledger_at(root, commit)
+    except LedgerError as exc:
+        return [str(exc)]
+    if oid != seed_ledger_blob:
+        findings.append(f"the ledger blob at {commit[:12]} is {oid}, not {seed_ledger_blob}")
+    chain = set(run(["git", "rev-list", "--first-parent", commit, "--"], root).split())
+    prs, oids = [], []
+    for entry in entries:
+        try:
+            pr, landing = entry
+        except (TypeError, ValueError):
+            findings.append(f"index entry {entry!r} is not a (pr, landing_oid) pair")
+            continue
+        if not isinstance(pr, int) or isinstance(pr, bool) or pr < 1:
+            findings.append(f"index entry {entry!r} has no positive pull request number")
+            continue
+        prs.append(pr)
+        oids.append(landing)
+        if not isinstance(landing, str) or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", landing):
+            findings.append(f"#{pr}: landing {landing!r} is not a full lowercase object id")
+        elif landing not in chain:
+            findings.append(f"#{pr}: landing {landing[:12]} is not on the first-parent chain at "
+                            f"or before {commit[:12]}")
+    for n in sorted({p for p in prs if prs.count(p) > 1}):
+        findings.append(f"#{n} is attributed to more than one landing")
+    for o in sorted({o for o in oids if oids.count(o) > 1 and isinstance(o, str)}):
+        findings.append(f"landing {o[:12]} is attributed to more than one pull request")
+    for n in sorted(committed - set(prs)):
+        findings.append(f"#{n} is a committed seed row with no attributed landing")
+    for n in sorted(set(prs) - committed):
+        findings.append(f"#{n} is attributed but is not a committed seed row")
+    return findings
+
+
+def write_ledger(root, numbers):
+    """Add numbers to the working-tree ledger and replace it atomically; return the new set.
+
+    Validates the stage-0 index entry's mode and the working-tree file's type, permissions
+    and bytes first, so a failure leaves the bytes intact. Never touches the index.
+    """
+    numbers = [parse_number(n) if isinstance(n, str) else n for n in numbers]
+    if not numbers:
+        raise LedgerError("--write-ledger needs at least one number")
+    for n in numbers:
+        if not isinstance(n, int) or isinstance(n, bool) or n < 1:
+            raise LedgerError(f"{n!r} is not a positive pull request number")
+    index_entry(root)
+    current = parse_ledger(_read_working_file(root))
+    updated = set(current) | set(numbers)
+    data = format_ledger(updated)
+    path = Path(root) / LEDGER
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+    try:
+        try:
+            os.fchmod(fd, 0o644)
+            view = memoryview(data)
+            while view:
+                view = view[os.write(fd, view):]
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except FileNotFoundError:
+            pass
+        raise
+    return frozenset(updated)
+
+
+def coverage(root):
+    """The default offline coverage check: (findings, notes)."""
+    try:
+        inside = run(["git", "rev-parse", "--is-inside-work-tree"], root).strip()
+    except (subprocess.CalledProcessError, OSError):
+        inside = ""
+    if inside != "true":
+        return [f"{root} is not a Git checkout, so the merge history cannot be read"], []
 
     shallow = run(["git", "rev-parse", "--is-shallow-repository"], root).strip()
     if shallow == "true":
-        print(
-            "  FAIL  the repository is a shallow clone, so the merge history cannot be "
-            "read; check out with fetch-depth: 0"
-        )
-        return 1
+        return [
+            "the repository is a shallow clone, so the merge history cannot be read; "
+            "check out with fetch-depth: 0"
+        ], []
 
-    changelog = root / CHANGELOG
-    if not changelog.is_file():
-        print(f"  FAIL  {CHANGELOG} is missing")
-        return 1
+    try:
+        ledger = read_ledger(root)
+    except LedgerError as exc:
+        return [str(exc)], []
 
-    merged = merged_pull_requests(root)
+    try:
+        merged = merged_pull_requests(root)
+    except subprocess.CalledProcessError:
+        merged = {}
     if not merged:
-        print(
-            "  FAIL  no merged pull request was found in the history; either the history "
+        return [
+            "no merged pull request was found in the history; either the history "
             "is unavailable or the merge convention changed"
-        )
-        return 1
+        ], []
 
-    refs = referenced(changelog.read_text(encoding="utf-8"))
+    findings = []
     newest = max(merged)
-
-    for number in sorted(set(merged) - refs):
+    for number in sorted(set(merged) - ledger):
         if number == newest:
             continue
-        findings.append(f"{CHANGELOG}: #{number} merged but never referenced: {merged[number]}")
+        findings.append(f"{LEDGER}: #{number} merged but has no ledger row: {merged[number]}")
 
     ref = main_ref(root)
     if ref is None:
@@ -238,15 +623,114 @@ def main():
         squash_findings, squash_note = squash_subjects(root, ref)
         findings.extend(squash_findings)
 
-    if findings:
-        for f in findings:
-            print(f"  FAIL  {f}")
-        return 1
+    exempt = "" if newest in ledger else f", #{newest} exempt as the newest"
+    notes = [f"all {len(merged)} merged pull requests have a row in {LEDGER}{exempt}"]
+    if squash_note:
+        notes.append(squash_note)
+    return findings, notes
 
-    exempt = "" if newest in refs else f", #{newest} exempt as the newest"
-    print(f"  ok    all {len(merged)} merged pull requests are referenced in {CHANGELOG}{exempt}")
-    print(f"  ok    {squash_note}")
+
+def main_ref(root):
+    """The first ref in MAIN_REFS that names a commit, or None."""
+    for ref in MAIN_REFS:
+        probe = subprocess.run(
+            ["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"],
+            cwd=root, capture_output=True, text=True, timeout=30,
+        )
+        if probe.returncode == 0:
+            return ref
+    return None
+
+
+def referenced(text):
+    return {int(n) for n in REFERENCE.findall(text)}
+
+
+def report(findings, notes):
+    for f in findings:
+        print(f"  FAIL  {f}")
+    if findings:
+        return 1
+    for n in notes:
+        print(f"  ok    {n}")
     return 0
+
+
+def usage(message):
+    print(f"  FAIL  usage: {message}")
+    return 2
+
+
+def main(argv=None, root=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    root = Path(__file__).resolve().parent.parent if root is None else Path(root)
+
+    if not argv:
+        return report(*coverage(root))
+
+    mode, args = argv[0], argv[1:]
+    if mode == "--require-pr":
+        if len(args) != 1:
+            return usage("--require-pr takes exactly one number")
+        try:
+            n = parse_number(args[0])
+        except LedgerError as exc:
+            return usage(str(exc))
+        try:
+            ledger = read_ledger(root)
+        except LedgerError as exc:
+            return report([str(exc)], [])
+        if n not in ledger:
+            return report([f"#{n} is not a row of the indexed {LEDGER}"], [])
+        return report([], [f"#{n} is a row of the indexed {LEDGER}"])
+
+    if mode == "--check-transition":
+        if len(args) != 2:
+            return usage("--check-transition takes BASE_REF and one number")
+        try:
+            n = parse_number(args[1])
+        except LedgerError as exc:
+            return usage(str(exc))
+        findings, note = audit_transition(root, base_ref=args[0], pr_number=n)
+        return report(findings, [note] if note else [])
+
+    if mode == "--write-ledger":
+        if not args:
+            return usage("--write-ledger takes one or more numbers")
+        try:
+            numbers = [parse_number(a) for a in args]
+        except LedgerError as exc:
+            return usage(str(exc))
+        try:
+            updated = write_ledger(root, numbers)
+        except (LedgerError, OSError) as exc:
+            return report([str(exc)], [])
+        return report([], [f"wrote {len(updated)} rows to {LEDGER}; stage it with git add"])
+
+    if mode == "--recognized-at":
+        if len(args) != 1:
+            return usage("--recognized-at takes exactly one revision")
+        try:
+            numbers = recognized_at(root, args[0])
+        except LedgerError as exc:
+            return report([str(exc)], [])
+        for n in sorted(numbers):
+            print(n)
+        return 0
+
+    if mode == "--audit-seed":
+        if len(args) < 2:
+            return usage("--audit-seed takes BASE_REF, the assigned number and any "
+                         "confirmed misses")
+        try:
+            numbers = [parse_number(a) for a in args[1:]]
+        except LedgerError as exc:
+            return usage(str(exc))
+        findings = audit_seed(root, base_ref=args[0], pr_number=numbers[0],
+                              reconciled_prs=tuple(numbers[1:]))
+        return report(findings, [f"the indexed {LEDGER} is exactly the seed through {args[0]}"])
+
+    return usage(f"unknown argument {mode!r}")
 
 
 if __name__ == "__main__":

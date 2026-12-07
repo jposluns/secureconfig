@@ -7,9 +7,11 @@ that is not a script, a palette, site/llms.txt, a name that only begins like a s
 `.html`, a `.css` and a `.json` file under site-src/, a page named in upper case, a file under
 site/ and one under site-src/ for each allowed ending (SITE_CONTENT, written out here) in upper
 case, site/marketplace.json (the site sections plus plugin-distribution, whose gate holds the
-hosted catalog to the release record), and each of the root project records CHANGELOG.md (with version-basis, llms-full, plugin and
-generated-committed), TODO.md, DONE.md, DECISIONS.md and PENDING-DECISIONS.md. A list of scoped
-paths, mixed, selects the union of their sections in the suite's order, and never every section.
+hosted catalog to the release record), each of the root project records CHANGELOG.md (with version-basis, llms-full, plugin and
+generated-committed), TODO.md, DONE.md, DECISIONS.md and PENDING-DECISIONS.md, and the private
+ledger tools/changelog_prs.tsv, which selects exactly changelog-prs and the universals. A list of
+scoped paths, mixed (the ledger beside CHANGELOG.md or a page included), selects the union of
+their sections in the suite's order, and never every section.
 Every scoped selection that holds generated-committed holds llms-full, plugin and instructions,
 and so does a map entry that names generated-committed alone. The needs come from the suite's
 `# depends:` lines, which tools/run_all_checks.sh --sections reads too: they are exactly
@@ -29,21 +31,33 @@ a directory named requirements at the root, under tools/, under site/ and, named
 under site-src/, CLAUDE.md, AGENTS.md, CONTRIBUTING.md,
 SECURITY.md, README.sources.md, NOTICE.md, LICENSE, VERSION, a guide request, an unmapped path, a
 path git quotes, an empty list and a list of blank lines; so do scoped content beside any of them
-and a map naming a section the suite does not have.
+(the ledger beside a tool included), the ledger's own gate, a name that only begins like the
+ledger's, the ledger's name outside tools/, and a map naming a section the suite does not have.
 
 THE MAP AND THE CHECKOUT: every pattern in the selector's MAP is the first match of at least one
 case path, so a pattern added without a case is a finding; every section MAP names is a
 `# section: NAME` line of tools/run_all_checks.sh; no section name is used twice; the root
 Markdown the suite's not_a_guide list names maps as a project record only for the five records;
 every other root Markdown file in this checkout and every file under plugin/, tools/, scripts/,
-.baseline/, .aiqt/ and .github/ selects every section; every file under site/ and site-src/ is
+.baseline/, .aiqt/ and .github/ selects every section, except the ledger, which is in the checkout
+and maps as itself; no map entry or suite section names the retired changelog-bullets section;
+every file under site/ and site-src/ is
 scoped exactly when it is allowed content (its name ends in an allowed ending in any case, and is
 not `_headers`, `_redirects`, a requirements file or in a directory named requirements), and at
 least one file under site/ is not;
 README.md and site-src/content.json each select the install-blocks section.
 
+THE LEDGER RULING (the maintainer's ruling of 2026-12-07, DECISIONS.md): MAP holds the ledger's
+path once, with no glob character, compiled as the escaped path and matched case exactly, so it
+selects only changelog-prs and the universals; each near miss (another case, a prefix, a suffix, a
+doubled or trailing slash, another directory, a hyphen for the underscore or any character for the
+dot) selects every section; and the ledger beside any other case path, before it or after it,
+selects exactly that path's own written-out sections plus the ledger's, or every section when that
+path selects every section.
+
 THE COMMAND: `printf 'site/index.html\\n' | python3 tools/select_gates.py` exits 0 and prints the
-site selection, one name per line; `site/_headers`, `site/assets/baseline/scheme.js`,
+site selection, one name per line, and `tools/changelog_prs.tsv` prints changelog-prs and the
+universals; `site/_headers`, `site/assets/baseline/scheme.js`,
 `site/assets/APP.MJS`, `site-src/notes.js`, `mfa.md`, `tools/check_sitemap.py` and empty input
 each print every section.
 
@@ -73,9 +87,12 @@ MARKDOWN = ("bare-urls", "verify-tls", "guard-conventions", "unfiltered-ss", "li
             "placeholders", "aiqt-baseline") + ANY
 # CHANGELOG.md also feeds version-basis, which reads its newest dated heading, the two bundle
 # builds that run it, and generated-committed.
-CHANGELOG = MARKDOWN + ("changelog-prs", "changelog-format", "changelog-bullets",
+CHANGELOG = MARKDOWN + ("changelog-prs", "changelog-format",
                         "version-basis", "llms-full", "plugin", "instructions",
                         "generated-committed")
+# The private ledger, the one scoped path under tools/: the coverage gate and the universals.
+LEDGER_PATH = "tools/changelog_prs.tsv"
+LEDGER = ("changelog-prs",) + ANY
 # The directories whose every file is code, checks or a bundle, and so selects every section.
 EVERY_DIRS = ("plugin", "tools", "scripts", ".baseline", ".aiqt", ".github")
 # The only endings, in any case, that make a file under site/ or site-src/ content.
@@ -115,6 +132,7 @@ SCOPED = (
     ("DONE.md", "DONE.md", MARKDOWN),
     ("DECISIONS.md", "DECISIONS.md", MARKDOWN),
     ("PENDING-DECISIONS.md", "PENDING-DECISIONS.md", MARKDOWN),
+    ("the private ledger", LEDGER_PATH, LEDGER),
 )
 
 # Lists of scoped paths, mixed: each selects the union of its paths' sections.
@@ -123,6 +141,8 @@ SCOPED_LISTS = (
     ["site/assets/baseline/palettes.css", "CHANGELOG.md"],
     list(RECORDS),
     ["CHANGELOG.md", "TODO.md", "site/index.html", "site-src/content.json"],
+    [LEDGER_PATH, "CHANGELOG.md"],
+    [LEDGER_PATH, "site/index.html"],
 )
 
 # (every-section kind, changed paths, the MAP pattern a single path must match first, or None)
@@ -214,6 +234,10 @@ EVERY = (
     ("a path git quotes", ['"site/caf\\303\\251.html"'], None),
     ("site content beside a guide", ["site/index.html", "nginx.md"], None),
     ("a project record beside a tool", ["CHANGELOG.md", "tools/check_todo_rows.py"], None),
+    ("the private ledger beside a tool", [LEDGER_PATH, "tools/check_todo_rows.py"], None),
+    ("the ledger's gate", ["tools/check_changelog_prs.py"], None),
+    ("a name that only begins like the ledger's", ["tools/changelog_prs.tsv.bak"], None),
+    ("the ledger's name in another directory", ["changelog_prs.tsv"], None),
     ("a scoped path after an unscoped one", ["NOTICE", "CHANGELOG.md"], None),
     ("an empty list", [], None),
     ("a list of blank lines", ["", ""], None),
@@ -340,11 +364,22 @@ def check_map(failures):
                         f"records should select every section: {scoped!r}")
     for top in EVERY_DIRS:
         files = files_under(top)
-        scoped = [f for f in files if sg.sections_for(f)[1] != sg.ALL]
+        scoped = [f for f in files if sg.sections_for(f)[1] != sg.ALL and f != LEDGER_PATH]
         count += 1
         if not files or scoped:
-            failures.append(f"each of the {len(files)} files under {top}/ should select every "
-                            f"section: {scoped!r}")
+            failures.append(f"each of the {len(files)} files under {top}/ other than the ledger "
+                            f"should select every section: {scoped!r}")
+    # The ledger is the one scoped file under tools/, it is in this checkout, and it maps as itself.
+    count += 1
+    if (LEDGER_PATH not in files_under("tools")
+            or sg.sections_for(LEDGER_PATH) != (LEDGER_PATH, LEDGER)):
+        failures.append(f"{LEDGER_PATH} should be in the checkout and map exactly to "
+                        f"{LEDGER!r}: {sg.sections_for(LEDGER_PATH)!r}")
+    # The retired bullet-length ratchet is gone from the suite and from every map entry.
+    named = {n for _, sections in sg.MAP if sections != sg.ALL for n in sections}
+    count += 1
+    if "changelog-bullets" in NAMES or "changelog-bullets" in named:
+        failures.append("the retired changelog-bullets section is still in the suite or the map")
     for top in ("site", "site-src"):
         files = files_under(top)
         wrong = [f for f in files if (sg.sections_for(f)[1] == sg.ALL) == is_site_content(f)]
@@ -377,9 +412,64 @@ def check_map(failures):
     return count
 
 
+# Paths that are not the ledger's exact path, though close to it: each selects every section.
+LEDGER_NEAR_MISSES = (
+    "TOOLS/changelog_prs.tsv", "tools/CHANGELOG_PRS.TSV", "tools/changelog_prs.TSV",
+    "./tools/changelog_prs.tsv", "/tools/changelog_prs.tsv", "tools//changelog_prs.tsv",
+    "tools/changelog_prs.tsv/", "tools/changelog_prs.tsv/x", "x/tools/changelog_prs.tsv",
+    "tools/x/changelog_prs.tsv", "tools/changelog-prs.tsv", "tools/changelog_prsxtsv",
+    "tools/changelog_prs.ts", "tools/changelog_prs.tsvx", " tools/changelog_prs.tsv",
+    "tools/changelog_prs.tsv ",
+)
+
+
+def check_ledger_ruling(failures):
+    """The maintainer's ruling of 2026-12-07: the ledger's one exact path, matched literally,
+    selects only changelog-prs and the universals, and every other path keeps its own selection."""
+    count = 1
+    entries = [(p, s) for p, s in sg.MAP if "changelog_prs" in p]
+    if entries != [(LEDGER_PATH, ("changelog-prs",))]:
+        failures.append(f"MAP should hold the ledger's exact path once, selecting changelog-prs: "
+                        f"{entries!r}")
+    compiled = [c for p, c, _ in sg.COMPILED if p == LEDGER_PATH]
+    count += 1
+    if (any(ch in LEDGER_PATH for ch in "*?[]{}") or len(compiled) != 1
+            or compiled[0].pattern != re.escape(LEDGER_PATH)
+            or compiled[0].flags & re.IGNORECASE):
+        failures.append(f"the ledger's pattern should be its literal path, matched case exactly: "
+                        f"{[(c.pattern, c.flags) for c in compiled]!r}")
+    for path in LEDGER_NEAR_MISSES:
+        chosen, notes = sg.select([path], NAMES, DEPENDS)
+        count += 1
+        if sg.sections_for(path) != (None, sg.ALL) or chosen != NAMES:
+            failures.append(f"{path!r} is not the ledger's exact path and should select every "
+                            f"section through no pattern: {sg.sections_for(path)!r}, {notes!r}")
+    chosen, notes = sg.select([LEDGER_PATH], NAMES, DEPENDS)
+    count += 1
+    if chosen != [n for n in NAMES if n in LEDGER] or notes != [
+            f"{LEDGER_PATH}: {', '.join(n for n in NAMES if n in LEDGER)}"]:
+        failures.append(f"the ledger alone should select only {LEDGER!r}: {chosen!r}, {notes!r}")
+    # Every other case path, with its own written-out sections, or None for every section.
+    others = [([path], want) for _, path, want in SCOPED if path != LEDGER_PATH]
+    others += [(paths, None) for _, paths, _ in EVERY if any(paths) and LEDGER_PATH not in paths]
+    others += [(paths, {n for p in paths for _, path, want in SCOPED if path == p for n in want})
+               for paths in SCOPED_LISTS if LEDGER_PATH not in paths]
+    for paths, want in others:
+        expect = NAMES if want is None else [n for n in NAMES if n in set(want) | set(LEDGER)]
+        own, _ = sg.select(paths, NAMES, DEPENDS)
+        for together in ([LEDGER_PATH, *paths], [*paths, LEDGER_PATH]):
+            chosen, notes = sg.select(together, NAMES, DEPENDS)
+            count += 1
+            if chosen != expect or not set(own) <= set(chosen):
+                failures.append(f"{together!r} should keep the other paths' own selection plus "
+                                f"the ledger's, {expect!r}: {chosen!r}, {notes!r}")
+    return count
+
+
 def check_command(failures):
     count = 0
     for stdin, want in (("site/index.html\n", sg.select(["site/index.html"], NAMES, DEPENDS)[0]),
+                        (f"{LEDGER_PATH}\n", [n for n in NAMES if n in LEDGER]),
                         ("site/_headers\n", NAMES), ("site/assets/baseline/scheme.js\n", NAMES),
                         ("site/assets/APP.MJS\n", NAMES), ("site-src/notes.js\n", NAMES),
                         ("mfa.md\n", NAMES),
@@ -395,7 +485,8 @@ def check_command(failures):
 
 def main():
     failures = []
-    count = check_cases(failures) + check_map(failures) + check_command(failures)
+    count = (check_cases(failures) + check_map(failures) + check_ledger_ruling(failures)
+             + check_command(failures))
     if failures:
         for f in failures:
             print(f"  FAIL  {f}")

@@ -33,14 +33,17 @@ name: Checks
 # .ico, .woff2, .txt or .xml and is not _headers, _redirects or a requirements file (a name
 # containing requirements, or any file in a directory named requirements, in any case), and the
 # root project records CHANGELOG.md, TODO.md, DONE.md, DECISIONS.md and PENDING-DECISIONS.md, run
-# their mapped sections. A CHANGELOG.md change also selects version-basis, llms-full, plugin and
+# their mapped sections, and so does the private ledger tools/changelog_prs.tsv, which selects
+# changelog-prs; every other file under tools/ runs every section. A separate step requires each
+# ready pull request's own ledger row and its single-row transition from the base, whatever the
+# selection. A CHANGELOG.md change also selects version-basis, llms-full, plugin and
 # generated-committed, and tools/run_all_checks.sh --sections adds llms-full, plugin and
 # instructions to any list that names generated-committed, as its `# depends:` line says. Every
 # other file under
 # site/ or site-src/ (_headers, which holds the CSP, _redirects, requirements files, scripts,
 # Markdown, YAML such as action.yml, unknown types and files without a suffix) runs every
 # section, and so does any other changed path: every guide, README.md,
-# controls-reference.md, plugin/, every file under tools/, scripts/, .baseline/, .aiqt/ and
+# controls-reference.md, plugin/, every other file under tools/, scripts/, .baseline/, .aiqt/ and
 # .github/, any requirements file, CLAUDE.md, AGENTS.md, CONTRIBUTING.md, SECURITY.md, NOTICE.md,
 # LICENSE, VERSION and any path the selector's map does not name; so does an empty list. No run
 # starts on a push to main. The whole suite runs with no argument weekly on Mondays at 06:00 UTC,
@@ -116,8 +119,9 @@ jobs:
       # trailing comment names the release each SHA was taken from; bump the two together.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
         with:
-          # The changelog-coverage gate reads the merge history, and the sitemap lastmod gate dates
-          # each listed page by its last commit; both fail closed on a shallow clone.
+          # The ledger-coverage gate reads the merge history, the ledger step reads the base
+          # commit's ledger for its transition check, and the sitemap lastmod gate dates each
+          # listed page by its last commit; all fail closed on a shallow clone.
           fetch-depth: 0
           # No gate pushes or fetches, so the token is not left in .git/config for later steps.
           persist-credentials: false
@@ -272,7 +276,9 @@ jobs:
       # the sections, and both lists are printed; only the five root project records and the
       # files under site/ or site-src/ whose names end, in any case, in .html, .css, .json, .svg,
       # .png, .jpg, .jpeg, .webp, .ico, .woff2, .txt or .xml and are not _headers, _redirects or
-      # a requirements file are scoped, and any other path selects every section. A CHANGELOG.md
+      # a requirements file are scoped, and so is the private ledger tools/changelog_prs.tsv,
+      # which selects changelog-prs; any other path selects every section. The ledger step after
+      # this one runs on every ready pull request whatever this selection. A CHANGELOG.md
       # change also selects version-basis, llms-full, plugin and generated-committed, and
       # --sections adds llms-full, plugin and instructions to a list that names
       # generated-committed. If the
@@ -302,3 +308,19 @@ jobs:
           sections="$(printf '%s\n' "$changed" | python3 -I -B tools/select_gates.py | paste -sd, -)"
           echo "Selected sections: $sections"
           tools/run_all_checks.sh --sections "$sections"
+      # Every ready pull request, whatever the selector scoped above, must carry its own row in
+      # the private ledger tools/changelog_prs.tsv: --require-pr checks exact membership of this
+      # pull request's number in the indexed ledger, and --check-transition checks that the
+      # candidate ledger is the base commit's ledger plus exactly that number. When the base tree
+      # has no ledger yet, the transition check prints that the seed audit governs and passes.
+      # Either failure fails this step. It runs even when the gate suite step failed, so a
+      # missing row is reported on every ready run; only a cancelled run skips it.
+      - name: Require this pull request's ledger row
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          python3 tools/check_changelog_prs.py --require-pr "$PR_NUMBER"
+          python3 tools/check_changelog_prs.py --check-transition "$BASE_SHA" "$PR_NUMBER"
