@@ -79,6 +79,15 @@ a second pull request merge without its row and this gate goes red. The required
 `--require-pr` step in .github/workflows/checks.yml grants no exemption, so every ready
 pull request carries its own row before it merges.
 
+AFTER LANDING, this gate does not check that each first-parent landing adds exactly its
+own row. The changelog plan's frozen core.md does not ask PR 3
+for that check. Before merge, `--check-transition` holds a candidate to the base ledger
+plus its own number (core.md line 92, in its PR 3 section). After landing, core.md assigns
+the check to the merge procedure in its shared test section (core.md line 115), which
+verifies each actual landing's first parent, recognized number and committed row before
+the next one lands. The default mode stays a membership check with the one exemption
+above (core.md line 93).
+
 WHY IT FAILS ON A SHALLOW CLONE rather than skipping: `actions/checkout` fetches one
 commit by default, and with one commit this gate would find nothing missing and report a
 pass. A check whose failure is indistinguishable from its success is the defect this
@@ -574,6 +583,9 @@ def write_ledger(root, numbers):
     return frozenset(updated)
 
 
+# Membership only, with the one exemption. This does not check that each first-parent
+# landing added exactly its own row: core.md assigns that post-landing check to the
+# merge procedure in its shared test section (core.md line 115), not to this gate.
 def coverage(root):
     """The default offline coverage check: (findings, notes)."""
     try:

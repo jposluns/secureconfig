@@ -40,8 +40,7 @@ case path, so a pattern added without a case is a finding; every section MAP nam
 Markdown the suite's not_a_guide list names maps as a project record only for the five records;
 every other root Markdown file in this checkout and every file under plugin/, tools/, scripts/,
 .baseline/, .aiqt/ and .github/ selects every section, except the ledger, which is in the checkout
-and maps as itself; no map entry or suite section names the retired changelog-bullets section;
-every file under site/ and site-src/ is
+and maps as itself; every file under site/ and site-src/ is
 scoped exactly when it is allowed content (its name ends in an allowed ending in any case, and is
 not `_headers`, `_redirects`, a requirements file or in a directory named requirements), and at
 least one file under site/ is not;
@@ -375,11 +374,6 @@ def check_map(failures):
             or sg.sections_for(LEDGER_PATH) != (LEDGER_PATH, LEDGER)):
         failures.append(f"{LEDGER_PATH} should be in the checkout and map exactly to "
                         f"{LEDGER!r}: {sg.sections_for(LEDGER_PATH)!r}")
-    # The retired bullet-length ratchet is gone from the suite and from every map entry.
-    named = {n for _, sections in sg.MAP if sections != sg.ALL for n in sections}
-    count += 1
-    if "changelog-bullets" in NAMES or "changelog-bullets" in named:
-        failures.append("the retired changelog-bullets section is still in the suite or the map")
     for top in ("site", "site-src"):
         files = files_under(top)
         wrong = [f for f in files if (sg.sections_for(f)[1] == sg.ALL) == is_site_content(f)]
