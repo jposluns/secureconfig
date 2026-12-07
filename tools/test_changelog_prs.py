@@ -14,7 +14,9 @@ ledger cases after them cover the indexed reader, the revision reader, the write
 independent landing index, as core.md's PR 3 acceptance table lists them.
 """
 
+import contextlib
 import importlib
+import io
 import os
 import stat
 import subprocess
@@ -853,6 +855,14 @@ def seed_cases(gate, tmp, res):
     res.check("the exact seed passes the seed audit", audit(want) == [], repr(audit(want)))
     code, out = run_gate(r, "--audit-seed", base, "20", "7")
     res.check("--audit-seed passes the exact seed", code == 0, out)
+    # Confirmed misses given as a one-shot iterator: validating them must not exhaust them
+    # before the expected set is built, or the exact seed is falsely held.
+    found = audit(want, iter((7,)))
+    res.check("the seed audit passes the exact seed with a one-shot iterator of misses",
+              found == [], repr(found))
+    found = audit(want, (n for n in (7, 0)))
+    res.check("the seed audit still refuses a bad miss from a one-shot iterator",
+              any("0 is not a positive pull request number" in f for f in found), repr(found))
     for label, data, reconciled, number in (
             ("a missing confirmed miss", b"#10\n#11\n#12\n#14\n#20\n", (7,), 20),
             ("the confirmed miss left unreported", want, (), 20),
@@ -888,6 +898,45 @@ def seed_cases(gate, tmp, res):
             ("a wrong ledger blob pin", index, "0" * 40)):
         found = gate.audit_seed_index(r, seed_commit=seed, seed_ledger_blob=pin, entries=entries)
         res.check(f"the independent index holds on {label}", bool(found), repr(found))
+
+
+def in_process_main(gate, argv, root):
+    """(exit code, or the exception main raised, and its printed output) for gate.main."""
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):
+            code = gate.main(argv, root=root)
+    except Exception as exc:  # a crash is not the refusal the case asks for
+        return exc, out.getvalue()
+    return code, out.getvalue()
+
+
+def digit_limit_cases(gate, tmp, res):
+    """A number that satisfies the grammar but exceeds Python's integer string conversion
+    limit is refused with the normal LedgerError and exit, never an uncaught ValueError.
+    In process, so the limit is this interpreter's own."""
+    limit = getattr(sys, "get_int_max_str_digits", lambda: 0)()
+    if not limit:
+        print("  skip  the digit-limit cases: this Python has no integer conversion limit")
+        return
+    huge = "9" * (limit + 1)
+    row = b"#" + huge.encode("ascii") + b"\n"
+    ok, exc = raises(lambda: gate.parse_ledger(row), gate.LedgerError)
+    res.check("the grammar refuses a row past the integer conversion limit", ok, repr(exc)[:300])
+    ok, exc = raises(lambda: gate.parse_number(huge), gate.LedgerError)
+    res.check("parse_number refuses an argument past the integer conversion limit", ok,
+              repr(exc)[:300])
+    r = staged_repo(tmp / "digit-limit", b"#7\n" + row)
+    ok, exc = raises(lambda: gate.read_ledger(r), gate.LedgerError)
+    res.check("the indexed reader refuses a row past the integer conversion limit", ok,
+              repr(exc)[:300])
+    code, out = in_process_main(gate, ["--require-pr", "7"], r)
+    res.check("--require-pr fails a ledger row past the integer conversion limit with exit 1",
+              code == 1 and "  FAIL  " in out, f"{code!r}: {out[:300]}")
+    good = staged_repo(tmp / "digit-limit-arg", b"#7\n")
+    code, out = in_process_main(gate, ["--require-pr", huge], good)
+    res.check("--require-pr refuses an argument past the integer conversion limit with exit 2",
+              code == 2 and "  FAIL  usage: " in out, f"{code!r}: {out[:300]}")
 
 
 def history_cases(tmp, res):
@@ -955,7 +1004,8 @@ def main():
         groups = [(history_cases, ()), (writer_cases, ()), (require_cases, ()),
                   (transition_cases, ())]
         if gate is not None:
-            groups += [(reader_cases, (gate,)), (revision_cases, (gate,)), (seed_cases, (gate,))]
+            groups += [(reader_cases, (gate,)), (revision_cases, (gate,)), (seed_cases, (gate,)),
+                       (digit_limit_cases, (gate,))]
         for fn, lead in groups:
             try:
                 fn(*lead, tmp, res)

@@ -190,7 +190,14 @@ def parse_ledger(data):
                 f"{LEDGER}: row {index} is {row!r}, not ASCII #N with N a positive decimal "
                 "without a leading zero"
             )
-        numbers.add(int(row[1:]))
+        try:
+            numbers.add(int(row[1:]))
+        except ValueError:
+            # Python's integer string conversion limit, not the grammar, refuses this row.
+            raise LedgerError(
+                f"{LEDGER}: row {index} has {len(row) - 1} digits, more than this Python "
+                "converts to an integer"
+            ) from None
     return frozenset(numbers)
 
 
@@ -205,7 +212,13 @@ def parse_number(text):
         raise LedgerError(
             f"{text!r} is not a positive ASCII decimal without a leading zero"
         )
-    return int(text)
+    try:
+        return int(text)
+    except ValueError:
+        # Python's integer string conversion limit, not the grammar, refuses this argument.
+        raise LedgerError(
+            f"a {len(text)}-digit argument is more than this Python converts to an integer"
+        ) from None
 
 
 def _read_working_file(root):
@@ -467,6 +480,9 @@ def audit_seed(root, *, base_ref, pr_number, reconciled_prs=()):
     A confirmed miss the subject logic already recognizes, or an assigned number already
     recognized at the base, is a recognition conflict and a finding, not a pass.
     """
+    # Materialised once, so a one-shot iterator is not exhausted by the validation below
+    # before the expected set is built from it.
+    reconciled_prs = tuple(reconciled_prs)
     findings = []
     for n in (pr_number, *reconciled_prs):
         if not isinstance(n, int) or isinstance(n, bool) or n < 1:
