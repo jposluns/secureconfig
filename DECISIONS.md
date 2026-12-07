@@ -17,6 +17,24 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
 
 ## Rulings
 
+- **Maintainer ruling of 2026-12-07 that the seed index maps #1 to #356 to their landing commits on `main` (changelog PR 3).**
+  The maintainer gave this ruling on 2026-12-07 at 16:54 Toronto time (21:54Z), after quorum. No reasoning was
+  recorded beyond the ruling's text. The private, reviewed index of every seed number to its landing (`core.md`
+  lines 90 and 91, in its PR 3 section) maps #1 to #356 to their landing commits on `main`'s first-parent line.
+  - Why GitHub's ids differ. On 2026-09-26, at the maintainer's direction, `main` was rewritten to remove commit
+    trailer lines. A private record of that date describes the rewrite; this entry cites it by date and
+    description only. #356 merged just before the rewrite, so the commits through its landing took new ids.
+    GitHub's merge commit ids for #1 to #356 name the commits from before the rewrite, and `main`'s first-parent
+    line does not hold them. #67 never merged, so 355 numbers are affected. From #357 on, GitHub's merge commit
+    id is the landing itself.
+  - Evidence. `seed-evidence/merged-prs.txt` holds GitHub's merged-PR records, with the stale merge commit ids
+    for #1 to #356. `seed-evidence/oid-pair-356.txt` pairs #356's stale id, `cf0c83f24b68`, with its landing on
+    `main`, `1f155c90ca94`, which has the same committer time. `seed-evidence/first-parent-subjects.txt` lists
+    the first-parent landings the index uses.
+  - Effect. A comment above `audit_seed_index()` in `tools/check_changelog_prs.py` gives this ruling as the
+    reason the index for #1 to #356 carries first-parent landings, not GitHub's merge commit ids.
+  - Revert. The revert path is a later maintainer ruling that replaces this one.
+
 - **Maintainer ruling of 2026-12-07 that the private ledger's exact path selects only the changelog-prs gate (changelog PR 3).**
   The maintainer gave this ruling on 2026-12-07 at 14:55 Toronto time (19:55Z), through the decision dialog, after
   a review vote of 5 to 4 in favour of this option. No reasoning was recorded
@@ -165,9 +183,15 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
 
 - **Maintainer ruling of 2026-11-27 that every `CHANGELOG.md` bullet has at most 3 sentences of at most 25 words (#1429).**
   The maintainer gave this ruling on 2026-11-27 at about 23:15Z, through the decision dialog. Every bullet has at
-  most 3 sentences, each of at most 25 words. All earlier bullets are rewritten to the rule in batches, and a gate
-  holds it. The sentence saying where `VERSION`, `plugin/plugin.json` and `plugin/skills/secureconfig/SKILL.md` go
-  is dropped. Removed detail is not archived; it stays in git history and pull request bodies.
+  most 3 sentences, each of at most 25 words. All earlier bullets are rewritten to the rule in batches. A gate held
+  the rule from #1429 until changelog PR 3 (#1597) retired it. The sentence saying where `VERSION`,
+  `plugin/plugin.json` and `plugin/skills/secureconfig/SKILL.md` go is dropped. Removed detail is not archived; it
+  stays in git history and pull request bodies.
+  - Gate retirement. This is changelog PR 3's reading, not part of the ruling. The changelog plan's frozen
+    `core.md` retires the `changelog-bullets` suite section, its selector entries, `tools/check_changelog_bullets.py`,
+    `tools/test_changelog_bullets.py` and `tools/changelog_bullets_legacy.txt` after a check of their callers
+    (line 85, in its PR 3 section). PR 3 does that. The rule itself is unchanged, and no gate checks it now.
+    `core.md`'s PR 2 then rewrites `CHANGELOG.md` once, to the strict format of its lines 3 to 12.
   - Word count. A D-1096 vote of 2026-11-27, confirmed by the maintainer on 2026-11-28, settled code spans: a span
     counts as one word, but a span over 60 characters or with more than 8 internal spaces is counted by its words.
     An unclosed backtick is counted as plain words. The gate counts the 60 characters as CommonMark renders the

@@ -498,6 +498,19 @@ def audit_seed(root, *, base_ref, pr_number, reconciled_prs=()):
     return findings
 
 
+# THE INDEX FOR #1 TO #356, by the owner ruling of 2026-12-07 recorded in DECISIONS.md: the
+# reviewed index maps each of these numbers to its landing commit on main's first-parent line,
+# not to the merge commit id GitHub records for it. The reason the two differ is the
+# maintainer-directed trailer-removal rewrite of main on 2026-09-26, recorded in a private
+# record of that date. #356 merged just before the rewrite, so main's history through #356's
+# landing took new commit ids, and GitHub's merge commit ids for #1 to #356 name the commits
+# from before the rewrite, which main's first-parent line does not hold. #67 never merged, so
+# 355 numbers are affected. For #356, GitHub records cf0c83f24b68, while main's first-parent
+# landing is 1f155c90ca94, with the same committer time. From #357 on, GitHub's merge commit id
+# is the landing itself. The stale ids are evidence of the rewrite, not landings: the
+# merged-PR records keep them in seed-evidence/merged-prs.txt, and seed-evidence/oid-pair-356.txt
+# pairs #356's stale id with its landing. Each entry for #1 to #356 passed to this function
+# therefore carries the first-parent landing, which it checks like every other entry.
 def audit_seed_index(root, *, seed_commit, seed_ledger_blob, entries):
     """Findings for the reviewed private index of every seed number to its landing OID.
 
