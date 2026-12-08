@@ -20,10 +20,17 @@ suite: a release-check/ branch with blank or partial inputs, a checkout other th
 release inputs on another branch, a complete release pair and an ordinary manual run.
 
 both() builds and then runs full verification on the built directory. When the build fails it
-asserts that the build left no output, and full verification does not run on that absent
-output: it runs on matching artifacts (a copy of a clean build of the same target and tag, or a
-complete stand-in directory for the tag), and refusing them at Release directory fails the
-case, so a shared refusal is reported by the shared check in each mode on its own run.
+asserts that the build left no output, and full verification runs only on matching artifacts,
+a copy of a clean build of the same target and tag, where refusing them at Release directory
+fails the case, so a shared refusal is reported by the shared check in each mode on its own
+run. No placeholder bytes are ever verified. Where the target has no clean build (its own
+history or tree is what fails), the case runs full verification on its own and requires the
+refusal at the shared check, before Release directory reads any directory.
+
+THE CALLER'S LOCAL STATE (local_state_cases): a grafts file, an attributes file with
+export-ignore, a filter and eol=crlf, and a local filter and core.autocrlf in the caller's
+repository; each build, column (a), column (b) and the target-tree suite's checkout and
+`git archive` give the same result as the same repository before the state was planted.
 
 THE CALLER'S GIT ENVIRONMENT (hardening_cases): repository-local attributes and configuration,
 inherited GIT_ variables, a per-protocol allow key, a shallow clone, a broken higher tag ref and
@@ -586,36 +593,23 @@ def migrated(root, target, tag, out, recs, *extra):
                     "--dir", str(out), *recs, *extra)
 
 
-def stand_in(directory, tag):
-    """A complete release directory for tag: body.md and every asset names() lists, with a
-    SHA256SUMS that verifies the others, so its presence, inventory and checksums cannot be
-    what refuses it."""
-    (directory / "assets").mkdir(parents=True)
-    (directory / "body.md").write_bytes(f"secureconfig {tag} stand-in body\n".encode())
-    files = [(name, f"stand-in {name}\n".encode()) for name in check_release.names(tag)[:-1]]
-    files.append((check_release.names(tag)[-1], check_release.sums(files)))
-    for name, data in files:
-        (directory / "assets" / name).write_bytes(data)
-    return directory
-
-
 def both(root, target, tag, out, recs, artifacts=None):
     """Build, then full verification, each its own run. A failed build must leave no output;
     one that leaves any is reported as exit 99. After a successful build full verification runs
-    on that build's directory. After a failed build it does not run on the failed build's
-    absent output: it runs on matching artifacts, a copy of artifacts (a complete release
-    directory for the same target and tag) or else stand_in()'s complete directory for the tag,
-    so a shared refusal is the shared check's and never an absent or partial directory's."""
+    on that build's directory. After a failed build full verification runs only on matching
+    artifacts: a copy of artifacts, which must be a clean build of the same target and tag. With
+    no artifacts it does not run and full is None, so no placeholder bytes ever reach it; a
+    case whose target has no clean build asserts full verification on its own, at the shared
+    check, before any release directory is read."""
     built = migrated(root, target, tag, out, recs, "--build")
     if not built[0]:
         return built, migrated(root, target, tag, out, recs)
     if os.path.lexists(out):
         built = (99, f"the failed build left {out}: {built[1]}")
+    if artifacts is None:
+        return built, None
     matching = out.with_name(out.name + "-matching")
-    if artifacts is not None:
-        shutil.copytree(artifacts, matching)
-    else:
-        stand_in(matching, tag)
+    shutil.copytree(artifacts, matching)
     full = migrated(root, target, tag, matching, recs)
     if "Release directory" in full[1]:
         full = (98, f"full verification refused the matching artifacts at Release directory, "
@@ -1600,7 +1594,8 @@ def seed_cases(tmp):
             ("incomplete", incomplete,
              ("Ledger coverage", "does not cover the seed rows exactly", "missing #8"))):
         bad = records(tmp, r, c, baseline=baseline, name="miss-" + word)
-        built, full = both(r, c[13], "v1.0.13", tmp / ("miss-o-" + word), bad)
+        # The matching artifacts are out_dir, the clean build of the same target and tag.
+        built, full = both(r, c[13], "v1.0.13", tmp / ("miss-o-" + word), bad, artifacts=out_dir)
         expect(f"an {word} seed index exits 1 in build", built, 1, *needles)
         expect(f"an {word} seed index exits 1 in full verification", full, 1, *needles)
     bad = records(tmp, r, c, baseline=incomplete, cutover=False, mapping=False,
@@ -1611,7 +1606,7 @@ def seed_cases(tmp):
     git(r, "tag", "v1.0.10", c[10])
     forbid = records(tmp, r, c, baseline=seed_baseline(r, c, (7, 8, 9, 10), "v1.0.10", 10),
                      name="miss-forbid")
-    built, full = both(r, c[13], "v1.0.13", tmp / "miss-o-forbid", forbid)
+    built, full = both(r, c[13], "v1.0.13", tmp / "miss-o-forbid", forbid, artifacts=out_dir)
     expect("a seed index with a committed boundary ledger exits 1 at Baseline in build", built,
            1, "Baseline", "forbidden")
     expect("and in full verification", full, 1, "Baseline", "forbidden")
@@ -1625,7 +1620,13 @@ def boundary_cases(tmp):
     built, full = both(r, c[13], "v1.0.13", tmp / "nonfresh-o", rec)
     expect("a nonfresh rewrite row exits 1 at Cutover and mapping in build", built, 1,
            "Cutover and mapping", "not a fresh row")
-    expect("and in full verification", full, 1, "Cutover and mapping", "not a fresh row")
+    expect("both() runs no full verification after a failed build without matching artifacts",
+           (0 if full is None else 1, repr(full)), 0)
+    # This target's own history fails, so it has no clean build; full verification runs on its
+    # own and refuses at the shared check, before any release directory is read.
+    expect("and in full verification",
+           migrated(r, c[13], "v1.0.13", tmp / "nonfresh-o2", rec), 1, "Cutover and mapping",
+           "not a fresh row", absent=("Release directory",))
 
     r = tmp / "bounds"
     c = sequence(r)
@@ -1672,15 +1673,22 @@ def target_cases(tmp):
     write(r, "CHANGELOG.md", STRICT_NEXT)
     target = raw_commit(r, b"Broken \xff target (#14)\n", epoch("2026-10-06T08:00:00Z"))
     rec = records(tmp, r, s, baseline=STRICT_RECORD, mapping=False, name="utf-target-rec")
-    built, full = both(r, target, "v1.0.14", tmp / "utf-target-o", rec)
+    built, _ = both(r, target, "v1.0.14", tmp / "utf-target-o", rec)
     expect("a malformed target subject exits 1 at Target identity with its OID in build", built,
            1, "Target identity", target, "not strict UTF-8")
-    expect("and in full verification", full, 1, "Target identity", target)
+    # The target itself fails, so it has no clean build; full verification runs on its own.
+    expect("and in full verification",
+           migrated(r, target, "v1.0.14", tmp / "utf-target-o2", rec), 1, "Target identity",
+           target, absent=("Release directory",))
 
     r, s, rec = strict_sequence(tmp, "utf-later")
+    # The clean build of the same target and tag, made before the later landings exist.
+    clean = tmp / "utf-later-clean"
+    expect("the target builds cleanly before the later same-day landings",
+           migrated(r, s[14], "v1.0.14", clean, rec, "--build"), 0)
     late = commit(r, "Later landing (#15)", "2026-10-06T10:00:00Z")
     broken = raw_commit(r, b"Broken \xff later (#16)\n", epoch("2026-10-06T12:00:00Z"))
-    built, full = both(r, s[14], "v1.0.14", tmp / "utf-later-o", rec)
+    built, full = both(r, s[14], "v1.0.14", tmp / "utf-later-o", rec, artifacts=clean)
     expect("a malformed later same-day subject after a recognized one exits 1 naming the "
            "malformed commit in build", built, 1, "Last same-day landing", broken,
            "not strict UTF-8", absent=(f"{late} lands",))
@@ -1701,10 +1709,13 @@ def target_cases(tmp):
     (r / "VERSION").unlink()
     s[14] = commit(r, "Next change (#14)", "2026-10-06T08:00:00Z")
     rec = records(tmp, r, s, baseline=STRICT_RECORD, mapping=False, name="nover-rec")
-    built, full = both(r, s[14], "v1.0.14", tmp / "nover-o", rec)
+    built, _ = both(r, s[14], "v1.0.14", tmp / "nover-o", rec)
     expect("a VERSION confirmed absent at the target exits 1 in build", built, 1,
            "Workflow and versions", "VERSION")
-    expect("and in full verification", full, 1, "Workflow and versions", "VERSION")
+    # The target's tree lacks VERSION, so it has no clean build; full verification runs alone.
+    expect("and in full verification",
+           migrated(r, s[14], "v1.0.14", tmp / "nover-o2", rec), 1, "Workflow and versions",
+           "VERSION", absent=("Release directory",))
 
     r, s, rec = strict_sequence(tmp, "wfail")
     blocker = tmp / "blocker"
@@ -2249,6 +2260,129 @@ def hardening_cases(tmp):
             and (dest / "body.md").read_bytes() == b"body\n" else 1, str(assets_of(dest))), 0)
 
 
+# A stub suite that passes only when its checkout of plugin/always-on.md holds the target's
+# exact blob bytes and its own `git archive` of HEAD lists that file, as the generated-file gate's
+# export does; a planted filter, eol=crlf or export-ignore would fail it.
+CHECKOUT_SUITE = ('#!/usr/bin/env bash\n'
+                  'want=$(git cat-file blob HEAD:plugin/always-on.md | od -An -tx1)\n'
+                  'got=$(od -An -tx1 plugin/always-on.md)\n'
+                  'listed=$(git archive --format=tar HEAD plugin | tar -tf - '
+                  '| grep -c "^plugin/always-on.md$")\n'
+                  'if [ "$want" = "$got" ] && [ "$listed" = 1 ]; then\n'
+                  + SHELL_OK.format("0.11.0") + PASSING_LINES +
+                  'else\necho "  FAIL  the checkout or archive differs from the target\'s blobs"\n'
+                  'echo\necho "One or more gates failed."\nexit 1\nfi\n')
+
+
+def plant_local_state(r, graft):
+    """Plant, in r's own repository, a grafts file with the line graft, an attributes file with
+    export-ignore, a filter and eol=crlf, a local smudge filter and core.autocrlf."""
+    info = r / ".git" / "info"
+    info.mkdir(exist_ok=True)
+    (info / "grafts").write_text(graft + "\n", encoding="ascii")
+    (info / "attributes").write_text(
+        "plugin/** export-ignore\nplugin/always-on.md filter=planted text eol=crlf\n",
+        encoding="ascii")
+    git(r, "config", "filter.planted.smudge", "sed s/fixture/smudged/")
+    git(r, "config", "filter.planted.clean", "cat")
+    git(r, "config", "core.autocrlf", "true")
+
+
+def local_state_cases(tmp):
+    """THE CALLER'S LOCAL STATE in the module docstring: results with planted grafts, attributes
+    and filter configuration equal the same repository's results before they were planted."""
+    # A passing release whose suite checks its checkout and archive.
+    r, s, rec = strict_sequence(tmp, "local", suite=CHECKOUT_SUITE)
+    clean = tmp / "local-clean"
+    expect("a clean build for the local state cases passes",
+           migrated(r, s[14], "v1.0.14", clean, rec, "--build"), 0)
+    clean_suite = check_release.suite(r, s[14], s[13])
+    expect("the checkout suite passes in a clean repository",
+           (clean_suite[0], str(clean_suite[1])), 0)
+    plain_a = column_a(r, s[13], s[13], s[14], s[14])
+    plain_b = column_b(r, rec[1], s[13], s[13], s[14], s[14])
+    # The graft makes #14's only parent #12, so plain Git's first-parent chain skips the boundary.
+    plant_local_state(r, f"{s[14]} {s[12]}")
+    chain = git(r, "rev-list", "--first-parent", s[14]).split()
+    expect("plain git follows the planted graft past the boundary, so the cases can fail",
+           (0 if s[13] not in chain else 1, repr(chain)), 0)
+    git(r, "worktree", "add", "--detach", "--quiet", str(tmp / "local-plain-tree"), s[14])
+    smudged = (tmp / "local-plain-tree" / "plugin" / "always-on.md").read_bytes()
+    expect("a plain worktree checkout runs the planted filter and eol, so the cases can fail",
+           (0 if smudged == b"smudged snippet\r\n" else 1, repr(smudged)), 0)
+    listed = subprocess.run(["git", "archive", "--format=tar", s[14], "plugin"], cwd=r,
+                            capture_output=True, env=environment(r), timeout=60).stdout
+    with tarfile.open(fileobj=io.BytesIO(listed)) as tar:
+        names = tar.getnames()
+    expect("plain git archive honours the planted export-ignore, so the cases can fail",
+           (0 if "plugin/always-on.md" not in names else 1, repr(names)), 0)
+    planted = tmp / "local-planted"
+    expect("a build with planted grafts, attributes and filters passes",
+           migrated(r, s[14], "v1.0.14", planted, rec, "--build"), 0)
+    expect("and its body and assets are byte-identical to the clean build",
+           (0 if assets_of(clean) and assets_of(clean) == assets_of(planted)
+            and (clean / "body.md").read_bytes() == (planted / "body.md").read_bytes() else 1,
+            f"{sorted(assets_of(clean))} {sorted(assets_of(planted))}"), 0)
+    expect("full verification with the planted state passes, the checkout suite included",
+           migrated(r, s[14], "v1.0.14", planted, rec), 0, OK)
+    got = check_release.suite(r, s[14], s[13])
+    expect("the suite's checkout and archive with the planted state equal the clean ones",
+           (0 if got[:2] == clean_suite[:2] else 1, f"{got[:2]} {clean_suite[:2]}"), 0)
+    again_a = column_a(r, s[13], s[13], s[14], s[14])
+    expect("column (a) with the planted state is byte-identical to the clean column",
+           (0 if plain_a[0] == 0 and again_a[:2] == plain_a[:2] else 1,
+            repr((plain_a, again_a))), 0)
+    again_b = column_b(r, rec[1], s[13], s[13], s[14], s[14])
+    expect("column (b) with the planted state is identical to the clean column",
+           (0 if plain_b[0] == 0 and again_b == plain_b else 1, repr((plain_b, again_b))), 0)
+    with release_records.FreshRepository() as fresh:
+        path = Path(fresh.fetch(r, [s[14]]))
+        directory = fresh.directory
+        entries = sorted(os.listdir(path))
+        refs = [str(p) for p in (path / "refs").rglob("*") if p.is_file()]
+        config = (path / "config").read_text(encoding="utf-8")
+        copied = release_records.first_parent_chain(path, s[14])
+    expect("the fresh repository holds no info, hooks, ref or filter, only git init's config",
+           (0 if entries == ["HEAD", "config", "objects", "refs"] and not refs
+            and "filter" not in config and "autocrlf" not in config else 1,
+            f"{entries} {refs} {config!r}"), 0)
+    expect("and the target's true first-parent chain, boundary included",
+           (0 if s[13] in copied and copied[-1] == s[14] else 1, repr(copied)), 0)
+    expect("and it is removed when its run ends",
+           (1 if os.path.lexists(directory) else 0, str(directory)), 0)
+
+    # A refusal: #50 lands without a ledger row. The planted graft drops #50's commit from the
+    # chain, which turned this refusal into a pass in the caller's repository.
+    r, s, rec = strict_sequence(tmp, "graft", before="Unrecorded work (#50)")
+    unrecorded = git(r, "rev-parse", f"{s[14]}^1")
+    clean_build = migrated(r, s[14], "v1.0.14", tmp / "graft-clean", rec, "--build")
+    expect("a clean build refuses the unrecorded #50 at Ledger coverage", clean_build, 1,
+           "Ledger coverage", f"#50 ({unrecorded})")
+    clean_full = migrated(r, s[14], "v1.0.14", tmp / "graft-clean-full", rec)
+    clean_a = column_a(r, s[13], unrecorded, s[14], s[14])
+    expect("column (a) lists #50 and #14 in a clean repository",
+           (clean_a[0], clean_a[1].decode("ascii")), 0, "#50\\t", "#14\\t")
+    clean_b = column_b(r, rec[1], s[13], unrecorded, s[14], s[14])
+    plant_local_state(r, f"{s[14]} {s[13]}")
+    interval = git(r, "rev-list", "--first-parent", f"{s[13]}..{s[14]}").split()
+    expect("plain git drops #50's commit under the planted graft, so the case can fail",
+           (0 if interval == [s[14]] else 1, repr(interval)), 0)
+    expect("the planted graft does not turn the build's refusal into a pass",
+           migrated(r, s[14], "v1.0.14", tmp / "graft-planted", rec, "--build"),
+           clean_build[0], clean_build[1])
+    expect("nor full verification's",
+           migrated(r, s[14], "v1.0.14", tmp / "graft-planted-full", rec), clean_full[0],
+           clean_full[1])
+    expect("a refused build with the planted graft leaves no output",
+           (1 if os.path.lexists(tmp / "graft-planted") else 0, ""), 0)
+    graft_a = column_a(r, s[13], unrecorded, s[14], s[14])
+    expect("column (a) with the planted graft is byte-identical to the clean column",
+           (0 if graft_a[:2] == clean_a[:2] else 1, repr((clean_a, graft_a))), 0)
+    graft_b = column_b(r, rec[1], s[13], unrecorded, s[14], s[14])
+    expect("column (b) with the planted graft is identical to the clean column",
+           (0 if graft_b == clean_b else 1, repr((clean_b, graft_b))), 0)
+
+
 def cases(tmp):
     archive_unit_cases()
     record_unit_cases()
@@ -2267,6 +2401,7 @@ def cases(tmp):
     suite_section_cases(tmp)
     replace_cases(tmp)
     hardening_cases(tmp)
+    local_state_cases(tmp)
 
 
 def main():

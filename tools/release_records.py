@@ -23,21 +23,39 @@ others in PROTOCOLS) set to never, so no transport opens even where the reposito
 core.hooksPath set to /dev/null and core.fsmonitor off, so no repository hook or monitor runs;
 core.attributesFile set to /dev/null; and UTF-8 log output.
 
-Repository-local attributes ($GIT_DIR/info/attributes) cannot be switched off by
-configuration, so no release asset is made with `git archive`: tools/check_release.py reads
-each file of the target's tree by blob OID with tree_blobs(), which applies no attribute,
-filter or end-of-line conversion, so identical pins give identical bytes.
+GIT_GRAFT_FILE is set to the empty file os.devnull, so a caller-side read never follows
+$GIT_DIR/info/grafts, and core.commitGraph is off, so no commit-graph file supplies parents.
+
+THE FRESH REPOSITORY: environment and configuration cannot switch off every piece of
+repository-local state ($GIT_DIR/info/attributes, local filter and end-of-line configuration,
+a commit-graph file, a grafts file in an older Git), so no release, ledger or cutover read and
+no archive runs in the caller's repository. FreshRepository creates a bare repository with
+`git init --template=` in a private temporary directory made for the run, and fetch() copies
+into it only the objects reachable from the pinned commits: `git pack-objects --revs` in the
+caller's repository and `git index-pack --stdin` in the fresh one, both through run_git(), so
+no transport protocol is opened (every protocol key stays never) and index-pack recomputes
+every object id from the bytes it receives. The fresh repository has no ref, no info/grafts,
+no info/attributes, no hook, no commit-graph and only the configuration `git init` writes, so
+none of the caller's local state can apply to a read there. An object the caller lacks is
+left out (pack-objects --missing=allow-any) and is just as unreadable in the fresh repository,
+so a missing blob fails the same check it fails in the caller; a missing commit on a pinned
+history fails the copy. The caller's repository is read only for its refs (the tag inventory,
+a tag's peel, `--main`, HEAD), for its shallow state, and for the index and working tree of
+the release coverage run, and the copy itself.
 
 The detached target-tree suite tools/check_release.py runs starts with git_environment() too,
-so every Git process it starts inherits the same settings, and its worktree is added and
-removed through run_git().
+in a worktree of its own fresh repository, so every Git process it starts inherits the same
+settings and reads no state of the caller's repository; tools/check_release.py builds the
+release zips from blobs read by OID with tree_blobs() as well.
 """
 import datetime
 import json
 import os
 import re
+import shutil
 import stat
 import subprocess
+import tempfile
 
 FULL_OID = re.compile(r"[0-9a-f]{40}", re.ASCII)
 FINAL_TAG = re.compile(r"v1\.0\.([0-9]+)", re.ASCII)
@@ -52,7 +70,7 @@ FIRST_SECOND = -62135596800
 END_SECOND = 253402300800
 GIT_ENV = {"GIT_NO_REPLACE_OBJECTS": "1", "GIT_NO_LAZY_FETCH": "1", "LC_ALL": "C", "TZ": "UTC",
            "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
-           "GIT_TERMINAL_PROMPT": "0"}
+           "GIT_GRAFT_FILE": os.devnull, "GIT_TERMINAL_PROMPT": "0"}
 # Every transport Git names a protocol.<name>.allow key for; each is set to never as well as
 # protocol.allow, since a per-protocol key outranks protocol.allow.
 PROTOCOLS = ("file", "ext", "git", "http", "https", "ssh", "ftp", "ftps")
@@ -61,7 +79,8 @@ GIT_CONFIG_SETTINGS = (
     *((f"protocol.{name}.allow", "never") for name in PROTOCOLS),
     ("core.hooksPath", "/dev/null"), ("core.fsmonitor", "false"),
     ("core.attributesFile", "/dev/null"), ("i18n.logOutputEncoding", "UTF-8"),
-    ("log.showSignature", "false"), ("core.quotePath", "false"))
+    ("log.showSignature", "false"), ("core.quotePath", "false"),
+    ("core.commitGraph", "false"), ("advice.graftFileDeprecated", "false"))
 GIT_OPTIONS = ("--no-replace-objects",)
 # Inherited variables whose names start with this are all removed, among them GIT_DIR,
 # GIT_WORK_TREE, GIT_INDEX_FILE, GIT_OBJECT_DIRECTORY, GIT_ALTERNATE_OBJECT_DIRECTORIES,
@@ -300,12 +319,15 @@ def git_environment():
     return env
 
 
-def run_git(root, args, timeout=600):
+def run_git(root, args, timeout=600, *, input=None, stdin=None, stdout=None):
     """The hardened Git call every reader in these tools uses: the CompletedProcess of
-    `git <GIT_OPTIONS> <args>` in root with git_environment(), stdout and stderr as bytes. An
-    OSError or TimeoutExpired propagates to the caller."""
-    return subprocess.run(["git", *GIT_OPTIONS, *args], cwd=root, capture_output=True,
-                          timeout=timeout, env=git_environment())
+    `git <GIT_OPTIONS> <args>` in root with git_environment(), stdout and stderr as bytes.
+    input (bytes) or stdin (an open file) feeds standard input, and stdout (an open file), when
+    given, receives standard output instead of the result. An OSError or TimeoutExpired
+    propagates to the caller."""
+    return subprocess.run(["git", *GIT_OPTIONS, *args], cwd=root, input=input, stdin=stdin,
+                          stdout=subprocess.PIPE if stdout is None else stdout,
+                          stderr=subprocess.PIPE, timeout=timeout, env=git_environment())
 
 
 def git(root, *args, quiet=False):
@@ -331,6 +353,69 @@ def require_full_history(root):
     if git(root, "rev-parse", "--is-shallow-repository").strip() != b"false":
         raise Unavailable("the repository is a shallow clone, so full history is missing; this "
                           "needs a full checkout")
+
+
+class FreshRepository:
+    """THE FRESH REPOSITORY in the module docstring: a bare repository in a private temporary
+    directory made for one run, holding only the objects copied from the caller's repository
+    for the pinned commits. Use it as a context manager; the directory, any worktree in it
+    included, is removed on exit."""
+
+    def __init__(self):
+        self.directory = None
+        self.path = None
+
+    def __enter__(self):
+        # mkdtemp makes the directory readable and writable by this account alone.
+        self.directory = tempfile.mkdtemp(prefix="release-git.")
+        return self
+
+    def __exit__(self, *exc):
+        if self.directory is not None:
+            shutil.rmtree(self.directory, ignore_errors=True)
+            self.directory = self.path = None
+        return False
+
+    def fetch(self, caller, tips):
+        """The fresh repository's path, after copying every object reachable from each tip
+        that is a full OID of a commit the caller holds. A tip that is not is skipped, so the
+        reader's own check names it as unreadable. Unavailable when the copy fails."""
+        if self.directory is None:
+            raise Unavailable("the fresh repository was used outside its context")
+        if self.path is None:
+            path = os.path.join(self.directory, "pinned.git")
+            git(self.directory, "init", "--quiet", "--bare", "--template=",
+                "--object-format=sha1", "--initial-branch=pinned", path)
+            self.path = path
+        wanted = [tip for tip in dict.fromkeys(tips)
+                  if isinstance(tip, str) and FULL_OID.fullmatch(tip)
+                  and git_ok(caller, "cat-file", "-e", f"{tip}^{{commit}}")]
+        if not wanted:
+            return self.path
+        pack = os.path.join(self.directory, "copy.pack")
+        try:
+            with open(pack, "wb") as out:
+                done = run_git(caller, ["pack-objects", "--revs", "--stdout", "-q",
+                                        "--missing=allow-any"],
+                               input="".join(f"{tip}\n" for tip in wanted).encode("ascii"),
+                               stdout=out)
+            if done.returncode:
+                detail = done.stderr.decode("utf-8", "replace").strip()
+                raise Unavailable(f"the objects of {', '.join(wanted)} could not be copied from "
+                                  f"{caller}: {detail or f'exit {done.returncode}'}")
+            with open(pack, "rb") as source:
+                done = run_git(self.path, ["index-pack", "--stdin"], stdin=source)
+            if done.returncode:
+                detail = done.stderr.decode("utf-8", "replace").strip()
+                raise Unavailable(f"the objects copied from {caller} could not be indexed: "
+                                  f"{detail or f'exit {done.returncode}'}")
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise Unavailable(f"the pinned objects could not be copied from {caller}: "
+                              f"{exc}") from None
+        finally:
+            if os.path.lexists(pack):
+                os.unlink(pack)
+        return self.path
 
 
 def tree_blobs(root, commit, folder):

@@ -580,8 +580,9 @@ release has five assets: `site/llms-full.txt` as committed, the skill zip
 zip's root), the plugin zip `secureconfig-plugin-1.0.<N>.zip` (the `plugin/` folder), the full
 release notes and `SHA256SUMS`, which lists the other four. `tools/_archives.py` builds both zips
 from the target's tree, which `tools/check_release.py` reads blob by blob through its hardened
-Git wrapper rather than with `git archive`, so no repository-local attribute (such as an
-`export-ignore` line in `.git/info/attributes`) and no Git configuration changes a byte. The zips
+Git wrapper, in a fresh repository holding only the pinned objects, rather than with
+`git archive`, so no repository-local attribute (such as an `export-ignore` line in
+`.git/info/attributes`) and no Git configuration changes a byte. The zips
 have sorted file entries, fixed dates and modes and no directory entries, so identical pins give
 the same bytes. The skill zip is also what a claude.ai
 chat skill upload takes, so the build refuses it unless it holds exactly one `SKILL.md`, the one
@@ -733,7 +734,11 @@ column runs the legacy checker or a legacy scan, and the legacy checker is retir
    suite. The docstring of `tools/check_release.py` lists what it refuses. It runs
    `tools/run_all_checks.sh` in a worktree of the target with the boundary and target OIDs, so
    the suite's changelog coverage section runs pinned interval coverage in place of its default
-   run. The check refuses any line beginning
+   run. Both release modes, both comparison columns and that suite read history in a fresh
+   temporary repository made for the run, into which only the pinned commits' objects are
+   copied, so nothing local to your clone (a `.git/info/grafts` or `.git/info/attributes` file,
+   a filter or `core.autocrlf` setting, a commit-graph file) changes a result; your clone is read
+   only for its refs and gains no worktree. The check refuses any line beginning
    `  FAIL  ` and any line beginning `  SKIP  ` but two: the one for the untracked
    `.claude/settings.json`, and the suite's advisory line saying the local `python3` differs
    from CI's pinned `PYTHON_VERSION`. So it needs shellcheck installed, though not CI's pinned

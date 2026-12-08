@@ -20,9 +20,14 @@ GIT READS: every Git call, including the workflow, VERSION and plugin reads, the
 and the target worktree, goes through release_records.run_git() with its one hardened
 environment; THE GIT WRAPPER in that module's docstring lists it: no inherited GIT_ variable, no
 system or user configuration, no replacement objects, no lazy fetch, no protocol, no repository
-hooks or file system monitor. The zips are built from the target's blobs read by OID, not with
+hooks or file system monitor. Every history, tree and blob read runs in a fresh repository
+made for the run (THE FRESH REPOSITORY in that docstring), into which only the pinned commits'
+objects are copied, so no grafts file, attributes file, filter, commit-graph or other local
+state of the --repo repository applies; that repository is read only for its refs and its
+shallow state. The zips are built from the target's blobs read by OID, not with
 `git archive`, so no attribute file or configuration changes an asset. The target-tree suite
-starts with that same environment. A shallow repository exits 2 in every mode
+starts with that same environment, in a worktree of its own fresh repository. A shallow
+repository exits 2 in every mode
 that reads history, both comparison columns included. A file the checks read at the target that
 is confirmably absent, or is not a regular file, is a finding (exit 1); a tree or blob that
 cannot be read exits 2. A warning on the tag listing makes the inventory unreadable (exit 2 at
@@ -640,12 +645,20 @@ EMPTY_NOTES = "No dated changelog lines qualify for this release.\n"
 
 # Column (a) of the cutover comparison.
 
-def git_pr_sets(root, boundary, base, head, target):
+def git_pr_sets(caller, boundary, base, head, target):
     """Column (a)'s JSON string lines. rr.Unavailable for an unreadable object, a failed Git
     call, invalid pins or a committer date outside years 0001 to 9999; rr.Finding for a
     malformed required subject. Nothing is printed until every row is read. A shallow
-    repository is refused, since the comparison needs a full checkout."""
-    rr.require_full_history(root)
+    repository is refused, since the comparison needs a full checkout. Every read after that
+    is in a fresh repository holding only the pins' objects."""
+    rr.require_full_history(caller)
+    with rr.FreshRepository() as fresh:
+        return git_pr_rows(fresh.fetch(caller, [boundary, base, head, target]), boundary, base,
+                           head, target)
+
+
+def git_pr_rows(root, boundary, base, head, target):
+    """Column (a)'s rows from root, the fresh repository."""
     for what, oid in (("--boundary", boundary), ("--base", base), ("--head", head),
                       ("--target", target)):
         rr.require_commit(root, oid, what)
@@ -774,14 +787,18 @@ def publisher_check(argv):
     parser.add_argument("--target")
     parser.add_argument("--path", default="tools/release-baseline.json")
     args = parser.parse_args(argv)
-    root = args.repo.resolve()
+    caller = args.repo.resolve()
     try:
-        if args.verify_landing:
-            findings = landing_findings(root, args.actual, args.reviewed)
-            what = "the actual cutover landing matches the reviewed landing"
-        else:
-            findings = baseline_blob_findings(root, args.rewrite, args.target, args.path)
-            what = f"{args.path} is the same blob at the rewrite landing and the target"
+        # Both checks read only the pinned commits' objects, copied into a fresh repository.
+        with rr.FreshRepository() as fresh:
+            if args.verify_landing:
+                root = fresh.fetch(caller, [args.actual, args.reviewed])
+                findings = landing_findings(root, args.actual, args.reviewed)
+                what = "the actual cutover landing matches the reviewed landing"
+            else:
+                root = fresh.fetch(caller, [args.rewrite, args.target])
+                findings = baseline_blob_findings(root, args.rewrite, args.target, args.path)
+                what = f"{args.path} is the same blob at the rewrite landing and the target"
     except rr.Unavailable as exc:
         print(f"  FAIL  cannot check: {exc}; hold publication")
         return 2
@@ -829,7 +846,17 @@ def render_notes(target_sections, selected):
 
 
 def examine(root, o, full):
-    """Run the ordered checks through Regeneration; return the regenerated release."""
+    """Run the ordered checks through Regeneration in a fresh repository made for this run;
+    return the regenerated release."""
+    with rr.FreshRepository() as fresh:
+        return examine_in(root, fresh, o, full)
+
+
+def examine_in(root, fresh, o, full):
+    """The ordered checks through Regeneration. root, the caller's repository, is read only for
+    its shallow state and its refs (--main, the tag inventory, the candidate tag and the
+    recorded tag's peel); every other read is in repo, fresh's copy of --main's history and the
+    target's."""
     with at("CLI"):
         if not FULL_ID.fullmatch(o.target):
             raise rr.Unavailable(f"--target {o.target!r} is not a full lowercase commit OID")
@@ -846,8 +873,9 @@ def examine(root, o, full):
     with at("Source and target"):
         rr.require_full_history(root)
         main_oid = rr.git(root, "rev-parse", "--verify", f"{o.main}^{{commit}}").decode().strip()
-        rr.require_commit(root, o.target, "--target")
-        chain = rr.first_parent_chain(root, main_oid)
+        repo = fresh.fetch(root, [main_oid, o.target])
+        rr.require_commit(repo, o.target, "--target")
+        chain = rr.first_parent_chain(repo, main_oid)
         if o.target not in chain:
             raise rr.Finding(f"the target {o.target} is not on the first-parent chain of "
                              f"{o.main} ({main_oid})")
@@ -857,7 +885,7 @@ def examine(root, o, full):
         if rr.git_ok(root, "rev-parse", "--verify", "--quiet", f"refs/tags/{o.tag}"):
             raise rr.Finding(f"the candidate tag {o.tag} already exists locally")
     with at("Target identity"):
-        _, target_date, subject = subject_of(root, o.target)
+        _, target_date, subject = subject_of(repo, o.target)
         own = rr.recognized_pr(subject)
         if own is None:
             raise rr.Finding(f"the target subject {subject!r} records no pull request")
@@ -867,21 +895,21 @@ def examine(root, o, full):
         # Read every later committer date, then only the subjects of the commits on the
         # target's date, and decode all of those, oldest first, before any is recognized.
         same_day = [later for later in chain[pos + 1:]
-                    if rr.utc_date(rr.committer_seconds(root, later)) == target_date]
-        decoded = [(later, subject_of(root, later)[2]) for later in same_day]
+                    if rr.utc_date(rr.committer_seconds(repo, later)) == target_date]
+        decoded = [(later, subject_of(repo, later)[2]) for later in same_day]
         for later, later_subject in decoded:
             if rr.recognized_pr(later_subject) is not None:
                 raise rr.Finding(f"{later} lands a pull request later on {target_date} UTC, so "
                                  "the target is not the last landing of its date")
     with at("Workflow and versions"):
-        problems = dispatch_findings(root, o.target)
+        problems = dispatch_findings(repo, o.target)
         if problems:
             raise rr.Finding(problems[0])
-        version = at_target(root, o.target, "VERSION").decode("utf-8", "replace").rstrip("\n")
+        version = at_target(repo, o.target, "VERSION").decode("utf-8", "replace").rstrip("\n")
         if not VERSION_SHAPE.fullmatch(version) or o.tag != f"v{version}":
             raise rr.Finding(f"the tag {o.tag} is not `v` plus VERSION {version!r} at the target")
         try:
-            manifest = json.loads(at_target(root, o.target, "plugin/plugin.json"))
+            manifest = json.loads(at_target(repo, o.target, "plugin/plugin.json"))
             plugin_version = manifest.get("version") if isinstance(manifest, dict) else None
         except ValueError:
             plugin_version = None
@@ -906,13 +934,13 @@ def examine(root, o, full):
             raise rr.Finding(f"{last} peels to {boundary}, which is not a strict first-parent "
                              "predecessor of the target")
         bpos = chain.index(boundary)
-        _, _, boundary_subject = subject_of(root, boundary)
+        _, _, boundary_subject = subject_of(repo, boundary)
         covered = int(record["covered_ledger_row"])
         if rr.recognized_pr(boundary_subject) != covered:
             raise rr.Finding(f"covered_ledger_row #{covered} is not the PR recognized in the "
                              f"boundary subject {boundary_subject!r}")
         try:
-            boundary_ledger = committed_ledger(root, boundary)
+            boundary_ledger = committed_ledger(repo, boundary)
         except rr.Absent:
             boundary_ledger = None
         if boundary_ledger is not None:
@@ -936,13 +964,13 @@ def examine(root, o, full):
         pre = bpos < rpos
         mapping = None
         if pre:
-            rparents, _, rsubject = subject_of(root, rewrite)
+            rparents, _, rsubject = subject_of(repo, rewrite)
             if merged_number(rsubject) != int(cut["rewrite_pr"]):
                 raise rr.Finding(f"the rewrite commit subject {rsubject!r} does not record "
                                  f"#{cut['rewrite_pr']}")
             if not rparents:
                 raise rr.Finding("the rewrite commit has no first parent")
-            after, before = committed_ledger(root, rewrite), committed_ledger(root, rparents[0])
+            after, before = committed_ledger(repo, rewrite), committed_ledger(repo, rparents[0])
             problems = transition_findings(before, after, int(cut["rewrite_pr"]))
             if problems:
                 raise rr.Finding(f"the rewrite landing's ledger transition: {problems[0]}")
@@ -964,13 +992,13 @@ def examine(root, o, full):
                 raise rr.Finding("--cutover-mapping is refused at or after cutover")
     commits = chain[bpos + 1:pos + 1]
     with at("Ledger coverage"):
-        target_ledger = committed_ledger(root, o.target)
+        target_ledger = committed_ledger(repo, o.target)
         prs, _ = rr.interval_set(
-            root, boundary_ledger=boundary_ledger, endpoint_ledger=target_ledger,
+            repo, boundary_ledger=boundary_ledger, endpoint_ledger=target_ledger,
             seed_index=record.get("seed_index"), interval_commits=commits,
-            ledger_at=lambda c: committed_ledger(root, c),
-            blob_oid_at=lambda c: ledger_blob_at(root, c))
-        subjects = [(oid, subject_of(root, oid)[2]) for oid in commits]
+            ledger_at=lambda c: committed_ledger(repo, c),
+            blob_oid_at=lambda c: ledger_blob_at(repo, c))
+        subjects = [(oid, subject_of(repo, oid)[2]) for oid in commits]
         missing = [f"#{pr} ({oid})" for oid, s in subjects
                    for pr in [rr.recognized_pr(s)]
                    if pr is not None and (pr not in prs or pr not in target_ledger)]
@@ -985,10 +1013,10 @@ def examine(root, o, full):
                                  f"{', '.join(offenders)}")
     cache = {}
     with at("Changelog and notes"):
-        _, target_sections = changelog_at(root, o.target, cache)
+        _, target_sections = changelog_at(repo, o.target, cache)
         target_keys = keyed(target_sections)
         if pre:
-            cut_oid, cut_sections = changelog_at(root, rewrite, cache)
+            cut_oid, cut_sections = changelog_at(repo, rewrite, cache)
             if mapping["changelog_blob"] != cut_oid:
                 raise rr.Finding(f"the mapping's changelog_blob is not {cut_oid}, the cutover "
                                  "changelog")
@@ -1002,12 +1030,12 @@ def examine(root, o, full):
             selected |= {k for k, b in target_keys.items() if cut_keys.get(k) != b}
             selected &= set(target_keys)
         else:
-            _, base_sections = changelog_at(root, boundary, cache)
+            _, base_sections = changelog_at(repo, boundary, cache)
             base_keys = keyed(base_sections)
             selected = {k for k, b in target_keys.items() if base_keys.get(k) != b}
         notes_body = render_notes(target_sections, selected)
     with at("Regeneration"):
-        return regenerate(root, o, own, version, last, boundary, sorted(prs), notes_body,
+        return regenerate(repo, o, own, version, last, boundary, sorted(prs), notes_body,
                           target_date)
 
 
@@ -1164,25 +1192,27 @@ SUITE_FAILED = "One or more gates failed."
 
 def suite(root, target, boundary, timeout=7200):
     """(code, finding, python match, shellcheck) for the target-tree suite run in a detached
-    worktree with the boundary and target OIDs in its environment. The worktree is added and
-    removed through the hardened wrapper, and the suite starts with rr.git_environment(), the
-    wrapper's own environment, so no inherited GIT_ variable, system or user configuration,
-    replacement object, lazy fetch, transport, repository hook or file system monitor reaches
-    its Git processes."""
+    worktree with the boundary and target OIDs in its environment. The worktree belongs to a
+    fresh repository made for this run, which holds only the objects of the target's history
+    copied from root, and no ref, grafts file, attributes file, filter, hook or other local
+    configuration of root's, so neither the checkout nor any Git process of the suite (its
+    `git archive` included) reads root's local state. The suite starts with
+    rr.git_environment(), the wrapper's own environment, so no inherited GIT_ variable, system
+    or user configuration, replacement object, lazy fetch, transport, repository hook or file
+    system monitor reaches its Git processes. The fresh repository and its worktree are removed
+    afterwards; root gains no worktree."""
     env = rr.git_environment()
     env.update(RELEASE_BOUNDARY=boundary, RELEASE_TARGET=target)
-    with tempfile.TemporaryDirectory(prefix="release-check.") as directory:
-        tree = Path(directory) / "tree"
-        rr.git(root, "worktree", "add", "--detach", "--quiet", str(tree), target)
+    with rr.FreshRepository() as fresh:
+        repo = fresh.fetch(root, [target])
+        tree = Path(fresh.directory) / "tree"
+        rr.git(repo, "worktree", "add", "--detach", "--quiet", str(tree), target)
         try:
             done = subprocess.run(["bash", SUITE], cwd=tree, stdout=subprocess.PIPE,
                                   stderr=subprocess.STDOUT, text=True, errors="replace",
                                   timeout=timeout, env=env)
         except (OSError, subprocess.SubprocessError) as exc:
             return 2, f"{SUITE} did not complete in a worktree of the target: {exc}", None, None
-        finally:
-            rr.git(root, "worktree", "remove", "--force", str(tree))
-            rr.git(root, "worktree", "prune")
     lines = done.stdout.splitlines()
     last = next((line for line in reversed(lines) if line.strip()), "")
     if done.returncode < 0 or last not in (SUITE_PASS, SUITE_FAILED):

@@ -122,7 +122,10 @@ OTHER MODES, each offline:
   CONTRIBUTING.md's "Releasing" section gives its options. Exit 2 on any failure.
 
 Every Git call goes through release_records.run_git(), whose module docstring lists its
-hardening; the gate needs tools/release_records.py beside it.
+hardening; the gate needs tools/release_records.py beside it. --print-cutover-pr-sets and
+--release-coverage read history only in a fresh repository holding the pinned commits'
+objects (THE FRESH REPOSITORY in that docstring), so no grafts file or other local state of
+--repo or the checkout changes a first-parent chain.
 
 Exit 0 on a pass, 1 on a finding, 2 on an unusable argument list.
 """
@@ -741,17 +744,26 @@ def cutover_pr_sets(root, *, baseline_record, boundary, base, head, target, outd
         raise rr.Finding(problems[0])
     rr.require_full_history(root)
     record = rr.load_record(baseline_record, "baseline", "--baseline-record")
+    with rr.FreshRepository() as fresh:
+        return _cutover_pr_sets(root, fresh.fetch(root, [boundary, base, head, target]), record,
+                                boundary=boundary, base=base, head=head, target=target)
+
+
+def _cutover_pr_sets(caller, root, record, *, boundary, base, head, target):
+    """Column (b) after the record is read: caller is read only for its tag inventory and the
+    recorded tag's peel, and root is the fresh repository holding the pins' objects."""
     for what, oid in (("--boundary", boundary), ("--base", base), ("--head", head),
                       ("--target", target)):
         rr.require_commit(root, oid, what)
-    tags = local_final_tags(root)
+    tags = local_final_tags(caller)
     tag = record["last_release_tag"]
     if tag not in tags:
         raise rr.Finding(f"the recorded tag {tag} is not a local final tag")
     highest = max(tags, key=tags.get)
     if tags[highest] != tags[tag]:
         raise rr.Finding(f"the recorded tag {tag} is not the highest local final tag; {highest} is")
-    peeled = rr.git(root, "rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}").decode().strip()
+    peeled = rr.git(caller, "rev-parse", "--verify",
+                    f"refs/tags/{tag}^{{commit}}").decode().strip()
     if peeled != boundary:
         raise rr.Finding(f"{tag} peels to {peeled}, not to --boundary {boundary}")
     parents, _, _ = rr.commit_fields(root, target)
@@ -790,13 +802,21 @@ def release_coverage(root, boundary, target):
     """(findings, notes) for the suite's release coverage: recognized interval PRs in the
     indexed ledger, then interval squash form. Raises release_records.Unavailable when the
     inputs cannot be evaluated."""
+    with rr.FreshRepository() as fresh:
+        return _release_coverage(root, fresh.fetch(root, [boundary, target]), boundary, target)
+
+
+def _release_coverage(root, pinned, boundary, target):
+    """release_coverage() with every history read in pinned, the fresh repository holding the
+    boundary's and target's objects; root, the checkout, is read for its shallow state, HEAD
+    and the indexed ledger."""
     for what, oid in (("boundary", boundary), ("target", target)):
-        rr.require_commit(root, oid, what)
+        rr.require_commit(pinned, oid, what)
     rr.require_full_history(root)
     head = rr.git(root, "rev-parse", "--verify", "HEAD^{commit}").decode().strip()
     if head != target:
         raise rr.Unavailable(f"the checkout {head} is not the release target {target}")
-    if boundary not in rr.first_parent_chain(root, target)[:-1]:
+    if boundary not in rr.first_parent_chain(pinned, target)[:-1]:
         raise rr.Unavailable(f"the boundary {boundary} is not a strict first-parent predecessor "
                              "of the target")
     try:
@@ -804,8 +824,8 @@ def release_coverage(root, boundary, target):
     except LedgerError as exc:
         return [str(exc)], []
     subjects = []
-    for oid in rr.interval(root, boundary, target):
-        _, _, raw = rr.commit_fields(root, oid)
+    for oid in rr.interval(pinned, boundary, target):
+        _, _, raw = rr.commit_fields(pinned, oid)
         try:
             subjects.append((oid, rr.decode_subject(oid, raw)))
         except rr.Finding as exc:
