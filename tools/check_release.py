@@ -1,109 +1,46 @@
 #!/usr/bin/env python3
-"""Check a release candidate offline before it is published.
+"""Check a release candidate offline before it is published, against the private PR ledger.
 
 A release is a GitHub release on a tag `v1.0.<N>` that names the commit one pull request landed
-on `main`, a merge commit or a squash commit, with five assets: `llms-full.txt`, the skill zip,
-the plugin zip, the full release notes and `SHA256SUMS`.
-CONTRIBUTING.md's "Releasing" section gives the procedure and DECISIONS.md the rulings of
-2026-11-01. This tool is run by that procedure, not on every pull request; its self-test,
-tools/test_release.py, runs in tools/run_all_checks.sh so the shipped rule is tested there.
+on `main`, with five assets: `llms-full.txt`, the skill zip, the plugin zip, the release notes
+and `SHA256SUMS`. CONTRIBUTING.md's "Releasing" section gives the procedure. This is the
+ledger-based checker that PR 4 of the changelog migration lands behind the cutover refusal: the
+interval's pull requests come from the committed ledger tools/changelog_prs.tsv, and the notes
+come from the strict changelog read by tools/check_changelog_format.py's parse_sections().
+Its self-test, tools/test_release.py, runs in tools/run_all_checks.sh.
 
-WHAT THIS CATCHES: a release whose tag, notes or assets do not match the commit it names. A
-tag one number off, a week whose only merges are out of order and so share a `VERSION`, an
-entry filed under the wrong date that would put a change in the wrong release's notes, a
-target whose own entry is missing, or an asset rebuilt from a working tree rather than the
-commit would each be published unnoticed, and a published tag is never moved.
+INPUTS: --repo, --main (resolved once to a full OID), --target (a full commit OID), --tag,
+--gates-check-run (a numeric run ID, recorded and not verified), --dir and --build, and the
+private JSON records --baseline-record, --cutover-record and --cutover-mapping. The records are
+read by tools/release_records.py: one strict UTF-8 JSON object without a BOM, with no duplicate,
+unknown or missing keys, no null, no nonstandard number, and PR numbers as JSON integer tokens
+fully matching [1-9][0-9]*. The legacy --first and --previous options are retired.
 
-WHAT IT CHECKS, reading only local git objects, for a target commit, a tag, the previous
-release's tag (or --first) and a release directory holding `body.md` and `assets/`:
+ORDERED CHECKS: the checks run in this order, and the first that cannot be evaluated exits 2,
+or the first evaluated failure exits 1. Full verification is the invocation without --build.
+CLI; Private input locations; Source and target; Candidate tag; Target identity; Last same-day
+landing; Workflow and versions; Baseline; Cutover and mapping; Ledger coverage; Squash form
+(full verification only); Changelog and notes; Regeneration; Installation (--build only);
+Release directory and Target-tree suite (full verification only). Each finding names its check.
 
-1. The target is a full commit id on the first-parent chain of `main` (--main), and its
-   subject records a pull request in one of the two shapes tools/check_changelog_prs.py reads:
-   a merge commit's subject begins `Merge pull request #N from `, and a squash commit's ends in
-   `(#N)`. The body and notes name pull request #N either way, and the chain may hold both
-   shapes, as it does when a repository moves from merge commits to squash merges. Here and
-   below, a merge is a first-parent commit whose subject has either shape. The target is the
-   last first-parent merge of its UTC date on that chain so far. That date may be today's: a
-   release covers the merges on the target's date only up to the target, and a merge that
-   lands on that date afterwards is covered by the next release, as check 6 requires.
-   `.github/workflows/checks.yml` exists at the target as a regular file and its top-level
-   `on:` block mapping has a `workflow_dispatch` key, read as THE DISPATCH TRIGGER below says.
-2. The tag is `v` plus `VERSION` at the target, `VERSION` is `1.0.<N>` once trailing
-   newlines are dropped (as scripts/build-plugin.sh reads it), with `<N>` made of ASCII digits,
-   not 0 and with no leading zero, as the zip names need, and `plugin/plugin.json` at the
-   target carries the same version.
-3. The tag does not exist locally. With --first, no `v1.0.<N>` tag exists locally. With
-   --previous, that tag exists locally, is the highest-numbered `v1.0.<N>` tag, and its number
-   is strictly lower than the new tag's.
-4. The previous tag's commit is an ancestor of the target on its first-parent chain.
-5. `CHANGELOG.md` at the target passes the rules of tools/check_changelog_format.py, and every
-   pull request merged on the first-parent range from the previous tag (the whole chain for a
-   first release) to the target is referenced, with no newest-PR exemption, so a target whose
-   own entry is missing is refused.
-6. With --previous, each pull request merged in the range is referenced under the dated
-   heading equal to its merge's UTC committer date, a merge commit's or a squash commit's, and
-   that date is on or after the previous release's UTC date and on or before the target's. A
-   merge on the previous release's own date came after its target, so the previous release
-   did not cover it; the
-   notes then also take that date's section, which also holds entries the previous release
-   covered. The notes otherwise take only the dates after the previous release's and up to the
-   target's, so they leave none of the range out. A first release extracts no sections, so
-   this is not applied to it.
-7. The notes asset and `body.md` equal, byte for byte, the ones regenerated from the target;
-   the body holds the range's merged pull requests, so its list cannot drift from the range.
-8. `llms-full.txt` equals `site/llms-full.txt` at the target, each zip tools/_archives.py lists
-   (the skill zip and the plugin zip) equals a rebuild from `git archive` of the target's
-   `plugin/` (built twice, and the two must agree), `SHA256SUMS` equals its rebuild and verifies
-   every asset, and `assets/` holds nothing else. No asset name ends in `-latest.zip`: a latest
-   link is a 302 redirect with no bytes of its own, so `SHA256SUMS` lists only versioned files.
-9. Only when 1 to 8 pass: tools/run_all_checks.sh, run in a `git worktree` of the target,
-   exits 0, ends with "All gates passed.", prints the shell-block gate's pass line, and prints
-   no line beginning `  FAIL  ` and no line beginning `  SKIP  ` but two. A line is read as a
-   FAIL or a SKIP only by that prefix. A SKIP means a lint or comparison did not run as CI
-   runs it, such as a missing shellcheck, so it is refused here. The first accepted is
-   tools/gen_aiqt_settings.py's line for an absent .claude/settings.json, which is untracked,
-   so every checkout prints it. The second is the suite's advisory line saying the local
-   python3 differs from CI's pinned PYTHON_VERSION: CI's pinned Python is then covered by the
-   online `gates` check on the target, which the procedure records, and the pass line says
-   so. Every other SKIP, including a Python comparison that could not run, is refused. The pass
-   line names the shellcheck version the shell-block gate reported, which this check does not
-   compare with CI's pinned SHELLCHECK_VERSION, so CI's pinned shellcheck, like its Python, is
-   covered by the online `gates` check on the target. This whole-corpus run is the release's
-   explicit need and is not repeated per review round.
+THE CUTOVER COMPARISON: --print-git-pr-sets prints column (a), the merged pull requests Git's
+first-parent history shows from the boundary (excluded) to the proposed landing (included),
+oldest first, one ASCII-escaped JSON string per entry: `#N` or `UNMAPPED <full OID>`, a tab, the
+UTC committer date, a tab and the whole subject. It takes --repo, --boundary, --base, --head and
+--target. Column (b) is tools/check_changelog_prs.py --print-cutover-pr-sets. The owner compares
+the two columns once at cutover; neither column runs a legacy checker.
 
-WHAT IT CANNOT CHECK: anything about the online `gates` run, since it does not reach the network.
-Every release dispatches: no run starts on a push to `main`, and workflow_dispatch runs on a
-branch or tag, not on a bare commit, so the publisher pushes a temporary branch
-`release-check/v<VERSION>` at the target, starts the workflow on that branch, confirms that the
-run's event is workflow_dispatch, that its branch is `release-check/v<VERSION>` and that its
-`gates` check run succeeded on exactly the target commit, and then deletes the branch. So a
-release targets a commit at or after the merge of #1194, the first merge on `main` whose
-`.github/workflows/checks.yml` has the workflow_dispatch trigger; check 1 reads that file at the
-target from local git objects and refuses a target without the trigger, and the body states that
-requirement. Check 1 shows only that the file uses only the forms its strict line model lists,
-block indentation included, and that the file's top-level `on:` mapping holds
-`workflow_dispatch` in an accepted form. That model is not a YAML parser, and check 1 runs
-neither GitHub's workflow parser nor its schema, so whether GitHub loads the file and offers the
-trigger rests on the publisher's online confirmation of a successful workflow_dispatch run on
-the target; nor does check 1 show that the target descends from #1194, or that a run was
-dispatched. Those are online steps of the procedure; --gates-check-run takes the id of that
-`gates` check run only to print it in the body, which states these as the
-publisher's confirmations that it does not verify, and in the pass line, which says the result
-is recorded, not verified. It also cannot see a merge, tag or release that
-exists only on GitHub, so the procedure fetches `main` and the `v*` tags first, and it does not
-check that a mention of a pull request in a section is that pull request's own entry.
+PUBLISHER CHECKS: --verify-landing --actual <OID> --reviewed <OID> compares the actual cutover
+landing with the reviewed one (first parent, tree, recognized PR, UTC date, exact subject bytes,
+encoding header, fresh ledger transition and changelog blob), and --compare-baseline-blob
+--rewrite <OID> --target <OID> compares the baseline record's blob at the rewrite landing and the
+target for the first ledger-based release. Each exits 0, 1 on a finding or 2 when it cannot
+read, and the procedure holds publication on 1 or 2.
 
-THE RELEASE DIRECTORY: --build writes it into a new directory: `body.md`, the release body, and
-`assets/` with `llms-full.txt`, `secureconfig-1.0.<N>.zip`, `secureconfig-plugin-1.0.<N>.zip`,
-`RELEASE-NOTES-v1.0.<N>.md` and `SHA256SUMS`, which lists the other four in that order. It
-refuses when any of checks 1 to 6 fails or a zip cannot be built, and it does not run the suite.
-The notes are a heading and one paragraph, then each dated section in the range, newest first,
-from its heading to its last non-empty line, separated by one empty line. The zips are built by
-tools/_archives.py from `git archive --format=tar` of `plugin` with tar.umask 0002; that
-module's docstring gives their layout, the chat skill upload's limits on the skill zip, and the
-fixed dates, modes and order that make their bytes repeat for one git, Python and zlib.
-`git archive` applies export-ignore and export-subst attributes; .gitattributes sets neither
-today.
+WHAT IT CANNOT CHECK: anything online. The publisher confirms the last published final tag
+against the authoritative inventory, the run ID's successful manual dispatch of the whole suite
+on `release-check/<tag>` with the same boundary and target, and the actual cutover landing;
+these remain the procedure's steps.
 
 THE DISPATCH TRIGGER: check 1 uses only the standard library, so it reads the workflow with its
 own strict line model, written for this check alone. The model is not a YAML parser: it accepts
@@ -172,10 +109,13 @@ one.
 Exit 0 is a pass, 1 a finding, and 2 a candidate that could not be checked.
 """
 import argparse
+import contextlib
 import datetime
 import hashlib
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -184,8 +124,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _archives import (ARCHIVES, LATEST_SUFFIX, SOURCE, VERSION_SHAPE,  # noqa: E402
                        ArchiveError, archive_name, build_all)
-from check_changelog_format import HEADING, check as format_findings  # noqa: E402
-from check_changelog_prs import merged_number, referenced  # noqa: E402
+from check_changelog_format import HEADING, check as format_findings  # noqa: E402,F401
+from check_changelog_format import ChangelogFormatError, parse_sections  # noqa: E402
+from check_changelog_prs import (committed_ledger, ledger_blob_at,  # noqa: E402,F401
+                                 local_final_tags, merged_number, referenced,
+                                 transition_findings)
+import release_records as rr  # noqa: E402
 
 REPOSITORY = "https://github.com/jposluns/secureconfig"
 CHANGELOG = "CHANGELOG.md"
@@ -694,191 +638,422 @@ def dispatch_findings(root, target):
             "as at the merge of #1194 and later"]
 
 
-def examine(root, main_ref, target, tag, previous, gates_run):
-    """Findings for checks 1 to 6, and the regenerated release when they pass."""
-    findings = []
-    if git(root, "rev-parse", "--is-shallow-repository").strip() == "true":
-        raise CannotCheck("the repository is a shallow clone, so the merge history cannot be "
-                          "read")
-    if not FULL_ID.fullmatch(target):
-        raise CannotCheck(f"the target {target!r} is not a full 40-character lowercase commit id")
-    if not succeeds(root, "cat-file", "-e", f"{target}^{{commit}}"):
-        raise CannotCheck(f"the target {target} is not a commit in {root}")
-    if not RUN_ID.fullmatch(gates_run):
-        raise CannotCheck(f"--gates-check-run {gates_run!r} is not a numeric check run id")
+class Stop(Exception):
+    """The first check that cannot be evaluated (code 2) or fails (code 1)."""
 
-    # 1. On main's first-parent chain, a pull request merge, and the last merge of its UTC date
-    # so far. The date may be today's; the next release picks up any later merge on it (6).
-    chain = first_parent(root, main_ref)
-    position = next((i for i, (commit, _, _) in enumerate(chain) if commit == target), None)
-    subject = git(root, "log", "-1", "--format=%s", target, "--").strip()
-    # A merge commit's or a squash commit's subject, read as check_changelog_prs.py reads both.
-    own_pr = merged_number(subject)
-    if position is None:
-        findings.append(f"the target {target[:12]} is not on the first-parent chain of "
-                        f"{main_ref}")
-    if own_pr is None:
-        findings.append(f"the target's subject {subject!r} records no pull request: it neither "
-                        "begins `Merge pull request #N from ` nor ends in `(#N)`")
-    target_date = utc_date(git(root, "log", "-1", "--format=%ct", target, "--").strip())
-    if position is not None:
-        for commit, date, later in chain[:position]:
-            if date == target_date and merged_number(later) is not None:
-                findings.append(f"the target is not the last merge of {target_date} UTC on "
-                                f"{main_ref}: {commit[:12]} {later!r} merged later that day")
-                break
-    findings += dispatch_findings(root, target)
+    def __init__(self, code, check, message):
+        super().__init__(f"{check}: {message}")
+        self.code, self.check = code, check
 
-    # 2. The tag, VERSION and plugin.json agree.
-    version = at_target(root, target, "VERSION").decode("utf-8", "replace").rstrip("\n")
-    if not VERSION_SHAPE.fullmatch(version):
-        findings.append(f"VERSION at the target is {version!r}, not 1.0.<N> with ASCII digits, "
-                        "not 0 and with no leading zero")
-    if tag != f"v{version}":
-        findings.append(f"the tag {tag!r} is not `v` plus VERSION at the target, v{version}")
+
+@contextlib.contextmanager
+def at(check):
+    """Map the shared errors raised inside one ordered check to its exit."""
     try:
-        manifest = json.loads(at_target(root, target, "plugin/plugin.json"))
-        plugin_version = manifest.get("version") if isinstance(manifest, dict) else None
-    except ValueError as exc:
-        plugin_version = f"(not JSON: {exc})"
-    if plugin_version != version:
-        findings.append(f"plugin/plugin.json at the target carries version {plugin_version!r}, "
-                        f"not VERSION's {version!r}")
-    shaped = TAG_SHAPE.fullmatch(tag)
-    if not shaped:
-        raise CannotCheck(f"the tag {tag!r} is not shaped v1.0.<digits>"
-                          + (f"; {findings[0]}" if findings else ""))
-    number = int(shaped.group(1))
+        yield
+    except Stop:
+        raise
+    except (rr.Unavailable, CannotCheck) as exc:
+        raise Stop(2, check, str(exc)) from None
+    except rr.Finding as exc:
+        raise Stop(1, check, str(exc)) from None
 
-    # 3 and 4. The tag is new, numbered above the previous release, whose commit is an ancestor.
-    tags = release_tags(root)
-    if succeeds(root, "rev-parse", "--verify", "--quiet", f"refs/tags/{tag}"):
-        findings.append(f"the tag {tag} already exists locally; a published tag is never moved")
-    previous_commit = previous_date = None
-    if previous is None:
-        if tags:
-            findings.append(f"--first was given but {', '.join(sorted(tags))} already exists "
-                            "locally; pass --previous with the last release's tag")
-    else:
-        if previous not in tags:
-            raise CannotCheck(f"the previous tag {previous!r} is not a local v1.0.<digits> tag")
-        highest = max(tags, key=tags.get)
-        if tags[highest] != tags[previous]:
-            findings.append(f"the previous tag {previous} is not the highest-numbered local "
-                            f"release tag; {highest} is")
-        if tags[previous] >= number:
-            findings.append(f"the tag {tag} is not numbered strictly above the previous "
-                            f"release {previous}; no release until a higher-numbered merge lands")
-        previous_commit = git(root, "rev-parse", "--verify",
-                              f"refs/tags/{previous}^{{commit}}").strip()
-        on_chain = any(c == previous_commit for c, _, _ in first_parent(root, target)[1:])
-        if not on_chain or not succeeds(root, "merge-base", "--is-ancestor", previous_commit,
-                                        target):
-            findings.append(f"the previous tag {previous} ({previous_commit[:12]}) is not an "
-                            "ancestor of the target on its first-parent chain")
-            previous_commit = None
+
+EMPTY_NOTES = "No dated changelog lines qualify for this release.\n"
+
+
+# Column (a) of the cutover comparison.
+
+def git_pr_sets(root, boundary, base, head, target):
+    """Column (a)'s JSON string lines. rr.Unavailable for an unreadable object, a failed Git
+    call, invalid pins or a committer date outside years 0001 to 9999; rr.Finding for a
+    malformed required subject. Nothing is printed until every row is read."""
+    for what, oid in (("--boundary", boundary), ("--base", base), ("--head", head),
+                      ("--target", target)):
+        rr.require_commit(root, oid, what)
+    if rr.tree_of(root, target) != rr.tree_of(root, head):
+        raise rr.Unavailable(f"the tree of the proposed landing {target} differs from the tree "
+                             f"of the ready head {head}")
+    parents, _, _ = rr.commit_fields(root, target)
+    if not parents or parents[0] != base:
+        raise rr.Unavailable(f"--base {base} is not the first parent of --target {target}")
+    if boundary not in rr.first_parent_chain(root, target)[:-1]:
+        raise rr.Unavailable(f"--boundary {boundary} is not a strict first-parent predecessor "
+                             f"of --target {target}")
+    rows = []
+    for oid in rr.interval(root, boundary, target):
+        parents, seconds, raw = rr.commit_fields(root, oid)
+        date = rr.utc_date(seconds)
+        if date is None:
+            raise rr.Unavailable(f"committer timestamp outside YYYY-MM-DD range: {oid} {seconds}")
+        subject = rr.decode_subject(oid, raw)
+        pr = rr.recognized_pr(subject)
+        if pr is not None:
+            first = f"#{pr}"
+        elif len(parents) > 1:
+            first = f"UNMAPPED {oid}"
         else:
-            seconds = git(root, "log", "-1", "--format=%ct", previous_commit, "--").strip()
-            previous_date = utc_date(seconds)
-            if previous_date >= target_date:
-                findings.append(f"the target's UTC date {target_date} is not after the previous "
-                                f"release's {previous_date}")
+            continue
+        rows.append(json.dumps(f"{first}\t{date}\t{subject}", ensure_ascii=True))
+    return rows
 
-    # 5 and 6. CHANGELOG.md at the target: format, coverage of the range, and dating.
+
+def print_git_pr_sets(argv):
+    parser = argparse.ArgumentParser(prog="check_release.py --print-git-pr-sets")
+    parser.add_argument("--print-git-pr-sets", action="store_true", required=True)
+    for name in ("--boundary", "--base", "--head", "--target"):
+        parser.add_argument(name, required=True)
+    parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parent.parent)
+    args = parser.parse_args(argv)
     try:
-        lines = changelog_lines(at_target(root, target, CHANGELOG))
-    except (CannotCheck, UnicodeError) as exc:
-        findings.append(f"{CHANGELOG} at the target cannot be read: {exc}")
-        lines = []
-    for line_number, message in format_findings(lines)[0]:
-        findings.append(f"{CHANGELOG}:{line_number} at the target: {message}")
-    sections = dated_sections(lines)
-    if lines and not sections:
-        findings.append(f"{CHANGELOG} at the target has no dated `## YYYY-MM-DD` heading")
-    stop = previous_commit if previous is not None else None
-    merged = []
-    if previous is None or previous_commit is not None:
-        for commit, date, line in first_parent(root, target, stop):
-            pr = merged_number(line)
-            if pr is not None:
-                merged.append((pr, commit, date))
-    if not merged:
-        findings.append("no merged pull request was found in the release's range")
-    refs = referenced("\n".join(lines))
-    for pr, commit, date in sorted(merged):
-        if pr not in refs:
-            findings.append(f"#{pr} ({commit[:12]}, merged {date} UTC) is in the range but never "
-                            f"referenced in {CHANGELOG} at the target")
-        elif previous is not None and pr not in referenced("\n".join(sections.get(date, []))):
-            findings.append(f"#{pr} ({commit[:12]}) merged on {date} UTC but is not referenced "
-                            f"under `## {date}`; move its entry in a records pull request first")
-        if previous_date is not None and not previous_date <= date <= target_date:
-            findings.append(f"#{pr} ({commit[:12]}) merged on {date} UTC, which is not on or "
-                            f"after the previous release's {previous_date} and on or before the "
-                            f"target's {target_date}, so the notes would leave it out")
+        rows = git_pr_sets(args.repo.resolve(), args.boundary, args.base, args.head, args.target)
+    except rr.Unavailable as exc:
+        print(f"  FAIL  column (a) not computed: {exc}", file=sys.stderr)
+        return 2
+    except rr.Finding as exc:
+        print(f"  FAIL  column (a) not computed: {exc}", file=sys.stderr)
+        return 1
+    sys.stdout.write("".join(row + "\n" for row in rows))
+    return 0
 
+
+# Publisher checks at the checker's boundary: the actual cutover landing against the reviewed
+# landing, and the first ledger-based release's baseline record blob.
+
+def encoding_header(root, oid):
+    """The commit's raw `encoding` header value, or None when it has none."""
+    head = rr.git(root, "cat-file", "commit", oid).split(b"\n\n", 1)[0]
+    for line in head.split(b"\n"):
+        if line.startswith(b"encoding "):
+            return line[len(b"encoding "):]
+    return None
+
+
+def landing_findings(root, actual, reviewed):
+    """Findings, in order, where the actual landing differs from the reviewed landing in first
+    parent, tree, recognized PR, UTC committer date, exact subject bytes, encoding header, the
+    fresh single-PR ledger transition or the strict changelog change."""
+    for what, oid in (("--actual", actual), ("--reviewed", reviewed)):
+        rr.require_commit(root, oid, what)
+    a_parents, a_seconds, a_raw = rr.commit_fields(root, actual)
+    r_parents, r_seconds, r_raw = rr.commit_fields(root, reviewed)
+    findings = []
+    if a_parents[:1] != r_parents[:1]:
+        findings.append("the first parent differs from the reviewed landing")
+    if rr.tree_of(root, actual) != rr.tree_of(root, reviewed):
+        findings.append("the tree differs from the approved tree")
+    a_subject = rr.decode_subject(actual, a_raw)
+    pr = rr.recognized_pr(a_subject)
+    if pr is None or pr != rr.recognized_pr(rr.decode_subject(reviewed, r_raw)):
+        findings.append("the recognized pull request differs from the reviewed landing")
+    if rr.utc_date(a_seconds) != rr.utc_date(r_seconds):
+        findings.append("the UTC committer date differs from the reviewed landing")
+    if a_raw != r_raw:
+        findings.append("the subject bytes differ from the reviewed landing")
+    if encoding_header(root, actual) != encoding_header(root, reviewed):
+        findings.append("the commit encoding header differs from the reviewed landing")
+    if a_parents and pr is not None:
+        problems = transition_findings(committed_ledger(root, a_parents[0]),
+                                       committed_ledger(root, actual), pr)
+        if problems:
+            findings.append(f"the ledger transition is not fresh for #{pr}: {problems[0]}")
+    cache = {}
+    if changelog_at(root, actual, cache)[0] != changelog_at(root, reviewed, cache)[0]:
+        findings.append("the changelog blob differs from the reviewed landing")
+    return findings
+
+
+def baseline_blob_findings(root, rewrite, target, path):
+    """Findings when the baseline record blob at the rewrite landing and at the target is
+    missing or differs; rr.Unavailable when either cannot be read."""
+    ids = []
+    for what, oid in (("the rewrite landing", rewrite), ("the release target", target)):
+        rr.require_commit(root, oid, what)
+        try:
+            mode, kind, blob_id = rr.blob_entry(root, oid, path)
+        except rr.Absent:
+            return [f"{path} is missing at {what} {oid}"]
+        if kind != "blob":
+            return [f"{path} at {what} {oid} is a {kind}, not a blob"]
+        rr.git(root, "cat-file", "blob", blob_id)
+        ids.append(blob_id)
+    if ids[0] != ids[1]:
+        return [f"{path} is blob {ids[0]} at the rewrite landing and {ids[1]} at the target"]
+    return []
+
+
+def publisher_check(argv):
+    """--verify-landing and --compare-baseline-blob: exit 0, 1 with findings, or 2."""
+    parser = argparse.ArgumentParser(prog="check_release.py")
+    parser.add_argument("--verify-landing", action="store_true")
+    parser.add_argument("--compare-baseline-blob", action="store_true")
+    parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parent.parent)
+    parser.add_argument("--actual")
+    parser.add_argument("--reviewed")
+    parser.add_argument("--rewrite")
+    parser.add_argument("--target")
+    parser.add_argument("--path", default="tools/release-baseline.json")
+    args = parser.parse_args(argv)
+    root = args.repo.resolve()
+    try:
+        if args.verify_landing:
+            findings = landing_findings(root, args.actual, args.reviewed)
+            what = "the actual cutover landing matches the reviewed landing"
+        else:
+            findings = baseline_blob_findings(root, args.rewrite, args.target, args.path)
+            what = f"{args.path} is the same blob at the rewrite landing and the target"
+    except rr.Unavailable as exc:
+        print(f"  FAIL  cannot check: {exc}; hold publication")
+        return 2
+    except rr.Finding as exc:
+        findings = [str(exc)]
     if findings:
-        return findings, None
+        for finding in findings:
+            print(f"  FAIL  {finding}; hold publication")
+        return 1
+    print(f"  ok    {what}")
+    return 0
 
-    # The release, regenerated from the target.
-    numbers = sorted({pr for pr, _, _ in merged})
-    pr_list = ", ".join(f"#{n}" for n in numbers)
-    changelog_url = f"{REPOSITORY}/blob/{tag}/{CHANGELOG}"
+
+# The release modes.
+
+def subject_of(root, oid):
+    """(parents, UTC date or None, decoded subject) of one commit."""
+    parents, seconds, raw = rr.commit_fields(root, oid)
+    return parents, rr.utc_date(seconds), rr.decode_subject(oid, raw)
+
+
+def changelog_at(root, commit, cache):
+    """(blob oid, sections) of the strict changelog at commit."""
+    if commit not in cache:
+        oid, data = rr.regular_blob(root, commit, CHANGELOG)
+        try:
+            cache[commit] = (oid, parse_sections(data))
+        except ChangelogFormatError as exc:
+            line, message = exc.diagnostics[0]
+            raise rr.Finding(f"{CHANGELOG} at {commit}: line {line}: {message}") from None
+    return cache[commit]
+
+
+def keyed(sections):
+    return {(s.date, path): bullet for s in sections for path, bullet in s.bullets}
+
+
+def render_notes(target_sections, selected):
+    parts = []
+    for s in target_sections:
+        bullets = [bullet for path, bullet in s.bullets if (s.date, path) in selected]
+        if bullets:
+            parts.append(s.heading + b"".join(bullets))
+    return b"\n".join(parts) if parts else EMPTY_NOTES.encode("ascii")
+
+
+def examine(root, o, full):
+    """Run the ordered checks through Regeneration; return the regenerated release."""
+    with at("CLI"):
+        if not FULL_ID.fullmatch(o.target):
+            raise rr.Unavailable(f"--target {o.target!r} is not a full lowercase commit OID")
+        if not RUN_ID.fullmatch(o.gates_check_run):
+            raise rr.Unavailable(f"--gates-check-run {o.gates_check_run!r} is not numeric")
+        if not TAG_SHAPE.fullmatch(o.tag):
+            raise rr.Unavailable(f"--tag {o.tag!r} is not a final tag v1.0.<N>")
+    with at("Private input locations"):
+        problems = rr.location_findings(
+            [("--baseline-record", o.baseline_record), ("--cutover-record", o.cutover_record),
+             ("--cutover-mapping", o.cutover_mapping)], root, o.dir)
+        if problems:
+            raise rr.Finding(problems[0])
+    with at("Source and target"):
+        if rr.git(root, "rev-parse", "--is-shallow-repository").strip() == b"true":
+            raise rr.Unavailable("the repository is a shallow clone, so full history is missing")
+        main_oid = rr.git(root, "rev-parse", "--verify", f"{o.main}^{{commit}}").decode().strip()
+        rr.require_commit(root, o.target, "--target")
+        chain = rr.first_parent_chain(root, main_oid)
+        if o.target not in chain:
+            raise rr.Finding(f"the target {o.target} is not on the first-parent chain of "
+                             f"{o.main} ({main_oid})")
+        pos = chain.index(o.target)
+    with at("Candidate tag"):
+        tags = local_final_tags(root)
+        if rr.git_ok(root, "rev-parse", "--verify", "--quiet", f"refs/tags/{o.tag}"):
+            raise rr.Finding(f"the candidate tag {o.tag} already exists locally")
+    with at("Target identity"):
+        _, target_date, subject = subject_of(root, o.target)
+        own = rr.recognized_pr(subject)
+        if own is None:
+            raise rr.Finding(f"the target subject {subject!r} records no pull request")
+        if target_date is None:
+            raise rr.Unavailable("the target's committer timestamp is outside YYYY-MM-DD range")
+    with at("Last same-day landing"):
+        for later in chain[pos + 1:]:
+            parents, seconds, raw = rr.commit_fields(root, later)
+            if rr.utc_date(seconds) != target_date:
+                continue
+            if rr.recognized_pr(rr.decode_subject(later, raw)) is not None:
+                raise rr.Finding(f"{later} lands a pull request later on {target_date} UTC, so "
+                                 "the target is not the last landing of its date")
+    with at("Workflow and versions"):
+        problems = dispatch_findings(root, o.target)
+        if problems:
+            raise rr.Finding(problems[0])
+        version = at_target(root, o.target, "VERSION").decode("utf-8", "replace").rstrip("\n")
+        if not VERSION_SHAPE.fullmatch(version) or o.tag != f"v{version}":
+            raise rr.Finding(f"the tag {o.tag} is not `v` plus VERSION {version!r} at the target")
+        try:
+            manifest = json.loads(at_target(root, o.target, "plugin/plugin.json"))
+            plugin_version = manifest.get("version") if isinstance(manifest, dict) else None
+        except ValueError:
+            plugin_version = None
+        if plugin_version != version:
+            raise rr.Finding(f"plugin/plugin.json carries {plugin_version!r}, not {version!r}")
+    with at("Baseline"):
+        if not tags:
+            raise rr.Finding("The first release is out of scope.")
+        if o.baseline_record is None:
+            raise rr.Finding("--baseline-record is required")
+        record = rr.load_record(o.baseline_record, "baseline", "--baseline-record")
+        last = record["last_release_tag"]
+        if last not in tags:
+            raise rr.Finding(f"the recorded tag {last} is not a local final tag")
+        highest = max(tags, key=tags.get)
+        if tags[highest] != tags[last]:
+            raise rr.Finding(f"the recorded tag {last} is not the highest local final tag; "
+                             f"{highest} is")
+        boundary = rr.git(root, "rev-parse", "--verify",
+                          f"refs/tags/{last}^{{commit}}").decode().strip()
+        if boundary not in chain[:pos]:
+            raise rr.Finding(f"{last} peels to {boundary}, which is not a strict first-parent "
+                             "predecessor of the target")
+        bpos = chain.index(boundary)
+        _, _, boundary_subject = subject_of(root, boundary)
+        covered = int(record["covered_ledger_row"])
+        if rr.recognized_pr(boundary_subject) != covered:
+            raise rr.Finding(f"covered_ledger_row #{covered} is not the PR recognized in the "
+                             f"boundary subject {boundary_subject!r}")
+        try:
+            boundary_ledger = committed_ledger(root, boundary)
+        except rr.Absent:
+            boundary_ledger = None
+        if boundary_ledger is not None:
+            if covered not in boundary_ledger:
+                raise rr.Finding(f"covered_ledger_row #{covered} is not in the ledger at {last}")
+            if "seed_index" in record:
+                raise rr.Finding("a seed_index is forbidden when the boundary has a ledger")
+        elif "seed_index" not in record:
+            raise rr.Finding("the boundary has no ledger, so a seed_index is required")
+        if tags[last] >= int(TAG_SHAPE.fullmatch(o.tag).group(1)):
+            raise rr.Finding(f"the candidate {o.tag} is not numbered above {last}")
+    with at("Cutover and mapping"):
+        if o.cutover_record is None:
+            raise rr.Finding("--cutover-record is required")
+        cut = rr.load_record(o.cutover_record, "cutover", "--cutover-record")
+        rewrite = cut["rewrite_commit"]
+        if rewrite not in chain[:pos + 1]:
+            raise rr.Finding(f"rewrite_commit {rewrite} is not on the pinned first-parent chain "
+                             "at or before the target")
+        rpos = chain.index(rewrite)
+        pre = bpos < rpos
+        mapping = None
+        if pre:
+            rparents, _, rsubject = subject_of(root, rewrite)
+            if merged_number(rsubject) != int(cut["rewrite_pr"]):
+                raise rr.Finding(f"the rewrite commit subject {rsubject!r} does not record "
+                                 f"#{cut['rewrite_pr']}")
+            if not rparents:
+                raise rr.Finding("the rewrite commit has no first parent")
+            after, before = committed_ledger(root, rewrite), committed_ledger(root, rparents[0])
+            problems = transition_findings(before, after, int(cut["rewrite_pr"]))
+            if problems:
+                raise rr.Finding(f"the rewrite landing's ledger transition: {problems[0]}")
+            if o.cutover_mapping is None:
+                raise rr.Finding("a pre-cutover boundary requires --cutover-mapping")
+            mapping = rr.load_record(o.cutover_mapping, "mapping", "--cutover-mapping")
+            if mapping["rewrite_commit"] != rewrite:
+                raise rr.Finding("the mapping's rewrite_commit differs from the cutover record")
+            through = set(chain[:rpos + 1])
+            for entry in mapping["entries"]:
+                for oid in entry["landing_oids"]:
+                    if oid not in through:
+                        raise rr.Finding(f"mapped landing {oid} is not on the first-parent chain "
+                                         "through the cutover")
+        else:
+            if boundary_ledger is None:
+                raise rr.Finding("a boundary at or after cutover requires a committed ledger")
+            if o.cutover_mapping is not None:
+                raise rr.Finding("--cutover-mapping is refused at or after cutover")
+    commits = chain[bpos + 1:pos + 1]
+    with at("Ledger coverage"):
+        target_ledger = committed_ledger(root, o.target)
+        prs, _ = rr.interval_set(
+            root, boundary_ledger=boundary_ledger, endpoint_ledger=target_ledger,
+            seed_index=record.get("seed_index"), interval_commits=commits,
+            ledger_at=lambda c: committed_ledger(root, c),
+            blob_oid_at=lambda c: ledger_blob_at(root, c))
+        subjects = [(oid, subject_of(root, oid)[2]) for oid in commits]
+        missing = [f"#{pr} ({oid})" for oid, s in subjects
+                   for pr in [rr.recognized_pr(s)]
+                   if pr is not None and (pr not in prs or pr not in target_ledger)]
+        if missing:
+            raise rr.Finding("recognized interval PRs missing from the interval set or the "
+                             f"target ledger: {', '.join(missing)}")
+    if full:
+        with at("Squash form"):
+            offenders = rr.squash_offenders(subjects)
+            if offenders:
+                raise rr.Finding(f"interval subjects without the (#N) suffix: "
+                                 f"{', '.join(offenders)}")
+    cache = {}
+    with at("Changelog and notes"):
+        _, target_sections = changelog_at(root, o.target, cache)
+        target_keys = keyed(target_sections)
+        if pre:
+            cut_oid, cut_sections = changelog_at(root, rewrite, cache)
+            if mapping["changelog_blob"] != cut_oid:
+                raise rr.Finding(f"the mapping's changelog_blob is not {cut_oid}, the cutover "
+                                 "changelog")
+            cut_keys = keyed(cut_sections)
+            mapped = {(e["date"], e["path"]): e["landing_oids"] for e in mapping["entries"]}
+            if set(mapped) != set(cut_keys):
+                raise rr.Finding("the mapping's (date, path) keys differ from the cutover "
+                                 "changelog's keys")
+            landed = set(chain[bpos + 1:rpos + 1])
+            selected = {k for k, oids in mapped.items() if landed.intersection(oids)}
+            selected |= {k for k, b in target_keys.items() if cut_keys.get(k) != b}
+            selected &= set(target_keys)
+        else:
+            _, base_sections = changelog_at(root, boundary, cache)
+            base_keys = keyed(base_sections)
+            selected = {k for k, b in target_keys.items() if base_keys.get(k) != b}
+        notes_body = render_notes(target_sections, selected)
+    with at("Regeneration"):
+        return regenerate(root, o, own, version, last, boundary, sorted(prs), notes_body,
+                          target_date)
+
+
+def regenerate(root, o, own, version, last, boundary, numbers, notes_body, target_date):
+    tag, target = o.tag, o.target
     llms, *zip_names, notes_name, sums_name = names(tag)
-    own = f"pull request #{own_pr}"
-    if previous is None:
-        covered = f"up to {target_date} UTC (that date only up to the target)"
-        notes = (f"# secureconfig {tag} release notes\n\n"
-                 f"This is the first tagged release of secureconfig. Its target commit is "
-                 f"`{target}`, the merge of {own} on {target_date} UTC. These notes extract no "
-                 f"`{CHANGELOG}` sections: the whole history up to this release is in "
-                 f"`{CHANGELOG}` at the tag, {changelog_url}.\n")
-        scope = (f"- This is the first tagged release. It covers the history up to the target, "
-                 f"{target_date} UTC being the target's date: {target_date} only up to `{target}`, "
-                 f"and a merge after the target on that date belongs to the next release. All of "
-                 f"it is in `{CHANGELOG}` at the tag.\n")
-    else:
-        # A range merge on the previous release's date came after its target, so that date's
-        # section is taken too; it also holds entries the previous release covered.
-        again = any(date == previous_date for _, _, date in merged)
-        dates = [d for d in sections if previous_date < d <= target_date
-                 or again and d == previous_date]
-        start = (f"from {previous_date} UTC after the previous target" if again
-                 else f"after {previous_date} UTC")
-        covered = f"{start} up to {target_date} UTC (that date only up to the target)"
-        reach = (f"the UTC dates after {previous_date}, the date of {previous}, up to "
-                 f"{target_date}, {target_date} only up to the target")
-        again_note = (f" It also takes {previous_date} itself, because merges after the "
-                      f"previous target landed on that date and the previous release did not "
-                      f"cover them; that section also holds entries the previous release "
-                      f"covered." if again else "")
-        parts = [f"# secureconfig {tag} release notes\n\n"
-                 f"Target commit `{target}`, the merge of {own}. These are the sections of "
-                 f"`{CHANGELOG}` at the target for {reach}, copied unchanged. A merge after the "
-                 f"target on {target_date} belongs to the next release.{again_note}\n"]
-        parts += ["\n".join(sections[d]) + "\n" for d in dates]
-        notes = "\n".join(parts)
-        scope = (f"- It covers {reach}. A merge after the target on {target_date} belongs to the "
-                 f"next release.{again_note}\n")
-    body = (f"secureconfig {tag} is a checksummed snapshot of `main` at `{target}`, the merge "
-            f"of {own}.\n\n"
+    changelog_url = f"{REPOSITORY}/blob/{tag}/{CHANGELOG}"
+    pr_list = ", ".join(f"#{n}" for n in numbers) or "none"
+    notes = (f"# secureconfig {tag} release notes\n\n"
+             f"Target commit `{target}`, the landing of pull request #{own} on {target_date} UTC. "
+             f"The boundary is {last} at `{boundary}`. The lines below are the guide additions "
+             f"and updates `{CHANGELOG}` records for this interval, copied byte for byte.\n\n"
+             ).encode("utf-8") + notes_body
+    body = (f"secureconfig {tag} is a checksummed snapshot of `main` at `{target}`, the landing "
+            f"of pull request #{own}.\n\n"
             f"- Tag `{tag}`. `VERSION` and the plugin version at the target are both "
             f"`{version}`.\n"
-            f"- A release targets a commit at or after the merge of pull request #1194, the "
-            f"first merge on `main` whose `.github/workflows/checks.yml` has the "
-            f"`workflow_dispatch` trigger. Before the release was cut, the publisher confirmed "
-            f"online that `gates` check run {gates_run} is from a run of the whole suite whose "
-            f"event is `workflow_dispatch` and whose branch is `release-check/{tag}`, a "
-            f"temporary branch pushed at the target and deleted afterwards, and that it "
-            f"succeeded on exactly the target commit. These are the publisher's confirmations; "
-            f"the offline release check records the id and does not verify them.\n"
-            + scope +
-            f"- Pull requests merged in that range ({len(numbers)}): {pr_list}.\n"
-            f"- The full notes are the `{notes_name}` asset, and the history is in "
-            f"`{CHANGELOG}` at the tag: {changelog_url}.\n"
-            f"- The `{llms}` asset is the committed `site/llms-full.txt` at the target, "
-            f"unchanged. Its repository links point at `main`, not at this tag, so they follow "
-            f"the moving branch.\n"
+            f"- The interval runs from {last} at `{boundary}`, excluded, to the target, "
+            f"included, by first-parent commit position.\n"
+            f"- Pull requests in the interval from the private ledger ({len(numbers)}): "
+            f"{pr_list}.\n"
+            f"- `{CHANGELOG}` is the record of guide additions and updates; the "
+            f"`{notes_name}` asset holds its qualifying lines, and the file is at {changelog_url}.\n"
+            f"- The publisher confirmed online that run {o.gates_check_run} is a successful "
+            f"manual dispatch of the whole suite on `release-check/{tag}` with this boundary and "
+            f"target; the offline release check records the ID and does not verify it.\n"
+            f"- The `{llms}` asset is the committed `site/llms-full.txt` at the target.\n"
             + "".join(f"- The `{name}` asset is {kind.description}.\n"
                       for name, kind in zip(zip_names, ARCHIVES)) +
             f"- `{sums_name}` covers each of the other assets; check a download with "
@@ -887,29 +1062,49 @@ def examine(root, main_ref, target, tag, previous, gates_run):
         first_build = archives(root, target, tag)
         second_build = archives(root, target, tag)
     except ArchiveError as exc:
-        return [f"the release's zips cannot be built from the target: {exc}"], None
+        raise rr.Unavailable(f"the release's zips cannot be built from the target: {exc}")
     differ = [name for (name, data), (_, again) in zip(first_build, second_build) if data != again]
     if differ:
-        return [f"two builds of {name} from the target differ, so it is not reproducible here"
-                for name in differ], None
-    files = [(llms, at_target(root, target, "site/llms-full.txt")),
-             *first_build,
-             (notes_name, notes.encode("utf-8"))]
+        raise rr.Unavailable(f"two builds of {', '.join(differ)} differ")
+    files = [(llms, at_target(root, target, "site/llms-full.txt")), *first_build,
+             (notes_name, notes)]
     files.append((sums_name, sums(files)))
-    release = {"body": body.encode("utf-8"), "files": files, "prs": numbers,
-               "covered": covered, "previous": previous}
-    return [], release
+    return {"body": body.encode("utf-8"), "files": files, "prs": numbers,
+            "boundary": boundary, "last": last}
+
+
+def install(directory, release):
+    """Stage the complete release and install it only at an absent destination."""
+    try:
+        os.mkdir(directory)
+    except FileExistsError:
+        raise rr.Unavailable(f"{directory} already exists; it is left as it is") from None
+    except OSError as exc:
+        raise rr.Unavailable(f"{directory} cannot be created: {exc.strerror}") from None
+    staging = Path(directory) / ".staging"
+    try:
+        (staging / "assets").mkdir(parents=True)
+        for name, data in release["files"]:
+            (staging / "assets" / name).write_bytes(data)
+        (staging / "body.md").write_bytes(release["body"])
+        os.rename(staging / "assets", Path(directory) / "assets")
+        os.rename(staging / "body.md", Path(directory) / "body.md")
+        os.rmdir(staging)
+    except OSError as exc:
+        shutil.rmtree(directory, ignore_errors=True)
+        raise rr.Unavailable(f"the release could not be written to {directory}: "
+                             f"{exc.strerror}") from None
 
 
 def compare(directory, release):
-    """Findings for checks 7 and 8: the release directory against the regenerated release."""
+    """Findings for the release directory against the regenerated release."""
     findings = []
+    directory = Path(directory)
     body_path = directory / "body.md"
-    if not body_path.is_file():
+    if not body_path.is_file() or body_path.is_symlink():
         findings.append(f"{body_path} is missing")
     elif body_path.read_bytes() != release["body"]:
-        findings.append(f"{body_path} differs from the body regenerated from the target, so its "
-                        "pull request list or a stated fact does not match the range")
+        findings.append(f"{body_path} differs from the body regenerated from the target")
     assets = directory / "assets"
     expected = dict(release["files"])
     present = sorted(p.name for p in assets.iterdir()) if assets.is_dir() else []
@@ -937,108 +1132,109 @@ def compare(directory, release):
     return findings
 
 
-def suite(root, target):
-    """Findings for check 9, the accepted Python SKIP's match, and the reported shellcheck."""
+SUITE_FAILED = "One or more gates failed."
+
+
+def suite(root, target, boundary, timeout=7200):
+    """(code, finding, python match, shellcheck) for the target-tree suite run in a detached
+    worktree with the boundary and target OIDs in its environment."""
+    env = dict(os.environ)
+    env.update(RELEASE_BOUNDARY=boundary, RELEASE_TARGET=target)
     with tempfile.TemporaryDirectory(prefix="release-check.") as directory:
         tree = Path(directory) / "tree"
-        git(root, "worktree", "add", "--detach", "--quiet", str(tree), target)
+        rr.git(root, "worktree", "add", "--detach", "--quiet", str(tree), target)
         try:
-            # One stream, in the order written, so the last line is the suite's last line.
             done = subprocess.run(["bash", SUITE], cwd=tree, stdout=subprocess.PIPE,
                                   stderr=subprocess.STDOUT, text=True, errors="replace",
-                                  timeout=7200)
+                                  timeout=timeout, env=env)
         except (OSError, subprocess.SubprocessError) as exc:
-            return [f"{SUITE} could not run in a worktree of the target: {exc}"], None, None
+            return 2, f"{SUITE} did not complete in a worktree of the target: {exc}", None, None
         finally:
-            git(root, "worktree", "remove", "--force", str(tree))
-            git(root, "worktree", "prune")
+            rr.git(root, "worktree", "remove", "--force", str(tree))
+            rr.git(root, "worktree", "prune")
     lines = done.stdout.splitlines()
-    python = next((m for m in (PYTHON_SKIP.fullmatch(line.rstrip()) for line in lines) if m),
-                  None)
-    bad = [line.strip() for line in lines
-           if line.startswith("  FAIL  ")
-           or (line.startswith("  SKIP  ") and line.rstrip() not in ALLOWED_SKIPS
-               and not PYTHON_SKIP.fullmatch(line.rstrip()))]
     last = next((line for line in reversed(lines) if line.strip()), "")
-    shell = next((m for m in (SHELL_PASS.fullmatch(line.rstrip()) for line in lines) if m),
-                 None)
-    if done.returncode or last != SUITE_PASS or bad:
-        detail = "; ".join(bad[:5]) or (last[:200] or "no output")
-        finding = (f"{SUITE} in a worktree of the target exited {done.returncode} with "
-                   f"{len(bad)} FAIL or SKIP lines, last line {last[:80]!r}: {detail}")
-    elif not shell:
-        finding = (f"{SUITE} in a worktree of the target printed no shell-block pass line "
-                   "naming a shellcheck version, so its bash blocks are not shown to have been "
-                   "linted")
-    else:
-        return [], python, shell.group(1)
-    return [finding], None, None
+    if done.returncode < 0 or last not in (SUITE_PASS, SUITE_FAILED):
+        return 2, (f"{SUITE} ended without its summary line (exit {done.returncode}, last line "
+                   f"{last[:80]!r})"), None, None
+    if last == SUITE_FAILED:
+        return 1, f"{SUITE} completed with {SUITE_FAILED!r}", None, None
+    python = next((m for m in (PYTHON_SKIP.fullmatch(x.rstrip()) for x in lines) if m), None)
+    bad = [x.strip() for x in lines
+           if x.startswith("  FAIL  ")
+           or (x.startswith("  SKIP  ") and x.rstrip() not in ALLOWED_SKIPS
+               and not PYTHON_SKIP.fullmatch(x.rstrip()))]
+    shell = next((m for m in (SHELL_PASS.fullmatch(x.rstrip()) for x in lines) if m), None)
+    if done.returncode or bad:
+        return 1, (f"{SUITE} exited {done.returncode} with {len(bad)} FAIL or SKIP lines: "
+                   f"{'; '.join(bad[:5])}"), None, None
+    if not shell:
+        return 1, f"{SUITE} printed no shell-block pass line naming a shellcheck version", None, None
+    return 0, None, python, shell.group(1)
+
+
+def parse_cli(argv):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parent.parent)
+    parser.add_argument("--main", default="main", help="the source branch, resolved once")
+    parser.add_argument("--target", required=True, help="the full OID of the landing to release")
+    parser.add_argument("--tag", required=True, help="the candidate final tag, v plus VERSION")
+    parser.add_argument("--gates-check-run", required=True,
+                        help="the numeric ID of the manual suite run; recorded, not verified")
+    parser.add_argument("--dir", required=True, type=Path, help="the release directory")
+    parser.add_argument("--build", action="store_true",
+                        help="write the release directory, which must not exist, then stop")
+    parser.add_argument("--baseline-record", help="the private baseline record (required)")
+    parser.add_argument("--cutover-record", help="the private cutover record (required)")
+    parser.add_argument("--cutover-mapping",
+                        help="the private cutover mapping, for a pre-cutover boundary only")
+    return parser.parse_args(argv)
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parent.parent)
-    parser.add_argument("--main", default="main", help="the branch the target merged into")
-    parser.add_argument("--target", required=True,
-                        help="the full id of the pull request's merge commit or squash commit")
-    parser.add_argument("--tag", required=True, help="the new tag, v plus VERSION at the target")
-    first = parser.add_mutually_exclusive_group(required=True)
-    first.add_argument("--previous", help="the previous release's tag")
-    first.add_argument("--first", action="store_true", help="this is the first release")
-    parser.add_argument("--gates-check-run", required=True,
-                        help="the id of the target's gates check run, found online; printed only")
-    parser.add_argument("--dir", required=True, type=Path,
-                        help="the release directory, holding body.md and assets/")
-    parser.add_argument("--build", action="store_true",
-                        help="write the release directory, which must not exist, then stop")
-    args = parser.parse_args(argv)
-    root = args.repo.resolve()
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if "--print-git-pr-sets" in argv:
+        return print_git_pr_sets(argv)
+    if "--verify-landing" in argv or "--compare-baseline-blob" in argv:
+        return publisher_check(argv)
+    o = parse_cli(argv)
+    root = o.repo.resolve()
+    full = not o.build
+    python = shellcheck = None
     try:
-        findings, release = examine(root, args.main, args.target, args.tag, args.previous,
-                                    args.gates_check_run)
-        if not findings and args.build:
-            directory = args.dir
-            directory.mkdir()
-            (directory / "assets").mkdir()
-            (directory / "body.md").write_bytes(release["body"])
-            for name, data in release["files"]:
-                (directory / "assets" / name).write_bytes(data)
-            print(f"  ok    built {args.tag} at {args.target[:12]} into {directory}: "
-                  f"{len(release['prs'])} pull requests; checks 1 to 6 passed, and the release "
-                  "is not yet checked: run again without --build")
+        release = examine(root, o, full)
+        if o.build:
+            with at("Installation"):
+                install(o.dir, release)
+            print(f"  ok    built {o.tag} at {o.target[:12]} into {o.dir}: "
+                  f"{len(release['prs'])} ledger pull requests; run full verification next, "
+                  "without --build")
             return 0
-        if not findings:
-            findings = compare(args.dir, release)
-        suite_ran = False
-        python = shellcheck = None
-        if not findings and not args.build:
-            findings, python, shellcheck = suite(root, args.target)
-            suite_ran = True
-    except (CannotCheck, OSError, UnicodeError) as exc:
+        with at("Release directory"):
+            findings = compare(o.dir, release)
+            if findings:
+                raise rr.Finding("; ".join(findings))
+        with at("Target-tree suite"):
+            code, finding, python, shellcheck = suite(root, o.target, release["boundary"])
+            if code == 2:
+                raise rr.Unavailable(finding)
+            if code == 1:
+                raise rr.Finding(finding)
+    except Stop as stop:
+        print(f"  FAIL  {stop}")
+        return stop.code
+    except OSError as exc:
         print(f"  FAIL  cannot check the release candidate: {exc}")
         return 2
-    if findings:
-        for finding in findings:
-            print(f"  FAIL  {finding}")
-        if not suite_ran and not args.build:
-            print(f"  FAIL  {args.tag} refused; {SUITE} was not run because an earlier check "
-                  "failed")
-        return 1
-    dated = ("each one referenced under its UTC merge date"
-             if release["previous"] else "dating not checked for a first release")
     runtime = ""
     if python:
         runtime = (f" Local python3 {python.group(1)} differed from CI's pinned PYTHON_VERSION "
-                   f"{python.group(2)}, so CI's pinned Python is covered by the online gates "
-                   "check on the target, which the procedure records.")
-    runtime += (f" Its shell-block gate reported shellcheck {shellcheck}, which this check does "
-                "not compare with CI's pinned SHELLCHECK_VERSION; CI's pinned shellcheck is "
-                "covered by the online gates check on the target.")
-    print(f"  ok    {args.tag} at {args.target[:12]}: {len(release['prs'])} pull requests "
-          f"merged {release['covered']}, all in {CHANGELOG}, {dated}; notes, body and "
-          f"assets match a rebuild of the target and {SUITE} passed in its worktree.{runtime} "
-          f"The online gates result, check run {args.gates_check_run}, is recorded, not "
-          "verified: confirm it on GitHub before publishing")
+                   f"{python.group(2)}.")
+    print(f"  ok    {o.tag} at {o.target[:12]}: {len(release['prs'])} ledger pull requests from "
+          f"{release['last']}, every recognized interval landing covered; notes, body and assets "
+          f"match a rebuild and {SUITE} passed in its worktree with shellcheck {shellcheck}."
+          f"{runtime} Run {o.gates_check_run} is recorded, not verified: confirm it, the "
+          "published tag inventory and the cutover landing before publishing")
     return 0
 
 

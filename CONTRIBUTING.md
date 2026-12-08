@@ -587,6 +587,61 @@ at its root, no `.claude-plugin/` entry and at most 200 files, the limits an upl
 links will be 302 redirects with no bytes of their own. Its body is short and generated, with the
 list of pull requests and a link to `CHANGELOG.md` at the tag.
 
+### Ledger-based release inputs
+
+The release checker reads the interval's pull requests from the private ledger, not from
+references in `CHANGELOG.md`. It takes three private JSON records, each kept outside the
+checkout and outside the release directory: a baseline record naming the last published final
+tag and its covered ledger row, a cutover record naming the changelog rewrite's pull request and
+landing, and, only for a boundary before the cutover, a mapping of the rewritten changelog's
+entries to their original landings. The checker's docstring lists the members and rules of each
+record and its ordered checks and exits. The legacy `--first` and `--previous` options are
+retired, and a first release is out of scope.
+
+Before each attempt, the publisher fetches `main` and the tags again and confirms online that
+the baseline record names the last published final tag in the authoritative tag inventory. A
+local tag that was never published fails this publisher check even when both local modes pass,
+and publication is held until the record names the published tag. Advance the baseline record
+only after full verification and publication. Refresh verification whenever a pin or the tag
+inventory changes.
+
+For the first ledger-based release, compare the baseline record's Git blob at the changelog
+rewrite's landing with its blob at the pinned release target, and materialize the checked blob
+outside the checkout and release output for both modes. If either blob is missing or unreadable
+or the two differ, hold publication for reviewed recovery: restore the approved blob through a
+reviewed, ledger-covered correction and verify the refreshed target.
+
+Before publishing, verify the actual cutover landing: its first parent, approved tree,
+recognized pull request, UTC committer date, exact subject bytes, commit encoding header, ledger
+transition and strict changelog change, against the reviewed landing. A failed admission or an
+unresolved strict failure holds publication on its own, and core recovery applies.
+
+### The one-time cutover comparison
+
+The owner performs this once, before the changelog rewrite merges, on the final pins. Neither
+column runs the legacy checker or a legacy scan, and the legacy checker is retired at cutover.
+
+1. Confirm the last published final tag against the authoritative inventory, refresh the local
+   tags, then work offline. Pin the peeled boundary, the cutover base, the ready head and the
+   proposed landing by full OID, in a full checkout with the required local objects.
+2. Column (a), the merged pull requests in Git's first-parent history:
+   `python3 -I -B tools/check_release.py --print-git-pr-sets --boundary <oid> --base <oid> --head <oid> --target <oid>`.
+   It prints one JSON string per entry, oldest first. Each entry is `#N` or
+   `UNMAPPED <full OID>`, then a tab, the UTC date, a tab and the whole subject.
+3. Column (b), the ledger set:
+   `python3 -I -B tools/check_changelog_prs.py --print-cutover-pr-sets --repo <checkout> --baseline-record <file> --boundary <oid> --base <oid> --head <oid> --target <oid>`,
+   with `--dir <dir>` when a release directory is in use. Materialize the exact ready head
+   blob of the baseline record outside the checkout and the release output first.
+4. A failed column exits 1 or 2, prints no column, and leaves the comparison pending. Keep
+   intermediate output temporary.
+5. Post only the two complete columns and the owner's finding in the cutover pull request. The
+   finding states that the columns match, or what differs and why, and accounts for every
+   `UNMAPPED` entry even when the numbered sets agree. Refresh both columns and the finding if
+   any reviewed input changes. A current, explained difference satisfies migration verification
+   through merge and publication.
+
+### Cutting a release
+
 1. Fetch `main` and the release tags with `git fetch origin main 'refs/tags/v*:refs/tags/v*'`,
    and confirm that `git rev-parse main origin/main` prints one commit twice and that the
    working tree is clean.
@@ -613,8 +668,10 @@ list of pull requests and a link to `CHANGELOG.md` at the tag.
    commit, and the target is usually no longer the head of `main`, so push a temporary branch
    `release-check/v1.0.<N>` at the target with
    `git push origin <sha>:refs/heads/release-check/v1.0.<N>`. Start the workflow on that branch
-   with `workflow_dispatch`, from the Actions tab or with
-   `gh workflow run checks.yml --ref release-check/v1.0.<N>`, and wait for it to finish. Confirm
+   with `workflow_dispatch`, setting both release inputs, from the Actions tab or with
+   `gh workflow run checks.yml --ref release-check/v1.0.<N> -f release_boundary=<boundary> -f release_target=<sha>`,
+   and wait for it to finish. The run fails when only one input is set, when the branch is not
+   a `release-check/` branch or when its checkout is not the target. Confirm
    online that the run's event is `workflow_dispatch`, that its branch is
    `release-check/v1.0.<N>`, and that its `gates` check run concluded `success` on exactly the
    target commit, its head commit being `<sha>`, for example on the run's page in the Actions
@@ -637,12 +694,14 @@ list of pull requests and a link to `CHANGELOG.md` at the tag.
    does not verify.
 4. Build the release twice, into two new directories outside the repository, and compare
    them with `diff -r`; any difference stops the release. Each build is
-   `python3 -I -B tools/check_release.py --target <sha> --tag v1.0.<N> --previous <tag> --gates-check-run <id> --dir <dir> --build`,
-   where `<tag>` is the previous release's tag; the first release passes `--first` instead of
-   `--previous <tag>`.
+   `python3 -I -B tools/check_release.py --target <sha> --tag v1.0.<N> --gates-check-run <id> --dir <dir> --baseline-record <file> --cutover-record <file> --build`,
+   adding `--cutover-mapping <file>` only for a boundary before the cutover. A build that
+   fails leaves no apparently complete output, and an existing destination is never replaced.
 5. Check the release with the same command without `--build`, on one of the two directories.
-   The docstring of `tools/check_release.py` lists what it refuses. It runs
-   `tools/run_all_checks.sh` in a worktree of the target and refuses any line beginning
+   This full verification also checks squash form, the release directory and the target-tree
+   suite. The docstring of `tools/check_release.py` lists what it refuses. It runs
+   `tools/run_all_checks.sh` in a worktree of the target with the boundary and target OIDs, so
+   the suite adds release coverage, and refuses any line beginning
    `  FAIL  ` and any line beginning `  SKIP  ` but two: the one for the untracked
    `.claude/settings.json`, and the suite's advisory line saying the local `python3` differs
    from CI's pinned `PYTHON_VERSION`. So it needs shellcheck installed, though not CI's pinned
@@ -683,8 +742,8 @@ list of pull requests and a link to `CHANGELOG.md` at the tag.
    bullet naming the tag, its target commit and the UTC dates it covers, saying that the
    target's date is covered only up to the target commit, and also saying whether the
    release covers the previous release's date after that previous target, within the bullet
-   rule in "Record the change" (at most 3 sentences of at most 25 words). The next release
-   passes this tag as `--previous`. The same pull request publishes the release on the site.
+   rule in "Record the change" (at most 3 sentences of at most 25 words). The same pull request
+   advances the baseline record to this tag. The same pull request publishes the release on the site.
    Download the published assets again with `gh release download v1.0.<N>` into a new
    directory and run `sha256sum -c SHA256SUMS` there. Copy the two zips byte for byte into
    `site/downloads/`, and prepend the lines of the release's `SHA256SUMS` asset, byte for

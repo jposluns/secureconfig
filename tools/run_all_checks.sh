@@ -1910,6 +1910,24 @@ else
   bad "check_changelog_prs.py exited non-zero without reporting a gate result"
   printf '%s\n' "$changelog_prs" | sed 's/^/          /'
 fi
+# Release coverage, for the target-tree suite tools/check_release.py runs and for the release
+# manual dispatch: with both full OIDs set, every recognized landing after RELEASE_BOUNDARY up to
+# RELEASE_TARGET needs a row in the indexed ledger, and then the interval keeps squash form. The
+# checkout must be the target. One variable without the other fails rather than skipping.
+if [ -n "${RELEASE_BOUNDARY:-}" ] || [ -n "${RELEASE_TARGET:-}" ]; then
+  if [ -z "${RELEASE_BOUNDARY:-}" ] || [ -z "${RELEASE_TARGET:-}" ]; then
+    bad "release coverage needs both RELEASE_BOUNDARY and RELEASE_TARGET, and only one is set"
+  elif release_cov=$(python3 tools/check_changelog_prs.py --release-coverage \
+      "$RELEASE_BOUNDARY" "$RELEASE_TARGET" 2>&1); then
+    printf '%s\n' "$release_cov"
+    if grep -q '^  FAIL  ' <<< "$release_cov" || ! grep -q '^  ok    ' <<< "$release_cov"; then
+      bad "release coverage exited 0 without a clean ok result"
+    fi
+  else
+    printf '%s\n' "$release_cov"
+    bad "release coverage failed from $RELEASE_BOUNDARY to $RELEASE_TARGET"
+  fi
+fi
 
 # section: changelog-prs-tests
 echo "== the ledger-coverage gate, ledger reader, writer and audits catch what they claim =="
@@ -1934,8 +1952,9 @@ echo "== CHANGELOG dated headings: a blank line after each, newest first, one pe
 # Row 3.45: a dated heading without the blank line after it slipped through on 2026-10-23,
 # and six older ones lacked it. The gate reads CHANGELOG.md only, not the git history, so a
 # history error in the coverage gate above cannot hide a format finding. The self-test runs
-# first, so what runs against the changelog is the shipped gate.
-for changelog_check in test_changelog_format.py check_changelog_format.py; do
+# first, so what runs against the changelog is the shipped gate. The strict validator's
+# self-test, tools/test_changelog_strict.py, runs here too; the standalone gate stays heading-only.
+for changelog_check in test_changelog_format.py test_changelog_strict.py check_changelog_format.py; do
   if changelog_format=$(python3 -I -B "tools/$changelog_check" 2>&1); then
     printf '%s\n' "$changelog_format"
     if grep -q '^  FAIL  ' <<< "$changelog_format" || ! grep -q '^  ok    ' <<< "$changelog_format"; then

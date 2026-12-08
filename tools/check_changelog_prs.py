@@ -161,6 +161,10 @@ class LedgerPathAbsent(LedgerError):
     """The revision's tree confirmably has no entry at the ledger path."""
 
 
+class LedgerUnreadable(LedgerError):
+    """The revision's tree or the ledger blob could not be read, so nothing was evaluated."""
+
+
 def run(args, root):
     return subprocess.run(
         args, cwd=root, check=True, capture_output=True, text=True, timeout=30
@@ -288,7 +292,7 @@ def index_entry(root):
 def _blob(root, oid, what):
     code, out, err = git_bytes(root, "cat-file", "blob", oid)
     if code != 0:
-        raise LedgerError(f"{what}: the blob {oid} cannot be read: {err}")
+        raise LedgerUnreadable(f"{what}: the blob {oid} cannot be read: {err}")
     return out
 
 
@@ -324,7 +328,7 @@ def ledger_entry_at(root, commit):
     """(mode, type, object id) of the ledger path in commit's tree, or LedgerPathAbsent."""
     code, out, err = git_bytes(root, "ls-tree", "-z", "--full-tree", commit, "--", LEDGER)
     if code != 0:
-        raise LedgerError(f"{LEDGER} at {commit[:12]}: the tree cannot be read: {err}")
+        raise LedgerUnreadable(f"{LEDGER} at {commit[:12]}: the tree cannot be read: {err}")
     entries = [e for e in out.split(b"\0") if e]
     if not entries:
         raise LedgerPathAbsent(f"{commit[:12]} has no {LEDGER} in its tree")
@@ -687,6 +691,173 @@ def referenced(text):
     return {int(n) for n in REFERENCE.findall(text)}
 
 
+def _release_records():
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import release_records
+    return release_records
+
+
+def committed_ledger(root, commit):
+    """The committed ledger set at a full commit OID for the release paths: release_records'
+    Absent on confirmed path absence, its Finding for a wrong type, mode or malformed rows and
+    Unavailable for a tree or blob read failure."""
+    rr = _release_records()
+    try:
+        return read_ledger_at(root, commit)
+    except LedgerPathAbsent as exc:
+        raise rr.Absent(str(exc)) from None
+    except LedgerUnreadable as exc:
+        raise rr.Unavailable(str(exc)) from None
+    except LedgerError as exc:
+        raise rr.Finding(str(exc)) from None
+
+
+def ledger_blob_at(root, commit):
+    return ledger_entry_at(root, commit)[2]
+
+
+def local_final_tags(root):
+    """{tag: patch} for every local final tag, or release_records.Unavailable."""
+    rr = _release_records()
+    out = rr.git(root, "for-each-ref", "--format=%(refname:strip=2)", "refs/tags/")
+    found = {}
+    for name in out.decode("utf-8", "replace").splitlines():
+        match = rr.FINAL_TAG.fullmatch(name)
+        if match:
+            found[name] = int(match.group(1))
+    return found
+
+
+def cutover_pr_sets(root, *, baseline_record, boundary, base, head, target, outdir=None):
+    """Column (b): (pin lines, the numerically sorted interval PR set). Every invalid input or
+    failed computation raises release_records.Finding or Unavailable."""
+    rr = _release_records()
+    problems = rr.location_findings([("--baseline-record", baseline_record)], root, outdir)
+    if problems:
+        raise rr.Finding(problems[0])
+    record = rr.load_record(baseline_record, "baseline", "--baseline-record")
+    for what, oid in (("--boundary", boundary), ("--base", base), ("--head", head),
+                      ("--target", target)):
+        rr.require_commit(root, oid, what)
+    tags = local_final_tags(root)
+    tag = record["last_release_tag"]
+    if tag not in tags:
+        raise rr.Finding(f"the recorded tag {tag} is not a local final tag")
+    highest = max(tags, key=tags.get)
+    if tags[highest] != tags[tag]:
+        raise rr.Finding(f"the recorded tag {tag} is not the highest local final tag; {highest} is")
+    peeled = rr.git(root, "rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}").decode().strip()
+    if peeled != boundary:
+        raise rr.Finding(f"{tag} peels to {peeled}, not to --boundary {boundary}")
+    parents, _, _ = rr.commit_fields(root, target)
+    if not parents or parents[0] != base:
+        raise rr.Finding(f"--base {base} is not the first parent of --target {target}")
+    if rr.tree_of(root, target) != rr.tree_of(root, head):
+        raise rr.Finding(f"the tree of --target {target} differs from the tree of --head {head}")
+    chain = rr.first_parent_chain(root, target)
+    if boundary not in chain[:-1]:
+        raise rr.Finding(f"--boundary {boundary} is not a strict first-parent predecessor of "
+                         f"--target {target}")
+    _, _, raw = rr.commit_fields(root, boundary)
+    boundary_pr = rr.recognized_pr(rr.decode_subject(boundary, raw))
+    if boundary_pr != int(record["covered_ledger_row"]):
+        raise rr.Finding(f"covered_ledger_row #{record['covered_ledger_row']} is not the PR "
+                         f"recognized in the boundary subject ({boundary_pr})")
+    try:
+        boundary_ledger = committed_ledger(root, boundary)
+    except rr.Absent:
+        boundary_ledger = None
+    if boundary_ledger is not None and int(record["covered_ledger_row"]) not in boundary_ledger:
+        raise rr.Finding(f"covered_ledger_row #{record['covered_ledger_row']} is not in the "
+                         "committed boundary ledger")
+    endpoint = committed_ledger(root, head)
+    commits = rr.interval(root, boundary, target)
+    prs, _ = rr.interval_set(
+        root, boundary_ledger=boundary_ledger, endpoint_ledger=endpoint,
+        seed_index=record.get("seed_index"), interval_commits=commits,
+        ledger_at=lambda c: committed_ledger(root, c),
+        blob_oid_at=lambda c: ledger_blob_at(root, c))
+    pins = [f"boundary {boundary}", f"base {base}", f"head {head}", f"target {target}"]
+    return pins, sorted(prs)
+
+
+def release_coverage(root, boundary, target):
+    """(findings, notes) for the suite's release coverage: recognized interval PRs in the
+    indexed ledger, then interval squash form. Raises release_records.Unavailable when the
+    inputs cannot be evaluated."""
+    rr = _release_records()
+    for what, oid in (("boundary", boundary), ("target", target)):
+        rr.require_commit(root, oid, what)
+    if rr.git(root, "rev-parse", "--is-shallow-repository").strip() == b"true":
+        raise rr.Unavailable("the repository is a shallow clone; release coverage needs full "
+                             "history")
+    head = rr.git(root, "rev-parse", "--verify", "HEAD^{commit}").decode().strip()
+    if head != target:
+        raise rr.Unavailable(f"the checkout {head} is not the release target {target}")
+    if boundary not in rr.first_parent_chain(root, target)[:-1]:
+        raise rr.Unavailable(f"the boundary {boundary} is not a strict first-parent predecessor "
+                             "of the target")
+    try:
+        ledger = read_ledger(root)
+    except LedgerError as exc:
+        return [str(exc)], []
+    subjects = []
+    for oid in rr.interval(root, boundary, target):
+        _, _, raw = rr.commit_fields(root, oid)
+        try:
+            subjects.append((oid, rr.decode_subject(oid, raw)))
+        except rr.Finding as exc:
+            return [str(exc)], []
+    findings = []
+    recognized = [(oid, rr.recognized_pr(s)) for oid, s in subjects]
+    for oid, pr in recognized:
+        if pr is not None and pr not in ledger:
+            findings.append(f"#{pr} ({oid}) landed in the release interval but has no row in "
+                            f"the indexed {LEDGER}")
+    if findings:
+        return findings, []
+    findings = [f"{oid} breaks the interval squash form: its subject does not end in (#N)"
+                for oid in rr.squash_offenders(subjects)]
+    count = sum(1 for _, pr in recognized if pr is not None)
+    return findings, [f"release coverage: {count} recognized interval landings from "
+                      f"{boundary[:12]} to {target[:12]} have ledger rows and keep squash form"]
+
+
+def print_cutover_pr_sets(root, args):
+    """The --print-cutover-pr-sets CLI: exit 0 with the pins and set, else 2."""
+    import argparse
+    parser = argparse.ArgumentParser(prog="check_changelog_prs.py --print-cutover-pr-sets")
+    for name in ("--repo", "--baseline-record", "--boundary", "--base", "--head", "--target"):
+        parser.add_argument(name)
+    parser.add_argument("--dir")
+    parser.add_argument("--seed-index")
+    try:
+        opts = parser.parse_args(args)
+    except SystemExit:
+        return 2
+    if opts.seed_index is not None:
+        return usage("--seed-index is not accepted; the seed index is read from the "
+                     "--baseline-record JSON object's seed_index member")
+    missing = [n for n in ("repo", "baseline_record", "boundary", "base", "head", "target")
+               if getattr(opts, n) is None]
+    if missing:
+        return usage("--print-cutover-pr-sets needs " +
+                     ", ".join("--" + n.replace("_", "-") for n in missing))
+    rr = _release_records()
+    repo = Path(opts.repo).resolve()
+    try:
+        pins, prs = cutover_pr_sets(repo, baseline_record=opts.baseline_record,
+                                    boundary=opts.boundary, base=opts.base, head=opts.head,
+                                    target=opts.target, outdir=opts.dir)
+    except (rr.Finding, rr.Unavailable, LedgerError, OSError) as exc:
+        print(f"  FAIL  cutover column (b) not computed: {exc}")
+        return 2
+    for line in pins:
+        print(line)
+    print("ledger-prs " + (" ".join(f"#{n}" for n in prs) if prs else "none (empty set)"))
+    return 0
+
+
 def report(findings, notes):
     for f in findings:
         print(f"  FAIL  {f}")
@@ -770,6 +941,20 @@ def main(argv=None, root=None):
         findings = audit_seed(root, base_ref=args[0], pr_number=numbers[0],
                               reconciled_prs=tuple(numbers[1:]))
         return report(findings, [f"the indexed {LEDGER} is exactly the seed through {args[0]}"])
+
+    if mode == "--print-cutover-pr-sets":
+        return print_cutover_pr_sets(root, args)
+
+    if mode == "--release-coverage":
+        if len(args) != 2:
+            return usage("--release-coverage takes the full boundary and target OIDs")
+        rr = _release_records()
+        try:
+            findings, notes = release_coverage(root, args[0], args[1])
+        except rr.Unavailable as exc:
+            print(f"  FAIL  release coverage cannot be checked: {exc}")
+            return 2
+        return report(findings, notes)
 
     return usage(f"unknown argument {mode!r}")
 

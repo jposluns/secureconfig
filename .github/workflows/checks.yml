@@ -58,7 +58,18 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   schedule:
     - cron: "0 6 * * 1"
-  workflow_dispatch: {}
+  # A release dispatch sets both inputs on its release-check/<tag> branch, at the target, so the
+  # suite also runs release coverage; an ordinary manual run leaves both empty.
+  workflow_dispatch:
+    inputs:
+      release_boundary:
+        description: Full OID of the release boundary, the commit of the last published final tag
+        required: false
+        default: ""
+      release_target:
+        description: Full OID of the release target, which the dispatched branch must point at
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -293,8 +304,31 @@ jobs:
           NODE_PATH: ${{ runner.temp }}/overflow/node_modules
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/overflow/browsers
           SECURECONFIG_REQUIRE_OVERFLOW: "1"
+          RELEASE_BOUNDARY_INPUT: ${{ inputs.release_boundary }}
+          RELEASE_TARGET_INPUT: ${{ inputs.release_target }}
         run: |
           set -euo pipefail
+          # A release dispatch: both inputs, a release-check/<tag> branch and a checkout equal to
+          # the target, or the step fails. The whole suite then adds release coverage.
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] &&
+             { [ -n "$RELEASE_BOUNDARY_INPUT" ] || [ -n "$RELEASE_TARGET_INPUT" ]; }; then
+            if [ -z "$RELEASE_BOUNDARY_INPUT" ] || [ -z "$RELEASE_TARGET_INPUT" ]; then
+              echo "::error::a release dispatch needs both release_boundary and release_target"
+              exit 1
+            fi
+            case "$GITHUB_REF_NAME" in
+              release-check/*) ;;
+              *) echo "::error::release inputs are accepted only on a release-check/<tag> branch"
+                 exit 1 ;;
+            esac
+            if [ "$(git rev-parse HEAD)" != "$RELEASE_TARGET_INPUT" ]; then
+              echo "::error::the checkout is not the release target $RELEASE_TARGET_INPUT"
+              exit 1
+            fi
+            RELEASE_BOUNDARY="$RELEASE_BOUNDARY_INPUT" RELEASE_TARGET="$RELEASE_TARGET_INPUT" \
+              tools/run_all_checks.sh
+            exit 0
+          fi
           if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
             tools/run_all_checks.sh
             exit 0

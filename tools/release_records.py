@@ -1,0 +1,414 @@
+"""Shared pieces of the ledger-based release checker and the cutover comparison.
+
+tools/check_release.py and tools/check_changelog_prs.py both import this module, so the private
+record rules, private-path location rules, Git commit field framing, subject decoding, pull
+request recognition and the interval ledger set are written once.
+
+Errors: Finding is an evaluated failure (the release modes exit 1), and Unavailable is a check
+that could not be evaluated (exit 2). The cutover helper exits 2 for both. Standard library
+only, deterministic and offline; every Git call disables replacement objects and lazy fetching.
+"""
+import datetime
+import json
+import os
+import re
+import stat
+import subprocess
+
+FULL_OID = re.compile(r"[0-9a-f]{40}", re.ASCII)
+FINAL_TAG = re.compile(r"v1\.0\.([0-9]+)", re.ASCII)
+PR_TOKEN = re.compile(r"[1-9][0-9]*", re.ASCII)
+DATE = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})", re.ASCII)
+PATH = re.compile(r"[A-Za-z0-9._+@-]+\.md", re.ASCII)
+MERGE_PREFIX = re.compile(r"Merge pull request #([1-9][0-9]*) from ", re.ASCII)
+SQUASH_SUFFIX = re.compile(r"\(#([1-9][0-9]*)\)\Z", re.ASCII)
+LEDGER = "tools/changelog_prs.tsv"
+# The UTC epoch seconds of 0001-01-01T00:00:00 and of the first second of year 10000.
+FIRST_SECOND = -62135596800
+END_SECOND = 253402300800
+GIT_ENV = {"GIT_NO_REPLACE_OBJECTS": "1", "GIT_NO_LAZY_FETCH": "1", "LC_ALL": "C", "TZ": "UTC",
+           "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0"}
+GIT_OPTIONS = ("-c", "i18n.logOutputEncoding=UTF-8", "-c", "log.showSignature=false",
+               "-c", "core.quotePath=false", "--no-replace-objects")
+
+
+class Finding(ValueError):
+    """An evaluated failure."""
+
+
+class Unavailable(Exception):
+    """A required input could not be read or a Git step failed, so the check was not evaluated."""
+
+
+class Absent(Finding):
+    """A path is confirmably absent from a tree."""
+
+
+# Records.
+
+class IntToken(int):
+    """A JSON integer token; the record rules accept PR numbers only in this form."""
+
+
+class FloatToken(float):
+    """A JSON fraction or exponent token, refused wherever a PR number is required."""
+
+
+SCHEMAS = {
+    "baseline": {"last_release_tag": "tag", "covered_ledger_row": "pr",
+                 "seed_index": "?seed_index"},
+    "seed_index": {"seed_commit": "oid", "seed_ledger_blob": "oid", "entries": "seed_entries"},
+    "seed_entry": {"pr": "pr", "landing_oid": "oid"},
+    "cutover": {"rewrite_pr": "pr", "rewrite_commit": "oid"},
+    "mapping": {"rewrite_commit": "oid", "changelog_blob": "oid", "entries": "map_entries"},
+    "map_entry": {"date": "date", "path": "path", "landing_oids": "oids"},
+}
+
+
+def _int_token(text):
+    if not PR_TOKEN.fullmatch(text):
+        return ("bad-int", text)
+    return IntToken(int(text))
+
+
+def _no_constant(name):
+    raise Finding(f"the nonstandard number {name} is not JSON")
+
+
+def _pairs(pairs):
+    seen = {}
+    for key, value in pairs:
+        if key in seen:
+            raise Finding(f"the key {key!r} occurs twice in one object")
+        seen[key] = value
+    return seen
+
+
+def read_private_file(path):
+    """The bytes of a private record: opened without blocking and checked to be a regular file
+    descriptor before it is read. Finding for absence or a nonregular entry, Unavailable for
+    another read failure."""
+    flags = os.O_RDONLY | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open(path, flags)
+    except FileNotFoundError:
+        raise Finding(f"{path} does not exist") from None
+    except OSError as exc:
+        raise Unavailable(f"{path} cannot be opened: {exc.strerror}") from None
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise Finding(f"{path} is not a regular file")
+        chunks = []
+        while True:
+            try:
+                chunk = os.read(fd, 65536)
+            except OSError as exc:
+                raise Unavailable(f"{path} cannot be read: {exc.strerror}") from None
+            if not chunk:
+                return b"".join(chunks)
+            chunks.append(chunk)
+    finally:
+        os.close(fd)
+
+
+def parse_record(data, kind, what="record"):
+    """Validate one strict UTF-8 JSON object of the given kind and return it as a dict.
+    Finding names the first violation."""
+    if data.startswith(b"\xef\xbb\xbf"):
+        raise Finding(f"{what} starts with a byte order mark")
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise Finding(f"{what} is not strict UTF-8") from None
+    try:
+        value = json.loads(text, object_pairs_hook=_pairs, parse_int=_int_token,
+                           parse_float=FloatToken, parse_constant=_no_constant)
+    except Finding as exc:
+        raise Finding(f"{what}: {exc}") from None
+    except ValueError as exc:
+        raise Finding(f"{what} is not one JSON value: {exc}") from None
+    _check(value, kind, what)
+    return value
+
+
+def _check(value, kind, where):
+    schema = SCHEMAS[kind]
+    if not isinstance(value, dict):
+        raise Finding(f"{where} is not a JSON object")
+    for key in sorted(value, key=lambda k: k.encode("utf-8")):
+        if key not in schema:
+            raise Finding(f"{where} has the unknown key {key!r}")
+    for key in sorted(schema, key=lambda k: k.encode("utf-8")):
+        rule = schema[key]
+        if key not in value:
+            if rule.startswith("?"):
+                continue
+            raise Finding(f"{where} lacks the required key {key!r}")
+        _member(value[key], rule.lstrip("?"), f"{where}.{key}")
+
+
+def _member(value, rule, where):
+    if value is None:
+        raise Finding(f"{where} is null")
+    if rule == "pr":
+        if isinstance(value, tuple):
+            raise Finding(f"{where} is the integer token {value[1]}, not [1-9][0-9]*")
+        if not isinstance(value, IntToken):
+            raise Finding(f"{where} is {type(value).__name__} {value!r}, not a JSON integer PR "
+                          "number")
+        return
+    if rule in ("oid", "tag", "date", "path"):
+        if not isinstance(value, str):
+            raise Finding(f"{where} is not a string")
+        pattern = {"oid": FULL_OID, "tag": FINAL_TAG, "date": DATE, "path": PATH}[rule]
+        if not pattern.fullmatch(value):
+            raise Finding(f"{where} {value!r} does not fully match the {rule} grammar")
+        if rule == "date":
+            try:
+                datetime.date(*(int(part) for part in DATE.fullmatch(value).groups()))
+            except ValueError:
+                raise Finding(f"{where} {value!r} is not a valid date") from None
+        return
+    if rule == "seed_index":
+        _check(value, "seed_index", where)
+        return
+    if rule == "oids":
+        if not isinstance(value, list) or not value:
+            raise Finding(f"{where} is not a nonempty array")
+        for i, item in enumerate(value):
+            _member(item, "oid", f"{where}[{i}]")
+        return
+    if rule in ("seed_entries", "map_entries"):
+        if not isinstance(value, list):
+            raise Finding(f"{where} is not an array")
+        entry = "seed_entry" if rule == "seed_entries" else "map_entry"
+        for i, item in enumerate(value):
+            _check(item, entry, f"{where}[{i}]")
+        keys = ([("pr", [e["pr"] for e in value]), ("landing_oid", [e["landing_oid"] for e in value])]
+                if entry == "seed_entry"
+                else [("(date, path)", [(e["date"], e["path"]) for e in value])])
+        for name, items in keys:
+            seen = set()
+            for item in items:
+                if item in seen:
+                    raise Finding(f"{where} repeats the {name} {item!r}")
+                seen.add(item)
+        return
+    raise AssertionError(rule)
+
+
+def load_record(path, kind, what):
+    return parse_record(read_private_file(path), kind, what)
+
+
+# Private input locations.
+
+def _inside(path, directory):
+    path_parts = os.path.normpath(path).split(os.sep)
+    dir_parts = os.path.normpath(directory).split(os.sep)
+    return path_parts[:len(dir_parts)] == dir_parts
+
+
+def location_findings(private_paths, worktree, outdir):
+    """Findings for private input locations, in option order: each path's realpath and lexically
+    normalized absolute forms must agree and lie outside both resolved directories."""
+    findings = []
+    roots = [os.path.realpath(worktree)]
+    if outdir is not None:
+        roots.append(os.path.realpath(outdir))
+    for option, path in private_paths:
+        if path is None:
+            continue
+        lexical = os.path.normpath(os.path.abspath(path))
+        resolved = os.path.realpath(path)
+        if lexical != resolved:
+            findings.append(f"{option} {path}: it resolves to {resolved}, which differs from its "
+                            f"lexical form {lexical}")
+            continue
+        for root in roots:
+            if _inside(resolved, root):
+                findings.append(f"{option} {path}: it lies inside {root}")
+                break
+    return findings
+
+
+# Git.
+
+def git(root, *args):
+    """Standard output bytes of a hardened Git call, or Unavailable."""
+    env = dict(os.environ)
+    env.update(GIT_ENV)
+    try:
+        done = subprocess.run(["git", *GIT_OPTIONS, *args], cwd=root, capture_output=True,
+                              timeout=600, env=env)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise Unavailable(f"git {args[0]} could not run: {exc}") from None
+    if done.returncode:
+        detail = done.stderr.decode("utf-8", "replace").strip() or f"exit {done.returncode}"
+        raise Unavailable(f"git {' '.join(args[:2])} failed: {detail}")
+    return done.stdout
+
+
+def git_ok(root, *args):
+    env = dict(os.environ)
+    env.update(GIT_ENV)
+    try:
+        return subprocess.run(["git", *GIT_OPTIONS, *args], cwd=root, capture_output=True,
+                              timeout=600, env=env).returncode == 0
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise Unavailable(f"git {args[0]} could not run: {exc}") from None
+
+
+def require_commit(root, oid, what):
+    if not isinstance(oid, str) or not FULL_OID.fullmatch(oid):
+        raise Unavailable(f"{what} {oid!r} is not a full 40-character lowercase object id")
+    if not git_ok(root, "cat-file", "-e", f"{oid}^{{commit}}"):
+        raise Unavailable(f"{what} {oid} is not a readable commit")
+    return oid
+
+
+def tree_of(root, oid):
+    return git(root, "rev-parse", "--verify", f"{oid}^{{tree}}").decode("ascii").strip()
+
+
+def first_parent_chain(root, rev):
+    """Full OIDs on rev's first-parent chain, oldest first, rev last."""
+    out = git(root, "rev-list", "--first-parent", "--reverse", rev, "--").decode("ascii")
+    return out.split()
+
+
+def interval(root, boundary, target):
+    """The first-parent interval: boundary excluded, target included, oldest first."""
+    out = git(root, "rev-list", "--first-parent", "--reverse", f"{boundary}..{target}", "--")
+    return out.decode("ascii").split()
+
+
+def commit_fields(root, oid):
+    """(parent OIDs, committer epoch seconds, raw subject bytes) for one commit, read with NUL
+    field framing and UTF-8 output."""
+    out = git(root, "show", "-s", "--no-notes", "--format=%P%x00%ct%x00%s%x00", oid, "--")
+    parts = out.split(b"\0")
+    if len(parts) != 4 or parts[3].strip(b"\n"):
+        raise Unavailable(f"the fields of commit {oid} are not framed as expected")
+    try:
+        parents = parts[0].decode("ascii").split()
+        seconds = int(parts[1].decode("ascii"))
+    except (UnicodeDecodeError, ValueError):
+        raise Unavailable(f"the parents or committer time of {oid} cannot be read") from None
+    return parents, seconds, parts[2]
+
+
+def decode_subject(oid, raw):
+    """The subject as strict UTF-8, or Finding naming the full commit OID."""
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise Finding(f"the subject of {oid} is not strict UTF-8") from None
+
+
+def recognized_pr(subject):
+    """The PR a subject records: the merge prefix first, then a terminal `(#N)`, or None."""
+    m = MERGE_PREFIX.match(subject) or SQUASH_SUFFIX.search(subject)
+    return int(m.group(1)) if m else None
+
+
+def utc_date(seconds):
+    """`YYYY-MM-DD` for epoch seconds, or None outside years 0001 to 9999."""
+    if not FIRST_SECOND <= seconds < END_SECOND:
+        return None
+    return (datetime.date(1970, 1, 1) + datetime.timedelta(days=seconds // 86400)).isoformat()
+
+
+def blob_entry(root, commit, path):
+    """(mode, type, oid) of path in commit's tree; Absent when confirmably absent."""
+    out = git(root, "ls-tree", "-z", "--full-tree", commit, "--", path)
+    entries = [e for e in out.split(b"\0") if e]
+    if not entries:
+        raise Absent(f"{commit} has no {path}")
+    meta, _, name = entries[0].partition(b"\t")
+    fields = meta.decode("ascii", "replace").split(" ")
+    if len(entries) != 1 or name != path.encode() or len(fields) != 3:
+        raise Unavailable(f"{path} at {commit}: unexpected tree entries")
+    return tuple(fields)
+
+
+def regular_blob(root, commit, path):
+    """(oid, bytes) of a regular 100644 blob at path, Finding for absence or a wrong type or
+    mode, Unavailable for a read failure."""
+    mode, kind, oid = blob_entry(root, commit, path)
+    if kind != "blob" or mode != "100644":
+        raise Finding(f"{path} at {commit} is a {kind} at mode {mode}, not a regular 100644 blob")
+    return oid, git(root, "cat-file", "blob", oid)
+
+
+# The interval ledger set.
+
+def interval_set(root, *, boundary_ledger, endpoint_ledger, seed_index, interval_commits,
+                 ledger_at, blob_oid_at):
+    """The interval PR set and a note.
+
+    boundary_ledger is the committed boundary ledger set, or None on confirmed absence.
+    ledger_at(commit) returns a committed ledger set or raises Absent; blob_oid_at(commit)
+    returns the ledger blob id. With a boundary ledger the endpoint must retain its rows and
+    a seed index is refused; otherwise the first committed interval ledger is the seed, and the
+    seed index adds seed rows indexed to interval landings through the seed.
+    """
+    if boundary_ledger is not None:
+        if seed_index is not None:
+            raise Finding("the baseline record has a seed_index, but the boundary has a committed "
+                          "ledger")
+        lost = sorted(boundary_ledger - endpoint_ledger)
+        if lost:
+            raise Finding(f"the endpoint ledger drops boundary rows {_numbers(lost)}")
+        return endpoint_ledger - boundary_ledger, "boundary ledger subtracted"
+    if seed_index is None:
+        raise Finding("the boundary has no committed ledger, so the baseline record needs a "
+                      "seed_index")
+    seed_commit = None
+    for commit in interval_commits:
+        try:
+            seed_set = ledger_at(commit)
+        except Absent:
+            continue
+        seed_commit = commit
+        break
+    if seed_commit is None:
+        raise Finding("no interval commit has a committed ledger to seed from")
+    if seed_index["seed_commit"] != seed_commit:
+        raise Finding(f"seed_index.seed_commit is {seed_index['seed_commit']}, but the first "
+                      f"committed interval ledger is at {seed_commit}")
+    if seed_index["seed_ledger_blob"] != blob_oid_at(seed_commit):
+        raise Finding(f"seed_index.seed_ledger_blob does not match the ledger blob at "
+                      f"{seed_commit}")
+    indexed = {int(e["pr"]): e["landing_oid"] for e in seed_index["entries"]}
+    if set(indexed) != set(seed_set):
+        missing = sorted(set(seed_set) - set(indexed))
+        extra = sorted(set(indexed) - set(seed_set))
+        raise Finding(f"the seed index does not cover the seed rows exactly (missing "
+                      f"{_numbers(missing)}, extra {_numbers(extra)})")
+    through_seed = set(first_parent_chain(root, seed_commit))
+    for pr in sorted(indexed):
+        if indexed[pr] not in through_seed:
+            raise Finding(f"seed index #{pr}: landing {indexed[pr]} is not on the first-parent "
+                          f"chain through the seed {seed_commit}")
+    lost = sorted(seed_set - endpoint_ledger)
+    if lost:
+        raise Finding(f"the endpoint ledger drops seed rows {_numbers(lost)}")
+    landings = set(interval_commits[:interval_commits.index(seed_commit) + 1])
+    added = {pr for pr, oid in indexed.items() if oid in landings}
+    return (endpoint_ledger - seed_set) | added, f"seeded at {seed_commit}"
+
+
+def squash_offenders(subjects):
+    """Full OIDs of interval commits that break squash form: after the last subject beginning
+    with the merge prefix, or throughout when there is none, each subject ends in `(#N)`.
+    subjects is [(oid, decoded subject)], oldest first."""
+    start = 0
+    for i, (_, subject) in enumerate(subjects):
+        if MERGE_PREFIX.match(subject):
+            start = i + 1
+    return [oid for oid, subject in subjects[start:] if not SQUASH_SUFFIX.search(subject)]
+
+
+def _numbers(numbers):
+    return ", ".join(f"#{n}" for n in numbers) or "none"
