@@ -696,7 +696,9 @@ column runs the legacy checker or a legacy scan, and the legacy checker is retir
    and wait for it to finish. `<boundary>` is the full commit OID of the last published final
    tag, and `<sha>` is the full target OID. The run fails on a `release-check/` branch when
    either input is blank. It also fails when release inputs are set on any other branch, or
-   when its checkout is not the target. With both inputs, the suite's changelog coverage
+   when its checkout is not the target. A run on a tag named `release-check/v1.0.<N>` fails
+   too, since the release dispatch requires a branch.
+   With both inputs, the suite's changelog coverage
    section runs pinned interval coverage for that pair instead of the default coverage run.
    Confirm online that the run's event is `workflow_dispatch` and that its branch is
    `release-check/v1.0.<N>`. Confirm that its input pair is exactly `<boundary>` and `<sha>`.

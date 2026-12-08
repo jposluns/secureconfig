@@ -17,7 +17,8 @@ RELEASE_BOUNDARY and RELEASE_TARGET set, with a squash violation before the boun
 default coverage run refuses, and must pass on pinned interval coverage alone. The release
 dispatch block of the shipped .github/workflows/checks.yml runs in a fixture too, with a stub
 suite: a release-check/ branch with blank or partial inputs, a checkout other than the target,
-release inputs on another branch, a complete release pair and an ordinary manual run.
+release inputs on another branch, a tag named release-check/, a complete release pair and an
+ordinary manual run.
 
 both() builds and then runs full verification on the built directory. When the build fails it
 asserts that the build left no output, and full verification runs only on matching artifacts,
@@ -1903,24 +1904,33 @@ def dispatch_block_cases(tmp):
     git(r, "commit", "-q", "--allow-empty", "-m", "Target (#2)", when="2026-10-02T00:00:00Z")
     target = git(r, "rev-parse", "HEAD")
     branch = "release-check/v1.0.2"
-    for name, ref, boundary, pinned, code, needles, absent in (
-            ("a release-check/ branch with both inputs blank", branch, "", "", 1,
+    for name, ref, kind, boundary, pinned, code, needles, absent in (
+            ("a release-check/ branch with both inputs blank", branch, "branch", "", "", 1,
              ("needs both release_boundary and release_target",), ("SUITE",)),
-            ("a release-check/ branch with only the boundary", branch, base, "", 1,
+            ("a release-check/ branch with only the boundary", branch, "branch", base, "", 1,
              ("needs both",), ("SUITE",)),
-            ("a release-check/ branch with only the target", branch, "", target, 1,
+            ("a release-check/ branch with only the target", branch, "branch", "", target, 1,
              ("needs both",), ("SUITE",)),
-            ("a checkout that is not the release target", branch, base, base, 1,
+            ("a checkout that is not the release target", branch, "branch", base, base, 1,
              ("the checkout is not the release target",), ("SUITE",)),
-            ("release inputs on another branch", "main", base, target, 1,
+            ("release inputs on another branch", "main", "branch", base, target, 1,
              ("only on a release-check/<tag> branch",), ("SUITE",)),
-            ("a complete release pair at the target", branch, base, target, 0,
+            ("a tag named release-check/ with a complete pair at the target", branch, "tag", base,
+             target, 1, ("only on a release-check/<tag> branch",), ("SUITE",)),
+            ("a tag named release-check/ with both inputs blank", branch, "tag", "", "", 1,
+             ("needs both release_boundary and release_target",), ("SUITE",)),
+            ("a release-check/ name with no ref type and a complete pair", branch, "", base,
+             target, 1, ("only on a release-check/<tag> branch",), ("SUITE",)),
+            ("a complete release pair at the target", branch, "branch", base, target, 0,
              (f"SUITE boundary={base} target={target} args=\n",), ()),
-            ("an ordinary manual run with no inputs", "main", "", "", 0,
+            ("an ordinary manual run with no inputs", "main", "branch", "", "", 0,
+             ("SUITE boundary= target= args=\n",), ()),
+            ("an ordinary manual run on another tag with no inputs", "v1.0.2", "tag", "", "", 0,
              ("SUITE boundary= target= args=\n",), ())):
         env = environment(r)
         env.update(GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_REF_NAME=ref,
-                   RELEASE_BOUNDARY_INPUT=boundary, RELEASE_TARGET_INPUT=pinned, BASE_SHA="")
+                   GITHUB_REF_TYPE=kind, RELEASE_BOUNDARY_INPUT=boundary,
+                   RELEASE_TARGET_INPUT=pinned, BASE_SHA="")
         env.pop("RELEASE_BOUNDARY", None)
         env.pop("RELEASE_TARGET", None)
         done = subprocess.run(["bash", str(script)], cwd=r, capture_output=True, text=True,
@@ -1935,8 +1945,8 @@ def dispatch_block_cases(tmp):
     git(r, "checkout", "-q", "--detach", base)
     env = environment(r)
     env.update(GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_REF_NAME=branch,
-               RELEASE_BOUNDARY_INPUT=base, RELEASE_TARGET_INPUT=target, BASE_SHA="",
-               GIT_DIR=str(other / ".git"))
+               GITHUB_REF_TYPE="branch", RELEASE_BOUNDARY_INPUT=base,
+               RELEASE_TARGET_INPUT=target, BASE_SHA="", GIT_DIR=str(other / ".git"))
     plain = subprocess.run(["git", "rev-parse", "HEAD"], cwd=r, capture_output=True, text=True,
                            env=env, timeout=60).stdout.strip()
     expect("plain git rev-parse follows the inherited GIT_DIR to the target, so the case can fail",
@@ -2448,9 +2458,11 @@ def local_state_cases(tmp):
 
 
 def copy_scope_cases(tmp):
-    """ONLY WHAT A CHECK READS IS COPIED (release_records' docstring): a corrupt object no check
-    reads changes no result. A missing object is left out of every copy, so only a corrupt one,
-    which stops a pack that includes it, shows an over-broad copy."""
+    """ONLY WHAT A CHECK READS IS COPIED (release_records' docstring): a corrupt blob or tree no
+    check reads changes no result, and neither does a missing tree no check reads. A corrupt
+    object stops a pack that includes it, and a missing tree stops a history walk that reads
+    trees, so each shows an over-broad copy. A blob or tree a check does read still fails that
+    check with exit 2, and so does a corrupt commit on the pinned history."""
     # The later strict baseline with a corrupt, obsolete rewrite-parent ledger: both release
     # modes still pass, and both columns are unchanged.
     r, s, rec = strict_sequence(tmp, "scope")
@@ -2505,6 +2517,74 @@ def copy_scope_cases(tmp):
     git(r, "tag", "-d", "v1.0.14")
     expect("without the tag, the build passes with the unrelated corrupt blob",
            migrated(r, s[14], "v1.0.14", tmp / "scope-tag-o2", rec, "--build"), 0, OK)
+
+    # A pre-boundary root tree no check reads (#9's, in no later commit), corrupt and then
+    # missing: both modes, both columns and --verify-landing are unchanged, and an occupied
+    # candidate tag still exits 1 at Candidate tag.
+    for how, spoil in (("corrupt", corrupt_object), ("missing", drop_object)):
+        r, s, rec = strict_sequence(tmp, f"scope-root-{how}")
+        plain_a = column_a(r, s[13], s[13], s[14], s[14])
+        plain_b = column_b(r, rec[1], s[13], s[13], s[14], s[14])
+        clean = tmp / f"scope-root-{how}-clean"
+        expect(f"a clean build for the {how} root tree case passes",
+               migrated(r, s[14], "v1.0.14", clean, rec, "--build"), 0, OK)
+        root9 = git(r, "rev-parse", f"{s[9]}^{{tree}}")
+        later = {git(r, "rev-parse", f"{s[n]}^{{tree}}") for n in (10, 11, 12, 13, 14)}
+        spoil(r, root9)
+        walked = subprocess.run(["git", "pack-objects", "--revs", "--filter=tree:0", "--stdout",
+                                 "-q"], cwd=r, input=f"{s[14]}\n".encode("ascii"),
+                                capture_output=True, env=environment(r), timeout=60)
+        expect(f"the {how} #9 root tree is in no later commit and stops a commit-only pack that "
+               "walks trees, so the case can fail",
+               (0 if root9 not in later and walked.returncode else 1,
+                f"{root9} {sorted(later)} {walked.returncode}"), 0)
+        out = tmp / f"scope-root-{how}-o"
+        built, full = both(r, s[14], "v1.0.14", out, rec)
+        expect(f"a {how} pre-boundary root tree no check reads: the build passes", built, 0,
+               "1 ledger pull", absent=("Source and target",))
+        expect(f"and full verification passes with the {how} root tree, the suite included",
+               full or (None, "full verification did not run, since the build failed"), 0, OK)
+        again_a = column_a(r, s[13], s[13], s[14], s[14])
+        expect(f"column (a) is byte-identical with the {how} pre-boundary root tree",
+               (0 if plain_a[0] == 0 and again_a[:2] == plain_a[:2] else 1,
+                repr((plain_a, again_a))), 0)
+        again_b = column_b(r, rec[1], s[13], s[13], s[14], s[14])
+        expect(f"column (b) is identical with the {how} pre-boundary root tree",
+               (0 if plain_b[0] == 0 and again_b == plain_b else 1, repr((plain_b, again_b))), 0)
+        expect(f"--verify-landing passes with the {how} pre-boundary root tree",
+               run_gate(r, "--verify-landing", "--actual", s[14], "--reviewed", s[14]), 0, OK)
+        git(r, "tag", "v1.0.14", s[14])
+        out = tmp / f"scope-root-{how}-tag"
+        built, full = both(r, s[14], "v1.0.14", out, rec, artifacts=clean)
+        expect(f"a {how} pre-boundary root tree: an occupied candidate tag still exits 1 at "
+               "Candidate tag in build", built, 1, "Candidate tag",
+               absent=("Source and target",))
+        expect("and in full verification of the matching artifacts", full, 1, "Candidate tag",
+               absent=("Source and target", "Release directory"))
+        git(r, "tag", "-d", "v1.0.14")
+
+    # A tree a check does read still fails that check with exit 2: the target's root tree and
+    # its plugin/ subtree, each corrupt alone.
+    for name, rev in (("root tree", "{}^{{tree}}"), ("plugin/ subtree", "{}:plugin")):
+        r, s, rec = strict_sequence(tmp, "scope-tree-" + name.split()[0].strip("/"))
+        corrupt_object(r, git(r, "rev-parse", rev.format(s[14])))
+        out = tmp / ("scope-tree-o-" + name.split()[0].strip("/"))
+        built = migrated(r, s[14], "v1.0.14", out, rec, "--build")
+        expect(f"a corrupt target {name}, which a check reads, exits 2 in build", built, 2)
+        expect(f"and the refused build with the corrupt target {name} leaves no output",
+               (1 if os.path.lexists(out) else 0, str(out)), 0)
+        expect(f"and full verification with the corrupt target {name} exits 2",
+               migrated(r, s[14], "v1.0.14", out, rec), 2, absent=("Release directory",))
+
+    # A corrupt commit on the pinned history fails the copy of the history: column (a) and the
+    # build exit 2.
+    r, s, rec = strict_sequence(tmp, "scope-commit")
+    corrupt_object(r, s[10])
+    expect("a corrupt commit on the pinned history: column (a) exits 2",
+           column_a(r, s[13], s[13], s[14], s[14])[::2], 2, "could not be copied")
+    expect("and the build exits 2 at Source and target",
+           migrated(r, s[14], "v1.0.14", tmp / "scope-commit-o", rec, "--build"), 2,
+           "Source and target")
 
     # A blob a check does read still fails that check: the corrupt target ledger exits 2 at
     # Ledger coverage, not earlier.

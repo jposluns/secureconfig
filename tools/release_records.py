@@ -41,24 +41,30 @@ no info/attributes, no hook, no commit-graph and only the configuration `git ini
 none of the caller's local state can apply to a read there.
 
 ONLY WHAT A CHECK READS IS COPIED: fetch() copies the commit objects of the pinned commits'
-histories and no tree or blob (pack-objects --revs --filter=tree:0), which is all a history,
-subject, date or parent read needs. A reader of a path at a commit (blob_entry(), tree_blobs(),
-and the ledger and workflow readers of the two checkers) first calls materialize(), which
-copies that commit's root tree and each tree on the path one object at a time, reading every
-tree in the fresh repository, and then the blob at the path, or the whole subtree for a folder.
-So an object no check reads, such as an obsolete ledger blob or an unrelated blob before the
-boundary, is never copied and cannot decide a result, even when it is corrupt. An object the
-caller lacks or cannot read is left out of the copy and is just as unreadable in the fresh
-repository, so it fails the check that reads it, as it fails in the caller; a missing or
-corrupt commit on a pinned history fails the copy of the history. fetch(..., whole=True), for
-the target-tree suite only, copies every object reachable from the pinned commits, since the
-suite's gates read history this module does not enumerate; when one pack of them fails, it
-copies every commit and tree and then each readable blob, so an unreadable blob is left out
-there too rather than stopping the suite before any gate reads it. The caller's repository is
-read only for its refs (the tag inventory, a tag's peel, `--main`, HEAD), for its shallow
-state, for the index and working tree of the release coverage run, and by the copies
-themselves. A failure to create the temporary directory, such as ENOSPC, is Unavailable at the
-check that needs it.
+histories and no tree or blob, which is all a history, subject, date or parent read needs. It
+walks the histories by reading each commit's raw object in the caller's repository with one
+`git cat-file --batch` through run_git()'s environment, checks that the bytes hash to the OID,
+takes the parents from the commit's own parent lines, and packs exactly those commits with
+`git pack-objects` without --revs, so no tree is read, not even a commit's root tree, and an
+annotated tag given as a pin is copied and peeled. A reader of a path at a commit
+(blob_entry(), tree_blobs(), and the ledger and workflow readers of the two checkers) first
+calls materialize(), which copies that commit's root tree and each tree on the path one object
+at a time, reading every tree in the fresh repository, and then the blob at the path, or the
+whole subtree for a folder. So an object no check reads, such as an obsolete ledger blob, an
+unrelated blob or a root tree before the boundary, is never copied and cannot decide a result,
+even when it is corrupt or missing. An object the caller lacks or cannot read is left out of
+the copy and is just as unreadable in the fresh repository, so it fails the check that reads
+it, as it fails in the caller; a missing or corrupt commit on a pinned history fails the copy
+of the history. fetch(..., whole=True), for the target-tree suite only, copies every object
+reachable from the pinned commits, since the suite's gates read history this module does not
+enumerate; when one pack of them fails, it
+copies every commit and tree and then each readable blob, and when that fails too, every
+commit and then each tree and blob the caller can supply, so an unreadable blob or tree is
+left out there too rather than stopping the suite before any gate reads it. The caller's
+repository is read only for its refs (the tag inventory, a tag's peel, `--main`, HEAD), for
+its shallow state, for the index and working tree of the release coverage run, and by the
+copies themselves. A failure to create the temporary directory, such as ENOSPC, is Unavailable
+at the check that needs it.
 
 The detached target-tree suite tools/check_release.py runs starts with git_environment() too,
 in a worktree of its own fresh repository, so every Git process it starts inherits the same
@@ -66,6 +72,7 @@ settings and reads no state of the caller's repository; tools/check_release.py b
 release zips from blobs read by OID with tree_blobs() as well.
 """
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -73,6 +80,7 @@ import shutil
 import stat
 import subprocess
 import tempfile
+import threading
 
 FULL_OID = re.compile(r"[0-9a-f]{40}", re.ASCII)
 FINAL_TAG = re.compile(r"v1\.0\.([0-9]+)", re.ASCII)
@@ -339,18 +347,32 @@ def git_environment():
     return env
 
 
-def run_git(root, args, timeout=600, *, input=None, stdin=None, stdout=None):
+def run_git(root, args, timeout=600, *, input=None, stdin=None, stdout=None, stream=None):
     """The hardened Git call every reader in these tools uses: the CompletedProcess of
     `git <GIT_OPTIONS> <args>` in root with git_environment(), stdout and stderr as bytes.
     input (bytes) or stdin (an open file) feeds standard input, and stdout (an open file), when
-    given, receives standard output instead of the result. The environment is
-    git_environment() with RUN_GIT_ENV. An OSError or TimeoutExpired propagates to the
-    caller."""
+    given, receives standard output instead of the result. With stream (an open file for
+    standard error) it returns the running process instead, with standard input and output as
+    pipes, for a `git cat-file --batch` the caller drives and then closes and waits for. The
+    environment is git_environment() with RUN_GIT_ENV. An OSError or TimeoutExpired propagates
+    to the caller; on a timeout the process is killed first."""
     env = git_environment()
     env.update(RUN_GIT_ENV)
-    return subprocess.run(["git", *GIT_OPTIONS, *args], cwd=root, input=input, stdin=stdin,
-                          stdout=subprocess.PIPE if stdout is None else stdout,
-                          stderr=subprocess.PIPE, timeout=timeout, env=env)
+    piped = stream is not None or input is not None
+    proc = subprocess.Popen(["git", *GIT_OPTIONS, *args], cwd=root,
+                            stdin=subprocess.PIPE if piped else stdin,
+                            stdout=subprocess.PIPE if stdout is None else stdout,
+                            stderr=subprocess.PIPE if stream is None else stream, env=env)
+    if stream is not None:
+        return proc
+    with proc:
+        try:
+            out, err = proc.communicate(input, timeout=timeout)
+        except BaseException:
+            proc.kill()
+            proc.wait()
+            raise
+    return subprocess.CompletedProcess(proc.args, proc.returncode, out, err)
 
 
 def git(root, *args, quiet=False):
@@ -376,6 +398,122 @@ def require_full_history(root):
     if git(root, "rev-parse", "--is-shallow-repository").strip() != b"false":
         raise Unavailable("the repository is a shallow clone, so full history is missing; this "
                           "needs a full checkout")
+
+
+class BatchReader:
+    """One `git cat-file --batch` in root, started by run_git() with stream, that read() drives
+    one object at a time. Its standard error goes to a private file in directory, which
+    explain() adds to a problem once the process has ended. Use it as a context manager; a
+    failure to start is Unavailable, and the process is killed after 600 seconds."""
+
+    def __init__(self, root, directory):
+        self.root = root
+        self.directory = directory
+        self.errors = self.err = self.proc = self.watchdog = None
+        self.detail = ""
+
+    def __enter__(self):
+        try:
+            fd, self.errors = tempfile.mkstemp(prefix="batch.", suffix=".err", dir=self.directory)
+            self.err = os.fdopen(fd, "w+b")
+            self.proc = run_git(self.root, ["cat-file", "--batch"], stream=self.err)
+        except (OSError, subprocess.SubprocessError) as exc:
+            self._remove()
+            raise Unavailable(f"git cat-file --batch could not run in {self.root}: "
+                              f"{exc}") from None
+        self.watchdog = threading.Timer(600, self.proc.kill)
+        self.watchdog.daemon = True
+        self.watchdog.start()
+        return self
+
+    def read(self, oid):
+        """(type, bytes) of the object oid, checked to hash to oid, or (None, the problem)."""
+        try:
+            self.proc.stdin.write(f"{oid}\n".encode("ascii"))
+            self.proc.stdin.flush()
+            fields = self.proc.stdout.readline().decode("ascii", "replace").split()
+            if fields == [oid, "missing"]:
+                return None, f"{oid} is missing"
+            if len(fields) != 3 or fields[0] != oid or not fields[2].isdigit():
+                return None, f"{oid} could not be read"
+            kind, size = fields[1], int(fields[2])
+            data = self.proc.stdout.read(size + 1)
+        except (OSError, ValueError) as exc:
+            return None, f"git cat-file --batch stopped at {oid}: {exc}"
+        if len(data) != size + 1 or data[-1:] != b"\n":
+            return None, f"the {kind} {oid} could not be read"
+        body = data[:-1]
+        if hashlib.sha1(b"%s %d\0" % (kind.encode("ascii"), size) + body).hexdigest() != oid:
+            return None, f"the {kind} {oid} is corrupt: its bytes do not hash to its OID"
+        return kind, body
+
+    def __exit__(self, *exc):
+        self.watchdog.cancel()
+        for pipe in (self.proc.stdin, self.proc.stdout):
+            try:
+                pipe.close()
+            except OSError:
+                pass
+        try:
+            self.proc.wait(timeout=60)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+            self.proc.wait()
+        try:
+            self.err.seek(0)
+            self.detail = self.err.read().decode("utf-8", "replace").strip()
+        except OSError:
+            self.detail = ""
+        self._remove()
+        return False
+
+    def _remove(self):
+        if self.err is not None:
+            self.err.close()
+        if self.errors is not None and os.path.lexists(self.errors):
+            os.unlink(self.errors)
+
+    def explain(self, problem):
+        return f"{problem}: {self.detail}" if self.detail else problem
+
+
+def _links(oid, kind, body, tag_ok):
+    """([parent OIDs], None) for a commit's raw bytes, taken from the parent lines right after
+    its tree line; ([the named object], None) for an annotated tag when tag_ok; otherwise
+    ([], the problem)."""
+    if kind != "commit" and not (kind == "tag" and tag_ok):
+        return [], f"{oid} is a {kind}, not a commit"
+    lines = body.split(b"\n")
+    first = b"object " if kind == "tag" else b"tree "
+    named = lines[0][len(first):].decode("ascii", "replace")
+    if not (lines[0].startswith(first) and FULL_OID.fullmatch(named)):
+        return [], f"the {kind} {oid} is corrupt: its first line is not {first.decode()}<oid>"
+    if kind == "tag":
+        return [named], None
+    parents = []
+    for line in lines[1:]:
+        if not line.startswith(b"parent "):
+            break
+        parent = line[7:].decode("ascii", "replace")
+        if not FULL_OID.fullmatch(parent):
+            return [], f"the commit {oid} is corrupt: a parent line is malformed"
+        parents.append(parent)
+    return parents, None
+
+
+def _tree_entries(body):
+    """[(mode bytes, OID)] of a tree object's raw bytes; ValueError when they are malformed."""
+    entries = []
+    i = 0
+    while i < len(body):
+        space = body.index(b" ", i)
+        nul = body.index(b"\0", space)
+        raw = body[nul + 1:nul + 21]
+        if len(raw) != 20:
+            raise ValueError("a tree entry is truncated")
+        entries.append((body[i:space], raw.hex()))
+        i = nul + 21
+    return entries
 
 
 class PinnedPath(str):
@@ -428,10 +566,10 @@ class FreshRepository:
 
     def fetch(self, caller, tips, whole=False):
         """The fresh repository's path, as a PinnedPath, after copying the commit objects of
-        the history of each tip that is a full OID of a commit the caller holds; with
-        whole=True, every object reachable from those tips. A tip that is not is skipped, so
-        the reader's own check names it as unreadable. Unavailable when the temporary
-        directory cannot be created or the copy fails."""
+        the history of each tip that is a full OID of a commit the caller holds, read without
+        their trees (_history()); with whole=True, every object reachable from those tips. A
+        tip that is not is skipped, so the reader's own check names it as unreadable.
+        Unavailable when the temporary directory cannot be created or the copy fails."""
         if not self.active:
             raise Unavailable("the fresh repository was used outside its context")
         if self.caller is not None and self.caller != caller:
@@ -441,23 +579,114 @@ class FreshRepository:
         wanted = [tip for tip in dict.fromkeys(tips)
                   if isinstance(tip, str) and FULL_OID.fullmatch(tip)
                   and git_ok(caller, "cat-file", "-e", f"{tip}^{{commit}}")]
-        if wanted:
+        if wanted and not whole:
+            commits, problem = self._history(wanted)
+            if not problem:
+                # Without --revs, pack-objects packs exactly the listed commit objects and
+                # walks nothing, so no tree is read.
+                problem = self._transfer([], commits)
+            if problem:
+                raise Unavailable(f"the commits of the history of {', '.join(wanted)} could not "
+                                  f"be copied from {caller}: {problem}")
+        elif wanted:
             options = ["--revs", "--missing=allow-any"]
-            if not whole:
-                options.append("--filter=tree:0")
             problem = self._transfer(options, wanted)
-            if problem and whole:
+            if problem:
                 # A blob the caller cannot read stops one whole pack; copy every commit and
                 # tree, then each readable blob, so only the unreadable ones are left out.
                 problem = self._transfer([*options, "--filter=blob:none"], wanted)
                 if not problem:
                     self._complete(wanted)
+                else:
+                    # A tree the caller cannot read stops that pack too; copy every commit and
+                    # each tree and blob the caller can supply.
+                    problem = self._readable(wanted)
             if problem:
                 raise Unavailable(f"the objects of {', '.join(wanted)} could not be copied from "
                                   f"{caller}: {problem}")
         pinned = PinnedPath(self.path)
         pinned.fresh = self
         return pinned
+
+    def _history(self, tips):
+        """([OID of every commit in the history of tips, and of each annotated tag tip], None),
+        or ([], the problem): each object's raw bytes are read in the caller's repository with
+        one `git cat-file --batch` (BatchReader) and checked to hash to its OID, and a commit's
+        parents are taken from its own parent lines, so no tree, graft, replacement, shallow
+        file or commit-graph is read. A commit that is missing, is another type, does not hash
+        to its OID or has no tree line first is the problem. Unavailable when Git cannot
+        run."""
+        seen = set(tips)
+        todo = list(reversed(tips))
+        # A tip, or an object a tag tip names, may be an annotated tag, which is copied and
+        # peeled.
+        tags = set(tips)
+        found = []
+        problem = None
+        with BatchReader(self.caller, self.directory) as batch:
+            while todo:
+                oid = todo.pop()
+                kind, body = batch.read(oid)
+                if kind is None:
+                    problem = body
+                    break
+                named, problem = _links(oid, kind, body, oid in tags)
+                if problem is not None:
+                    break
+                found.append(oid)
+                if kind == "tag":
+                    tags.update(named)
+                for parent in named:
+                    if parent not in seen:
+                        seen.add(parent)
+                        todo.append(parent)
+        if problem is not None:
+            return [], batch.explain(problem)
+        return found, None
+
+    def _readable(self, tips):
+        """For the target-tree suite, when no pack of the whole history can be made: copy every
+        commit (_history()), then level by level every tree and blob they reach that the caller
+        can supply, each tree read in the fresh repository after its copy, so an unreadable
+        tree or blob is left out, with whatever only it reaches, rather than stopping the
+        suite. None, or the problem with the history."""
+        commits, problem = self._history(tips)
+        if problem is None:
+            problem = self._transfer([], commits)
+        if problem is not None:
+            return problem
+        self.copied.update(commits)
+        level = []
+        with BatchReader(self.path, self.directory) as batch:
+            for oid in commits:
+                kind, body = batch.read(oid)
+                if kind == "commit" and body[:5] == b"tree ":
+                    tree = body[5:45].decode("ascii", "replace")
+                    if FULL_OID.fullmatch(tree):
+                        level.append(tree)
+        level = list(dict.fromkeys(level))
+        seen = set(level)
+        blobs = []
+        while level:
+            self._copy(level)
+            later = []
+            with BatchReader(self.path, self.directory) as batch:
+                for tree in level:
+                    if tree not in self.copied:
+                        continue
+                    kind, body = batch.read(tree)
+                    try:
+                        entries = _tree_entries(body) if kind == "tree" else []
+                    except ValueError:
+                        continue
+                    for mode, oid in entries:
+                        if mode == b"160000" or oid in seen:
+                            continue
+                        seen.add(oid)
+                        (later if mode in (b"40000", b"040000") else blobs).append(oid)
+            level = later
+        self._copy(blobs)
+        return None
 
     def _transfer(self, options, names):
         """Copy with `git pack-objects --stdout -q <options>` fed names, then index-pack in the
