@@ -16,11 +16,20 @@ read by tools/release_records.py: one strict UTF-8 JSON object without a BOM, wi
 unknown or missing keys, no null, no nonstandard number, and PR numbers as JSON integer tokens
 fully matching [1-9][0-9]*. The legacy --first and --previous options are retired.
 
-GIT READS: every Git call, including the workflow, VERSION and plugin reads, the archive stream
-and the target worktree, goes through release_records.run_git(); THE GIT WRAPPER in that
-module's docstring lists its hardening: no replacement objects, no lazy fetch, no protocol and
-no repository hooks. A file the checks read at the target that is confirmably absent, or is not
-a regular file, is a finding (exit 1); a tree or blob that cannot be read exits 2.
+GIT READS: every Git call, including the workflow, VERSION and plugin reads, the archive files
+and the target worktree, goes through release_records.run_git() with its one hardened
+environment; THE GIT WRAPPER in that module's docstring lists it: no inherited GIT_ variable, no
+system or user configuration, no replacement objects, no lazy fetch, no protocol, no repository
+hooks or file system monitor. The zips are built from the target's blobs read by OID, not with
+`git archive`, so no attribute file or configuration changes an asset. The target-tree suite
+starts with that same environment. A shallow repository exits 2 in every mode
+that reads history, both comparison columns included. A file the checks read at the target that
+is confirmably absent, or is not a regular file, is a finding (exit 1); a tree or blob that
+cannot be read exits 2. A warning on the tag listing makes the inventory unreadable (exit 2 at
+Candidate tag).
+
+INSTALLATION: --build stages the release in a new directory beside --dir and publishes it with
+one rename that refuses any existing entry, so --dir is either absent or complete.
 
 ORDERED CHECKS: the checks run in this order, and the first that cannot be evaluated exits 2,
 or the first evaluated failure exits 1. Full verification is the invocation without --build.
@@ -116,13 +125,17 @@ Exit 0 is a pass, 1 a finding, and 2 a candidate that could not be checked.
 """
 import argparse
 import contextlib
+import ctypes
+import errno
 import hashlib
+import io
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 from pathlib import Path
 
@@ -214,11 +227,35 @@ def names(tag):
     return found
 
 
+def tree_stream(root, target):
+    """The tar stream of the target's `plugin/` that build_all() reads, made from
+    rr.tree_blobs(): each file's exact blob bytes, mode 0644 or 0755 from Git's mode, a
+    symbolic link as a link and a submodule as a directory, as `git archive` writes them. Unlike
+    `git archive` it reads no attribute (export-ignore, export-subst, eol, filter), so neither
+    $GIT_DIR/info/attributes nor any configuration can change an asset."""
+    stream = io.BytesIO()
+    with tarfile.open(fileobj=stream, mode="w", format=tarfile.PAX_FORMAT) as tar:
+        for path, mode, data in rr.tree_blobs(root, target, SOURCE):
+            entry = tarfile.TarInfo(path)
+            if mode in REGULAR_MODES:
+                entry.mode = 0o755 if mode == "100755" else 0o644
+                entry.size = len(data)
+                tar.addfile(entry, io.BytesIO(data))
+                continue
+            if mode == "120000":
+                entry.type, entry.linkname = tarfile.SYMTYPE, data.decode("utf-8", "replace")
+            elif mode == "160000":
+                entry.type, entry.mode = tarfile.DIRTYPE, 0o755
+            else:
+                raise ArchiveError(f"{path} at the target has the Git mode {mode}")
+            tar.addfile(entry)
+    return stream.getvalue()
+
+
 def archives(root, target, tag):
-    """[(name, bytes)] for each zip ARCHIVES lists, from the target's `plugin/`, read through
-    the hardened Git wrapper. ArchiveError when a zip cannot be built."""
-    stream = rr.git(root, "-c", "tar.umask=0002", "archive", "--format=tar", target, SOURCE)
-    return build_all(stream, tag[1:])
+    """[(name, bytes)] for each zip ARCHIVES lists, from the target's `plugin/` read blob by
+    blob through the hardened Git wrapper. ArchiveError when a zip cannot be built."""
+    return build_all(tree_stream(root, target), tag[1:])
 
 
 def sums(files):
@@ -606,7 +643,9 @@ EMPTY_NOTES = "No dated changelog lines qualify for this release.\n"
 def git_pr_sets(root, boundary, base, head, target):
     """Column (a)'s JSON string lines. rr.Unavailable for an unreadable object, a failed Git
     call, invalid pins or a committer date outside years 0001 to 9999; rr.Finding for a
-    malformed required subject. Nothing is printed until every row is read."""
+    malformed required subject. Nothing is printed until every row is read. A shallow
+    repository is refused, since the comparison needs a full checkout."""
+    rr.require_full_history(root)
     for what, oid in (("--boundary", boundary), ("--base", base), ("--head", head),
                       ("--target", target)):
         rr.require_commit(root, oid, what)
@@ -805,8 +844,7 @@ def examine(root, o, full):
         if problems:
             raise rr.Finding(problems[0])
     with at("Source and target"):
-        if rr.git(root, "rev-parse", "--is-shallow-repository").strip() == b"true":
-            raise rr.Unavailable("the repository is a shallow clone, so full history is missing")
+        rr.require_full_history(root)
         main_oid = rr.git(root, "rev-parse", "--verify", f"{o.main}^{{commit}}").decode().strip()
         rr.require_commit(root, o.target, "--target")
         chain = rr.first_parent_chain(root, main_oid)
@@ -1016,27 +1054,73 @@ def regenerate(root, o, own, version, last, boundary, numbers, notes_body, targe
             "boundary": boundary, "last": last}
 
 
+# renameat2()'s and renamex_np()'s flag that refuses an existing destination.
+RENAME_NOREPLACE = 1
+RENAME_EXCL = 4
+AT_FDCWD = -100
+
+
+def rename_noreplace(source, destination):
+    """Rename source to destination in one step, refusing any existing destination, an empty
+    directory included (plain rename(2) would replace one). FileExistsError when the destination
+    exists; NotImplementedError when this system offers no such rename."""
+    # The running process's own symbols, the C library's among them, without a library search.
+    libc = ctypes.CDLL(None, use_errno=True)
+    src, dst = os.fsencode(source), os.fsencode(destination)
+    if hasattr(libc, "renameat2"):
+        result = libc.renameat2(AT_FDCWD, src, AT_FDCWD, dst, ctypes.c_uint(RENAME_NOREPLACE))
+    elif hasattr(libc, "renamex_np"):
+        result = libc.renamex_np(src, dst, ctypes.c_uint(RENAME_EXCL))
+    else:
+        raise NotImplementedError("no rename that refuses an existing destination")
+    if result != 0:
+        code = ctypes.get_errno()
+        if code in (errno.ENOSYS, errno.EINVAL, errno.ENOTSUP):
+            raise NotImplementedError(os.strerror(code))
+        raise OSError(code, os.strerror(code), destination)
+
+
+def write_file(path, data):
+    """Write one staged file; the interruption cases replace this to stop an install midway."""
+    path.write_bytes(data)
+
+
 def install(directory, release):
-    """Stage the complete release and install it only at an absent destination."""
+    """Stage the complete release in a new temporary directory beside the destination, then
+    publish it with one rename of that whole directory, which refuses an existing destination
+    of any kind, so the destination is either absent or complete. On any failure or
+    interruption the staging directory is removed and the destination is left as it was."""
+    destination = Path(os.path.abspath(directory))
+    if os.path.lexists(destination):
+        raise rr.Unavailable(f"{directory} already exists; it is left as it is")
     try:
-        os.mkdir(directory)
-    except FileExistsError:
-        raise rr.Unavailable(f"{directory} already exists; it is left as it is") from None
+        staging = Path(tempfile.mkdtemp(prefix=f".{destination.name}.staging.",
+                                        dir=destination.parent))
     except OSError as exc:
-        raise rr.Unavailable(f"{directory} cannot be created: {exc.strerror}") from None
-    staging = Path(directory) / ".staging"
+        raise rr.Unavailable(f"{directory} cannot be staged beside it: {exc.strerror}") from None
     try:
-        (staging / "assets").mkdir(parents=True)
-        for name, data in release["files"]:
-            (staging / "assets" / name).write_bytes(data)
-        (staging / "body.md").write_bytes(release["body"])
-        os.rename(staging / "assets", Path(directory) / "assets")
-        os.rename(staging / "body.md", Path(directory) / "body.md")
-        os.rmdir(staging)
-    except OSError as exc:
-        shutil.rmtree(directory, ignore_errors=True)
-        raise rr.Unavailable(f"the release could not be written to {directory}: "
-                             f"{exc.strerror}") from None
+        try:
+            mask = os.umask(0)
+            os.umask(mask)
+            os.chmod(staging, 0o777 & ~mask)
+            (staging / "assets").mkdir()
+            for name, data in release["files"]:
+                write_file(staging / "assets" / name, data)
+            write_file(staging / "body.md", release["body"])
+            rename_noreplace(staging, destination)
+        except FileExistsError:
+            raise rr.Unavailable(f"{directory} already exists; it is left as it is") from None
+        except NotImplementedError as exc:
+            raise rr.Unavailable(f"{directory} cannot be installed without replacing an existing "
+                                 f"entry: {exc}") from None
+        except OSError as exc:
+            if exc.errno in (errno.ENOTEMPTY, errno.EEXIST, errno.ENOTDIR, errno.EISDIR):
+                raise rr.Unavailable(f"{directory} already exists; it is left as it is") from None
+            raise rr.Unavailable(f"the release could not be written to {directory}: "
+                                 f"{exc.strerror}") from None
+    finally:
+        if os.path.lexists(staging):
+            shutil.rmtree(staging, ignore_errors=True)
 
 
 def compare(directory, release):
@@ -1080,8 +1164,12 @@ SUITE_FAILED = "One or more gates failed."
 
 def suite(root, target, boundary, timeout=7200):
     """(code, finding, python match, shellcheck) for the target-tree suite run in a detached
-    worktree with the boundary and target OIDs in its environment."""
-    env = dict(os.environ)
+    worktree with the boundary and target OIDs in its environment. The worktree is added and
+    removed through the hardened wrapper, and the suite starts with rr.git_environment(), the
+    wrapper's own environment, so no inherited GIT_ variable, system or user configuration,
+    replacement object, lazy fetch, transport, repository hook or file system monitor reaches
+    its Git processes."""
+    env = rr.git_environment()
     env.update(RELEASE_BOUNDARY=boundary, RELEASE_TARGET=target)
     with tempfile.TemporaryDirectory(prefix="release-check.") as directory:
         tree = Path(directory) / "tree"

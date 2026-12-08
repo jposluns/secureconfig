@@ -24,14 +24,14 @@ its root, no entry with a `.claude-plugin` path component, and at most CHAT_MAX_
 files. The zip holds no directory entries, so its entries are its files. Both names are matched
 in any letter case, which is stricter than the upload test showed.
 
-The input is the tar stream that `git archive --format=tar <target> plugin` writes, never a
-working tree; tools/check_release.py passes it in. Each zip holds file entries only, with no
-directory entries, sorted by their path in the zip (Python's string order). It dates each entry
-1980-01-01 00:00:00, sets its create_system to 3 (Unix), and gives it the mode 0644, or 0755
-when the tar entry has an execute bit (git records a file as 100644 or 100755, so that bit is
-the git mode's). tools/check_release.py runs that `git archive` with `-c tar.umask=0002`, so a
-tar.umask in the publisher's git config cannot clear the bit. Each entry is compressed with
-ZIP_DEFLATED at level 9 and has no extra fields, and the zip has no archive comment.
+The input is a tar stream of the target's `plugin/` tree, never a working tree:
+tools/check_release.py's tree_stream() writes it from each blob read by OID, with mode 0755 for
+a git 100755 file and 0644 for a 100644 one, so no attribute file, tar.umask or other
+configuration changes it. Each zip holds file entries only, with no directory entries, sorted
+by their path in the zip (Python's string order). It dates each entry 1980-01-01 00:00:00, sets
+its create_system to 3 (Unix), and gives it the mode 0644, or 0755 when the tar entry has an
+execute bit (so that bit is the git mode's). Each entry is compressed with ZIP_DEFLATED at level
+9 and has no extra fields, and the zip has no archive comment.
 
 A build refuses (ArchiveError) a tar stream it cannot read; a symbolic link, a hard link or any
 other entry that is neither a regular file nor a directory; a path that is absolute or holds an
@@ -48,7 +48,7 @@ import tarfile
 import zipfile
 from dataclasses import dataclass
 
-# The path tools/check_release.py gives `git archive`; every kind's prefix lies under it.
+# The tree path tools/check_release.py reads the zips from; every kind's prefix lies under it.
 SOURCE = "plugin"
 VERSION_SHAPE = re.compile(r"1\.0\.[1-9][0-9]*")
 LATEST_SUFFIX = "-latest.zip"

@@ -9,12 +9,28 @@ that could not be evaluated (exit 2). The cutover helper exits 2 for both. Stand
 only, deterministic and offline.
 
 THE GIT WRAPPER: run_git() is the one way tools/check_release.py, tools/check_changelog_prs.py
-and this module start Git. It passes GIT_NO_REPLACE_OBJECTS=1 and --no-replace-objects, so a
-refs/replace/ ref cannot stand in for a pinned object; GIT_NO_LAZY_FETCH=1 and
-protocol.allow=never, so a missing object is an error and never a fetch; core.hooksPath set to
-/dev/null, so a worktree checkout runs no repository hook; no system configuration; no terminal
-prompt; the C locale, UTC and UTF-8 log output. It drops GIT_ALLOW_PROTOCOL, which would
-otherwise override protocol.allow.
+and this module start Git, and git_environment() is the one environment every such call gets.
+That environment drops every inherited GIT_ variable, so GIT_DIR, GIT_WORK_TREE,
+GIT_INDEX_FILE, GIT_OBJECT_DIRECTORY, GIT_ALTERNATE_OBJECT_DIRECTORIES, GIT_CONFIG_PARAMETERS,
+GIT_ALLOW_PROTOCOL and the like cannot redirect or reconfigure a read. It then sets
+GIT_CONFIG_NOSYSTEM=1 and GIT_CONFIG_GLOBAL to the empty file os.devnull, so no system or user
+configuration is read; GIT_NO_REPLACE_OBJECTS=1 (and --no-replace-objects), so a refs/replace/
+ref cannot stand in for a pinned object; GIT_NO_LAZY_FETCH=1, so a missing object is an error
+and never a fetch; no terminal prompt; the C locale and UTC. GIT_CONFIG_COUNT carries
+GIT_CONFIG_SETTINGS at command scope, which outranks repository-local configuration:
+protocol.allow and every named per-protocol key (protocol.file.allow, protocol.ext.allow and the
+others in PROTOCOLS) set to never, so no transport opens even where the repository allows one;
+core.hooksPath set to /dev/null and core.fsmonitor off, so no repository hook or monitor runs;
+core.attributesFile set to /dev/null; and UTF-8 log output.
+
+Repository-local attributes ($GIT_DIR/info/attributes) cannot be switched off by
+configuration, so no release asset is made with `git archive`: tools/check_release.py reads
+each file of the target's tree by blob OID with tree_blobs(), which applies no attribute,
+filter or end-of-line conversion, so identical pins give identical bytes.
+
+The detached target-tree suite tools/check_release.py runs starts with git_environment() too,
+so every Git process it starts inherits the same settings, and its worktree is added and
+removed through run_git().
 """
 import datetime
 import json
@@ -35,12 +51,25 @@ LEDGER = "tools/changelog_prs.tsv"
 FIRST_SECOND = -62135596800
 END_SECOND = 253402300800
 GIT_ENV = {"GIT_NO_REPLACE_OBJECTS": "1", "GIT_NO_LAZY_FETCH": "1", "LC_ALL": "C", "TZ": "UTC",
-           "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0"}
-GIT_OPTIONS = ("-c", "i18n.logOutputEncoding=UTF-8", "-c", "log.showSignature=false",
-               "-c", "core.quotePath=false", "-c", "core.hooksPath=/dev/null",
-               "-c", "protocol.allow=never", "--no-replace-objects")
-# Variables run_git() removes: GIT_ALLOW_PROTOCOL takes precedence over protocol.allow.
-GIT_ENV_DROPPED = ("GIT_ALLOW_PROTOCOL",)
+           "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+           "GIT_TERMINAL_PROMPT": "0"}
+# Every transport Git names a protocol.<name>.allow key for; each is set to never as well as
+# protocol.allow, since a per-protocol key outranks protocol.allow.
+PROTOCOLS = ("file", "ext", "git", "http", "https", "ssh", "ftp", "ftps")
+GIT_CONFIG_SETTINGS = (
+    ("protocol.allow", "never"),
+    *((f"protocol.{name}.allow", "never") for name in PROTOCOLS),
+    ("core.hooksPath", "/dev/null"), ("core.fsmonitor", "false"),
+    ("core.attributesFile", "/dev/null"), ("i18n.logOutputEncoding", "UTF-8"),
+    ("log.showSignature", "false"), ("core.quotePath", "false"))
+GIT_OPTIONS = ("--no-replace-objects",)
+# Inherited variables whose names start with this are all removed, among them GIT_DIR,
+# GIT_WORK_TREE, GIT_INDEX_FILE, GIT_OBJECT_DIRECTORY, GIT_ALTERNATE_OBJECT_DIRECTORIES,
+# GIT_CONFIG_PARAMETERS, GIT_CONFIG_COUNT and GIT_ALLOW_PROTOCOL.
+GIT_ENV_DROPPED_PREFIX = "GIT_"
+GIT_ENV_DROPPED = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+                   "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GIT_CONFIG_PARAMETERS",
+                   "GIT_CONFIG_COUNT", "GIT_ALLOW_PROTOCOL", "GIT_ATTR_SOURCE", "GIT_NAMESPACE")
 
 
 class Finding(ValueError):
@@ -258,9 +287,16 @@ def location_findings(private_paths, worktree, outdir):
 # Git.
 
 def git_environment():
-    """The caller's environment with the wrapper's variables set and GIT_ENV_DROPPED removed."""
-    env = {key: value for key, value in os.environ.items() if key not in GIT_ENV_DROPPED}
+    """The one environment every Git call in these tools, and the target-tree suite, gets: the
+    caller's environment without any inherited GIT_ variable, with GIT_ENV set and
+    GIT_CONFIG_SETTINGS at command scope through GIT_CONFIG_COUNT."""
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(GIT_ENV_DROPPED_PREFIX)}
     env.update(GIT_ENV)
+    env["GIT_CONFIG_COUNT"] = str(len(GIT_CONFIG_SETTINGS))
+    for i, (key, value) in enumerate(GIT_CONFIG_SETTINGS):
+        env[f"GIT_CONFIG_KEY_{i}"] = key
+        env[f"GIT_CONFIG_VALUE_{i}"] = value
     return env
 
 
@@ -272,8 +308,10 @@ def run_git(root, args, timeout=600):
                           timeout=timeout, env=git_environment())
 
 
-def git(root, *args):
-    """Standard output bytes of a hardened Git call, or Unavailable."""
+def git(root, *args, quiet=False):
+    """Standard output bytes of a hardened Git call, or Unavailable. With quiet=True any output
+    on standard error, such as a warning that a broken ref was ignored, is Unavailable too, even
+    when Git exits 0."""
     try:
         done = run_git(root, args)
     except (OSError, subprocess.SubprocessError) as exc:
@@ -281,10 +319,46 @@ def git(root, *args):
     if done.returncode:
         detail = done.stderr.decode("utf-8", "replace").strip() or f"exit {done.returncode}"
         raise Unavailable(f"git {' '.join(args[:2])} failed: {detail}")
+    if quiet and done.stderr.strip():
+        detail = done.stderr.decode("utf-8", "replace").strip()
+        raise Unavailable(f"git {' '.join(args[:2])} warned, so its output is not trusted: "
+                          f"{detail}")
     return done.stdout
 
 
+def require_full_history(root):
+    """Unavailable unless root is a full checkout: not a shallow clone."""
+    if git(root, "rev-parse", "--is-shallow-repository").strip() != b"false":
+        raise Unavailable("the repository is a shallow clone, so full history is missing; this "
+                          "needs a full checkout")
+
+
+def tree_blobs(root, commit, folder):
+    """[(path, mode, bytes or None)] for every entry under folder in commit's tree, read with
+    ls-tree and then each blob by its OID, so no attribute, filter, end-of-line conversion or
+    configuration changes a byte. The mode is Git's: 100644 or 100755 for a regular file,
+    120000 for a symbolic link (its bytes are its target) and 160000 for a submodule (None)."""
+    out = git(root, "ls-tree", "-r", "-z", "--full-tree", commit, "--", folder)
+    found = []
+    for entry in out.split(b"\0"):
+        if not entry:
+            continue
+        meta, _, name = entry.partition(b"\t")
+        fields = meta.decode("ascii", "replace").split(" ")
+        if len(fields) != 3 or not name:
+            raise Unavailable(f"{folder} at {commit}: unexpected tree entry {entry!r}")
+        mode, kind, oid = fields
+        try:
+            path = name.decode("utf-8")
+        except UnicodeDecodeError:
+            raise Unavailable(f"{folder} at {commit}: the path {name!r} is not UTF-8") from None
+        data = git(root, "cat-file", "blob", oid) if kind == "blob" else None
+        found.append((path, mode, data))
+    return found
+
+
 def git_ok(root, *args):
+    """Whether a hardened Git call exits 0; Unavailable when it cannot start."""
     try:
         return run_git(root, args).returncode == 0
     except (OSError, subprocess.SubprocessError) as exc:

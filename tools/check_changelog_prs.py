@@ -721,8 +721,10 @@ def ledger_blob_at(root, commit):
 
 
 def local_final_tags(root):
-    """{tag: patch} for every local final tag, or release_records.Unavailable."""
-    out = rr.git(root, "for-each-ref", "--format=%(refname:strip=2)", "refs/tags/")
+    """{tag: patch} for every local final tag, or release_records.Unavailable. Any warning on
+    the listing, such as Git ignoring a broken tag ref, makes the inventory unreadable, since an
+    ignored ref may be a higher final tag."""
+    out = rr.git(root, "for-each-ref", "--format=%(refname:strip=2)", "refs/tags/", quiet=True)
     found = {}
     for name in out.decode("utf-8", "replace").splitlines():
         match = rr.FINAL_TAG.fullmatch(name)
@@ -737,6 +739,7 @@ def cutover_pr_sets(root, *, baseline_record, boundary, base, head, target, outd
     problems = rr.location_findings([("--baseline-record", baseline_record)], root, outdir)
     if problems:
         raise rr.Finding(problems[0])
+    rr.require_full_history(root)
     record = rr.load_record(baseline_record, "baseline", "--baseline-record")
     for what, oid in (("--boundary", boundary), ("--base", base), ("--head", head),
                       ("--target", target)):
@@ -789,9 +792,7 @@ def release_coverage(root, boundary, target):
     inputs cannot be evaluated."""
     for what, oid in (("boundary", boundary), ("target", target)):
         rr.require_commit(root, oid, what)
-    if rr.git(root, "rev-parse", "--is-shallow-repository").strip() == b"true":
-        raise rr.Unavailable("the repository is a shallow clone; release coverage needs full "
-                             "history")
+    rr.require_full_history(root)
     head = rr.git(root, "rev-parse", "--verify", "HEAD^{commit}").decode().strip()
     if head != target:
         raise rr.Unavailable(f"the checkout {head} is not the release target {target}")

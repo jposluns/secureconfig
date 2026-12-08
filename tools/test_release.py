@@ -6,7 +6,7 @@ Each release case builds a throwaway git repository with sequence(): a pre-seed 
 changelog rewrite (#12), and #13 as a squash landing whose committer offset crosses midnight
 UTC, each commit carrying VERSION, plugin/plugin.json, site/llms-full.txt, a strict CHANGELOG.md,
 a stub tools/run_all_checks.sh and .github/workflows/checks.yml. The checker runs as the shipped
-entry point under `python3 -I -B`, against real history, real `git archive` output and a real
+entry point under `python3 -I -B`, against real history, real blob reads and a real
 `git worktree`. The private records are written outside the repository.
 
 THE STUB SUITE: the release fixtures run a stub tools/run_all_checks.sh as the target-tree suite,
@@ -19,9 +19,15 @@ dispatch block of the shipped .github/workflows/checks.yml runs in a fixture too
 suite: a release-check/ branch with blank or partial inputs, a checkout other than the target,
 release inputs on another branch, a complete release pair and an ordinary manual run.
 
-both() builds and then runs full verification on the same directory. When the build fails it
-also asserts that the build left no output, and full verification then runs against that
-absent directory, so a shared refusal is reported by each mode on its own run.
+both() builds and then runs full verification on the built directory. When the build fails it
+asserts that the build left no output, and full verification does not run on that absent
+output: it runs on matching artifacts (a copy of a clean build of the same target and tag, or a
+complete stand-in directory for the tag), and refusing them at Release directory fails the
+case, so a shared refusal is reported by the shared check in each mode on its own run.
+
+THE CALLER'S GIT ENVIRONMENT (hardening_cases): repository-local attributes and configuration,
+inherited GIT_ variables, a per-protocol allow key, a shallow clone, a broken higher tag ref and
+an interrupted install, each against the shipped entry points.
 
 DEFERRED, with the reason for each (decisions.md call 3 tests a human or online step at the
 checker's boundary with recorded inputs):
@@ -37,10 +43,10 @@ checker's boundary with recorded inputs):
   the suite's sitemap gate, which needs the whole repository's site and is tested by
   tools/test_sitemap_lastmod.py; a release run reaches it only through the real target-tree
   suite, which these offline fixtures replace with the stub described above.
-- An unreadable tag inventory (the malformed rewrite_pr row and the missing baseline row)
-  cannot be produced by a permission change without also breaking the earlier ref reads at
-  Source and target, so local_final_tags is replaced in-process by one that raises Unavailable,
-  and the checker's main() runs on otherwise valid inputs.
+- An unreadable tag inventory combined with the malformed rewrite_pr row and the missing
+  baseline row: local_final_tags is replaced in-process by one that raises Unavailable, and the
+  checker's main() runs on otherwise valid inputs. The real Git case, a broken higher tag ref
+  that Git warns about and skips, is in hardening_cases for otherwise valid inputs.
 """
 import contextlib
 import datetime
@@ -48,6 +54,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -579,13 +586,41 @@ def migrated(root, target, tag, out, recs, *extra):
                     "--dir", str(out), *recs, *extra)
 
 
-def both(root, target, tag, out, recs):
-    """Build, then full verification on the same directory, each its own run. A failed build
-    must leave no output; one that leaves any is reported as exit 99."""
+def stand_in(directory, tag):
+    """A complete release directory for tag: body.md and every asset names() lists, with a
+    SHA256SUMS that verifies the others, so its presence, inventory and checksums cannot be
+    what refuses it."""
+    (directory / "assets").mkdir(parents=True)
+    (directory / "body.md").write_bytes(f"secureconfig {tag} stand-in body\n".encode())
+    files = [(name, f"stand-in {name}\n".encode()) for name in check_release.names(tag)[:-1]]
+    files.append((check_release.names(tag)[-1], check_release.sums(files)))
+    for name, data in files:
+        (directory / "assets" / name).write_bytes(data)
+    return directory
+
+
+def both(root, target, tag, out, recs, artifacts=None):
+    """Build, then full verification, each its own run. A failed build must leave no output;
+    one that leaves any is reported as exit 99. After a successful build full verification runs
+    on that build's directory. After a failed build it does not run on the failed build's
+    absent output: it runs on matching artifacts, a copy of artifacts (a complete release
+    directory for the same target and tag) or else stand_in()'s complete directory for the tag,
+    so a shared refusal is the shared check's and never an absent or partial directory's."""
     built = migrated(root, target, tag, out, recs, "--build")
-    if built[0] and os.path.lexists(out):
+    if not built[0]:
+        return built, migrated(root, target, tag, out, recs)
+    if os.path.lexists(out):
         built = (99, f"the failed build left {out}: {built[1]}")
-    return built, migrated(root, target, tag, out, recs)
+    matching = out.with_name(out.name + "-matching")
+    if artifacts is not None:
+        shutil.copytree(artifacts, matching)
+    else:
+        stand_in(matching, tag)
+    full = migrated(root, target, tag, matching, recs)
+    if "Release directory" in full[1]:
+        full = (98, f"full verification refused the matching artifacts at Release directory, "
+                    f"not at the shared check: {full[1]}")
+    return built, full
 
 
 def column_a(root, boundary, base, head, target, env=None):
@@ -727,7 +762,8 @@ def release_cases(tmp):
            (0, notes), 0, "## 2026-10-04\n\n- Updated `alpha.md` for Tool `1.2`.\n\n"
            "## 2026-10-03\n\n- Added `beta.md`.\n", absent=("2026-10-01",))
     # The zips: a second build gives byte-equal assets, and a publisher whose git config masks
-    # every mode bit in `git archive` changes no asset, since the check pins tar.umask.
+    # every mode bit in `git archive` changes no asset, since the zips are read blob by blob
+    # with no user configuration.
     again = tmp / "out-pre-again"
     migrated(repo, c[13], "v1.0.13", again, recs, "--build")
     if (out / "assets").is_dir() and (again / "assets").is_dir():
@@ -781,13 +817,22 @@ def release_cases(tmp):
            migrated(repo, c[13], "v1.0.13", tmp / "x5",
                     ["--baseline-record", str(fifo), *recs[2:]], "--build"),
            1, "Baseline", "not a regular file")
-    for token in ('"9"', "9.0", "9e0", "true"):
+    for index, token in enumerate(('"9"', "9.0", "9e0", "true")):
         bad = records(tmp, repo, c, baseline=Path(recs[1]).read_text().replace(
             '"covered_ledger_row": 9', f'"covered_ledger_row": {token}'), name="tok")
-        built, full = both(repo, c[13], "v1.0.13", tmp / "x6", bad)
+        x6 = tmp / f"x6-{index}"
+        # The matching artifacts are the clean build of the same target and tag, which full
+        # verification with the clean records accepts.
+        built, full = both(repo, c[13], "v1.0.13", x6, bad, artifacts=again)
         expect(f"a baseline PR token {token} exits 1 at Baseline in build", built, 1, "Baseline")
-        expect(f"a baseline PR token {token} exits 1 at Baseline in full verification", full, 1,
-               "Baseline")
+        expect(f"a baseline PR token {token} exits 1 at Baseline in full verification of the "
+               "matching artifacts", full, 1, "Baseline", absent=("Release directory",))
+        expect(f"a baseline PR token {token}: full verification did not run on the failed "
+               "build's absent output",
+               (0 if not os.path.lexists(x6) and (tmp / f"x6-{index}-matching").is_dir() else 1,
+                str(x6)), 0)
+    expect("the matching artifacts pass full verification with the clean records",
+           migrated(repo, c[13], "v1.0.13", tmp / "x6-0-matching", recs), 0, OK)
     bad = records(tmp, repo, c, cutover=f'{{"rewrite_pr": "12", "rewrite_commit": "{c[12]}"}}',
                   name="rp")
     expect("a malformed rewrite_pr token exits 1 at Cutover and mapping",
@@ -1946,22 +1991,41 @@ def wrapper_cases(tmp):
            (0 if [x[:8] for x in calls["check_release.py"]] == ['["bash",'] else 1, repr(calls)), 0)
     expect("release_records.py starts git once, in run_git with GIT_OPTIONS",
            (0 if calls["release_records.py"] == ['["git", *GIT_OPTIONS, '] else 1, repr(calls)), 0)
-    expect("the wrapper's options disable replacement objects, every protocol and hooks",
-           (0, " ".join(release_records.GIT_OPTIONS)), 0, "--no-replace-objects",
-           "protocol.allow=never", "core.hooksPath=/dev/null")
-    saved = os.environ.get("GIT_ALLOW_PROTOCOL")
-    os.environ["GIT_ALLOW_PROTOCOL"] = "file"
+    expect("the wrapper's options disable replacement objects",
+           (0, " ".join(release_records.GIT_OPTIONS)), 0, "--no-replace-objects")
+    planted = {name: "/planted" for name in release_records.GIT_ENV_DROPPED}
+    planted.update(GIT_CONFIG_KEY_0="protocol.file.allow", GIT_CONFIG_VALUE_0="always",
+                   GIT_CONFIG_COUNT="1", GIT_CONFIG_GLOBAL="/planted",
+                   GIT_NO_REPLACE_OBJECTS="0")
+    saved = {name: os.environ.get(name) for name in planted}
+    os.environ.update(planted)
     try:
         env = release_records.git_environment()
     finally:
-        if saved is None:
-            del os.environ["GIT_ALLOW_PROTOCOL"]
-        else:
-            os.environ["GIT_ALLOW_PROTOCOL"] = saved
-    expect("the wrapper's environment disables replacement objects and lazy fetching and drops "
-           "GIT_ALLOW_PROTOCOL",
-           (0 if (env.get("GIT_NO_REPLACE_OBJECTS"), env.get("GIT_NO_LAZY_FETCH"),
-                  "GIT_ALLOW_PROTOCOL" in env) == ("1", "1", False) else 1, repr(env)), 0)
+        for name, value in saved.items():
+            if value is None:
+                del os.environ[name]
+            else:
+                os.environ[name] = value
+    configured = {env[f"GIT_CONFIG_KEY_{i}"]: env[f"GIT_CONFIG_VALUE_{i}"]
+                  for i in range(int(env.get("GIT_CONFIG_COUNT", "0")))}
+    wanted = {"protocol.allow": "never", "protocol.file.allow": "never",
+              "protocol.ext.allow": "never", "protocol.git.allow": "never",
+              "protocol.http.allow": "never", "protocol.https.allow": "never",
+              "protocol.ssh.allow": "never", "core.hooksPath": "/dev/null",
+              "core.fsmonitor": "false", "core.attributesFile": "/dev/null"}
+    expect("the wrapper's environment sets every protocol key to never, and disables hooks, the "
+           "file system monitor and the user attributes file",
+           (0 if all(configured.get(k) == v for k, v in wanted.items()) else 1,
+            repr(configured)), 0)
+    inherited = sorted(k for k in planted if env.get(k) == planted[k])
+    expect("the wrapper's environment drops every inherited GIT_ variable and sets no system or "
+           "user configuration, no replacement objects and no lazy fetch",
+           (0 if not inherited and (env.get("GIT_CONFIG_NOSYSTEM"), env.get("GIT_CONFIG_GLOBAL"),
+                                    env.get("GIT_NO_REPLACE_OBJECTS"),
+                                    env.get("GIT_NO_LAZY_FETCH")) == ("1", os.devnull, "1", "1")
+            else 1, f"{inherited} {env!r}"), 0)
+    expect("the global configuration file is empty", (os.path.getsize(os.devnull), ""), 0)
     r, head = tiny_suite(tmp, "hooks", PASSING_SUITE)
     marker = tmp / "hook-ran"
     hook = r / ".git" / "hooks" / "post-checkout"
@@ -1986,6 +2050,203 @@ def wrapper_cases(tmp):
         got = (1, str(exc))
     expect("the wrapper refuses a transport protocol that plain git allows", got, 1,
            "not allowed")
+    # A repository-local per-protocol key outranks protocol.allow in plain Git.
+    git(r, "config", "protocol.allow", "never")
+    git(r, "config", "protocol.file.allow", "always")
+    git(r, "ls-remote", f"file://{other}")
+    try:
+        release_records.git(r, "ls-remote", f"file://{other}")
+        got = (0, "the wrapper read a remote")
+    except release_records.Unavailable as exc:
+        got = (1, str(exc))
+    expect("the wrapper refuses file transport that the repository's protocol.file.allow=always "
+           "enables", got, 1, "not allowed")
+
+
+def assets_of(directory):
+    """{name: bytes} of a release directory's assets, or {} when it has none."""
+    folder = directory / "assets"
+    return {p.name: p.read_bytes() for p in sorted(folder.iterdir())} if folder.is_dir() else {}
+
+
+# Inherited variables that would redirect or reconfigure an unhardened Git read.
+PLANTED_GIT = {"GIT_INDEX_FILE": "/nonexistent/index", "GIT_OBJECT_DIRECTORY": "/nonexistent",
+               "GIT_ALTERNATE_OBJECT_DIRECTORIES": "/nonexistent",
+               "GIT_CONFIG_PARAMETERS": "'core.attributesfile'='/nonexistent'",
+               "GIT_ALLOW_PROTOCOL": "file"}
+
+
+def hardening_cases(tmp):
+    """THE CALLER'S GIT ENVIRONMENT in the module docstring: the results do not depend on the
+    caller's Git environment or the repository's local attributes and configuration."""
+    r, s, rec = strict_sequence(tmp, "attrs")
+    clean = tmp / "attrs-clean"
+    expect("a clean build for the attribute cases passes",
+           migrated(r, s[14], "v1.0.14", clean, rec, "--build"), 0)
+    (r / ".git" / "info").mkdir(exist_ok=True)
+    (r / ".git" / "info" / "attributes").write_text(
+        f"{SKILL_DIR}references/guide.md export-ignore\nplugin/** export-subst text eol=crlf\n",
+        encoding="utf-8")
+    user_attributes = tmp / "attrs-user"
+    user_attributes.write_text("plugin/always-on.md export-ignore\n", encoding="utf-8")
+    git(r, "config", "core.attributesFile", str(user_attributes))
+    git(r, "config", "core.autocrlf", "true")
+    git(r, "config", "tar.umask", "0777")
+    listed = subprocess.run(["git", "archive", "--format=tar", s[14], "plugin"], cwd=r,
+                            capture_output=True, env=environment(r), timeout=60).stdout
+    with tarfile.open(fileobj=io.BytesIO(listed)) as tar:
+        names = tar.getnames()
+    expect("plain git archive honours the planted export-ignore attributes, so the case can fail",
+           (0 if SKILL_DIR + "references/guide.md" not in names
+            and "plugin/always-on.md" not in names else 1, repr(names)), 0)
+    planted = tmp / "attrs-planted"
+    expect("a build with planted repository-local attributes and configuration passes",
+           migrated(r, s[14], "v1.0.14", planted, rec, "--build"), 0)
+    expect("identical pins give byte-identical assets despite a local export-ignore attribute, "
+           "a user attributes file, core.autocrlf and tar.umask",
+           (0 if assets_of(clean) and assets_of(clean) == assets_of(planted) else 1,
+            f"{sorted(assets_of(clean))} {sorted(assets_of(planted))}"), 0)
+    env = environment(r)
+    env.update(PLANTED_GIT, GIT_DIR=str(tmp / "nonexistent.git"))
+    redirected = tmp / "attrs-env"
+    expect("a build with planted GIT_ variables passes",
+           run_gate(r, "--target", s[14], "--tag", "v1.0.14", "--gates-check-run", RUN, "--dir",
+                    str(redirected), *rec, "--build", env=env), 0)
+    expect("planted GIT_ variables change no asset",
+           (0 if assets_of(clean) == assets_of(redirected) else 1, ""), 0)
+
+    # Both comparison columns, the ledger helper included, under planted GIT_ variables.
+    r, s, rec = strict_sequence(tmp, "colenv")
+    plain_a = column_a(r, s[13], s[13], s[14], s[14])
+    planted_a = column_a(r, s[13], s[13], s[14], s[14], env=env)
+    expect("column (a) is byte-identical under planted GIT_ variables",
+           (0 if plain_a[0] == 0 and planted_a[:2] == plain_a[:2] else 1,
+            repr((plain_a, planted_a))), 0)
+    done = subprocess.run(
+        [sys.executable, "-I", "-B", str(GATE.parent / "check_changelog_prs.py"),
+         "--print-cutover-pr-sets", "--repo", str(r), "--baseline-record", rec[1],
+         "--boundary", s[13], "--base", s[13], "--head", s[14], "--target", s[14]],
+        cwd=r, capture_output=True, text=True, env=env, timeout=600)
+    expect("column (b) computes the same set under planted GIT_ variables",
+           (done.returncode, done.stdout + done.stderr), 0, "ledger-prs #14")
+
+    # Shallow checkouts: both columns refuse one, as the release modes do.
+    shallow = tmp / "colenv-shallow"
+    subprocess.run(["git", "clone", "-q", "--depth", "3", "--no-local", str(r), str(shallow)],
+                   check=True, capture_output=True, env=environment(r), timeout=120)
+    code, out, err = column_a(shallow, s[13], s[13], s[14], s[14])
+    expect("column (a) exits 2 with no column in a shallow clone holding the interval",
+           (code, err + out.decode()), 2, "shallow clone", absent=("#14",))
+    expect("column (b) exits 2 with no set in a shallow clone holding the interval",
+           column_b(shallow, rec[1], s[13], s[13], s[14], s[14]), 2, "shallow clone",
+           absent=("ledger-prs",))
+
+    # A broken higher tag ref: Git warns, skips it and exits 0.
+    r, s, rec = strict_sequence(tmp, "brokentag")
+    (r / ".git" / "refs" / "tags").mkdir(parents=True, exist_ok=True)
+    (r / ".git" / "refs" / "tags" / "v1.0.99").write_text("not an object id\n")
+    listing = subprocess.run(["git", "for-each-ref", "refs/tags/"], cwd=r, capture_output=True,
+                             text=True, env=environment(r), timeout=60)
+    expect("plain git lists the tags with exit 0 and a warning, so the case can fail",
+           (listing.returncode, listing.stderr), 0, "v1.0.99")
+    for mode in (["--build"], []):
+        expect(f"a broken higher tag ref exits 2 at Candidate tag ({mode or 'full'})",
+               migrated(r, s[14], "v1.0.14", tmp / "brokentag-o", rec, *mode), 2,
+               "Candidate tag", "v1.0.99")
+    expect("a broken higher tag ref leaves no build output",
+           (1 if os.path.lexists(tmp / "brokentag-o") else 0, ""), 0)
+    expect("column (b) exits 2 for a broken higher tag ref",
+           column_b(r, rec[1], s[13], s[13], s[14], s[14]), 2, "v1.0.99",
+           absent=("ledger-prs",))
+
+    # The target-tree suite starts with the hardened environment: a replacement object and an
+    # inherited GIT_DIR do not reach its Git reads.
+    replaced_suite = ('#!/usr/bin/env bash\n'
+                      'if [ "$(git cat-file blob HEAD:VERSION)" = real ] && '
+                      '[ -z "${GIT_DIR:-}" ] && [ -z "${GIT_INDEX_FILE:-}" ]; then\n'
+                      + SHELL_OK.format("0.11.0") + PASSING_LINES +
+                      'else\necho "  FAIL  the suite read a replaced or redirected object"\n'
+                      'echo\necho "One or more gates failed."\nexit 1\nfi\n')
+    r = tmp / "suite-env"
+    r.mkdir()
+    git(r, "init", "-q")
+    write(r, "tools/run_all_checks.sh", replaced_suite)
+    write(r, "VERSION", "real\n")
+    git(r, "add", "-A")
+    git(r, "commit", "-q", "-m", "Suite (#1)", when="2026-10-01T00:00:00Z")
+    head = git(r, "rev-parse", "HEAD")
+    git(r, "replace", blob(r, head, "VERSION"), hash_object(r, b"replaced\n"))
+    plain = git(r, "cat-file", "blob", f"{head}:VERSION")
+    expect("plain git follows the replacement, so the suite case can fail", (0, plain), 0,
+           "replaced")
+    saved = {name: os.environ.get(name) for name in (*PLANTED_GIT, "GIT_DIR")}
+    os.environ.update(PLANTED_GIT, GIT_DIR=str(r / ".git"))
+    try:
+        got = check_release.suite(r, head, head)
+    finally:
+        for name, value in saved.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+    expect("the target-tree suite reads the real object with no inherited GIT_ variable",
+           (got[0], str(got[1])), 0)
+
+    # Installation: staged beside the destination and published by one rename.
+    release = {"files": [("one", b"1\n"), ("two", b"2\n")], "body": b"body\n"}
+    kept = check_release.write_file
+    for name, stop, expected in (("an interruption", KeyboardInterrupt, KeyboardInterrupt),
+                                 ("a write failure", OSError(28, "No space left on device"),
+                                  release_records.Unavailable)):
+        dest = tmp / ("install-" + name.split()[-1])
+        calls = []
+
+        def failing(path, data, stop=stop, calls=calls):
+            calls.append(path)
+            if len(calls) == 2:
+                raise stop
+            kept(path, data)
+
+        check_release.write_file = failing
+        try:
+            check_release.install(dest, release)
+            got = (0, "installed")
+        except expected as exc:
+            got = (1, f"{type(exc).__name__} {exc}")
+        finally:
+            check_release.write_file = kept
+        leftovers = [p.name for p in tmp.iterdir() if p.name.startswith(f".{dest.name}.")]
+        expect(f"{name} during installation leaves no destination and no staging directory",
+               (got[0] if not os.path.lexists(dest) and not leftovers else 2,
+                f"{got[1]}; {leftovers}"), 1)
+    for name, occupy in (("an empty directory", lambda p: p.mkdir()),
+                         ("a symlink", lambda p: p.symlink_to(tmp / "nowhere"))):
+        dest = tmp / ("install-race-" + name.split()[-1])
+
+        def racing(path, data, dest=dest, occupy=occupy):
+            kept(path, data)
+            if path.name == "body.md":
+                occupy(dest)
+
+        check_release.write_file = racing
+        try:
+            check_release.install(dest, release)
+            got = (0, "installed over it")
+        except release_records.Unavailable as exc:
+            got = (2, str(exc))
+        finally:
+            check_release.write_file = kept
+        preserved = (dest.is_symlink() if name == "a symlink"
+                     else dest.is_dir() and not any(dest.iterdir()))
+        leftovers = [p.name for p in tmp.iterdir() if p.name.startswith(f".{dest.name}.")]
+        expect(f"{name} created at the destination during installation exits 2 and is preserved",
+               (got[0] if preserved and not leftovers else 3, f"{got[1]}; {leftovers}"), 2,
+               "already exists")
+    dest = tmp / "install-whole"
+    check_release.install(dest, release)
+    expect("a completed installation holds every asset and the body",
+           (0 if assets_of(dest) == dict(release["files"])
+            and (dest / "body.md").read_bytes() == b"body\n" else 1, str(assets_of(dest))), 0)
 
 
 def cases(tmp):
@@ -2005,6 +2266,7 @@ def cases(tmp):
     dispatch_block_cases(tmp)
     suite_section_cases(tmp)
     replace_cases(tmp)
+    hardening_cases(tmp)
 
 
 def main():

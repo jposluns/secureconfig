@@ -579,8 +579,11 @@ release has five assets: `site/llms-full.txt` as committed, the skill zip
 `secureconfig-1.0.<N>.zip` (the `plugin/skills/secureconfig/` folder, with `SKILL.md` at the
 zip's root), the plugin zip `secureconfig-plugin-1.0.<N>.zip` (the `plugin/` folder), the full
 release notes and `SHA256SUMS`, which lists the other four. `tools/_archives.py` builds both zips
-from `git archive` of the target, with sorted file entries, fixed dates and modes and no
-directory entries, so two builds give the same bytes. The skill zip is also what a claude.ai
+from the target's tree, which `tools/check_release.py` reads blob by blob through its hardened
+Git wrapper rather than with `git archive`, so no repository-local attribute (such as an
+`export-ignore` line in `.git/info/attributes`) and no Git configuration changes a byte. The zips
+have sorted file entries, fixed dates and modes and no directory entries, so identical pins give
+the same bytes. The skill zip is also what a claude.ai
 chat skill upload takes, so the build refuses it unless it holds exactly one `SKILL.md`, the one
 at its root, no `.claude-plugin/` entry and at most 200 files, the limits an upload test of
 2026-11-15 found. No asset has a `-latest` name: the latest
@@ -614,15 +617,20 @@ only after full verification and publication. Refresh verification whenever a pi
 inventory changes.
 
 For the first ledger-based release, compare the baseline record's Git blob at the changelog
-rewrite's landing with its blob at the pinned release target, and materialize the checked blob
-outside the checkout and release output for both modes. If either blob is missing or unreadable
-or the two differ, hold publication for reviewed recovery: restore the approved blob through a
-reviewed, ledger-covered correction and verify the refreshed target.
+rewrite's landing with its blob at the pinned release target with
+`python3 -I -B tools/check_release.py --compare-baseline-blob --rewrite <rewrite landing OID> --target <target OID>`,
+and materialize the checked blob outside the checkout and release output for both modes. Exit 1
+(either blob is missing or the two differ) or exit 2 (either cannot be read) holds publication
+for reviewed recovery: restore the approved blob through a reviewed, ledger-covered correction
+and verify the refreshed target.
 
-Before publishing, verify the actual cutover landing: its first parent, approved tree,
-recognized pull request, UTC committer date, exact subject bytes, commit encoding header, ledger
-transition and strict changelog change, against the reviewed landing. A failed admission or an
-unresolved strict failure holds publication on its own, and core recovery applies.
+At cutover landing, before publishing, verify the actual cutover landing against the reviewed
+landing with
+`python3 -I -B tools/check_release.py --verify-landing --actual <actual landing OID> --reviewed <reviewed landing OID>`.
+It compares the first parent, approved tree, recognized pull request, UTC committer date, exact
+subject bytes, commit encoding header, ledger transition and changelog blob. Its exit 1 (a
+difference) or exit 2 (an input it cannot read) holds publication, and core recovery applies. A
+failed admission or an unresolved strict failure holds publication on its own too.
 
 ### The one-time cutover comparison
 
@@ -640,8 +648,9 @@ column runs the legacy checker or a legacy scan, and the legacy checker is retir
    `python3 -I -B tools/check_changelog_prs.py --print-cutover-pr-sets --repo <checkout> --baseline-record <file> --boundary <oid> --base <oid> --head <oid> --target <oid>`,
    with `--dir <dir>` when a release directory is in use. Materialize the exact ready head
    blob of the baseline record outside the checkout and the release output first.
-4. A failed column exits 1 or 2, prints no column, and leaves the comparison pending. Keep
-   intermediate output temporary.
+4. A failed column exits 1 or 2, prints no column, and leaves the comparison pending. Each
+   column exits 2 in a shallow clone, which is not a full checkout. Keep intermediate output
+   temporary.
 5. Post only the two complete columns and the owner's finding in the cutover pull request. The
    finding states that the columns match, or what differs and why, and accounts for every
    `UNMAPPED` entry even when the numbered sets agree. Refresh both columns and the finding if
@@ -689,13 +698,16 @@ column runs the legacy checker or a legacy scan, and the legacy checker is retir
    Confirm online that the run's event is `workflow_dispatch` and that its branch is
    `release-check/v1.0.<N>`. Confirm that its input pair is exactly `<boundary>` and `<sha>`.
    The log of its `Run the gate suite` step shows `RELEASE_BOUNDARY_INPUT` and
-   `RELEASE_TARGET_INPUT`, and the suite's `release coverage:` line names both commits. Confirm
+   `RELEASE_TARGET_INPUT` in full, and the suite's `release coverage:` line names both commits
+   by their first 12 hexadecimal digits. Confirm
    that its `gates` check run concluded `success` on exactly the
    target commit, its head commit being `<sha>`, for example on the run's page in the Actions
    tab and with
    `gh api 'repos/jposluns/secureconfig/commits/<sha>/check-runs?check_name=gates'`. Note
-   that check run's id; another `gates` run on the same commit, such as a scheduled one, does not
-   count. Then delete the branch with `git push origin --delete release-check/v1.0.<N>`. If the
+   the workflow run's id, the number after `/actions/runs/` in the run's URL, which is what
+   `--gates-check-run` takes; a check run's id is a different number. Another run on the same
+   commit, such as a scheduled one, does not count. Then delete the branch with
+   `git push origin --delete release-check/v1.0.<N>`. If the
    run failed, never completed, had another event, branch or input pair, or ran on any other
    commit, the release stops; delete the branch in that case too. Every release dispatches this way, so a
    release must target a commit at or after the merge of #1194, the first merge on `main` whose
@@ -712,8 +724,10 @@ column runs the legacy checker or a legacy scan, and the legacy checker is retir
 4. Build the release twice, into two new directories outside the repository, and compare
    them with `diff -r`; any difference stops the release. Each build is
    `python3 -I -B tools/check_release.py --target <sha> --tag v1.0.<N> --gates-check-run <id> --dir <dir> --baseline-record <file> --cutover-record <file> --build`,
-   adding `--cutover-mapping <file>` only for a boundary before the cutover. A build that
-   fails leaves no apparently complete output, and an existing destination is never replaced.
+   adding `--cutover-mapping <file>` only for a boundary before the cutover. A build stages
+   its output in a new directory beside `<dir>` and publishes it with one rename that refuses
+   any existing entry, so a build that fails or is interrupted leaves no `<dir>`, and an existing
+   destination is never replaced.
 5. Check the release with the same command without `--build`, on one of the two directories.
    This full verification also checks squash form, the release directory and the target-tree
    suite. The docstring of `tools/check_release.py` lists what it refuses. It runs
@@ -729,8 +743,11 @@ column runs the legacy checker or a legacy scan, and the legacy checker is retir
    `NODE_PATH` set to the `node_modules` folder holding playwright and `PLAYWRIGHT_BROWSERS_PATH`
    to the folder holding its Chromium. The pass line names the shellcheck version
    the suite reported, says so when that Python line was printed, and always says the online
-   `gates` result is recorded, not verified. The check gives the suite the caller's environment,
-   so the suite is serial unless the caller sets `SECURECONFIG_SUITE_JOBS` above 1.
+   `gates` result is recorded, not verified. The check gives the suite the caller's environment
+   without any `GIT_` variable, and with Git's system and user configuration, replacement
+   objects, lazy fetching, every transport protocol, repository hooks and the file system
+   monitor switched off, so the suite is serial unless the caller sets
+   `SECURECONFIG_SUITE_JOBS` above 1.
 6. Create the release as a draft once the offline release check and the online `gates` check
    pass. Under the maintainer's standing grant of 2026-11-01 the orchestrator creates it with
    `gh release create v1.0.<N> --draft --target <sha> --title "secureconfig v1.0.<N>" --notes-file <dir>/body.md <dir>/assets/*`.
