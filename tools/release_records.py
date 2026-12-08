@@ -25,23 +25,40 @@ core.attributesFile set to /dev/null; and UTF-8 log output.
 
 GIT_GRAFT_FILE is set to the empty file os.devnull, so a caller-side read never follows
 $GIT_DIR/info/grafts, and core.commitGraph is off, so no commit-graph file supplies parents.
+run_git() also sets GIT_ALLOW_PROTOCOL to the empty list, which outranks every protocol key of
+any scope, so a repository-local protocol.<name>.allow cannot enable a remote helper that
+PROTOCOLS does not name either.
 
 THE FRESH REPOSITORY: environment and configuration cannot switch off every piece of
 repository-local state ($GIT_DIR/info/attributes, local filter and end-of-line configuration,
 a commit-graph file, a grafts file in an older Git), so no release, ledger or cutover read and
 no archive runs in the caller's repository. FreshRepository creates a bare repository with
-`git init --template=` in a private temporary directory made for the run, and fetch() copies
-into it only the objects reachable from the pinned commits: `git pack-objects --revs` in the
-caller's repository and `git index-pack --stdin` in the fresh one, both through run_git(), so
-no transport protocol is opened (every protocol key stays never) and index-pack recomputes
+`git init --template=` in a private temporary directory made for the run. Every copy into it
+is `git pack-objects` in the caller's repository and `git index-pack --stdin` in the fresh
+one, both through run_git(), so no transport protocol is opened and index-pack recomputes
 every object id from the bytes it receives. The fresh repository has no ref, no info/grafts,
 no info/attributes, no hook, no commit-graph and only the configuration `git init` writes, so
-none of the caller's local state can apply to a read there. An object the caller lacks is
-left out (pack-objects --missing=allow-any) and is just as unreadable in the fresh repository,
-so a missing blob fails the same check it fails in the caller; a missing commit on a pinned
-history fails the copy. The caller's repository is read only for its refs (the tag inventory,
-a tag's peel, `--main`, HEAD), for its shallow state, and for the index and working tree of
-the release coverage run, and the copy itself.
+none of the caller's local state can apply to a read there.
+
+ONLY WHAT A CHECK READS IS COPIED: fetch() copies the commit objects of the pinned commits'
+histories and no tree or blob (pack-objects --revs --filter=tree:0), which is all a history,
+subject, date or parent read needs. A reader of a path at a commit (blob_entry(), tree_blobs(),
+and the ledger and workflow readers of the two checkers) first calls materialize(), which
+copies that commit's root tree and each tree on the path one object at a time, reading every
+tree in the fresh repository, and then the blob at the path, or the whole subtree for a folder.
+So an object no check reads, such as an obsolete ledger blob or an unrelated blob before the
+boundary, is never copied and cannot decide a result, even when it is corrupt. An object the
+caller lacks or cannot read is left out of the copy and is just as unreadable in the fresh
+repository, so it fails the check that reads it, as it fails in the caller; a missing or
+corrupt commit on a pinned history fails the copy of the history. fetch(..., whole=True), for
+the target-tree suite only, copies every object reachable from the pinned commits, since the
+suite's gates read history this module does not enumerate; when one pack of them fails, it
+copies every commit and tree and then each readable blob, so an unreadable blob is left out
+there too rather than stopping the suite before any gate reads it. The caller's repository is
+read only for its refs (the tag inventory, a tag's peel, `--main`, HEAD), for its shallow
+state, for the index and working tree of the release coverage run, and by the copies
+themselves. A failure to create the temporary directory, such as ENOSPC, is Unavailable at the
+check that needs it.
 
 The detached target-tree suite tools/check_release.py runs starts with git_environment() too,
 in a worktree of its own fresh repository, so every Git process it starts inherits the same
@@ -82,6 +99,9 @@ GIT_CONFIG_SETTINGS = (
     ("log.showSignature", "false"), ("core.quotePath", "false"),
     ("core.commitGraph", "false"), ("advice.graftFileDeprecated", "false"))
 GIT_OPTIONS = ("--no-replace-objects",)
+# Set on every run_git() call after git_environment(): an empty allow list refuses every
+# transport, a remote helper's included, whatever any configuration scope allows.
+RUN_GIT_ENV = {"GIT_ALLOW_PROTOCOL": ""}
 # Inherited variables whose names start with this are all removed, among them GIT_DIR,
 # GIT_WORK_TREE, GIT_INDEX_FILE, GIT_OBJECT_DIRECTORY, GIT_ALTERNATE_OBJECT_DIRECTORIES,
 # GIT_CONFIG_PARAMETERS, GIT_CONFIG_COUNT and GIT_ALLOW_PROTOCOL.
@@ -323,11 +343,14 @@ def run_git(root, args, timeout=600, *, input=None, stdin=None, stdout=None):
     """The hardened Git call every reader in these tools uses: the CompletedProcess of
     `git <GIT_OPTIONS> <args>` in root with git_environment(), stdout and stderr as bytes.
     input (bytes) or stdin (an open file) feeds standard input, and stdout (an open file), when
-    given, receives standard output instead of the result. An OSError or TimeoutExpired
-    propagates to the caller."""
+    given, receives standard output instead of the result. The environment is
+    git_environment() with RUN_GIT_ENV. An OSError or TimeoutExpired propagates to the
+    caller."""
+    env = git_environment()
+    env.update(RUN_GIT_ENV)
     return subprocess.run(["git", *GIT_OPTIONS, *args], cwd=root, input=input, stdin=stdin,
                           stdout=subprocess.PIPE if stdout is None else stdout,
-                          stderr=subprocess.PIPE, timeout=timeout, env=git_environment())
+                          stderr=subprocess.PIPE, timeout=timeout, env=env)
 
 
 def git(root, *args, quiet=False):
@@ -355,67 +378,212 @@ def require_full_history(root):
                           "needs a full checkout")
 
 
+class PinnedPath(str):
+    """The fresh repository's path as fetch() returns it: a plain path string that also
+    carries its FreshRepository, so materialize() can copy what a reader is about to read."""
+
+    fresh = None
+
+
 class FreshRepository:
     """THE FRESH REPOSITORY in the module docstring: a bare repository in a private temporary
     directory made for one run, holding only the objects copied from the caller's repository
-    for the pinned commits. Use it as a context manager; the directory, any worktree in it
-    included, is removed on exit."""
+    that the run's checks read. Use it as a context manager. The directory is created by the
+    first fetch(), so a failure to create it is Unavailable at the check that fetches; it is
+    removed on exit, any worktree in it included."""
 
     def __init__(self):
         self.directory = None
         self.path = None
+        self.caller = None
+        self.active = False
+        self.copied = set()
+        self.paths = set()
+        self.subtrees = set()
 
     def __enter__(self):
-        # mkdtemp makes the directory readable and writable by this account alone.
-        self.directory = tempfile.mkdtemp(prefix="release-git.")
+        self.active = True
         return self
 
     def __exit__(self, *exc):
         if self.directory is not None:
             shutil.rmtree(self.directory, ignore_errors=True)
-            self.directory = self.path = None
+        self.directory = self.path = self.caller = None
+        self.active = False
         return False
 
-    def fetch(self, caller, tips):
-        """The fresh repository's path, after copying every object reachable from each tip
-        that is a full OID of a commit the caller holds. A tip that is not is skipped, so the
-        reader's own check names it as unreadable. Unavailable when the copy fails."""
+    def _create(self):
         if self.directory is None:
-            raise Unavailable("the fresh repository was used outside its context")
+            try:
+                # mkdtemp makes the directory readable and writable by this account alone.
+                self.directory = tempfile.mkdtemp(prefix="release-git.")
+            except OSError as exc:
+                raise Unavailable(f"the temporary repository for the pinned objects cannot be "
+                                  f"created: {exc}") from None
         if self.path is None:
             path = os.path.join(self.directory, "pinned.git")
             git(self.directory, "init", "--quiet", "--bare", "--template=",
                 "--object-format=sha1", "--initial-branch=pinned", path)
             self.path = path
+
+    def fetch(self, caller, tips, whole=False):
+        """The fresh repository's path, as a PinnedPath, after copying the commit objects of
+        the history of each tip that is a full OID of a commit the caller holds; with
+        whole=True, every object reachable from those tips. A tip that is not is skipped, so
+        the reader's own check names it as unreadable. Unavailable when the temporary
+        directory cannot be created or the copy fails."""
+        if not self.active:
+            raise Unavailable("the fresh repository was used outside its context")
+        if self.caller is not None and self.caller != caller:
+            raise Unavailable("one fresh repository copies from one caller repository")
+        self._create()
+        self.caller = caller
         wanted = [tip for tip in dict.fromkeys(tips)
                   if isinstance(tip, str) and FULL_OID.fullmatch(tip)
                   and git_ok(caller, "cat-file", "-e", f"{tip}^{{commit}}")]
-        if not wanted:
-            return self.path
+        if wanted:
+            options = ["--revs", "--missing=allow-any"]
+            if not whole:
+                options.append("--filter=tree:0")
+            problem = self._transfer(options, wanted)
+            if problem and whole:
+                # A blob the caller cannot read stops one whole pack; copy every commit and
+                # tree, then each readable blob, so only the unreadable ones are left out.
+                problem = self._transfer([*options, "--filter=blob:none"], wanted)
+                if not problem:
+                    self._complete(wanted)
+            if problem:
+                raise Unavailable(f"the objects of {', '.join(wanted)} could not be copied from "
+                                  f"{caller}: {problem}")
+        pinned = PinnedPath(self.path)
+        pinned.fresh = self
+        return pinned
+
+    def _transfer(self, options, names):
+        """Copy with `git pack-objects --stdout -q <options>` fed names, then index-pack in the
+        fresh repository: None on success, else the failing step's message. Unavailable when
+        either step cannot run or the pack cannot be written."""
         pack = os.path.join(self.directory, "copy.pack")
         try:
             with open(pack, "wb") as out:
-                done = run_git(caller, ["pack-objects", "--revs", "--stdout", "-q",
-                                        "--missing=allow-any"],
-                               input="".join(f"{tip}\n" for tip in wanted).encode("ascii"),
+                done = run_git(self.caller, ["pack-objects", "--stdout", "-q", *options],
+                               input="".join(f"{name}\n" for name in names).encode("ascii"),
                                stdout=out)
             if done.returncode:
                 detail = done.stderr.decode("utf-8", "replace").strip()
-                raise Unavailable(f"the objects of {', '.join(wanted)} could not be copied from "
-                                  f"{caller}: {detail or f'exit {done.returncode}'}")
+                return detail or f"pack-objects exit {done.returncode}"
             with open(pack, "rb") as source:
                 done = run_git(self.path, ["index-pack", "--stdin"], stdin=source)
             if done.returncode:
                 detail = done.stderr.decode("utf-8", "replace").strip()
-                raise Unavailable(f"the objects copied from {caller} could not be indexed: "
-                                  f"{detail or f'exit {done.returncode}'}")
+                return f"the copy could not be indexed: {detail or f'exit {done.returncode}'}"
+            return None
         except (OSError, subprocess.SubprocessError) as exc:
-            raise Unavailable(f"the pinned objects could not be copied from {caller}: "
-                              f"{exc}") from None
+            raise Unavailable(f"objects could not be copied from {self.caller}: {exc}") from None
         finally:
             if os.path.lexists(pack):
                 os.unlink(pack)
-        return self.path
+
+    def _copy(self, oids):
+        """Copy each object not copied yet, leaving out each object the caller lacks or cannot
+        read, so the reader's own check finds it unreadable."""
+        self._split([oid for oid in dict.fromkeys(oids) if oid not in self.copied])
+
+    def _split(self, todo):
+        """Copy todo in one pack, or when that fails, each half on its own, down to single
+        objects, so every object the caller can supply is copied."""
+        if not todo:
+            return
+        if self._transfer([], todo) is None:
+            self.copied.update(todo)
+        elif len(todo) > 1:
+            self._split(todo[:len(todo) // 2])
+            self._split(todo[len(todo) // 2:])
+
+    def _complete(self, names):
+        """Once the commits and trees reachable from names are in the fresh repository, copy
+        each blob they reach that is still missing there."""
+        out = git_ok_output(self.path, "rev-list", "--objects", "--missing=print", *names, "--")
+        if out is None:
+            return
+        self._copy([line[1:] for line in out.decode("ascii", "replace").splitlines()
+                    if line.startswith("?") and FULL_OID.fullmatch(line[1:])])
+
+    def _entry(self, tree, name):
+        """(type, oid) of the one entry name in tree, read in the fresh repository, or None."""
+        done = git_ok_output(self.path, "--literal-pathspecs", "ls-tree", "-z", "--full-tree",
+                             tree, "--", name)
+        if done is None:
+            return None
+        entries = [e for e in done.split(b"\0") if e]
+        if len(entries) != 1:
+            return None
+        meta, _, got = entries[0].partition(b"\t")
+        fields = meta.decode("ascii", "replace").split(" ")
+        if got != name.encode("utf-8") or len(fields) != 3 or not FULL_OID.fullmatch(fields[2]):
+            return None
+        return fields[1], fields[2]
+
+    def _subtree(self, tree):
+        """Copy every object under tree: in one pack, or when that fails, its trees and then
+        each readable blob, leaving out what the caller cannot supply."""
+        if tree in self.subtrees:
+            return
+        self.subtrees.add(tree)
+        if self._transfer(["--revs", "--missing=allow-any"], [tree]) is None:
+            self.copied.add(tree)
+        elif self._transfer(["--revs", "--missing=allow-any", "--filter=blob:none"],
+                            [tree]) is None:
+            self._complete([tree])
+
+    def copy_path(self, commit, path):
+        """Copy what reading path at commit needs: the commit's root tree, each tree on the
+        path, and the blob at the path or every object under a folder. Each tree is read in the
+        fresh repository after its copy. Whatever cannot be copied is left out, so the reader
+        reports it; nothing is copied for a commit outside the fresh repository."""
+        if self.path is None or (commit, path) in self.paths:
+            return
+        self.paths.add((commit, path))
+        if not isinstance(commit, str) or not FULL_OID.fullmatch(commit):
+            return
+        data = git_ok_output(self.path, "cat-file", "commit", commit)
+        if data is None or not data.startswith(b"tree "):
+            return
+        kind, oid = "tree", data[5:45].decode("ascii", "replace")
+        if not FULL_OID.fullmatch(oid):
+            return
+        parts = [part for part in path.split("/") if part]
+        for part in parts:
+            if kind != "tree":
+                return
+            self._copy([oid])
+            found = self._entry(oid, part)
+            if found is None:
+                return
+            kind, oid = found
+        if kind == "tree":
+            self._subtree(oid)
+        elif kind == "blob":
+            self._copy([oid])
+
+
+def materialize(root, commit, path):
+    """Before a reader reads path at commit in root: when root is a fresh repository's
+    PinnedPath, copy the objects that read needs (FreshRepository.copy_path); otherwise
+    nothing, since every object is already there."""
+    fresh = getattr(root, "fresh", None)
+    if fresh is not None:
+        fresh.copy_path(commit, path)
+
+
+def git_ok_output(root, *args):
+    """Standard output bytes of a hardened Git call that exits 0, or None when it exits
+    nonzero; Unavailable when it cannot start."""
+    try:
+        done = run_git(root, args)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise Unavailable(f"git {args[0]} could not run: {exc}") from None
+    return None if done.returncode else done.stdout
 
 
 def tree_blobs(root, commit, folder):
@@ -423,6 +591,7 @@ def tree_blobs(root, commit, folder):
     ls-tree and then each blob by its OID, so no attribute, filter, end-of-line conversion or
     configuration changes a byte. The mode is Git's: 100644 or 100755 for a regular file,
     120000 for a symbolic link (its bytes are its target) and 160000 for a submodule (None)."""
+    materialize(root, commit, folder)
     out = git(root, "ls-tree", "-r", "-z", "--full-tree", commit, "--", folder)
     found = []
     for entry in out.split(b"\0"):
@@ -459,7 +628,13 @@ def require_commit(root, oid, what):
 
 
 def tree_of(root, oid):
-    return git(root, "rev-parse", "--verify", f"{oid}^{{tree}}").decode("ascii").strip()
+    """The tree OID a commit records, read from its `tree` header, so the tree object itself
+    need not be present."""
+    data = git(root, "cat-file", "commit", oid)
+    tree = data[5:45].decode("ascii", "replace") if data.startswith(b"tree ") else ""
+    if not FULL_OID.fullmatch(tree) or data[45:46] != b"\n":
+        raise Unavailable(f"the tree of commit {oid} cannot be read from its header")
+    return tree
 
 
 def first_parent_chain(root, rev):
@@ -476,8 +651,11 @@ def interval(root, boundary, target):
 
 def commit_fields(root, oid):
     """(parent OIDs, committer epoch seconds, raw subject bytes) for one commit, read with NUL
-    field framing and UTF-8 output."""
-    out = git(root, "show", "-s", "--no-notes", "--format=%P%x00%ct%x00%s%x00", oid, "--")
+    field framing and UTF-8 output. `git log -1 --no-walk` reads the commit object alone,
+    while `git show` would also read its tree, which a fresh repository holds only for the
+    commits a check reads paths of."""
+    out = git(root, "log", "-1", "--no-walk", "--no-notes", "--format=%P%x00%ct%x00%s%x00",
+              oid, "--")
     parts = out.split(b"\0")
     if len(parts) != 4 or parts[3].strip(b"\n"):
         raise Unavailable(f"the fields of commit {oid} are not framed as expected")
@@ -490,8 +668,8 @@ def commit_fields(root, oid):
 
 
 def committer_seconds(root, oid):
-    """The committer epoch seconds of one commit, without reading its subject."""
-    out = git(root, "show", "-s", "--no-notes", "--format=%ct", oid, "--")
+    """The committer epoch seconds of one commit, without reading its subject or its tree."""
+    out = git(root, "log", "-1", "--no-walk", "--no-notes", "--format=%ct", oid, "--")
     try:
         return int(out.decode("ascii").strip())
     except (UnicodeDecodeError, ValueError):
@@ -541,6 +719,7 @@ def utc_date(seconds):
 
 def blob_entry(root, commit, path):
     """(mode, type, oid) of path in commit's tree; Absent when confirmably absent."""
+    materialize(root, commit, path)
     out = git(root, "ls-tree", "-z", "--full-tree", commit, "--", path)
     entries = [e for e in out.split(b"\0") if e]
     if not entries:

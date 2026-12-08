@@ -345,7 +345,9 @@ def resolve_commit(root, rev):
 
 
 def ledger_entry_at(root, commit):
-    """(mode, type, object id) of the ledger path in commit's tree, or LedgerPathAbsent."""
+    """(mode, type, object id) of the ledger path in commit's tree, or LedgerPathAbsent. In a
+    fresh repository this first copies the trees on the path and the ledger blob."""
+    rr.materialize(root, commit, LEDGER)
     code, out, err = git_bytes(root, "ls-tree", "-z", "--full-tree", commit, "--", LEDGER)
     if code != 0:
         raise LedgerUnreadable(f"{LEDGER} at {commit[:12]}: the tree cannot be read: {err}")

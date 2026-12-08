@@ -329,7 +329,10 @@ jobs:
                 echo "::error::release inputs are accepted only on a release-check/<tag> branch"
                 exit 1
               fi
-              if [ "$(git rev-parse HEAD)" != "$RELEASE_TARGET_INPUT" ]; then
+              # The checkout's own HEAD: an inherited GIT_DIR, GIT_WORK_TREE or GIT_COMMON_DIR
+              # could name another repository.
+              if [ "$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR git rev-parse HEAD)" \
+                   != "$RELEASE_TARGET_INPUT" ]; then
                 echo "::error::the checkout is not the release target $RELEASE_TARGET_INPUT"
                 exit 1
               fi

@@ -675,7 +675,9 @@ column runs the legacy checker or a legacy scan, and the legacy checker is retir
    `Merge pull request #N from ` for a merge commit or ends in `(#N)` for a squash commit, and
    `tools/check_release.py` takes either shape, so the merge commits from before the move to
    squash merges stay valid targets. The tag is `v` plus `git show <sha>:VERSION`. The target
-   is the merge of #1194 or a later one, as step 3 explains.
+   is the merge of #1194 or a later one, as step 3 explains. It must also be the changelog
+   rewrite's landing, the cutover record's `rewrite_commit`, or a later commit on the
+   first-parent chain of `main`, since the checker refuses a target before that landing.
    The release body lists exactly the interval's pull requests from the ledger. The notes
    copy only the dated `CHANGELOG.md` bullets that the interval adds or changes, keyed by date
    and guide path, byte for byte under their headings. They do not copy whole date sections.
@@ -735,10 +737,16 @@ column runs the legacy checker or a legacy scan, and the legacy checker is retir
    `tools/run_all_checks.sh` in a worktree of the target with the boundary and target OIDs, so
    the suite's changelog coverage section runs pinned interval coverage in place of its default
    run. Both release modes, both comparison columns and that suite read history in a fresh
-   temporary repository made for the run, into which only the pinned commits' objects are
-   copied, so nothing local to your clone (a `.git/info/grafts` or `.git/info/attributes` file,
-   a filter or `core.autocrlf` setting, a commit-graph file) changes a result; your clone is read
-   only for its refs and gains no worktree. The check refuses any line beginning
+   temporary repository made for the run, into which only the pinned commits' history and the
+   trees and blobs each check reads are copied (the suite's repository gets every object of
+   the target's history that your clone can supply). So nothing local to your clone (a
+   `.git/info/grafts` or `.git/info/attributes` file, a filter or `core.autocrlf` setting, a
+   commit-graph file) changes a result, and neither does an object no check reads; your clone
+   is read only for its refs and gains no worktree. Run every check in a clone your own account
+   owns: the checks read no system or user Git configuration, so no `safe.directory` entry
+   applies, and Git refuses a repository another account owns as of dubious ownership, which
+   the checks report as exit 2. Their Git calls in your clone open no transport, a remote
+   helper's included, whatever its configuration allows. The check refuses any line beginning
    `  FAIL  ` and any line beginning `  SKIP  ` but two: the one for the untracked
    `.claude/settings.json`, and the suite's advisory line saying the local `python3` differs
    from CI's pinned `PYTHON_VERSION`. So it needs shellcheck installed, though not CI's pinned

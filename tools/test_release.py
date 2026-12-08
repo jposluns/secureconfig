@@ -553,6 +553,14 @@ def drop_object(root, oid):
     (root / ".git" / "objects" / oid[:2] / oid[2:]).unlink()
 
 
+def corrupt_object(root, oid):
+    """Make one loose object corrupt: its file stays, holding bytes that are not a zlib stream,
+    so a copy that packs it fails, while a read of any other object does not."""
+    path = root / ".git" / "objects" / oid[:2] / oid[2:]
+    path.unlink()
+    path.write_bytes(b"not a zlib stream\n")
+
+
 def records(tmp, root, c, *, baseline=None, cutover=None, mapping=None, name="rec"):
     """Write the private records outside the repository and return their option arguments."""
     folder = tmp / name
@@ -983,9 +991,15 @@ def more_release_cases(tmp):
            migrated(r, s[13], "v1.0.13", tmp / "seedtok-o2", good, "--build"), 2,
            "Cutover and mapping")
 
-    # Cutover and mapping refusals on a pre-cutover boundary.
+    # Cutover and mapping refusals on a pre-cutover boundary. The target has a clean build with
+    # the clean records, so full verification runs on a copy of it: matching artifacts, never a
+    # nonexistent directory, and each failed build must leave no output.
     r = tmp / "map"
     s = sequence(r)
+    map_clean = tmp / "map-clean"
+    expect("a clean build for the mapping refusals passes",
+           migrated(r, s[13], "v1.0.13", map_clean, records(tmp, r, s, name="map-clean-rec"),
+                    "--build"), 0, OK)
     side = git(r, "rev-parse", f"{s[11]}^2")
     for index, (name, kwargs, needle) in enumerate((
             ("an off-chain rewrite", {"cutover": f'{{"rewrite_pr": 12, "rewrite_commit": '
@@ -1002,10 +1016,13 @@ def more_release_cases(tmp):
                 f'"rewrite_commit": "{s[12]}"', f'"rewrite_commit": "{s[13]}"')},
              "differs from the cutover record"))):
         rec = records(tmp, r, s, name=f"map-{index}", **kwargs)
-        built = migrated(r, s[13], "v1.0.13", tmp / f"map-o-{index}", rec, "--build")
+        out = tmp / f"map-o-{index}"
+        built, full = both(r, s[13], "v1.0.13", out, rec, artifacts=map_clean)
         expect(f"{name} exits 1 in build", built, 1, needle)
-        expect(f"{name} exits 1 in full verification",
-               migrated(r, s[13], "v1.0.13", tmp / f"map-o2-{index}", rec), 1, needle)
+        expect(f"{name}: the failed build leaves no output",
+               (1 if os.path.lexists(out) else 0, str(out)), 0)
+        expect(f"{name} exits 1 in full verification of the matching artifacts", full, 1,
+               needle, absent=("Release directory",))
     rec = records(tmp, r, s, name="map-before")
     expect("a target before the rewrite exits 1 at Cutover and mapping",
            migrated(r, s[11], "v1.0.11", tmp / "map-before-o", rec, "--build"), 1,
@@ -1910,6 +1927,25 @@ def dispatch_block_cases(tmp):
                               env=env, timeout=60)
         expect(f"the release dispatch block: {name} exits {code}",
                (done.returncode, done.stdout + done.stderr), code, *needles, absent=absent)
+    # An inherited GIT_DIR naming another repository whose HEAD is the target, while the
+    # checkout itself is not: the block compares the checkout's own HEAD.
+    other = tmp / "dispatch-other"
+    subprocess.run(["git", "clone", "-q", str(r), str(other)], check=True, capture_output=True,
+                   env=environment(r), timeout=60)
+    git(r, "checkout", "-q", "--detach", base)
+    env = environment(r)
+    env.update(GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_REF_NAME=branch,
+               RELEASE_BOUNDARY_INPUT=base, RELEASE_TARGET_INPUT=target, BASE_SHA="",
+               GIT_DIR=str(other / ".git"))
+    plain = subprocess.run(["git", "rev-parse", "HEAD"], cwd=r, capture_output=True, text=True,
+                           env=env, timeout=60).stdout.strip()
+    expect("plain git rev-parse follows the inherited GIT_DIR to the target, so the case can fail",
+           (0 if plain == target else 1, plain), 0)
+    done = subprocess.run(["bash", str(script)], cwd=r, capture_output=True, text=True, env=env,
+                          timeout=60)
+    expect("the release dispatch block reads the checkout's own HEAD, not an inherited GIT_DIR's",
+           (done.returncode, done.stdout + done.stderr), 1,
+           "the checkout is not the release target", absent=("SUITE",))
 
 
 def suite_section():
@@ -2072,6 +2108,34 @@ def wrapper_cases(tmp):
         got = (1, str(exc))
     expect("the wrapper refuses file transport that the repository's protocol.file.allow=always "
            "enables", got, 1, "not allowed")
+    # A remote helper PROTOCOLS does not name, enabled by a repository-local allow key: plain
+    # Git runs it; the wrapper's empty GIT_ALLOW_PROTOCOL list refuses it before it starts.
+    helpers = tmp / "helper-bin"
+    helpers.mkdir()
+    ran = tmp / "helper-ran"
+    helper = helpers / "git-remote-zzhelper"
+    helper.write_text(f"#!/bin/sh\ntouch '{ran}'\nexit 1\n", encoding="utf-8")
+    helper.chmod(0o755)
+    git(r, "config", "protocol.zzhelper.allow", "always")
+    saved_path = os.environ.get("PATH", "")
+    os.environ["PATH"] = f"{helpers}{os.pathsep}{saved_path}"
+    try:
+        subprocess.run(["git", "ls-remote", "zzhelper::x"], cwd=r, capture_output=True,
+                       env=environment(r), timeout=60)
+        plain_ran = ran.exists()
+        if plain_ran:
+            ran.unlink()
+        try:
+            release_records.git(r, "ls-remote", "zzhelper::x")
+            got = (0, "the wrapper read a remote")
+        except release_records.Unavailable as exc:
+            got = (1, str(exc))
+    finally:
+        os.environ["PATH"] = saved_path
+    expect("plain git runs a remote helper a repository-local key allows, so the case can fail",
+           (0 if plain_ran else 1, str(ran)), 0)
+    expect("the wrapper starts no remote helper whatever a repository-local key allows",
+           (got[0] if not ran.exists() else 2, got[1]), 1, "not allowed")
 
 
 def assets_of(directory):
@@ -2383,6 +2447,151 @@ def local_state_cases(tmp):
            (0 if graft_b == clean_b else 1, repr((clean_b, graft_b))), 0)
 
 
+def copy_scope_cases(tmp):
+    """ONLY WHAT A CHECK READS IS COPIED (release_records' docstring): a corrupt object no check
+    reads changes no result. A missing object is left out of every copy, so only a corrupt one,
+    which stops a pack that includes it, shows an over-broad copy."""
+    # The later strict baseline with a corrupt, obsolete rewrite-parent ledger: both release
+    # modes still pass, and both columns are unchanged.
+    r, s, rec = strict_sequence(tmp, "scope")
+    plain_a = column_a(r, s[13], s[13], s[14], s[14])
+    plain_b = column_b(r, rec[1], s[13], s[13], s[14], s[14])
+    parent_ledger = blob(r, s[11], "tools/changelog_prs.tsv")
+    corrupt_object(r, parent_ledger)
+    read = subprocess.run(["git", "cat-file", "blob", parent_ledger], cwd=r, capture_output=True,
+                          env=environment(r), timeout=60)
+    packed = subprocess.run(["git", "pack-objects", "--revs", "--stdout", "-q"], cwd=r,
+                            input=f"{s[14]}\n".encode("ascii"), capture_output=True,
+                            env=environment(r), timeout=60)
+    expect("the corrupt rewrite-parent ledger is unreadable and stops a whole-history pack, so "
+           "the case can fail", (0 if read.returncode and packed.returncode else 1,
+                                 f"{read.returncode} {packed.returncode}"), 0)
+    out = tmp / "scope-o"
+    built, full = both(r, s[14], "v1.0.14", out, rec)
+    expect("a corrupt obsolete rewrite-parent ledger: a later strict baseline still builds",
+           built, 0, "1 ledger pull", absent=("Source and target",))
+    expect("and passes full verification, the target-tree suite included",
+           full or (None, "full verification did not run, since the build failed"), 0, OK)
+    again_a = column_a(r, s[13], s[13], s[14], s[14])
+    expect("column (a) is byte-identical with the corrupt obsolete ledger",
+           (0 if plain_a[0] == 0 and again_a[:2] == plain_a[:2] else 1,
+            repr((plain_a, again_a))), 0)
+    again_b = column_b(r, rec[1], s[13], s[13], s[14], s[14])
+    expect("column (b) is identical with the corrupt obsolete ledger",
+           (0 if plain_b[0] == 0 and again_b == plain_b else 1, repr((plain_b, again_b))), 0)
+
+    # An unrelated corrupt blob before the boundary (the seed ledger at #10, in no later tree)
+    # with an occupied candidate tag: both modes exit 1 at Candidate tag, and column (a) is
+    # unchanged.
+    r, s, rec = strict_sequence(tmp, "scope-tag")
+    plain_a = column_a(r, s[13], s[13], s[14], s[14])
+    clean = tmp / "scope-tag-clean"
+    expect("a clean build for the occupied tag case passes",
+           migrated(r, s[14], "v1.0.14", clean, rec, "--build"), 0, OK)
+    seed_ledger = blob(r, s[10], "tools/changelog_prs.tsv")
+    corrupt_object(r, seed_ledger)
+    git(r, "tag", "v1.0.14", s[14])
+    out = tmp / "scope-tag-o"
+    built, full = both(r, s[14], "v1.0.14", out, rec, artifacts=clean)
+    expect("an unrelated corrupt pre-boundary blob: an occupied candidate tag still exits 1 at "
+           "Candidate tag in build", built, 1, "Candidate tag", absent=("Source and target",))
+    expect("and in full verification of the matching artifacts", full, 1, "Candidate tag",
+           absent=("Source and target", "Release directory"))
+    expect("the refused build leaves no output", (1 if os.path.lexists(out) else 0, str(out)), 0)
+    again_a = column_a(r, s[13], s[13], s[14], s[14])
+    expect("column (a) is byte-identical with the unrelated corrupt pre-boundary blob",
+           (0 if plain_a[0] == 0 and again_a[:2] == plain_a[:2] else 1,
+            repr((plain_a, again_a))), 0)
+    git(r, "tag", "-d", "v1.0.14")
+    expect("without the tag, the build passes with the unrelated corrupt blob",
+           migrated(r, s[14], "v1.0.14", tmp / "scope-tag-o2", rec, "--build"), 0, OK)
+
+    # A blob a check does read still fails that check: the corrupt target ledger exits 2 at
+    # Ledger coverage, not earlier.
+    r, s, rec = strict_sequence(tmp, "scope-read")
+    corrupt_object(r, blob(r, s[14], "tools/changelog_prs.tsv"))
+    out = tmp / "scope-read-o"
+    expect("a corrupt target ledger exits 2 at Ledger coverage in build",
+           migrated(r, s[14], "v1.0.14", out, rec, "--build"), 2, "Ledger coverage")
+    expect("and in full verification, before any release directory is read",
+           migrated(r, s[14], "v1.0.14", out, rec), 2, "Ledger coverage",
+           absent=("Release directory",))
+    try:
+        with release_records.FreshRepository() as fresh:
+            path = fresh.fetch(r, [s[14]])
+            tree = release_records.tree_of(path, s[14])
+            before = release_records.git_ok(path, "cat-file", "-e", tree)
+            release_records.blob_entry(path, s[14], "VERSION")
+            after = release_records.git_ok(path, "cat-file", "-e", tree)
+            ledger = release_records.git_ok(path, "cat-file", "-e",
+                                            blob(r, s[14], "tools/changelog_prs.tsv"))
+        got = (0 if (before, after, ledger) == (False, True, False) else 1,
+               repr((before, after, ledger)))
+    except release_records.Unavailable as exc:
+        got = (2, str(exc))
+    expect("fetch() copies commits and no tree; a path read copies the trees it walks only",
+           got, 0)
+
+
+def temp_failure_cases(tmp):
+    """An OSError such as ENOSPC while creating the temporary repository is exit 2 with a
+    diagnostic in every entry point that makes one, never an uncaught exception."""
+    import check_changelog_prs
+    r, s, rec = strict_sequence(tmp, "enospc")
+    out = tmp / "enospc-o"
+    kept = release_records.tempfile.mkdtemp
+
+    def no_space(*args, **kwargs):
+        raise OSError(28, "No space left on device")
+
+    def run(call):
+        stream = io.StringIO()
+        with contextlib.redirect_stdout(stream), contextlib.redirect_stderr(stream):
+            try:
+                code = call()
+            except Exception as exc:  # noqa: BLE001
+                code = f"uncaught {type(exc).__name__}: {exc}"
+        return code, stream.getvalue()
+
+    release_records.tempfile.mkdtemp = no_space
+    try:
+        results = [
+            ("column (a)", run(lambda: check_release.main(
+                ["--print-git-pr-sets", "--repo", str(r), "--boundary", s[13], "--base", s[13],
+                 "--head", s[14], "--target", s[14]])), ("column (a) not computed",)),
+            ("--verify-landing", run(lambda: check_release.main(
+                ["--verify-landing", "--repo", str(r), "--actual", s[14], "--reviewed", s[14]])),
+             ("cannot check", "hold publication")),
+            ("--compare-baseline-blob", run(lambda: check_release.main(
+                ["--compare-baseline-blob", "--repo", str(r), "--rewrite", s[14], "--target",
+                 s[14]])), ("cannot check", "hold publication")),
+            ("the build", run(lambda: check_release.main(
+                ["--repo", str(r), "--target", s[14], "--tag", "v1.0.14", "--gates-check-run",
+                 RUN, "--dir", str(out), *rec, "--build"])), ("Source and target",)),
+            ("column (b)", run(lambda: check_changelog_prs.print_cutover_pr_sets(
+                r, ["--repo", str(r), "--baseline-record", rec[1], "--boundary", s[13],
+                    "--base", s[13], "--head", s[14], "--target", s[14]])),
+             ("cutover column (b) not computed",))]
+        try:
+            check_changelog_prs.release_coverage(r, s[13], s[14])
+            coverage = (0, "release coverage ran")
+        except release_records.Unavailable as exc:
+            coverage = (2, str(exc))
+        except Exception as exc:  # noqa: BLE001
+            coverage = (3, f"uncaught {type(exc).__name__}: {exc}")
+        results.append(("release coverage", coverage, ()))
+    finally:
+        release_records.tempfile.mkdtemp = kept
+    for name, result, needles in results:
+        expect(f"ENOSPC creating the temporary repository: {name} exits 2 with a diagnostic",
+               result, 2, *needles, "temporary repository", "No space left on device",
+               absent=("uncaught", "Traceback"))
+    expect("ENOSPC creating the temporary repository: the build leaves no output",
+           (1 if os.path.lexists(out) else 0, str(out)), 0)
+    expect("with the temporary directory available again, column (a) computes its rows",
+           column_a(r, s[13], s[13], s[14], s[14])[:1] + ("",), 0)
+
+
 def cases(tmp):
     archive_unit_cases()
     record_unit_cases()
@@ -2402,6 +2611,8 @@ def cases(tmp):
     replace_cases(tmp)
     hardening_cases(tmp)
     local_state_cases(tmp)
+    copy_scope_cases(tmp)
+    temp_failure_cases(tmp)
 
 
 def main():

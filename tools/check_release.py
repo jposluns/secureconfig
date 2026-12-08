@@ -22,10 +22,13 @@ environment; THE GIT WRAPPER in that module's docstring lists it: no inherited G
 system or user configuration, no replacement objects, no lazy fetch, no protocol, no repository
 hooks or file system monitor. Every history, tree and blob read runs in a fresh repository
 made for the run (THE FRESH REPOSITORY in that docstring), into which only the pinned commits'
-objects are copied, so no grafts file, attributes file, filter, commit-graph or other local
-state of the --repo repository applies; that repository is read only for its refs and its
-shallow state. The zips are built from the target's blobs read by OID, not with
-`git archive`, so no attribute file or configuration changes an asset. The target-tree suite
+history and the trees and blobs a check reads are copied (ONLY WHAT A CHECK READS IS COPIED in
+that docstring), so no grafts file, attributes file, filter, commit-graph or other local state
+of the --repo repository applies, and an object no check reads cannot change a result; that
+repository is read only for its refs and its shallow state. A failure to create the temporary
+repository, such as ENOSPC, exits 2. The zips are built from the target's blobs read by OID,
+not with `git archive`, so no attribute file or configuration changes an asset. The target-tree
+suite
 starts with that same environment, in a worktree of its own fresh repository. A shallow
 repository exits 2 in every mode
 that reads history, both comparison columns included. A file the checks read at the target that
@@ -599,6 +602,7 @@ def dispatch_problem(text):
 
 def dispatch_findings(root, target):
     """Check 1's finding when the target's workflow lacks the trigger every release dispatches."""
+    rr.materialize(root, target, WORKFLOW)
     listed = rr.git(root, "ls-tree", "-z", target, "--", WORKFLOW)
     entry = listed.split(b"\0")[0].decode("utf-8", "replace")
     meta, _, path = entry.partition("\t")
@@ -1193,8 +1197,10 @@ SUITE_FAILED = "One or more gates failed."
 def suite(root, target, boundary, timeout=7200):
     """(code, finding, python match, shellcheck) for the target-tree suite run in a detached
     worktree with the boundary and target OIDs in its environment. The worktree belongs to a
-    fresh repository made for this run, which holds only the objects of the target's history
-    copied from root, and no ref, grafts file, attributes file, filter, hook or other local
+    fresh repository made for this run, which holds every object of the target's history
+    copied from root (fetch(..., whole=True), since the suite's gates read history and trees
+    the release checks do not enumerate), and no ref, grafts file, attributes file, filter,
+    hook or other local
     configuration of root's, so neither the checkout nor any Git process of the suite (its
     `git archive` included) reads root's local state. The suite starts with
     rr.git_environment(), the wrapper's own environment, so no inherited GIT_ variable, system
@@ -1204,7 +1210,7 @@ def suite(root, target, boundary, timeout=7200):
     env = rr.git_environment()
     env.update(RELEASE_BOUNDARY=boundary, RELEASE_TARGET=target)
     with rr.FreshRepository() as fresh:
-        repo = fresh.fetch(root, [target])
+        repo = fresh.fetch(root, [target], whole=True)
         tree = Path(fresh.directory) / "tree"
         rr.git(repo, "worktree", "add", "--detach", "--quiet", str(tree), target)
         try:
