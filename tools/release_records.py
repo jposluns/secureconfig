@@ -6,7 +6,15 @@ request recognition and the interval ledger set are written once.
 
 Errors: Finding is an evaluated failure (the release modes exit 1), and Unavailable is a check
 that could not be evaluated (exit 2). The cutover helper exits 2 for both. Standard library
-only, deterministic and offline; every Git call disables replacement objects and lazy fetching.
+only, deterministic and offline.
+
+THE GIT WRAPPER: run_git() is the one way tools/check_release.py, tools/check_changelog_prs.py
+and this module start Git. It passes GIT_NO_REPLACE_OBJECTS=1 and --no-replace-objects, so a
+refs/replace/ ref cannot stand in for a pinned object; GIT_NO_LAZY_FETCH=1 and
+protocol.allow=never, so a missing object is an error and never a fetch; core.hooksPath set to
+/dev/null, so a worktree checkout runs no repository hook; no system configuration; no terminal
+prompt; the C locale, UTC and UTF-8 log output. It drops GIT_ALLOW_PROTOCOL, which would
+otherwise override protocol.allow.
 """
 import datetime
 import json
@@ -29,7 +37,10 @@ END_SECOND = 253402300800
 GIT_ENV = {"GIT_NO_REPLACE_OBJECTS": "1", "GIT_NO_LAZY_FETCH": "1", "LC_ALL": "C", "TZ": "UTC",
            "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0"}
 GIT_OPTIONS = ("-c", "i18n.logOutputEncoding=UTF-8", "-c", "log.showSignature=false",
-               "-c", "core.quotePath=false", "--no-replace-objects")
+               "-c", "core.quotePath=false", "-c", "core.hooksPath=/dev/null",
+               "-c", "protocol.allow=never", "--no-replace-objects")
+# Variables run_git() removes: GIT_ALLOW_PROTOCOL takes precedence over protocol.allow.
+GIT_ENV_DROPPED = ("GIT_ALLOW_PROTOCOL",)
 
 
 class Finding(ValueError):
@@ -75,9 +86,21 @@ def _no_constant(name):
     raise Finding(f"the nonstandard number {name} is not JSON")
 
 
+def _lone_surrogate(text):
+    """Whether a decoded JSON string holds a lone surrogate, which a `\\uD800`-style escape
+    yields and no strict UTF-8 text can."""
+    return any(0xD800 <= ord(ch) <= 0xDFFF for ch in text)
+
+
 def _pairs(pairs):
     seen = {}
     for key, value in pairs:
+        if _lone_surrogate(key):
+            raise Finding(f"the key {ascii(key)} holds a lone surrogate escape, which is not a "
+                          "Unicode scalar value")
+        if isinstance(value, str) and _lone_surrogate(value):
+            raise Finding(f"the value of the key {ascii(key)} holds a lone surrogate escape, "
+                          "which is not a Unicode scalar value")
         if key in seen:
             raise Finding(f"the key {key!r} occurs twice in one object")
         seen[key] = value
@@ -234,13 +257,25 @@ def location_findings(private_paths, worktree, outdir):
 
 # Git.
 
+def git_environment():
+    """The caller's environment with the wrapper's variables set and GIT_ENV_DROPPED removed."""
+    env = {key: value for key, value in os.environ.items() if key not in GIT_ENV_DROPPED}
+    env.update(GIT_ENV)
+    return env
+
+
+def run_git(root, args, timeout=600):
+    """The hardened Git call every reader in these tools uses: the CompletedProcess of
+    `git <GIT_OPTIONS> <args>` in root with git_environment(), stdout and stderr as bytes. An
+    OSError or TimeoutExpired propagates to the caller."""
+    return subprocess.run(["git", *GIT_OPTIONS, *args], cwd=root, capture_output=True,
+                          timeout=timeout, env=git_environment())
+
+
 def git(root, *args):
     """Standard output bytes of a hardened Git call, or Unavailable."""
-    env = dict(os.environ)
-    env.update(GIT_ENV)
     try:
-        done = subprocess.run(["git", *GIT_OPTIONS, *args], cwd=root, capture_output=True,
-                              timeout=600, env=env)
+        done = run_git(root, args)
     except (OSError, subprocess.SubprocessError) as exc:
         raise Unavailable(f"git {args[0]} could not run: {exc}") from None
     if done.returncode:
@@ -250,11 +285,8 @@ def git(root, *args):
 
 
 def git_ok(root, *args):
-    env = dict(os.environ)
-    env.update(GIT_ENV)
     try:
-        return subprocess.run(["git", *GIT_OPTIONS, *args], cwd=root, capture_output=True,
-                              timeout=600, env=env).returncode == 0
+        return run_git(root, args).returncode == 0
     except (OSError, subprocess.SubprocessError) as exc:
         raise Unavailable(f"git {args[0]} could not run: {exc}") from None
 
@@ -296,6 +328,35 @@ def commit_fields(root, oid):
     except (UnicodeDecodeError, ValueError):
         raise Unavailable(f"the parents or committer time of {oid} cannot be read") from None
     return parents, seconds, parts[2]
+
+
+def committer_seconds(root, oid):
+    """The committer epoch seconds of one commit, without reading its subject."""
+    out = git(root, "show", "-s", "--no-notes", "--format=%ct", oid, "--")
+    try:
+        return int(out.decode("ascii").strip())
+    except (UnicodeDecodeError, ValueError):
+        raise Unavailable(f"the committer time of {oid} cannot be read") from None
+
+
+def raw_subject(root, oid):
+    """The exact subject bytes of one commit, read from the commit object itself rather than
+    from Git's %s, which re-encodes the text, strips trailing spaces and joins the lines of a
+    multi-line subject. The subject is the message's first paragraph: its lines from the start
+    of the message up to the first blank line (only spaces, tabs or a CR) after a nonblank one,
+    joined by LF, with no byte stripped or re-encoded."""
+    data = git(root, "cat-file", "commit", oid)
+    if b"\n\n" not in data:
+        return b""
+    message = data.split(b"\n\n", 1)[1]
+    kept = []
+    for line in message.split(b"\n"):
+        if not line.strip(b" \t\r") and any(x.strip(b" \t\r") for x in kept):
+            break
+        kept.append(line)
+    while kept and not kept[-1].strip(b" \t\r"):
+        kept.pop()
+    return b"\n".join(kept)
 
 
 def decode_subject(oid, raw):

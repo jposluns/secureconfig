@@ -59,7 +59,8 @@ on:
   schedule:
     - cron: "0 6 * * 1"
   # A release dispatch sets both inputs on its release-check/<tag> branch, at the target, so the
-  # suite also runs release coverage; an ordinary manual run leaves both empty.
+  # suite runs pinned release coverage; a blank or partial pair there fails. An ordinary manual
+  # run on another branch leaves both empty.
   workflow_dispatch:
     inputs:
       release_boundary:
@@ -308,26 +309,34 @@ jobs:
           RELEASE_TARGET_INPUT: ${{ inputs.release_target }}
         run: |
           set -euo pipefail
-          # A release dispatch: both inputs, a release-check/<tag> branch and a checkout equal to
-          # the target, or the step fails. The whole suite then adds release coverage.
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] &&
-             { [ -n "$RELEASE_BOUNDARY_INPUT" ] || [ -n "$RELEASE_TARGET_INPUT" ]; }; then
-            if [ -z "$RELEASE_BOUNDARY_INPUT" ] || [ -z "$RELEASE_TARGET_INPUT" ]; then
-              echo "::error::a release dispatch needs both release_boundary and release_target"
-              exit 1
-            fi
+          # A release dispatch is a manual run on a release-check/<tag> branch, or a manual run
+          # that sets either release input. It needs both inputs, that branch and a checkout
+          # equal to the target, or the step fails, so a release-check/ branch run with blank
+          # inputs fails rather than running the ordinary suite. The whole suite then runs
+          # pinned release coverage. tools/test_release.py runs this block.
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
             case "$GITHUB_REF_NAME" in
-              release-check/*) ;;
-              *) echo "::error::release inputs are accepted only on a release-check/<tag> branch"
-                 exit 1 ;;
+              release-check/*) release_branch=1 ;;
+              *) release_branch=0 ;;
             esac
-            if [ "$(git rev-parse HEAD)" != "$RELEASE_TARGET_INPUT" ]; then
-              echo "::error::the checkout is not the release target $RELEASE_TARGET_INPUT"
-              exit 1
+            if [ "$release_branch" = 1 ] || [ -n "$RELEASE_BOUNDARY_INPUT" ] ||
+               [ -n "$RELEASE_TARGET_INPUT" ]; then
+              if [ -z "$RELEASE_BOUNDARY_INPUT" ] || [ -z "$RELEASE_TARGET_INPUT" ]; then
+                echo "::error::a release dispatch needs both release_boundary and release_target"
+                exit 1
+              fi
+              if [ "$release_branch" != 1 ]; then
+                echo "::error::release inputs are accepted only on a release-check/<tag> branch"
+                exit 1
+              fi
+              if [ "$(git rev-parse HEAD)" != "$RELEASE_TARGET_INPUT" ]; then
+                echo "::error::the checkout is not the release target $RELEASE_TARGET_INPUT"
+                exit 1
+              fi
+              RELEASE_BOUNDARY="$RELEASE_BOUNDARY_INPUT" RELEASE_TARGET="$RELEASE_TARGET_INPUT" \
+                tools/run_all_checks.sh
+              exit 0
             fi
-            RELEASE_BOUNDARY="$RELEASE_BOUNDARY_INPUT" RELEASE_TARGET="$RELEASE_TARGET_INPUT" \
-              tools/run_all_checks.sh
-            exit 0
           fi
           if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
             tools/run_all_checks.sh

@@ -1890,11 +1890,31 @@ esac
 
 # section: changelog-prs
 echo "== every merged pull request is recorded in the private ledger tools/changelog_prs.tsv =="
-# The default offline coverage run: it validates the indexed ledger, reads the merge history
-# (subject recognition and precedence, the squash policy and the exemption for the highest
-# recognized number) and requires each recognized number in the ledger. The per-pull-request
-# membership and transition checks run in their own CI step, not here.
-if changelog_prs=$(python3 tools/check_changelog_prs.py 2>&1); then
+# A release run sets both RELEASE_BOUNDARY and RELEASE_TARGET: the target-tree suite that
+# tools/check_release.py runs, and the release manual dispatch. It runs pinned interval coverage
+# instead of the default run, as the release plan orders. Every recognized landing after
+# RELEASE_BOUNDARY up to RELEASE_TARGET needs a row in the indexed ledger, then the interval keeps
+# squash form, and a squash violation before the boundary has no effect. The checkout must be
+# the target. One variable without the other fails rather than skipping.
+if [ -n "${RELEASE_BOUNDARY:-}" ] || [ -n "${RELEASE_TARGET:-}" ]; then
+  if [ -z "${RELEASE_BOUNDARY:-}" ] || [ -z "${RELEASE_TARGET:-}" ]; then
+    bad "release coverage needs both RELEASE_BOUNDARY and RELEASE_TARGET, and only one is set"
+  elif release_cov=$(python3 tools/check_changelog_prs.py --release-coverage \
+      "$RELEASE_BOUNDARY" "$RELEASE_TARGET" 2>&1); then
+    printf '%s\n' "$release_cov"
+    if grep -q '^  FAIL  ' <<< "$release_cov" || ! grep -q '^  ok    ' <<< "$release_cov"; then
+      bad "release coverage exited 0 without a clean ok result"
+    fi
+  else
+    printf '%s\n' "$release_cov"
+    bad "release coverage failed from $RELEASE_BOUNDARY to $RELEASE_TARGET"
+  fi
+# Otherwise, for ready pull requests, scheduled runs and ordinary manual runs, the default
+# offline coverage run: it validates the indexed ledger, reads the merge history (subject
+# recognition and precedence, the squash policy and the exemption for the highest recognized
+# number) and requires each recognized number in the ledger. The per-pull-request membership and
+# transition checks run in their own CI step, not here.
+elif changelog_prs=$(python3 tools/check_changelog_prs.py 2>&1); then
   printf '%s\n' "$changelog_prs"
   # A gate that exits 0 while printing findings would otherwise read as a pass.
   if grep -q '^  FAIL  ' <<< "$changelog_prs"; then
@@ -1909,24 +1929,6 @@ elif grep -q '^  FAIL  ' <<< "$changelog_prs"; then
 else
   bad "check_changelog_prs.py exited non-zero without reporting a gate result"
   printf '%s\n' "$changelog_prs" | sed 's/^/          /'
-fi
-# Release coverage, for the target-tree suite tools/check_release.py runs and for the release
-# manual dispatch: with both full OIDs set, every recognized landing after RELEASE_BOUNDARY up to
-# RELEASE_TARGET needs a row in the indexed ledger, and then the interval keeps squash form. The
-# checkout must be the target. One variable without the other fails rather than skipping.
-if [ -n "${RELEASE_BOUNDARY:-}" ] || [ -n "${RELEASE_TARGET:-}" ]; then
-  if [ -z "${RELEASE_BOUNDARY:-}" ] || [ -z "${RELEASE_TARGET:-}" ]; then
-    bad "release coverage needs both RELEASE_BOUNDARY and RELEASE_TARGET, and only one is set"
-  elif release_cov=$(python3 tools/check_changelog_prs.py --release-coverage \
-      "$RELEASE_BOUNDARY" "$RELEASE_TARGET" 2>&1); then
-    printf '%s\n' "$release_cov"
-    if grep -q '^  FAIL  ' <<< "$release_cov" || ! grep -q '^  ok    ' <<< "$release_cov"; then
-      bad "release coverage exited 0 without a clean ok result"
-    fi
-  else
-    printf '%s\n' "$release_cov"
-    bad "release coverage failed from $RELEASE_BOUNDARY to $RELEASE_TARGET"
-  fi
 fi
 
 # section: changelog-prs-tests

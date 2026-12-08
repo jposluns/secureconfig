@@ -51,6 +51,9 @@ def init(repo, branch="main"):
     git(repo, "config", "user.name", "t")
     (repo / "tools").mkdir(exist_ok=True)
     (repo / "tools" / GATE.name).write_text(GATE.read_text(encoding="utf-8"), encoding="utf-8")
+    # The gate starts Git only through release_records.run_git(), its hardened wrapper.
+    shared = GATE.parent / "release_records.py"
+    (repo / "tools" / shared.name).write_text(shared.read_text(encoding="utf-8"), encoding="utf-8")
     (repo / "CHANGELOG.md").write_text(PLAIN_CHANGELOG, encoding="utf-8")
 
 
@@ -943,8 +946,9 @@ def history_cases(tmp, res):
     """Standalone, empty and shallow histories all fail the coverage run."""
     standalone = tmp / "cov-standalone"
     (standalone / "tools").mkdir(parents=True)
-    (standalone / "tools" / GATE.name).write_text(GATE.read_text(encoding="utf-8"),
-                                                  encoding="utf-8")
+    for source in (GATE, GATE.parent / "release_records.py"):
+        (standalone / "tools" / source.name).write_text(source.read_text(encoding="utf-8"),
+                                                        encoding="utf-8")
     (standalone / LEDGER).write_bytes(b"#1\n")
     code, out = run_gate(standalone)
     res.check("coverage fails a standalone root", code != 0 and "  FAIL  " in out

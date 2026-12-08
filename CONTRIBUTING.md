@@ -590,13 +590,21 @@ list of pull requests and a link to `CHANGELOG.md` at the tag.
 ### Ledger-based release inputs
 
 The release checker reads the interval's pull requests from the private ledger, not from
-references in `CHANGELOG.md`. It takes three private JSON records, each kept outside the
-checkout and outside the release directory: a baseline record naming the last published final
-tag and its covered ledger row, a cutover record naming the changelog rewrite's pull request and
-landing, and, only for a boundary before the cutover, a mapping of the rewritten changelog's
-entries to their original landings. The checker's docstring lists the members and rules of each
-record and its ordered checks and exits. The legacy `--first` and `--previous` options are
-retired, and a first release is out of scope.
+references in `CHANGELOG.md`. It takes three private JSON records. The baseline record names the
+last published final tag and its covered ledger row. The cutover record names the changelog
+rewrite's pull request and landing. The cutover mapping, only for a boundary before the cutover,
+maps the rewritten changelog's entries to their original landings. The `SCHEMAS` table in
+`tools/release_records.py` defines each record's members, and that module's `parse_record()`
+applies the value rules: one strict UTF-8 JSON object without a BOM, no duplicate, unknown or
+missing key, no `null`, and pull request numbers as JSON integer tokens. The docstring of
+`tools/check_release.py` lists the ordered checks and exits.
+
+The baseline record is the only tracked record. It is `tools/release-baseline.json`, which the
+existing private `tools/**` export rule keeps out of the public export. The checker refuses a
+record path inside the checkout or the release directory. So pass it a copy of the record's
+exact blob at the pinned target, written outside both. The cutover record and the cutover mapping
+are not tracked; keep them outside the checkout and the release directory too. The legacy
+`--first` and `--previous` options are retired, and a first release is out of scope.
 
 Before each attempt, the publisher fetches `main` and the tags again and confirms online that
 the baseline record names the last published final tag in the authoritative tag inventory. A
@@ -645,21 +653,24 @@ column runs the legacy checker or a legacy scan, and the legacy checker is retir
 1. Fetch `main` and the release tags with `git fetch origin main 'refs/tags/v*:refs/tags/v*'`,
    and confirm that `git rev-parse main origin/main` prints one commit twice and that the
    working tree is clean.
-2. Choose the target: the last first-parent merge on `main` so far of a UTC date. That date
-   may be today's: the maintainer ruled on 2026-11-12 that a release can be cut on the day
-   of its target. Such a release covers that date only up to the target commit, and the
-   release body and notes say so. A merge that lands on that date after the target is
-   covered by the next release, whose check counts the merges after the previous target on
-   the previous target's date, requires each one's `CHANGELOG.md` bullet under that date's
-   heading, and takes that date's section into its notes too, so the section also holds
-   entries the previous release covered. A second release cannot target the same UTC date as
-   the previous one.
+2. Choose the target: a first-parent landing on `main` that is the last landing of its UTC
+   date so far. That date may be today's: the maintainer ruled on 2026-11-12 that a release
+   can be cut on the day of its target. A release may also share its UTC date with the
+   previous release. The interval runs by first-parent commit position, from the boundary
+   commit of the last published final tag, excluded, to the target, included. So a landing
+   later on the target's date belongs to the next release, and the checker refuses a target
+   that a later recognized landing on its date follows.
    `TZ=UTC git log --first-parent --date=format-local:%Y-%m-%dT%H:%M:%SZ --format='%H %cd %s' main`
-   lists the merges with their UTC times. The target's subject begins
+   lists the landings with their UTC times. The target's subject begins
    `Merge pull request #N from ` for a merge commit or ends in `(#N)` for a squash commit, and
    `tools/check_release.py` takes either shape, so the merge commits from before the move to
    squash merges stay valid targets. The tag is `v` plus `git show <sha>:VERSION`. The target
    is the merge of #1194 or a later one, as step 3 explains.
+   The release body lists exactly the interval's pull requests from the ledger. The notes
+   copy only the dated `CHANGELOG.md` bullets that the interval adds or changes, keyed by date
+   and guide path, byte for byte under their headings. They do not copy whole date sections.
+   For a boundary before the cutover, the mapping also selects the cutover changelog's bullets
+   that an interval landing contributed.
 3. Before cutting the release, run the whole suite on the target through a temporary branch and
    require it to succeed. From #1194 on, no run starts on a push to `main`, and a pull request's
    run checks the pull request, possibly only some sections, not the merge commit or squash
@@ -670,17 +681,23 @@ column runs the legacy checker or a legacy scan, and the legacy checker is retir
    `git push origin <sha>:refs/heads/release-check/v1.0.<N>`. Start the workflow on that branch
    with `workflow_dispatch`, setting both release inputs, from the Actions tab or with
    `gh workflow run checks.yml --ref release-check/v1.0.<N> -f release_boundary=<boundary> -f release_target=<sha>`,
-   and wait for it to finish. The run fails when only one input is set, when the branch is not
-   a `release-check/` branch or when its checkout is not the target. Confirm
-   online that the run's event is `workflow_dispatch`, that its branch is
-   `release-check/v1.0.<N>`, and that its `gates` check run concluded `success` on exactly the
+   and wait for it to finish. `<boundary>` is the full commit OID of the last published final
+   tag, and `<sha>` is the full target OID. The run fails on a `release-check/` branch when
+   either input is blank. It also fails when release inputs are set on any other branch, or
+   when its checkout is not the target. With both inputs, the suite's changelog coverage
+   section runs pinned interval coverage for that pair instead of the default coverage run.
+   Confirm online that the run's event is `workflow_dispatch` and that its branch is
+   `release-check/v1.0.<N>`. Confirm that its input pair is exactly `<boundary>` and `<sha>`.
+   The log of its `Run the gate suite` step shows `RELEASE_BOUNDARY_INPUT` and
+   `RELEASE_TARGET_INPUT`, and the suite's `release coverage:` line names both commits. Confirm
+   that its `gates` check run concluded `success` on exactly the
    target commit, its head commit being `<sha>`, for example on the run's page in the Actions
    tab and with
    `gh api 'repos/jposluns/secureconfig/commits/<sha>/check-runs?check_name=gates'`. Note
    that check run's id; another `gates` run on the same commit, such as a scheduled one, does not
    count. Then delete the branch with `git push origin --delete release-check/v1.0.<N>`. If the
-   run failed, never completed, had another event or branch, or ran on any other commit, the
-   release stops; delete the branch in that case too. Every release dispatches this way, so a
+   run failed, never completed, had another event, branch or input pair, or ran on any other
+   commit, the release stops; delete the branch in that case too. Every release dispatches this way, so a
    release must target a commit at or after the merge of #1194, the first merge on `main` whose
    `.github/workflows/checks.yml` has the `workflow_dispatch` trigger. `tools/check_release.py`
    reads that file at the target from local git with its own standard-library strict line
@@ -690,8 +707,8 @@ column runs the legacy checker or a legacy scan, and the legacy checker is retir
    plain `workflow_dispatch:` key directly under it, in the trigger forms its docstring names.
    It runs neither GitHub's workflow parser nor its schema, so whether GitHub loads the file and
    offers the trigger rests on the successful `workflow_dispatch` run confirmed above. The body
-   it generates states that requirement and these confirmations as the publisher's, which it
-   does not verify.
+   it generates states that the publisher confirmed this run online with this boundary and
+   target; the offline check records the run ID and does not verify it.
 4. Build the release twice, into two new directories outside the repository, and compare
    them with `diff -r`; any difference stops the release. Each build is
    `python3 -I -B tools/check_release.py --target <sha> --tag v1.0.<N> --gates-check-run <id> --dir <dir> --baseline-record <file> --cutover-record <file> --build`,
@@ -701,7 +718,8 @@ column runs the legacy checker or a legacy scan, and the legacy checker is retir
    This full verification also checks squash form, the release directory and the target-tree
    suite. The docstring of `tools/check_release.py` lists what it refuses. It runs
    `tools/run_all_checks.sh` in a worktree of the target with the boundary and target OIDs, so
-   the suite adds release coverage, and refuses any line beginning
+   the suite's changelog coverage section runs pinned interval coverage in place of its default
+   run. The check refuses any line beginning
    `  FAIL  ` and any line beginning `  SKIP  ` but two: the one for the untracked
    `.claude/settings.json`, and the suite's advisory line saying the local `python3` differs
    from CI's pinned `PYTHON_VERSION`. So it needs shellcheck installed, though not CI's pinned
@@ -738,12 +756,13 @@ column runs the legacy checker or a legacy scan, and the legacy checker is retir
    on a later release. That download was confirmed for the four assets of that release; the
    first release with the five assets above confirms again online that the download holds
    exactly the five uploaded assets, and until then that is unverified.
-9. Record the release in a records pull request through the normal flow: one `CHANGELOG.md`
-   bullet naming the tag, its target commit and the UTC dates it covers, saying that the
-   target's date is covered only up to the target commit, and also saying whether the
-   release covers the previous release's date after that previous target, within the bullet
-   rule in "Record the change" (at most 3 sentences of at most 25 words). The same pull request
-   advances the baseline record to this tag. The same pull request publishes the release on the site.
+9. Record the release in a records pull request through the normal flow, with its own ledger
+   row. It adds no `CHANGELOG.md` bullet for the release: the strict changelog holds only dated
+   guide additions and updates, and the published release and `releases/SHA256SUMS` record the
+   tag. The same pull
+   request advances `tools/release-baseline.json` to name this tag as `last_release_tag` and
+   the target's pull request as `covered_ledger_row`, with no `seed_index`. Advance it only
+   after full verification and publication. The same pull request publishes the release on the site.
    Download the published assets again with `gh release download v1.0.<N>` into a new
    directory and run `sha256sum -c SHA256SUMS` there. Copy the two zips byte for byte into
    `site/downloads/`, and prepend the lines of the release's `SHA256SUMS` asset, byte for

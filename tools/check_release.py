@@ -16,6 +16,12 @@ read by tools/release_records.py: one strict UTF-8 JSON object without a BOM, wi
 unknown or missing keys, no null, no nonstandard number, and PR numbers as JSON integer tokens
 fully matching [1-9][0-9]*. The legacy --first and --previous options are retired.
 
+GIT READS: every Git call, including the workflow, VERSION and plugin reads, the archive stream
+and the target worktree, goes through release_records.run_git(); THE GIT WRAPPER in that
+module's docstring lists its hardening: no replacement objects, no lazy fetch, no protocol and
+no repository hooks. A file the checks read at the target that is confirmably absent, or is not
+a regular file, is a finding (exit 1); a tree or blob that cannot be read exits 2.
+
 ORDERED CHECKS: the checks run in this order, and the first that cannot be evaluated exits 2,
 or the first evaluated failure exits 1. Full verification is the invocation without --build.
 CLI; Private input locations; Source and target; Candidate tag; Target identity; Last same-day
@@ -110,7 +116,6 @@ Exit 0 is a pass, 1 a finding, and 2 a candidate that could not be checked.
 """
 import argparse
 import contextlib
-import datetime
 import hashlib
 import json
 import os
@@ -124,11 +129,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _archives import (ARCHIVES, LATEST_SUFFIX, SOURCE, VERSION_SHAPE,  # noqa: E402
                        ArchiveError, archive_name, build_all)
-from check_changelog_format import HEADING, check as format_findings  # noqa: E402,F401
 from check_changelog_format import ChangelogFormatError, parse_sections  # noqa: E402
-from check_changelog_prs import (committed_ledger, ledger_blob_at,  # noqa: E402,F401
-                                 local_final_tags, merged_number, referenced,
-                                 transition_findings)
+from check_changelog_prs import (committed_ledger, ledger_blob_at,  # noqa: E402
+                                 local_final_tags, merged_number, transition_findings)
 import release_records as rr  # noqa: E402
 
 REPOSITORY = "https://github.com/jposluns/secureconfig"
@@ -176,62 +179,22 @@ UNREAD_CHARS = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f" + chr(0x2028) + chr(0x2
 
 
 class CannotCheck(Exception):
-    """A git step failed, so the candidate was not checked."""
+    """A release step could not be completed, so the candidate was not checked."""
 
 
 class OutsideModel(Exception):
     """A workflow line in a form check 1's line model does not list; the message says why."""
 
 
-def git(root, *args, binary=False):
-    """Run git in root and return its standard output."""
-    try:
-        done = subprocess.run(["git", *args], cwd=root, capture_output=True, timeout=600)
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise CannotCheck(f"git {args[0]} could not run: {exc}") from exc
-    if done.returncode:
-        detail = done.stderr.decode("utf-8", "replace").strip() or f"exit {done.returncode}"
-        raise CannotCheck(f"git {' '.join(args[:2])} failed: {detail}")
-    return done.stdout if binary else done.stdout.decode("utf-8")
-
-
-def succeeds(root, *args):
-    """Whether a git command exits 0."""
-    try:
-        done = subprocess.run(["git", *args], cwd=root, capture_output=True, timeout=600)
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise CannotCheck(f"git {args[0]} could not run: {exc}") from exc
-    return done.returncode == 0
-
-
-def utc_date(seconds):
-    return datetime.datetime.fromtimestamp(int(seconds), datetime.timezone.utc).date().isoformat()
-
-
-def first_parent(root, rev, stop=None):
-    """(id, UTC committer date, subject) for each first-parent commit, newest first."""
-    span = f"{stop}..{rev}" if stop else rev
-    out = git(root, "log", "--first-parent", "--format=%H%x00%ct%x00%s", span, "--")
-    chain = []
-    for line in out.splitlines():
-        commit, seconds, subject = line.split("\0", 2)
-        chain.append((commit, utc_date(seconds), subject))
-    return chain
-
-
 def at_target(root, target, path):
-    return git(root, "show", f"{target}:{path}", binary=True)
-
-
-def release_tags(root):
-    """Every local tag shaped `v1.0.<N>`, by number."""
-    out = git(root, "for-each-ref", "--format=%(refname:strip=2)", "refs/tags/")
-    found = {}
-    for name in out.splitlines():
-        match = TAG_SHAPE.fullmatch(name)
-        if match:
-            found[name] = int(match.group(1))
-    return found
+    """The bytes of the regular file at path in the target's tree, read by full blob OID
+    through the hardened Git wrapper. rr.Absent (a finding) on confirmed absence, rr.Finding
+    for a symlink, directory or submodule, rr.Unavailable when the tree or blob cannot be
+    read."""
+    mode, kind, oid = rr.blob_entry(root, target, path)
+    if kind != "blob" or mode not in REGULAR_MODES:
+        raise rr.Finding(f"{path} at the target is a {kind} at mode {mode}, not a regular file")
+    return rr.git(root, "cat-file", "blob", oid)
 
 
 def names(tag):
@@ -251,34 +214,10 @@ def names(tag):
     return found
 
 
-def changelog_lines(data):
-    """CHANGELOG.md split on LF alone, as check_changelog_format.py reads it."""
-    text = data.decode("utf-8")
-    lines = text.split("\n")
-    if text.endswith("\n"):
-        lines.pop()
-    return lines
-
-
-def dated_sections(lines):
-    """Each dated heading's date mapped to its lines, from the heading to the next one."""
-    starts = [(i, HEADING.fullmatch(line).group(1)) for i, line in enumerate(lines)
-              if HEADING.fullmatch(line)]
-    sections = {}
-    for k, (i, date) in enumerate(starts):
-        end = starts[k + 1][0] if k + 1 < len(starts) else len(lines)
-        body = lines[i:end]
-        while body and not body[-1].strip():
-            body.pop()
-        sections.setdefault(date, body)
-    return sections
-
-
 def archives(root, target, tag):
-    """[(name, bytes)] for each zip ARCHIVES lists, from the target's `plugin/`. ArchiveError
-    when a zip cannot be built."""
-    stream = git(root, "-c", "tar.umask=0002", "archive", "--format=tar", target, SOURCE,
-                 binary=True)
+    """[(name, bytes)] for each zip ARCHIVES lists, from the target's `plugin/`, read through
+    the hardened Git wrapper. ArchiveError when a zip cannot be built."""
+    stream = rr.git(root, "-c", "tar.umask=0002", "archive", "--format=tar", target, SOURCE)
     return build_all(stream, tag[1:])
 
 
@@ -618,7 +557,7 @@ def dispatch_problem(text):
 
 def dispatch_findings(root, target):
     """Check 1's finding when the target's workflow lacks the trigger every release dispatches."""
-    listed = git(root, "ls-tree", "-z", target, "--", WORKFLOW, binary=True)
+    listed = rr.git(root, "ls-tree", "-z", target, "--", WORKFLOW)
     entry = listed.split(b"\0")[0].decode("utf-8", "replace")
     meta, _, path = entry.partition("\t")
     fields = meta.split()
@@ -628,7 +567,7 @@ def dispatch_findings(root, target):
         problem = f"it is not a regular file (mode {fields[0]}, {fields[1]})"
     else:
         try:
-            problem = dispatch_problem(git(root, "cat-file", "blob", fields[2]))
+            problem = dispatch_problem(rr.git(root, "cat-file", "blob", fields[2]).decode("utf-8"))
         except UnicodeError:
             problem = "it is not valid UTF-8"
     if problem is None:
@@ -748,7 +687,9 @@ def landing_findings(root, actual, reviewed):
         findings.append("the recognized pull request differs from the reviewed landing")
     if rr.utc_date(a_seconds) != rr.utc_date(r_seconds):
         findings.append("the UTC committer date differs from the reviewed landing")
-    if a_raw != r_raw:
+    # The exact bytes in each commit object, not Git's %s, which strips trailing spaces,
+    # joins a multi-line subject and re-encodes it.
+    if rr.raw_subject(root, actual) != rr.raw_subject(root, reviewed):
         findings.append("the subject bytes differ from the reviewed landing")
     if encoding_header(root, actual) != encoding_header(root, reviewed):
         findings.append("the commit encoding header differs from the reviewed landing")
@@ -885,11 +826,13 @@ def examine(root, o, full):
         if target_date is None:
             raise rr.Unavailable("the target's committer timestamp is outside YYYY-MM-DD range")
     with at("Last same-day landing"):
-        for later in chain[pos + 1:]:
-            parents, seconds, raw = rr.commit_fields(root, later)
-            if rr.utc_date(seconds) != target_date:
-                continue
-            if rr.recognized_pr(rr.decode_subject(later, raw)) is not None:
+        # Read every later committer date, then only the subjects of the commits on the
+        # target's date, and decode all of those, oldest first, before any is recognized.
+        same_day = [later for later in chain[pos + 1:]
+                    if rr.utc_date(rr.committer_seconds(root, later)) == target_date]
+        decoded = [(later, subject_of(root, later)[2]) for later in same_day]
+        for later, later_subject in decoded:
+            if rr.recognized_pr(later_subject) is not None:
                 raise rr.Finding(f"{later} lands a pull request later on {target_date} UTC, so "
                                  "the target is not the last landing of its date")
     with at("Workflow and versions"):

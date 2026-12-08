@@ -113,6 +113,16 @@ OTHER MODES, each offline:
   logic above recognizes in the commits reachable from REV. It writes nothing.
 - `--audit-seed BASE_REF N [M ...]` runs `audit_seed` for PR 3's assigned number N and the
   confirmed subject misses M.
+- `--release-coverage BOUNDARY TARGET` is pinned interval coverage for a release: with full
+  OIDs, full history and the checkout at TARGET, every recognized landing after BOUNDARY up
+  to TARGET must be a row of the indexed ledger, then the interval keeps squash form. Commits
+  at or before BOUNDARY are not read. tools/run_all_checks.sh runs it in place of the default
+  run when RELEASE_BOUNDARY and RELEASE_TARGET are set. Exit 2 when it cannot be evaluated.
+- `--print-cutover-pr-sets` prints column (b) of the one-time cutover comparison;
+  CONTRIBUTING.md's "Releasing" section gives its options. Exit 2 on any failure.
+
+Every Git call goes through release_records.run_git(), whose module docstring lists its
+hardening; the gate needs tools/release_records.py beside it.
 
 Exit 0 on a pass, 1 on a finding, 2 on an unusable argument list.
 """
@@ -123,6 +133,12 @@ import stat
 import subprocess
 import sys
 from pathlib import Path
+
+# Every Git call below goes through release_records.run_git(), the one hardened wrapper this
+# gate shares with tools/check_release.py: replacement objects and lazy fetching off, no
+# protocol, no repository hooks.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import release_records as rr  # noqa: E402
 
 CHANGELOG = "CHANGELOG.md"
 LEDGER = "tools/changelog_prs.tsv"
@@ -135,10 +151,6 @@ MERGE_SUFFIX = re.compile(r"\(#(\d+)\)$")
 # of line for the same reason, and requiring ` from ` so a subject that merely begins
 # with the phrase is not read as one.
 MERGE_COMMIT = re.compile(r"^Merge pull request #(\d+) from ")
-
-# Any `#N` token in a text counts as a reference. Kept for the legacy release callers
-# (tools/check_release.py imports it); the coverage gate itself now reads the ledger.
-REFERENCE = re.compile(r"#(\d+)")
 
 # The refs that name `main`, in the order they are tried. CI's checkout with fetch-depth 0
 # has the remote-tracking ref; a fresh local repository may have only the branch.
@@ -166,16 +178,21 @@ class LedgerUnreadable(LedgerError):
 
 
 def run(args, root):
-    return subprocess.run(
-        args, cwd=root, check=True, capture_output=True, text=True, timeout=30
-    ).stdout
+    """The standard output text of one hardened Git call; CalledProcessError on a nonzero
+    exit, as a checked subprocess call raises it."""
+    if args[:1] != ["git"]:
+        raise ValueError(f"run() starts only git, not {args[:1]!r}")
+    r = rr.run_git(root, args[1:], timeout=30)
+    if r.returncode:
+        raise subprocess.CalledProcessError(r.returncode, args,
+                                            r.stdout.decode("utf-8", "replace"),
+                                            r.stderr.decode("utf-8", "replace"))
+    return r.stdout.decode("utf-8")
 
 
 def git_bytes(root, *args):
-    """Run git in root and return (returncode, stdout bytes, stderr text)."""
-    r = subprocess.run(
-        ["git", "--literal-pathspecs", *args], cwd=root, capture_output=True, timeout=30
-    )
+    """Run hardened git in root and return (returncode, stdout bytes, stderr text)."""
+    r = rr.run_git(root, ["--literal-pathspecs", *args], timeout=30)
     return r.returncode, r.stdout, r.stderr.decode("utf-8", "replace").strip()
 
 
@@ -678,30 +695,17 @@ def coverage(root):
 def main_ref(root):
     """The first ref in MAIN_REFS that names a commit, or None."""
     for ref in MAIN_REFS:
-        probe = subprocess.run(
-            ["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"],
-            cwd=root, capture_output=True, text=True, timeout=30,
-        )
+        probe = rr.run_git(root, ["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"],
+                           timeout=30)
         if probe.returncode == 0:
             return ref
     return None
-
-
-def referenced(text):
-    return {int(n) for n in REFERENCE.findall(text)}
-
-
-def _release_records():
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    import release_records
-    return release_records
 
 
 def committed_ledger(root, commit):
     """The committed ledger set at a full commit OID for the release paths: release_records'
     Absent on confirmed path absence, its Finding for a wrong type, mode or malformed rows and
     Unavailable for a tree or blob read failure."""
-    rr = _release_records()
     try:
         return read_ledger_at(root, commit)
     except LedgerPathAbsent as exc:
@@ -718,7 +722,6 @@ def ledger_blob_at(root, commit):
 
 def local_final_tags(root):
     """{tag: patch} for every local final tag, or release_records.Unavailable."""
-    rr = _release_records()
     out = rr.git(root, "for-each-ref", "--format=%(refname:strip=2)", "refs/tags/")
     found = {}
     for name in out.decode("utf-8", "replace").splitlines():
@@ -731,7 +734,6 @@ def local_final_tags(root):
 def cutover_pr_sets(root, *, baseline_record, boundary, base, head, target, outdir=None):
     """Column (b): (pin lines, the numerically sorted interval PR set). Every invalid input or
     failed computation raises release_records.Finding or Unavailable."""
-    rr = _release_records()
     problems = rr.location_findings([("--baseline-record", baseline_record)], root, outdir)
     if problems:
         raise rr.Finding(problems[0])
@@ -785,7 +787,6 @@ def release_coverage(root, boundary, target):
     """(findings, notes) for the suite's release coverage: recognized interval PRs in the
     indexed ledger, then interval squash form. Raises release_records.Unavailable when the
     inputs cannot be evaluated."""
-    rr = _release_records()
     for what, oid in (("boundary", boundary), ("target", target)):
         rr.require_commit(root, oid, what)
     if rr.git(root, "rev-parse", "--is-shallow-repository").strip() == b"true":
@@ -843,7 +844,6 @@ def print_cutover_pr_sets(root, args):
     if missing:
         return usage("--print-cutover-pr-sets needs " +
                      ", ".join("--" + n.replace("_", "-") for n in missing))
-    rr = _release_records()
     repo = Path(opts.repo).resolve()
     try:
         pins, prs = cutover_pr_sets(repo, baseline_record=opts.baseline_record,
@@ -948,7 +948,6 @@ def main(argv=None, root=None):
     if mode == "--release-coverage":
         if len(args) != 2:
             return usage("--release-coverage takes the full boundary and target OIDs")
-        rr = _release_records()
         try:
             findings, notes = release_coverage(root, args[0], args[1])
         except rr.Unavailable as exc:

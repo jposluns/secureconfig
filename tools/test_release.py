@@ -1,61 +1,69 @@
 #!/usr/bin/env python3
-"""Cases for check_release.py.
+"""Cases for the ledger-based tools/check_release.py and its shared tools/release_records.py.
 
-Each case builds a throwaway git repository whose first-parent history is a run of pull
-request merges with fixed UTC committer dates, each carrying VERSION, plugin/plugin.json,
-site/llms-full.txt, CHANGELOG.md and a stub tools/run_all_checks.sh, so the check is exercised
-against real history, real `git archive` output and a real `git worktree`, not a stubbed one.
-The stub suite stands in for the gate suite and prints its pass line, a FAIL, a SKIP or
-nothing, as each case needs.
+Each release case builds a throwaway git repository with sequence(): a pre-seed tag v1.0.9, PR 3
+(#10) seeding the private ledger, PR 4 (#11) as a real merge with a side-branch marker, the PR 2
+changelog rewrite (#12), and #13 as a squash landing whose committer offset crosses midnight
+UTC, each commit carrying VERSION, plugin/plugin.json, site/llms-full.txt, a strict CHANGELOG.md,
+a stub tools/run_all_checks.sh and .github/workflows/checks.yml. The checker runs as the shipped
+entry point under `python3 -I -B`, against real history, real `git archive` output and a real
+`git worktree`. The private records are written outside the repository.
 
-A release is built with --build and then checked, as the procedure does. Each refusal has a
-passing twin that differs only in its defect: the two clean releases below, a first one and a
-later one, are the twins, and each finding case changes one thing about them. Every case runs
-the shipped entry point under `python3 -I -B`.
+THE STUB SUITE: the release fixtures run a stub tools/run_all_checks.sh as the target-tree suite,
+which prints a pass line, a FAIL, a SKIP or nothing, as each case needs, so the release modes'
+reading of the suite's output is tested. The suite's own release section is not a stub: the
+changelog-prs section of the shipped tools/run_all_checks.sh runs in a fixture with
+RELEASE_BOUNDARY and RELEASE_TARGET set, with a squash violation before the boundary that the
+default coverage run refuses, and must pass on pinned interval coverage alone. The release
+dispatch block of the shipped .github/workflows/checks.yml runs in a fixture too, with a stub
+suite: a release-check/ branch with blank or partial inputs, a checkout other than the target,
+release inputs on another branch, a complete release pair and an ordinary manual run.
 
-Most fixtures land each pull request as one commit with a merge commit's subject. One fixture
-lands #10 to #12 as real two-parent merges and #13 and #14 as squash commits whose subjects end
-in `(#N)`, as main's history holds both shapes once the repository moves to squash merges.
-Releases of a merge commit before the move, of a squash commit across it and of a squash commit
-after it pass, and a target on main whose subject has neither shape is refused.
+both() builds and then runs full verification on the same directory. When the build fails it
+also asserts that the build left no output, and full verification then runs against that
+absent directory, so a shared refusal is reported by each mode on its own run.
 
-The zips are read from the clean later release, and two builds give byte-equal zips. The skill
-zip holds exactly the files git records under `plugin/skills/secureconfig/` at the target, with
-`SKILL.md` at its root, and the plugin zip exactly those under `plugin/`, in sorted order and
-with equal bytes. Each entry has the mode 0644, or 0755 for the fixture's executable script,
-the date 1980-01-01, create_system 3, no extra field and no directory entry. No asset name,
-names() entry or SHA256SUMS line has a `-latest` or `.tar.gz` name. A publisher git config with
-tar.umask 0777 changes no asset's bytes. A changed zip, a latest-named file or a `.tar.gz` file
-among the assets, a SHA256SUMS line naming a latest zip and a target with no skill `SKILL.md`
-are refused. So are a VERSION of 1.0.0 or with a leading zero (check 2, exit 1) and a skill
-folder that breaks a chat skill upload limit: a second `SKILL.md`, a `.claude-plugin/` entry or
-201 files; 200 files pass.
+DEFERRED, with the reason for each (decisions.md call 3 tests a human or online step at the
+checker's boundary with recorded inputs):
 
-tools/_archives.py and names() are also called in-process. archive_name() refuses a latest name,
-and names() refuses one itself when archive_name() lets it through; archive_name() also refuses
-a version with a leading zero or another form. In the tar stream, a symbolic or hard link, an
-absolute path, an empty, `.` or `..` component, a path given twice, and bytes that are not a tar
-stream or are cut short are refused.
-The chat limits are also called in-process, the file count at 200 and 201 files, and the plugin
-zip is held to none of them. Entries given out of order come out sorted, and create_system is 3
-even where ZipInfo's default is 0.
+- The one-time owner comparison and its finding, the rehearsal and the approvals (the
+  rehearsal row, and the substituted record in the pre-seed index row) are human steps under
+  the binding owner ruling; the cases test both columns' output and exits, which are the
+  inputs to that finding.
+- The publisher's online checks (the published tag inventory, the run ID's successful dispatch,
+  the actual cutover landing on GitHub) are online; --verify-landing and --compare-baseline-blob
+  are tested at the checker's boundary on recorded commits.
+- The sitemap `lastmod` comparison of correct and stale pre-boundary dates (the suite row) is
+  the suite's sitemap gate, which needs the whole repository's site and is tested by
+  tools/test_sitemap_lastmod.py; a release run reaches it only through the real target-tree
+  suite, which these offline fixtures replace with the stub described above.
+- An unreadable tag inventory (the malformed rewrite_pr row and the missing baseline row)
+  cannot be produced by a permission change without also breaking the earlier ref reads at
+  Source and target, so local_final_tags is replaced in-process by one that raises Unavailable,
+  and the checker's main() runs on otherwise valid inputs.
 """
+import contextlib
+import datetime
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tarfile
 import tempfile
+import types
 import zipfile
 from pathlib import Path
 
 GATE = Path(__file__).resolve().parent / "check_release.py"
+ROOT = GATE.parent.parent
 sys.path.insert(0, str(GATE.parent))
 import _archives  # noqa: E402
 import check_release  # noqa: E402
+import release_records  # noqa: E402
 
-# The clean later release's zips and the assets SHA256SUMS lists, in its order.
+# The clean release's zips and the assets SHA256SUMS lists, in its order.
 SKILL_ZIP = "secureconfig-1.0.13.zip"
 PLUGIN_ZIP = "secureconfig-plugin-1.0.13.zip"
 LATER_ASSETS = ("llms-full.txt", SKILL_ZIP, PLUGIN_ZIP, "RELEASE-NOTES-v1.0.13.md")
@@ -64,18 +72,16 @@ TARBALL = ".tar.gz"
 SKILL_DIR = "plugin/skills/secureconfig/"
 SCRIPT = SKILL_DIR + "scripts/update.sh"
 OK = "  ok    "
-RECORDED = "is recorded, not verified"
 RUN = "4242"
 
 # The shell-block gate's pass line, which names the shellcheck version that ran.
 SHELL_OK = 'echo "  ok    3 bash blocks in 2 guides parse and pass shellcheck {} at /bin/sc"\n'
 # The passing stub prints the shell-block pass line and the one accepted SKIP, and a line on
 # stderr before its pass line, so a check that read stderr after stdout would see the wrong last
-# line. The other-shellcheck stub differs from it only in the version, which is not compared.
+# line.
 PASSING_LINES = ('echo "  SKIP  .claude/settings.json absent; AIQT hooks are not activated"\n'
                  'echo "a note on stderr" >&2\necho\necho "All gates passed."\n')
 PASSING_SUITE = '#!/usr/bin/env bash\n' + SHELL_OK.format("0.11.0") + PASSING_LINES
-OTHER_SHELLCHECK_SUITE = '#!/usr/bin/env bash\n' + SHELL_OK.format("0.10.0") + PASSING_LINES
 UNLINTED_SUITE = '#!/usr/bin/env bash\necho "  ok    fixture"\n' + PASSING_LINES
 FAILING_SUITE = ('#!/usr/bin/env bash\necho "  FAIL  fixture"\necho\n'
                  'echo "One or more gates failed."\nexit 1\n')
@@ -84,6 +90,9 @@ SKIPPING_SUITE = ('#!/usr/bin/env bash\necho "  SKIP  shellcheck is not installe
 SILENT_SUITE = "#!/usr/bin/env bash\nexit 0\n"
 STDERR_FAIL_SUITE = ('#!/usr/bin/env bash\necho "  FAIL  on stderr" >&2\necho\n'
                      'echo "All gates passed."\n')
+# A suite killed by a signal after printing a failure summary: an interruption, not a result.
+INTERRUPTED_SUITE = ('#!/usr/bin/env bash\necho "  FAIL  fixture"\necho\n'
+                     'echo "One or more gates failed."\nkill -TERM "$$"\n')
 # The suite's advisory Python SKIP, in its exact wording, which a release accepts beside the
 # settings one; the near miss drops its tail, and the unavailable line is a different SKIP.
 PYTHON_SKIP = ("  SKIP  python3 3.14.4 differs from CI's pinned PYTHON_VERSION 3.14.7; "
@@ -100,19 +109,6 @@ NEAR_MISS_SUITE = ('#!/usr/bin/env bash\n'
 UNAVAILABLE_SUITE = ('#!/usr/bin/env bash\n'
                      'echo "  SKIP  Python version comparison unavailable: python3 did not '
                      'complete"\necho\necho "All gates passed."\n')
-PYTHON_NOTE = ("Local python3 3.14.4 differed from CI's pinned PYTHON_VERSION 3.14.7, so CI's "
-               "pinned Python is covered by the online gates check on the target, which the "
-               "procedure records.")
-
-# The body's statement of the run every release dispatches, and of the targets that can have one.
-SINCE_1194 = ("A release targets a commit at or after the merge of pull request #1194, the first "
-              "merge on `main` whose `.github/workflows/checks.yml` has the `workflow_dispatch` "
-              "trigger.")
-DISPATCH_BODY = ("the publisher confirmed online that `gates` check run 4242 is from a run of the "
-                 "whole suite whose event is `workflow_dispatch` and whose branch is "
-                 "`release-check/v1.0.11`")
-CONFIRMED = ("succeeded on exactly the target commit. These are the publisher's confirmations; "
-             "the offline release check records the id and does not verify them.")
 
 # The target's .github/workflows/checks.yml: a stub with the trigger as checks.yml writes it,
 # and the variants below, each of which replaces only its `on:` block.
@@ -123,10 +119,6 @@ WORKFLOW_TAIL = ("\npermissions:\n  contents: read\n\njobs:\n  gates:\n"
                  "    runs-on: ubuntu-latest\n    steps:\n      - run: |\n"
                  "          bash tools/run_all_checks.sh\n")
 WORKFLOW = WORKFLOW_HEAD + WORKFLOW_ON + WORKFLOW_TAIL
-SYMLINK = object()
-DIRECTORY = object()
-NEEDS_TRIGGER = ("a release needs the plain `workflow_dispatch:` key directly under the file's "
-                 "top-level `on:` block mapping, as at the merge of #1194 and later")
 
 
 def workflow(on):
@@ -144,17 +136,6 @@ def valued(value):
 FORMS_6 = "line 6 is outside the forms this check reads ("
 FLOW_REFUSED = ("a flow collection other than {} or a one-line [a, b] list of names made of "
                 "letters, digits and _ . / -, which this check does not read")
-
-
-# (pull request, UTC committer time, the date heading its entry sits under). #12 and #13 share
-# 2026-10-03, so #13 is the last merge of that day and #12 is not.
-HISTORY = [
-    (10, "2026-10-01T12:00:00Z", "2026-10-01"),
-    (11, "2026-10-02T09:00:00Z", "2026-10-02"),
-    (12, "2026-10-03T10:00:00Z", "2026-10-03"),
-    (13, "2026-10-03T23:30:00Z", "2026-10-03"),
-    (14, "2026-10-04T08:00:00Z", "2026-10-04"),
-]
 
 
 def environment(root, when=None):
@@ -182,97 +163,6 @@ def write(root, relative, text):
     path.write_text(text, encoding="utf-8")
 
 
-def changelog(entries, broken=False):
-    """CHANGELOG.md for (pull request, heading date) entries, newest date first."""
-    dates = sorted({date for _, date in entries}, reverse=True)
-    parts = ["# Changelog\n\nFixture preamble.\n"]
-    for date in dates:
-        bullets = "".join(f"- Change {pr} (#{pr}).\n" for pr, d in entries if d == date)
-        gap = "" if broken and date == dates[0] else "\n"
-        parts.append(f"## {date}\n{gap}{bullets}")
-    return "\n".join(parts)
-
-
-def build(root, history=HISTORY, suite=PASSING_SUITE, omit=(), version=None, plugin=None,
-          broken=None, checks=WORKFLOW, skill=True, extra=(), landing=None):
-    """A repository whose main is `history`; returns each pull request's merge commit.
-
-    `landing` maps a pull request to how it lands on main: "merge" for a real two-parent merge
-    of a branch commit, with the subject GitHub writes, or "squash" for one commit whose subject
-    ends in `(#N)`. Any other pull request lands as one commit with the merge commit's subject.
-    `checks` is the text of .github/workflows/checks.yml, its bytes, None for no such file,
-    SYMLINK for a symlink to a file holding the stub, or DIRECTORY for a directory holding it.
-    The skill folder holds a guide, an executable script and, unless `skill` is false, SKILL.md.
-    `extra` names more files under the skill folder, each committed from the start.
-    """
-    root.mkdir(parents=True)
-    git(root, "init", "-q")
-    write(root, "tools/run_all_checks.sh", suite)
-    if checks is SYMLINK:
-        write(root, ".github/workflows/real.yml", WORKFLOW)
-        (root / ".github/workflows/checks.yml").symlink_to("real.yml")
-    elif checks is DIRECTORY:
-        write(root, ".github/workflows/checks.yml/checks.yml", WORKFLOW)
-    elif isinstance(checks, bytes):
-        (root / ".github/workflows").mkdir(parents=True)
-        (root / ".github/workflows/checks.yml").write_bytes(checks)
-    elif checks is not None:
-        write(root, ".github/workflows/checks.yml", checks)
-    write(root, "VERSION", "1.0.9\n")
-    write(root, "plugin/plugin.json", '{\n  "name": "fixture",\n  "version": "1.0.9"\n}\n')
-    write(root, "plugin/always-on.md", "fixture snippet\n")
-    if skill:
-        write(root, SKILL_DIR + "SKILL.md", "fixture skill\n")
-    write(root, SKILL_DIR + "references/guide.md", "fixture guide\n")
-    write(root, SCRIPT, "#!/bin/sh\nexit 0\n")
-    (root / SCRIPT).chmod(0o755)
-    for relative in extra:
-        write(root, SKILL_DIR + relative, f"fixture {relative}\n")
-    write(root, "site/llms-full.txt", "bundle 9\n")
-    write(root, "CHANGELOG.md", changelog([]) + "\n## 2026-09-30\n\n- Start (#9).\n")
-    git(root, "add", "-A")
-    git(root, "commit", "-q", "-m", "Start (#9)", when="2026-09-30T12:00:00Z")
-    entries = [(9, "2026-09-30")]
-    commits = {}
-    for pr, when, heading in history:
-        if pr not in omit:
-            entries.append((pr, heading))
-        number = (version or {}).get(pr, pr)
-        write(root, "VERSION", f"1.0.{number}\n")
-        shown = (plugin or {}).get(pr, number)
-        write(root, "plugin/plugin.json",
-              f'{{\n  "name": "fixture",\n  "version": "1.0.{shown}"\n}}\n')
-        write(root, "site/llms-full.txt", f"bundle {pr}\n")
-        write(root, "CHANGELOG.md", changelog(entries, broken == pr))
-        git(root, "add", "-A")
-        shape = (landing or {}).get(pr)
-        if shape == "squash":
-            git(root, "commit", "-q", "-m", f"Change {pr} (#{pr})", when=when)
-        elif shape == "merge":
-            git(root, "checkout", "-q", "-b", f"b{pr}")
-            git(root, "commit", "-q", "-m", f"Change {pr}", when=when)
-            git(root, "checkout", "-q", "main")
-            git(root, "merge", "-q", "--no-ff", "-m", f"Merge pull request #{pr} from o/b{pr}",
-                f"b{pr}", when=when)
-        else:
-            git(root, "commit", "-q", "-m", f"Merge pull request #{pr} from o/b{pr}", when=when)
-        commits[pr] = git(root, "rev-parse", "HEAD")
-    return commits
-
-
-def gate(root, target, tag, previous, out, *extra, config=None):
-    """The check's result; `config`, when given, is the publisher's global git config file."""
-    selector = ["--first"] if previous is None else ["--previous", previous]
-    env = environment(root)
-    if config is not None:
-        env["GIT_CONFIG_GLOBAL"] = str(config)
-    done = subprocess.run(
-        [sys.executable, "-I", "-B", str(GATE), "--repo", str(root), "--target", target,
-         "--tag", tag, *selector, "--gates-check-run", RUN, "--dir", str(out), *extra],
-        cwd=root, capture_output=True, text=True, env=env, timeout=600)
-    return done.returncode, done.stdout + done.stderr
-
-
 FAILURES = []
 COUNT = [0]
 
@@ -289,14 +179,6 @@ def expect(name, result, code, *needles, absent=()):
         FAILURES.append(name)
         print(f"  FAIL  {name}: {'; '.join(problems)}")
         print(f"        output: {out.strip()[:400]}")
-
-
-def release(root, target, tag, previous, out, *extra):
-    """Build, then check, as the procedure does; the check's result."""
-    built = gate(root, target, tag, previous, out, "--build", *extra)
-    if built[0] != 0:
-        return built
-    return gate(root, target, tag, previous, out, *extra)
 
 
 def tree_at(root, target, folder):
@@ -559,6 +441,7 @@ STRICT_LATER = ("# Changelog\n\n## 2026-10-04\n\n- Updated `alpha.md` for Tool `
                 "## 2026-10-03\n\n- Added `beta.md`.\n\n## 2026-10-01\n\n- Added `alpha.md`.\n")
 STRICT_NEXT = "# Changelog\n\n## 2026-10-06\n\n- Updated `beta.md`.\n\n" + STRICT_LATER[13:]
 SEED_ROWS = "#9\n#10\n"
+MISS_SEED_ROWS = "#7\n#8\n#9\n#10\n"
 
 
 def commit(root, subject, when, merge=None):
@@ -587,10 +470,16 @@ def version(root, n):
     write(root, "site/llms-full.txt", f"bundle {n}\n")
 
 
-def sequence(root, suite=PASSING_SUITE, tidy=False, rows13=None):
+def sequence(root, suite=PASSING_SUITE, tidy=False, rows13=None, misses=False, rows11=None):
     """The staged landing sequence: a pre-seed tag v1.0.9, PR 3 (#10) seeding the ledger, PR 4
     (#11) as a real merge with a side-branch marker, the PR 2 rewrite (#12) and PR 1 (#13) as
-    a squash landing, then a later same-day-free #14. Returns {pr: landing OID}."""
+    a squash landing, then a later same-day-free #14. Returns {pr: landing OID}.
+
+    misses=True adds two single-parent subject misses the seed records: #7 landed as
+    "Unmarked early work" before the boundary, and #8 as "Unmarked in-range work" after it and
+    before #10's merge prefix, so the seed rows are MISS_SEED_ROWS. rows11 replaces the ledger
+    committed at #11, the rewrite's first parent."""
+    seed = MISS_SEED_ROWS if misses else SEED_ROWS
     root.mkdir(parents=True)
     git(root, "init", "-q")
     git(root, "config", "gc.auto", "0")
@@ -603,24 +492,29 @@ def sequence(root, suite=PASSING_SUITE, tidy=False, rows13=None):
     (root / SCRIPT).chmod(0o755)
     write(root, "CHANGELOG.md", "# Changelog\n\n## 2026-10-01\n\n- Start (#9).\n")
     version(root, 9)
-    c = {9: commit(root, "Start (#9)", "2026-10-01T12:00:00Z")}
+    c = {}
+    if misses:
+        c[7] = commit(root, "Unmarked early work", "2026-09-30T08:00:00Z")
+    c[9] = commit(root, "Start (#9)", "2026-10-01T12:00:00Z")
     git(root, "tag", "v1.0.9", c[9])
+    if misses:
+        c[8] = commit(root, "Unmarked in-range work", "2026-10-01T18:00:00Z")
     version(root, 10)
-    write(root, "tools/changelog_prs.tsv", SEED_ROWS)
+    write(root, "tools/changelog_prs.tsv", seed)
     c[10] = commit(root, "Merge pull request #10 from o/ledger", "2026-10-02T09:00:00Z")
     version(root, 11)
-    write(root, "tools/changelog_prs.tsv", SEED_ROWS + "#11\n")
+    write(root, "tools/changelog_prs.tsv", seed + "#11\n" if rows11 is None else rows11)
     c[11] = commit(root, "Merge pull request #11 from o/checker", "2026-10-03T10:00:00Z",
                    merge="Side work (#99)")
     version(root, 12)
-    write(root, "tools/changelog_prs.tsv", SEED_ROWS + "#11\n#12\n")
+    write(root, "tools/changelog_prs.tsv", seed + "#11\n#12\n")
     write(root, "CHANGELOG.md", STRICT_CUT)
     c[12] = commit(root, "Merge pull request #12 from o/rewrite", "2026-10-04T08:00:00Z")
     if tidy:
         c["tidy"] = commit(root, "Tidy without a suffix", "2026-10-04T09:00:00Z")
     version(root, 13)
     write(root, "tools/changelog_prs.tsv",
-          SEED_ROWS + "#11\n#12\n#13\n" if rows13 is None else rows13)
+          seed + "#11\n#12\n#13\n" if rows13 is None else rows13)
     write(root, "CHANGELOG.md", STRICT_LATER)
     c[13] = commit(root, "Strict format gate (#13)", "2026-10-04T23:30:00+02:00")
     return c
@@ -686,10 +580,11 @@ def migrated(root, target, tag, out, recs, *extra):
 
 
 def both(root, target, tag, out, recs):
-    """Build, then full verification on the built directory."""
+    """Build, then full verification on the same directory, each its own run. A failed build
+    must leave no output; one that leaves any is reported as exit 99."""
     built = migrated(root, target, tag, out, recs, "--build")
-    if built[0]:
-        return built, built
+    if built[0] and os.path.lexists(out):
+        built = (99, f"the failed build left {out}: {built[1]}")
     return built, migrated(root, target, tag, out, recs)
 
 
@@ -753,6 +648,13 @@ def comparison_cases(tmp):
     expect("column (b) exits 2 for a wrong covered row",
            column_b(repo, wrong[1], c[10], c[12], c[13], c[13]), 2,
            "is not the PR recognized in the boundary subject", absent=("ledger-prs",))
+    surrogate = records(tmp, repo, c, baseline='{"last_release_tag": "v1.0.10", '
+                        '"covered_ledger_row": 10, "\\ud800": 1}', cutover=False, mapping=False,
+                        name="cmp-surrogate")
+    expect("column (b) exits 2 with a record diagnostic for a lone surrogate in a key",
+           column_b(repo, surrogate[1], c[10], c[12], c[13], c[13]), 2,
+           "cutover column (b) not computed: --baseline-record", "lone surrogate",
+           absent=("ledger-prs", "Traceback", "UnicodeEncodeError"))
     forbidden = records(tmp, repo, c, baseline=(
         '{"last_release_tag": "v1.0.10", "covered_ledger_row": 10, "seed_index": '
         f'{{"seed_commit": "{c[10]}", "seed_ledger_blob": "{c[10]}", "entries": []}}}}'),
@@ -824,6 +726,30 @@ def release_cases(tmp):
     expect("the notes keep the mapped interval line and the new target line only",
            (0, notes), 0, "## 2026-10-04\n\n- Updated `alpha.md` for Tool `1.2`.\n\n"
            "## 2026-10-03\n\n- Added `beta.md`.\n", absent=("2026-10-01",))
+    # The zips: a second build gives byte-equal assets, and a publisher whose git config masks
+    # every mode bit in `git archive` changes no asset, since the check pins tar.umask.
+    again = tmp / "out-pre-again"
+    migrated(repo, c[13], "v1.0.13", again, recs, "--build")
+    if (out / "assets").is_dir() and (again / "assets").is_dir():
+        zip_cases(repo, c[13], out, again)
+    else:
+        expect("both clean builds wrote their assets, so the zip cases can run", (1, ""), 0)
+    masking = tmp / "masking.gitconfig"
+    masking.write_text("[tar]\n\tumask = 0777\n", encoding="utf-8")
+    env = environment(repo)
+    env["GIT_CONFIG_GLOBAL"] = str(masking)
+    masked = tmp / "out-masked"
+    run_gate(repo, "--target", c[13], "--tag", "v1.0.13", "--gates-check-run", RUN, "--dir",
+             str(masked), *recs, "--build", env=env)
+    same = all((masked / "assets" / n).is_file() and (out / "assets" / n).is_file()
+               and (out / "assets" / n).read_bytes() == (masked / "assets" / n).read_bytes()
+               for n in (*LATER_ASSETS, "SHA256SUMS"))
+    expect("a publisher's tar.umask of 0777 changes no asset, so the script keeps 0755",
+           (0 if same else 1, str(sorted(os.listdir(masked / "assets")))
+            if (masked / "assets").is_dir() else "no assets"), 0)
+    worktrees = git(repo, "worktree", "list")
+    expect("full verification leaves no worktree behind", (0, worktrees), 0,
+           absent=("release-check.",))
     expect("an occupied destination exits 2 and is preserved",
            migrated(repo, c[13], "v1.0.13", out, recs, "--build"), 2, "already exists")
     (out / "assets" / "llms-full.txt").write_bytes(b"changed\n")
@@ -860,6 +786,8 @@ def release_cases(tmp):
             '"covered_ledger_row": 9', f'"covered_ledger_row": {token}'), name="tok")
         built, full = both(repo, c[13], "v1.0.13", tmp / "x6", bad)
         expect(f"a baseline PR token {token} exits 1 at Baseline in build", built, 1, "Baseline")
+        expect(f"a baseline PR token {token} exits 1 at Baseline in full verification", full, 1,
+               "Baseline")
     bad = records(tmp, repo, c, cutover=f'{{"rewrite_pr": "12", "rewrite_commit": "{c[12]}"}}',
                   name="rp")
     expect("a malformed rewrite_pr token exits 1 at Cutover and mapping",
@@ -1131,6 +1059,7 @@ def more_release_cases(tmp):
     for name, change, code in (("an executable ledger", "exec", 1),
                                ("a symlinked ledger", "link", 1),
                                ("a missing ledger", "gone", 1),
+                               ("a ledger with a malformed row", "rows", 1),
                                ("invalid strict changelog bytes", "strict", 1)):
         r = tmp / ("tl-" + change)
         s = sequence(r)
@@ -1147,6 +1076,8 @@ def more_release_cases(tmp):
             path.symlink_to("rows.tsv")
         elif change == "gone":
             path.unlink()
+        elif change == "rows":
+            write(r, "tools/changelog_prs.tsv", "#9\n#10\n#11\n#12\n#13\n#014\n#14\n")
         else:
             write(r, "CHANGELOG.md", STRICT_NEXT + "\n")
         s[14] = commit(r, "Next change (#14)", "2026-10-06T08:00:00Z")
@@ -1214,6 +1145,20 @@ def publisher_cases(tmp):
            "the subject bytes differ", "hold publication",
            absent=("first parent differs", "tree differs", "recognized pull request differs",
                    "UTC committer date differs"))
+    # Subjects Git's %s shows as the reviewed subject: one trailing space, and the subject
+    # reflowed over two lines. Admission compares the commit objects' raw subject bytes.
+    for name, message in (("one trailing space", b"Merge pull request #12 from o/rewrite \n"),
+                          ("a reflowed subject", b"Merge pull request #12\nfrom o/rewrite\n")):
+        spaced = object_commit(r, tree, s[11], seconds, message)
+        shown = git(r, "log", "-1", "--format=%s", spaced) == git(r, "log", "-1", "--format=%s",
+                                                                   s[12])
+        expect(f"git's %s shows the landing with {name} as the reviewed subject",
+               (0 if shown else 1, git(r, "log", "-1", "--format=%s", spaced)), 0)
+        expect(f"a landing whose subject has {name} fails admission on the exact bytes",
+               run_gate(r, "--verify-landing", "--actual", spaced, "--reviewed", s[12]), 1,
+               "the subject bytes differ", "hold publication",
+               absent=("first parent differs", "tree differs",
+                       "recognized pull request differs", "UTC committer date differs"))
     write(r, "tools/release-baseline.json", '{"approved": 1}\n')
     first = commit(r, "Baseline record (#20)", "2026-10-08T08:00:00Z")
     expect("a baseline record blob equal at both commits passes",
@@ -1289,15 +1234,777 @@ def record_unit_cases():
                % (oid, oid, oid, oid))
     record_refused("a duplicate (date, path) mapping key is refused",
                    lambda: rr.parse_record(mapping.encode(), "mapping"), "repeats")
+    # An escaped lone surrogate decodes to a string no strict UTF-8 text holds; in an unknown
+    # key it once crashed the key sort with UnicodeEncodeError.
+    for name, text in (("an unknown key", good[:-1] + ', "\\ud800": 1}'),
+                       ("a known key's value", good.replace(oid, "\\udc00" + oid[1:])),
+                       ("a nested key", '{"last_release_tag": "v1.0.9", "covered_ledger_row": 9,'
+                        ' "seed_index": {"\\udfff": 1}}')):
+        record_refused(f"a lone surrogate escape in {name} is refused",
+                       lambda t=text: rr.parse_record(t.encode(),
+                                                      "baseline" if "seed" in t else "cutover"),
+                       "lone surrogate")
+
+
+# Check 1's strict line model: the workflow texts it accepts and the ones it refuses, with the
+# reason each refusal gives. dispatch_model_cases() runs them in-process.
+DISPATCH_ACCEPTED = [
+    ("a bare `workflow_dispatch:` with a comment",
+     workflow("on:  # triggers\n  pull_request:\n  workflow_dispatch:  # on demand\n")),
+    ("`workflow_dispatch:` with a nested block mapping",
+     workflow("on:\n  workflow_dispatch:\n    inputs:\n      reason:\n"
+              "        description: why\n  pull_request:\n")),
+    ("CRLF line endings and a leading ---", "---\r\n" + WORKFLOW.replace("\n", "\r\n")),
+    ("the word `uses` in a block scalar and a quoted `\"uses\"` key",
+     WORKFLOW + "      - \"uses\": ./local\n      - run: |\n          echo uses\n"),
+    ("block sequences at their key's own column and nested deeper",
+     workflow("on:\n  schedule:\n  - cron: \"0 6 * * 1\"\n  pull_request:\n    types:\n"
+              "    - opened\n    - - nested\n      - key: value\n        other: value\n"
+              "  workflow_dispatch:\n    inputs:\n      kind:\n        options:\n"
+              "        - quick\n")),
+    ("a key of 1,024 characters",
+     workflow("on:\n  workflow_dispatch: {}\n  " + "k" * 1024 + ": x\n")),
+    ("a flow sequence of names using every character it reads",
+     workflow("on:\n  workflow_dispatch: {}\n  pull_request:\n"
+              "    types: [Opened_1, a.b/c-d, 9]  # c\n")),
+]
+DISPATCH_REFUSED = [
+    ("no workflow_dispatch key",
+     workflow("on:\n  pull_request:\n  schedule:\n    - cron: \"0 6 * * 1\"\n"),
+     "the top-level `on:` has no `workflow_dispatch` key"),
+    ("the key only nested under another trigger",
+     workflow("on:\n  pull_request:\n    workflow_dispatch: {}\n"),
+     "`workflow_dispatch` is a key only at line 6, which is not directly under"),
+    ("the key only at the top level, beside `on:`",
+     workflow("on:\n  pull_request:\nworkflow_dispatch: {}\n"),
+     "`workflow_dispatch` is a key only at line 6, which is not directly under"),
+    ("the key only in a comment",
+     workflow("on:\n  pull_request:\n  # workflow_dispatch: {}\n"),
+     "`workflow_dispatch` appears only in a comment or a scalar, first at line 6"),
+    ("the key only in a string",
+     workflow("on:\n  pull_request:\n    types: \"workflow_dispatch\"\n"),
+     "`workflow_dispatch` appears only in a comment or a scalar, first at line 6"),
+    ("`on:` as a plain string", workflow("on: workflow_dispatch\n"),
+     "line 4: the top-level `on:` is a plain string, 'workflow_dispatch', not a block mapping"),
+    ("`on:` as a quoted string", workflow("on: \"workflow_dispatch\"\n"),
+     "the top-level `on:` is a quoted string"),
+    ("`on:` as a flow sequence", workflow("on: [pull_request, workflow_dispatch]\n"),
+     "the top-level `on:` is a flow sequence"),
+    ("`on:` as a flow mapping", workflow("on: {}\n"),
+     "line 4: the top-level `on:` is a flow mapping, '{}', not a block mapping"),
+    ("`on:` as an indented block sequence",
+     workflow("on:\n  - pull_request\n  - workflow_dispatch\n"),
+     "line 5: the top-level `on:` holds a block sequence"),
+    ("`on:` as a block sequence at column 0",
+     workflow("on:\n- pull_request\n- workflow_dispatch\n"),
+     "line 5: the top-level `on:` holds a block sequence"),
+    ("`on:` as a block scalar", workflow("on: |\n  workflow_dispatch\n"),
+     "the top-level `on:` is a block scalar"),
+    ("`on:` with nothing beneath it", workflow("on:\n"),
+     "line 4: the top-level `on:` has nothing beneath it"),
+    ("`on:` with nothing beneath it before a second `on:`",
+     workflow("on:\nname: x\non:\n  workflow_dispatch: {}\n"),
+     "line 4: the top-level `on:` has nothing beneath it"),
+    ("no top-level `on:`", workflow(""), "there is no top-level `on:` key"),
+    ("a second top-level `on:`",
+     workflow("on:\n  workflow_dispatch: {}\non:\n  pull_request:\n"),
+     "line 6: a second top-level `on:` key; the first is at line 4"),
+    ("a double-quoted `on` key", workflow("\"on\":\n  workflow_dispatch: {}\n"),
+     "the top-level key is written '\"on\"'; only the plain key `on` is read"),
+    ("an `on` key in another case", workflow("On:\n  workflow_dispatch: {}\n"),
+     "the top-level key is written 'On'; only the plain key `on` is read"),
+    ("a double-quoted `workflow_dispatch` key",
+     workflow("on:\n  \"workflow_dispatch\": {}\n"),
+     "the key under `on:` is written '\"workflow_dispatch\"'; only the plain key"),
+    ("a single-quoted `workflow_dispatch` key",
+     workflow("on:\n  'workflow_dispatch':\n"),
+     "the key under `on:` is written \"'workflow_dispatch'\"; only the plain key"),
+    ("a `workflow_dispatch` key in another case",
+     workflow("on:\n  Workflow_Dispatch: {}\n"),
+     "the key under `on:` is written 'Workflow_Dispatch'"),
+    ("a second `workflow_dispatch` key",
+     workflow("on:\n  workflow_dispatch:\n  workflow_dispatch: {}\n"),
+     "line 6: a second `workflow_dispatch:` under `on:`; the first is at line 5"),
+    ("`workflow_dispatch:` with a plain value", workflow("on:\n  workflow_dispatch: true\n"),
+     "`workflow_dispatch:` under `on:` is a plain string, 'true'; only no value"),
+    ("`workflow_dispatch:` with a flow sequence",
+     workflow("on:\n  workflow_dispatch: [inputs]\n"),
+     "`workflow_dispatch:` under `on:` is a flow sequence, '[inputs]'; only no value"),
+    ("`workflow_dispatch:` holding a block sequence",
+     workflow("on:\n  workflow_dispatch:\n    - inputs\n"),
+     "line 6: `workflow_dispatch:` holds a block sequence"),
+    ("an anchor on `on:`", workflow("on: &triggers\n  workflow_dispatch: {}\n"),
+     "line 4 is outside the forms this check reads (an anchor"),
+    ("a top level indented past column 0", "  on:\n    workflow_dispatch: {}\n",
+     "line 1: the document's top level is not a block mapping at column 0"),
+    ("a second document", WORKFLOW + "---\non:\n  pull_request:\n",
+     "a YAML directive or document marker"),
+    ("a lone CR", workflow("on:\n  workflow_dispatch: {}\r  pull_request:\n"),
+     "line 5 has the character U+000D, which is outside the forms this check reads"),
+    ("a key dedenting below `inputs:` to a column no mapping opened",
+     workflow("on:\n  workflow_dispatch:\n      inputs:\n    bogus:\n"),
+     "line 7 is outside the forms this check reads (its indentation, column 5, is not "
+     "that of any block mapping or sequence still open there)"),
+    ("a key dedenting below a flow `inputs:` to a column no mapping opened",
+     workflow("on:\n  workflow_dispatch:\n      inputs: {}\n    foo: {}\n"),
+     "line 6: `inputs:` under `workflow_dispatch:` is a flow mapping, '{}'; only a block "
+     "mapping beneath it is read"),
+    ("a key dedenting below a block `inputs:` to a column no mapping opened",
+     workflow("on:\n  workflow_dispatch:\n      inputs:\n        a: {}\n    foo: {}\n"),
+     "line 8 is outside the forms this check reads (its indentation, column 5, is not"),
+    ("a key in a job dedenting to a column no mapping opened",
+     WORKFLOW_HEAD + "on:\n  workflow_dispatch: {}\n\njobs:\n  gates:\n    a: 1\n   b: 2\n",
+     "line 10 is outside the forms this check reads (its indentation, column 4, is not"),
+    ("a key under `on:` less indented than the first",
+     workflow("on:\n    workflow_dispatch: {}\n  pull_request:\n"),
+     "line 6 is less indented than the first key under `on:`, at column 5"),
+    ("a key under `on:` deeper than a key with a value",
+     workflow("on:\n  workflow_dispatch: {}\n  pull_request: x\n    types: [opened]\n"),
+     "line 7: a scalar from an earlier line continues onto this more indented line"),
+    ("a key after `on:` deeper than a key with a value",
+     workflow("on:\n  workflow_dispatch: {}\nconcurrency: x\n  group: y\n"),
+     "line 7: a scalar from an earlier line continues onto this more indented line"),
+    ("a line that is neither a key nor a sequence entry",
+     workflow("on:\n  workflow_dispatch: {}\n  pull_request:\n    opened\n"),
+     "line 7 is outside the forms this check reads (a line that is neither a key nor"),
+    ("a sequence entry among the keys under `on:`",
+     workflow("on:\n  workflow_dispatch: {}\n  - pull_request\n"),
+     "line 6: a sequence entry among the keys of the top-level `on:`"),
+    ("a sequence entry among a deeper mapping's keys",
+     workflow("on:\n  workflow_dispatch: {}\n  pull_request:\n    types: [opened]\n    - x\n"),
+     "line 8 is outside the forms this check reads (a sequence entry among the keys of "
+     "a block mapping)"),
+    ("a key among a block sequence's entries",
+     workflow("on:\n  workflow_dispatch: {}\n  schedule:\n    - cron: x\n    other: y\n"),
+     "line 8 is outside the forms this check reads (a key among the entries of a block "
+     "sequence)"),
+    ("a sequence entry at the top level", WORKFLOW_HEAD + "- x\n" + WORKFLOW_ON,
+     "line 4: the document's top level is not a block mapping"),
+    ("`on:` with nothing beneath it at the end of the file", WORKFLOW_HEAD + "on:\n",
+     "line 4: the top-level `on:` has nothing beneath it"),
+    ("a block scalar line less indented than its content but more than its key",
+     workflow("on:\n  workflow_dispatch: {}\n  pull_request:\n    types: |\n        opened\n"
+              "      closed\n"),
+     "line 9 is outside the forms this check reads (a line less indented than its "
+     "block scalar's content but more than the key or dash that opened it)"),
+    ("a blank line before a block scalar's content holding more spaces than it",
+     workflow("on:\n  workflow_dispatch: {}\n  pull_request:\n    types: |\n          \n"
+              "        opened\n"),
+     "line 8 is outside the forms this check reads (a blank line at the start of a "
+     "block scalar holding more spaces"),
+    ("a block scalar header with an indentation indicator",
+     workflow("on:\n  workflow_dispatch: {}\n  pull_request: |2\n    x\n"),
+     "line 6 is outside the forms this check reads (a block scalar header with an "
+     "indentation indicator"),
+    ("a key other than `inputs:` under `workflow_dispatch:`",
+     workflow("on:\n  workflow_dispatch:\n    bogus: 1\n"),
+     "line 6: the key under `workflow_dispatch:` is written 'bogus'; only the plain key "
+     "`inputs` is read there"),
+    ("a quoted `inputs` key under `workflow_dispatch:`",
+     workflow("on:\n  workflow_dispatch:\n    \"inputs\": {}\n"),
+     "line 6: the key under `workflow_dispatch:` is written '\"inputs\"'"),
+    ("a second `inputs:` under `workflow_dispatch:`",
+     workflow("on:\n  workflow_dispatch:\n    inputs:\n      a: {}\n    inputs:\n"),
+     "line 8: a second `inputs:` under `workflow_dispatch:`; the first is at line 6"),
+    ("`inputs:` with a plain value", workflow("on:\n  workflow_dispatch:\n    inputs: foo\n"),
+     "line 6: `inputs:` under `workflow_dispatch:` is a plain string, 'foo'; only a block "
+     "mapping beneath it is read"),
+    ("`inputs:` with a block scalar",
+     workflow("on:\n  workflow_dispatch:\n    inputs: |\n      a\n"),
+     "line 6: `inputs:` under `workflow_dispatch:` is a block scalar"),
+    ("`inputs:` with nothing beneath it before another key",
+     workflow("on:\n  workflow_dispatch:\n    inputs:\n  pull_request:\n"),
+     "line 6: `inputs:` under `workflow_dispatch:` has nothing beneath it"),
+    ("`inputs:` with nothing beneath it at the end of the file",
+     WORKFLOW_HEAD + "on:\n  workflow_dispatch:\n    inputs:\n  # end\n",
+     "line 6: `inputs:` under `workflow_dispatch:` has nothing beneath it"),
+    ("`inputs:` holding a block sequence",
+     workflow("on:\n  workflow_dispatch:\n    inputs:\n      - a\n"),
+     "line 7: `inputs:` under `workflow_dispatch:` holds a block sequence"),
+    ("`inputs:` holding a block sequence at its own column",
+     workflow("on:\n  workflow_dispatch:\n    inputs:\n    - a\n"),
+     "line 7: `inputs:` under `workflow_dispatch:` holds a block sequence"),
+    ("`workflow_dispatch:` holding a block sequence at its own column",
+     workflow("on:\n  workflow_dispatch:\n  - inputs\n"),
+     "line 6: `workflow_dispatch:` holds a block sequence"),
+    ("a tab", workflow("on:\n  workflow_dispatch: {}\n  pull_request:\t{}\n"),
+     "line 6 is outside the forms this check reads (a tab"),
+    ("a quoted key that is not a plain name",
+     workflow("on:\n  workflow_dispatch: {}\n  \"pull request\": {}\n"),
+     "line 6 is outside the forms this check reads (a quoted key that is not a plain"),
+    ("an alias", workflow("on:\n  workflow_dispatch: *trigger\n"),
+     "line 5 is outside the forms this check reads (an alias (*)"),
+    ("a tag", workflow("on:\n  workflow_dispatch: !!map {}\n"),
+     "line 5 is outside the forms this check reads (a tag (!)"),
+    ("a sequence entry on its key's line", valued("- opened"),
+     FORMS_6 + "a value starting with '-'"),
+    ("a quoted scalar running past its line", valued("\"opened"),
+     FORMS_6 + "a quoted scalar that runs past"),
+    ("text after a flow collection", workflow("on:\n  workflow_dispatch: {} x\n"),
+     "line 5 is outside the forms this check reads (text follows a flow collection"),
+    ("text after a quoted scalar", valued("\"opened\" x"),
+     FORMS_6 + "text follows a quoted scalar"),
+    ("a plain scalar holding ': '", valued("a: b"),
+     FORMS_6 + "a plain scalar holding ': '"),
+    ("a plain scalar ending in ':'", valued("value:"),
+     FORMS_6 + "a plain scalar holding ': ' or ending in ':'"),
+    ("a '#' in a plain scalar with no space before it", valued("a#b"),
+     FORMS_6 + "a '#' in a plain scalar with no space before it"),
+    ("a '#' right after a closed quoted scalar", valued("'x'#c"),
+     FORMS_6 + "text follows a quoted scalar"),
+    ("a '#' right after `{}`", workflow("on:\n  workflow_dispatch: {}#c\n"),
+     "line 5 is outside the forms this check reads (text follows a flow collection"),
+    ("a '#' right after a flow sequence", valued("[a]#c"),
+     FORMS_6 + "text follows a flow collection"),
+    ("a backslash in a double-quoted value", valued("\"\\q\""),
+     FORMS_6 + "a backslash in a double-quoted scalar"),
+    ("a backslash in a double-quoted sequence entry",
+     workflow("on:\n  workflow_dispatch: {}\n  pull_request:\n    - \"C:\\dir\"\n"),
+     "line 7 is outside the forms this check reads (a backslash in a double-quoted scalar"),
+    ("a backslash in a double-quoted key",
+     workflow("on:\n  workflow_dispatch: {}\n  \"a\\b\": x\n"),
+     FORMS_6 + "a backslash in a double-quoted scalar"),
+    ("a plain key of 1,025 characters",
+     workflow("on:\n  workflow_dispatch: {}\n  " + "k" * 1025 + ": x\n"),
+     FORMS_6 + "a key spanning 1025 characters before its ':', more than the 1,024"),
+    ("a quoted key spanning 1,025 characters with the spaces before its ':'",
+     workflow("on:\n  workflow_dispatch: {}\n  \"" + "k" * 1020 + "\"   : x\n"),
+     FORMS_6 + "a key spanning 1025 characters before its ':'"),
+    *[(f"the character U+{c:04X}",
+       workflow("on:\n  workflow_dispatch: {}\n  # a" + chr(c) + "b\n"),
+       f"line 6 has the character U+{c:04X}, which is outside the forms this check reads")
+      for c in (0x00, 0x7F, 0x85, 0x2028, 0x2029, 0xFEFF, 0xFFFE, 0xFFFF)],
+    ("a directive", "%YAML 1.2\n---\n" + WORKFLOW,
+     "line 1: a YAML directive or document marker"),
+    ("a `...` marker", WORKFLOW + "...\n", "line 20: a YAML directive or document marker"),
+    ("a `...` marker with a comment", WORKFLOW + "... # end\n",
+     "line 20: a YAML directive or document marker"),
+    ("a leading `---` with a comment", "--- # c\n" + WORKFLOW,
+     "line 1: a YAML directive or document marker"),
+    ("an indented leading `---`", "  ---\n" + WORKFLOW,
+     "line 1: a YAML directive or document marker"),
+    ("a second leading `---`", "---\n---\n" + WORKFLOW,
+     "line 2: a YAML directive or document marker"),
+    *[(f"a value starting with {start!r}", valued(start),
+       FORMS_6 + f"a value starting with {start[0]!r}")
+      for start in ("?x", "%x", "@x", "`x", ",x", "]x", "}x", "-", ": x", ":")],
+    *[(f"the flow collection {flow!r}", valued(flow), FORMS_6 + FLOW_REFUSED)
+      for flow in ("[a,,b]", "[a, , b]", "[, a]", "[a, ]", "[- a]", "[]", "[a,b]",
+                   "[a,  b]", "[ a]", "[a ]", "[\"a\"]", "['a']", "[a #b]", "[a, [b]]",
+                   "[a: b]", "[.a]", "[-a]", "[a b]", "[a, b", "[*opened]", "[\"opened]",
+                   "{a: b: c}", "{\"a\" \"b\"}", "{: }", "{ }", "{a: [b,,c]}", "{a: b}",
+                   "{]", "{")],
+    ("a flow sequence over two lines",
+     workflow("on:\n  workflow_dispatch: {}\n  pull_request: [a,\n    b]\n"),
+     FORMS_6 + FLOW_REFUSED),
+    ("`on:` as a non-empty flow mapping", workflow("on: {workflow_dispatch: {}}\n"),
+     "line 4 is outside the forms this check reads (" + FLOW_REFUSED),
+]
+
+
+def epoch(text):
+    """Epoch seconds of an ISO time ending in Z."""
+    return int(datetime.datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp())
+
+
+def hash_object(root, data):
+    """Write data as a blob and return its OID."""
+    done = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=root, input=data,
+                          capture_output=True, env=environment(root), timeout=60)
+    assert done.returncode == 0, done.stderr
+    return done.stdout.decode().strip()
+
+
+def seed_baseline(root, c, prs, tag="v1.0.9", covered=9):
+    """A baseline record whose seed index maps each of prs to its landing in c, pinned to the
+    ledger blob at #10's seed commit."""
+    entries = ", ".join(f'{{"pr": {pr}, "landing_oid": "{c[pr]}"}}' for pr in prs)
+    return (f'{{"last_release_tag": "{tag}", "covered_ledger_row": {covered}, "seed_index": '
+            f'{{"seed_commit": "{c[10]}", "seed_ledger_blob": '
+            f'"{blob(root, c[10], "tools/changelog_prs.tsv")}", "entries": [{entries}]}}}}')
+
+
+def read(path):
+    return path.read_text(encoding="utf-8") if path.is_file() else ""
+
+
+def seed_cases(tmp):
+    """A pre-seed index with two single-parent subject misses, #7 before the boundary and #8 in
+    range before #10's merge prefix; omitted, incomplete and forbidden indexes."""
+    r = tmp / "miss"
+    c = sequence(r, misses=True)
+    rec = records(tmp, r, c, baseline=seed_baseline(r, c, (7, 8, 9, 10)), name="miss-rec")
+    code, out, err = column_a(r, c[9], c[12], c[13], c[13])
+    rows = out.decode("ascii").splitlines()
+    expect("column (a) supplies no row for either unmarked single-parent commit",
+           (code, err + "\n".join(rows)), 0, '"#10\\t', '"#13\\t',
+           absent=("Unmarked", c[8], c[7]))
+    expect("column (b) includes the in-range indexed #8 and not the pre-boundary #7",
+           column_b(r, rec[1], c[9], c[12], c[13], c[13]), 0,
+           "ledger-prs #8 #10 #11 #12 #13")
+    out_dir = tmp / "miss-out"
+    built, full = both(r, c[13], "v1.0.13", out_dir, rec)
+    expect("a release over the in-range subject miss passes build", built, 0, "5 ledger pull")
+    expect("and full verification", full, 0, OK)
+    expect("its body lists the in-range indexed PR and not the pre-boundary one",
+           (0, read(out_dir / "body.md")), 0, "(5): #8, #10, #11, #12, #13.", absent=("#7",))
+    incomplete = seed_baseline(r, c, (7, 9, 10))
+    for word, baseline, needles in (
+            ("omitted", '{"last_release_tag": "v1.0.9", "covered_ledger_row": 9}',
+             ("Baseline", "seed_index is required")),
+            ("incomplete", incomplete,
+             ("Ledger coverage", "does not cover the seed rows exactly", "missing #8"))):
+        bad = records(tmp, r, c, baseline=baseline, name="miss-" + word)
+        built, full = both(r, c[13], "v1.0.13", tmp / ("miss-o-" + word), bad)
+        expect(f"an {word} seed index exits 1 in build", built, 1, *needles)
+        expect(f"an {word} seed index exits 1 in full verification", full, 1, *needles)
+    bad = records(tmp, r, c, baseline=incomplete, cutover=False, mapping=False,
+                  name="miss-incomplete-b")
+    expect("an incomplete seed index exits 2 in column (b)",
+           column_b(r, bad[1], c[9], c[12], c[13], c[13]), 2, "does not cover the seed rows",
+           absent=("ledger-prs",))
+    git(r, "tag", "v1.0.10", c[10])
+    forbid = records(tmp, r, c, baseline=seed_baseline(r, c, (7, 8, 9, 10), "v1.0.10", 10),
+                     name="miss-forbid")
+    built, full = both(r, c[13], "v1.0.13", tmp / "miss-o-forbid", forbid)
+    expect("a seed index with a committed boundary ledger exits 1 at Baseline in build", built,
+           1, "Baseline", "forbidden")
+    expect("and in full verification", full, 1, "Baseline", "forbidden")
+
+
+def boundary_cases(tmp):
+    """A nonfresh rewrite row; releases from a later pre-cutover boundary and from the cutover."""
+    r = tmp / "nonfresh"
+    c = sequence(r, rows11=SEED_ROWS + "#11\n#12\n")
+    rec = records(tmp, r, c, name="nonfresh-rec")
+    built, full = both(r, c[13], "v1.0.13", tmp / "nonfresh-o", rec)
+    expect("a nonfresh rewrite row exits 1 at Cutover and mapping in build", built, 1,
+           "Cutover and mapping", "not a fresh row")
+    expect("and in full verification", full, 1, "Cutover and mapping", "not a fresh row")
+
+    r = tmp / "bounds"
+    c = sequence(r)
+    git(r, "tag", "v1.0.11", c[11])
+    mapping = (f'{{"rewrite_commit": "{c[12]}", "changelog_blob": '
+               f'"{blob(r, c[12], "CHANGELOG.md")}", "entries": ['
+               f'{{"date": "2026-10-03", "path": "beta.md", "landing_oids": '
+               f'["{c[11]}", "{c[12]}"]}}, '
+               f'{{"date": "2026-10-01", "path": "alpha.md", "landing_oids": ["{c[9]}"]}}]}}')
+    rec = records(tmp, r, c, baseline='{"last_release_tag": "v1.0.11", "covered_ledger_row": 11}',
+                  mapping=mapping, name="bounds-pre")
+    out = tmp / "bounds-pre-o"
+    built, full = both(r, c[13], "v1.0.13", out, rec)
+    expect("a later pre-cutover boundary with contributors on both sides passes build", built, 0,
+           "2 ledger pull")
+    expect("and full verification", full, 0, OK)
+    expect("its notes keep the mapped line with an interval contributor and the new line",
+           (0, read(out / "assets" / "RELEASE-NOTES-v1.0.13.md")), 0,
+           "## 2026-10-04\n\n- Updated `alpha.md` for Tool `1.2`.\n\n"
+           "## 2026-10-03\n\n- Added `beta.md`.\n", absent=("## 2026-10-01",))
+    expect("its body lists the interval PRs after the boundary", (0, read(out / "body.md")), 0,
+           "(2): #12, #13.")
+    git(r, "tag", "v1.0.12", c[12])
+    rec = records(tmp, r, c, baseline='{"last_release_tag": "v1.0.12", "covered_ledger_row": 12}',
+                  mapping=False, name="bounds-cut")
+    out = tmp / "bounds-cut-o"
+    built, full = both(r, c[13], "v1.0.13", out, rec)
+    expect("a release from the cutover boundary passes build", built, 0, "1 ledger pull")
+    expect("and full verification", full, 0, OK)
+    expect("its notes hold only the line new since the cutover changelog",
+           (0, read(out / "assets" / "RELEASE-NOTES-v1.0.13.md")), 0,
+           "## 2026-10-04\n\n- Updated `alpha.md` for Tool `1.2`.\n", absent=("## 2026-10-03",))
+    expect("its body lists only #13", (0, read(out / "body.md")), 0, "(1): #13.")
+
+
+def target_cases(tmp):
+    """Malformed UTF-8 at the target and on later landings, an absent VERSION and output write
+    failures."""
+    r = tmp / "utf-target"
+    s = sequence(r)
+    git(r, "tag", "v1.0.13", s[13])
+    version(r, 14)
+    write(r, "tools/changelog_prs.tsv", "#9\n#10\n#11\n#12\n#13\n#14\n")
+    write(r, "CHANGELOG.md", STRICT_NEXT)
+    target = raw_commit(r, b"Broken \xff target (#14)\n", epoch("2026-10-06T08:00:00Z"))
+    rec = records(tmp, r, s, baseline=STRICT_RECORD, mapping=False, name="utf-target-rec")
+    built, full = both(r, target, "v1.0.14", tmp / "utf-target-o", rec)
+    expect("a malformed target subject exits 1 at Target identity with its OID in build", built,
+           1, "Target identity", target, "not strict UTF-8")
+    expect("and in full verification", full, 1, "Target identity", target)
+
+    r, s, rec = strict_sequence(tmp, "utf-later")
+    late = commit(r, "Later landing (#15)", "2026-10-06T10:00:00Z")
+    broken = raw_commit(r, b"Broken \xff later (#16)\n", epoch("2026-10-06T12:00:00Z"))
+    built, full = both(r, s[14], "v1.0.14", tmp / "utf-later-o", rec)
+    expect("a malformed later same-day subject after a recognized one exits 1 naming the "
+           "malformed commit in build", built, 1, "Last same-day landing", broken,
+           "not strict UTF-8", absent=(f"{late} lands",))
+    expect("and in full verification", full, 1, "Last same-day landing", broken)
+
+    r, s, rec = strict_sequence(tmp, "utf-nextday")
+    raw_commit(r, b"Broken \xff next day (#16)\n", epoch("2026-10-07T12:00:00Z"))
+    built, full = both(r, s[14], "v1.0.14", tmp / "utf-nextday-o", rec)
+    expect("a malformed subject on a later date is not read, so build passes", built, 0)
+    expect("and full verification passes", full, 0, OK)
+
+    r = tmp / "nover"
+    s = sequence(r)
+    git(r, "tag", "v1.0.13", s[13])
+    version(r, 14)
+    write(r, "tools/changelog_prs.tsv", "#9\n#10\n#11\n#12\n#13\n#14\n")
+    write(r, "CHANGELOG.md", STRICT_NEXT)
+    (r / "VERSION").unlink()
+    s[14] = commit(r, "Next change (#14)", "2026-10-06T08:00:00Z")
+    rec = records(tmp, r, s, baseline=STRICT_RECORD, mapping=False, name="nover-rec")
+    built, full = both(r, s[14], "v1.0.14", tmp / "nover-o", rec)
+    expect("a VERSION confirmed absent at the target exits 1 in build", built, 1,
+           "Workflow and versions", "VERSION")
+    expect("and in full verification", full, 1, "Workflow and versions", "VERSION")
+
+    r, s, rec = strict_sequence(tmp, "wfail")
+    blocker = tmp / "blocker"
+    blocker.write_text("a file, not a directory\n", encoding="utf-8")
+    expect("an output directory that cannot be created exits 2 at Installation",
+           migrated(r, s[14], "v1.0.14", blocker / "out", rec, "--build"), 2, "Installation")
+    half = tmp / "half-written"
+    try:
+        check_release.install(half, {"files": [("sub/asset", b"x")], "body": b"body\n"})
+        got = (0, "installed")
+    except release_records.Unavailable as exc:
+        got = (2, str(exc))
+    expect("a write failure while staging exits 2 and leaves no output",
+           (got[0] if not os.path.lexists(half) else 99, got[1]), 2, "could not be written")
+
+
+def inventory_cases(tmp):
+    """An unreadable tag inventory exits 2 at Candidate tag, ahead of a malformed rewrite_pr
+    token or a missing baseline record. The module docstring says why the inventory read is
+    replaced in-process."""
+    r, s, rec = strict_sequence(tmp, "inventory")
+    bad_cut = records(tmp, r, s, baseline=STRICT_RECORD, mapping=False, name="inventory-cut",
+                      cutover=f'{{"rewrite_pr": "12", "rewrite_commit": "{s[12]}"}}')
+
+    def unreadable(root):
+        raise release_records.Unavailable("git for-each-ref failed: the inventory is unreadable")
+
+    kept = check_release.local_final_tags
+    check_release.local_final_tags = unreadable
+    try:
+        for name, recs in (("otherwise valid inputs", rec), ("a malformed rewrite_pr", bad_cut),
+                           ("no baseline record", rec[2:])):
+            for mode in (["--build"], []):
+                stream = io.StringIO()
+                with contextlib.redirect_stdout(stream):
+                    code = check_release.main(
+                        ["--repo", str(r), "--target", s[14], "--tag", "v1.0.14",
+                         "--gates-check-run", RUN, "--dir", str(tmp / "inventory-o"), *recs,
+                         *mode])
+                expect(f"an unreadable inventory with {name} exits 2 at Candidate tag "
+                       f"({'build' if mode else 'full verification'})",
+                       (code, stream.getvalue()), 2, "Candidate tag", "inventory is unreadable")
+    finally:
+        check_release.local_final_tags = kept
+
+
+def tiny_suite(tmp, name, text):
+    """A one-commit repository holding only the suite text; (root, head)."""
+    r = tmp / name
+    r.mkdir()
+    git(r, "init", "-q")
+    write(r, "tools/run_all_checks.sh", text)
+    git(r, "add", "-A")
+    git(r, "commit", "-q", "-m", "Suite (#1)", when="2026-10-01T00:00:00Z")
+    return r, git(r, "rev-parse", "HEAD")
+
+
+def suite_cases(tmp):
+    """The target-tree suite's output in-process: FAIL on stderr, SKIP lines, no shell-block
+    pass line, an interruption after a printed failure, a launch failure and the accepted
+    Python SKIP."""
+    for index, (name, text, code, needle) in enumerate((
+            ("a FAIL the suite prints on stderr", STDERR_FAIL_SUITE, 1, "FAIL  on stderr"),
+            ("an accepted Python SKIP beside another SKIP", PYTHON_AND_SHELLCHECK_SUITE, 1,
+             "SKIP  shellcheck is not installed"),
+            ("a Python SKIP in other wording", NEAR_MISS_SUITE, 1,
+             "SKIP  python3 3.14.4 differs from CI's pinned PYTHON_VERSION 3.14.7"),
+            ("a Python comparison that could not run", UNAVAILABLE_SUITE, 1,
+             "SKIP  Python version comparison unavailable"),
+            ("no shell-block pass line", UNLINTED_SUITE, 1,
+             "printed no shell-block pass line naming a shellcheck version"),
+            ("an interruption after a printed failure summary", INTERRUPTED_SUITE, 2,
+             "ended without its summary line (exit -15"))):
+        r, head = tiny_suite(tmp, f"suite-{index}", text)
+        got = check_release.suite(r, head, head)
+        expect(f"the target-tree suite with {name} exits {code}", (got[0], str(got[1])), code,
+               needle)
+    r, head = tiny_suite(tmp, "suite-python", PYTHON_SUITE)
+    got = check_release.suite(r, head, head)
+    expect("the suite's advisory Python SKIP passes and is reported",
+           (got[0], f"{got[2].group(1) if got[2] else None} {got[3]}"), 0, "3.14.4 0.11.0")
+    r, head = tiny_suite(tmp, "suite-launch", PASSING_SUITE)
+
+    def refuse(*args, **kwargs):
+        raise FileNotFoundError(2, "No such file or directory", "bash")
+
+    kept = check_release.subprocess
+    check_release.subprocess = types.SimpleNamespace(
+        run=refuse, PIPE=subprocess.PIPE, STDOUT=subprocess.STDOUT,
+        SubprocessError=subprocess.SubprocessError)
+    try:
+        got = check_release.suite(r, head, head)
+    finally:
+        check_release.subprocess = kept
+    expect("a suite that cannot be launched exits 2", (got[0], str(got[1])), 2,
+           "did not complete")
+    worktrees = git(r, "worktree", "list")
+    expect("and its worktree is removed", (0, worktrees), 0, absent=("release-check.",))
+
+
+NEEDS_TRIGGER = ("a release needs the plain `workflow_dispatch:` key directly under the file's "
+                 "top-level `on:` block mapping, as at the merge of #1194 and later")
+
+
+def dispatch_model_cases(tmp):
+    """Check 1's strict line model in-process on workflow texts, and through
+    dispatch_findings() for a path that is missing, a symlink, a directory or not UTF-8."""
+    for name, text in DISPATCH_ACCEPTED:
+        problem = check_release.dispatch_problem(text)
+        expect(f"checks.yml with {name} has the trigger",
+               (0 if problem is None else 1, str(problem)), 0)
+    for name, text, needle in DISPATCH_REFUSED:
+        problem = check_release.dispatch_problem(text)
+        expect(f"checks.yml with {name} is refused", (1 if problem else 0, str(problem)), 1,
+               needle)
+    for index, (name, needle) in enumerate((
+            ("no checks.yml", "it does not exist"),
+            ("a symlinked checks.yml", "it is not a regular file (mode 120000, blob)"),
+            ("a directory at the path of checks.yml",
+             "it is not a regular file (mode 040000, tree)"),
+            ("bytes that are not UTF-8", "it is not valid UTF-8"))):
+        r = tmp / f"dispatch-entry-{index}"
+        r.mkdir()
+        git(r, "init", "-q")
+        folder = r / ".github" / "workflows"
+        folder.mkdir(parents=True)
+        write(r, "README.md", "fixture\n")
+        if index == 1:
+            write(r, ".github/workflows/real.yml", WORKFLOW)
+            (folder / "checks.yml").symlink_to("real.yml")
+        elif index == 2:
+            write(r, ".github/workflows/checks.yml/checks.yml", WORKFLOW)
+        elif index == 3:
+            (folder / "checks.yml").write_bytes(WORKFLOW.encode() + b"# \xff\n")
+        git(r, "add", "-A")
+        git(r, "commit", "-q", "-m", "Fixture (#1)", when="2026-10-01T00:00:00Z")
+        findings = check_release.dispatch_findings(r, git(r, "rev-parse", "HEAD"))
+        expect(f"a target with {name} is refused", (1 if findings else 0, " ".join(findings)), 1,
+               needle, NEEDS_TRIGGER)
+
+
+def workflow_block():
+    """The run block of the shipped workflow's gate suite step, dedented."""
+    lines = (ROOT / ".github" / "workflows" / "checks.yml").read_text(encoding="utf-8").split("\n")
+    start = lines.index("      - name: Run the gate suite")
+    run = next(i for i in range(start, len(lines)) if lines[i] == "        run: |")
+    block = []
+    for line in lines[run + 1:]:
+        if line.strip() and not line.startswith(" " * 10):
+            break
+        block.append(line[10:])
+    return "\n".join(block) + "\n"
+
+
+def dispatch_block_cases(tmp):
+    """The shipped workflow's release dispatch block with a stub suite that prints its pins."""
+    script = tmp / "dispatch-block.sh"
+    script.write_text(workflow_block(), encoding="utf-8")
+    r = tmp / "dispatch-block"
+    r.mkdir()
+    git(r, "init", "-q")
+    write(r, "tools/run_all_checks.sh", '#!/usr/bin/env bash\necho "SUITE boundary='
+          '${RELEASE_BOUNDARY:-} target=${RELEASE_TARGET:-} args=$*"\n')
+    (r / "tools" / "run_all_checks.sh").chmod(0o755)
+    git(r, "add", "-A")
+    git(r, "commit", "-q", "-m", "Base (#1)", when="2026-10-01T00:00:00Z")
+    base = git(r, "rev-parse", "HEAD")
+    git(r, "commit", "-q", "--allow-empty", "-m", "Target (#2)", when="2026-10-02T00:00:00Z")
+    target = git(r, "rev-parse", "HEAD")
+    branch = "release-check/v1.0.2"
+    for name, ref, boundary, pinned, code, needles, absent in (
+            ("a release-check/ branch with both inputs blank", branch, "", "", 1,
+             ("needs both release_boundary and release_target",), ("SUITE",)),
+            ("a release-check/ branch with only the boundary", branch, base, "", 1,
+             ("needs both",), ("SUITE",)),
+            ("a release-check/ branch with only the target", branch, "", target, 1,
+             ("needs both",), ("SUITE",)),
+            ("a checkout that is not the release target", branch, base, base, 1,
+             ("the checkout is not the release target",), ("SUITE",)),
+            ("release inputs on another branch", "main", base, target, 1,
+             ("only on a release-check/<tag> branch",), ("SUITE",)),
+            ("a complete release pair at the target", branch, base, target, 0,
+             (f"SUITE boundary={base} target={target} args=\n",), ()),
+            ("an ordinary manual run with no inputs", "main", "", "", 0,
+             ("SUITE boundary= target= args=\n",), ())):
+        env = environment(r)
+        env.update(GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_REF_NAME=ref,
+                   RELEASE_BOUNDARY_INPUT=boundary, RELEASE_TARGET_INPUT=pinned, BASE_SHA="")
+        env.pop("RELEASE_BOUNDARY", None)
+        env.pop("RELEASE_TARGET", None)
+        done = subprocess.run(["bash", str(script)], cwd=r, capture_output=True, text=True,
+                              env=env, timeout=60)
+        expect(f"the release dispatch block: {name} exits {code}",
+               (done.returncode, done.stdout + done.stderr), code, *needles, absent=absent)
+
+
+def suite_section():
+    """The changelog-prs section of the shipped tools/run_all_checks.sh."""
+    text = (GATE.parent / "run_all_checks.sh").read_text(encoding="utf-8")
+    return text[text.index("# section: changelog-prs\n"):
+                text.index("# section: changelog-prs-tests\n")]
+
+
+def suite_section_cases(tmp):
+    """The suite's changelog-prs section on a fixture with a squash violation before the
+    boundary: the default run refuses it, and a release run with both pins runs pinned interval
+    coverage instead and passes."""
+    r = tmp / "section"
+    s = sequence(r, tidy=True)
+    git(r, "tag", "v1.0.13", s[13])
+    s[14] = land_14(r)
+    for name in ("check_changelog_prs.py", "release_records.py"):
+        (r / "tools" / name).write_bytes((GATE.parent / name).read_bytes())
+    script = tmp / "section.sh"
+    script.write_text("fail=0\nbad() { printf '  FAIL  %s\\n' \"$1\"; fail=1; }\n"
+                      + suite_section() + 'echo "fail=$fail"\n', encoding="utf-8")
+
+    def section(**variables):
+        env = environment(r)
+        env.pop("RELEASE_BOUNDARY", None)
+        env.pop("RELEASE_TARGET", None)
+        env.update(variables)
+        done = subprocess.run(["bash", str(script)], cwd=r, capture_output=True, text=True,
+                              env=env, timeout=600)
+        return done.returncode, done.stdout + done.stderr
+
+    tidy = s["tidy"][:12]
+    expect("the default coverage run refuses the pre-boundary squash violation",
+           section(), 0, "fail=1", tidy)
+    expect("a release run with both pins runs only pinned interval coverage and passes",
+           section(RELEASE_BOUNDARY=s[13], RELEASE_TARGET=s[14]), 0,
+           "release coverage: 1 recognized", "fail=0", absent=("FAIL", tidy))
+    expect("a release run with one pin fails", section(RELEASE_BOUNDARY=s[13]), 0, "fail=1",
+           "only one is set")
+    write(r, "tools/changelog_prs.tsv", "#9\n#10\n#11\n#12\n#13\n")
+    git(r, "add", "tools/changelog_prs.tsv")
+    expect("a release run fails a recognized interval landing without a row",
+           section(RELEASE_BOUNDARY=s[13], RELEASE_TARGET=s[14]), 0, "fail=1", f"#14 ({s[14]})")
+
+
+def replace_cases(tmp):
+    """refs/replace/ refs that would substitute the target's ledger and VERSION blobs."""
+    import check_changelog_prs as cprs
+    r = tmp / "replace"
+    s = sequence(r)
+    git(r, "tag", "v1.0.10", s[10])
+    ledger = blob(r, s[13], "tools/changelog_prs.tsv")
+    git(r, "replace", ledger, hash_object(r, b"#1\n"))
+    plain = subprocess.run(["git", "cat-file", "blob", ledger], cwd=r, capture_output=True,
+                           env=environment(r), timeout=60).stdout
+    expect("an unhardened git read follows the refs/replace/ ref, so the cases can fail",
+           (0 if plain == b"#1\n" else 1, repr(plain)), 0)
+    got = sorted(cprs.committed_ledger(r, s[13]))
+    expect("the committed ledger reader ignores refs/replace/",
+           (0 if got == [9, 10, 11, 12, 13] else 1, repr(got)), 0)
+    rec = records(tmp, r, s, baseline='{"last_release_tag": "v1.0.10", "covered_ledger_row": 10}',
+                  cutover=False, mapping=False, name="replace-rec")
+    expect("column (b) reads the real head ledger under a refs/replace/ ref",
+           column_b(r, rec[1], s[10], s[12], s[13], s[13]), 0, "ledger-prs #11 #12 #13")
+    for name in ("check_changelog_prs.py", "release_records.py"):
+        (r / "tools" / name).write_bytes((GATE.parent / name).read_bytes())
+    done = subprocess.run([sys.executable, "-I", "-B", str(r / "tools" / "check_changelog_prs.py"),
+                           "--release-coverage", s[10], s[13]], cwd=r, capture_output=True,
+                          text=True, env=environment(r), timeout=600)
+    expect("release coverage reads the real indexed ledger blob under a refs/replace/ ref",
+           (done.returncode, done.stdout + done.stderr), 0, "release coverage: 3 recognized")
+    git(r, "replace", blob(r, s[13], "VERSION"), hash_object(r, b"1.0.99\n"))
+    got = check_release.at_target(r, s[13], "VERSION")
+    expect("the target's VERSION is read without refs/replace/",
+           (0 if got == b"1.0.13\n" else 1, repr(got)), 0)
+
+
+def wrapper_cases(tmp):
+    """One hardened Git wrapper: no other process start in the three modules, its options and
+    environment, no repository hook on a worktree checkout and no transport protocol."""
+    starts = re.compile(r"subprocess\.(?:run|Popen|call|check_call|check_output)\(")
+    calls = {}
+    for name in ("check_release.py", "check_changelog_prs.py", "release_records.py"):
+        text = (GATE.parent / name).read_text(encoding="utf-8")
+        calls[name] = [text[m.end():m.end() + 22] for m in starts.finditer(text)]
+    expect("check_changelog_prs.py starts no process except through the wrapper",
+           (len(calls["check_changelog_prs.py"]), repr(calls)), 0)
+    expect("check_release.py starts only bash for the target-tree suite itself",
+           (0 if [x[:8] for x in calls["check_release.py"]] == ['["bash",'] else 1, repr(calls)), 0)
+    expect("release_records.py starts git once, in run_git with GIT_OPTIONS",
+           (0 if calls["release_records.py"] == ['["git", *GIT_OPTIONS, '] else 1, repr(calls)), 0)
+    expect("the wrapper's options disable replacement objects, every protocol and hooks",
+           (0, " ".join(release_records.GIT_OPTIONS)), 0, "--no-replace-objects",
+           "protocol.allow=never", "core.hooksPath=/dev/null")
+    saved = os.environ.get("GIT_ALLOW_PROTOCOL")
+    os.environ["GIT_ALLOW_PROTOCOL"] = "file"
+    try:
+        env = release_records.git_environment()
+    finally:
+        if saved is None:
+            del os.environ["GIT_ALLOW_PROTOCOL"]
+        else:
+            os.environ["GIT_ALLOW_PROTOCOL"] = saved
+    expect("the wrapper's environment disables replacement objects and lazy fetching and drops "
+           "GIT_ALLOW_PROTOCOL",
+           (0 if (env.get("GIT_NO_REPLACE_OBJECTS"), env.get("GIT_NO_LAZY_FETCH"),
+                  "GIT_ALLOW_PROTOCOL" in env) == ("1", "1", False) else 1, repr(env)), 0)
+    r, head = tiny_suite(tmp, "hooks", PASSING_SUITE)
+    marker = tmp / "hook-ran"
+    hook = r / ".git" / "hooks" / "post-checkout"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text(f"#!/bin/sh\ntouch '{marker}'\n", encoding="utf-8")
+    hook.chmod(0o755)
+    git(r, "worktree", "add", "--detach", "--quiet", str(tmp / "hooks-plain"), head)
+    expect("a plain worktree checkout runs the repository hook, so the case can fail",
+           (0 if marker.exists() else 1, str(marker)), 0)
+    if marker.exists():
+        marker.unlink()
+    release_records.git(r, "worktree", "add", "--detach", "--quiet", str(tmp / "hooks-hard"),
+                        head)
+    expect("a worktree checkout through the wrapper runs no repository hook",
+           (1 if marker.exists() else 0, str(marker)), 0)
+    other, _ = tiny_suite(tmp, "hooks-remote", PASSING_SUITE)
+    git(r, "ls-remote", f"file://{other}")
+    try:
+        release_records.git(r, "ls-remote", f"file://{other}")
+        got = (0, "the wrapper read a remote")
+    except release_records.Unavailable as exc:
+        got = (1, str(exc))
+    expect("the wrapper refuses a transport protocol that plain git allows", got, 1,
+           "not allowed")
 
 
 def cases(tmp):
     archive_unit_cases()
     record_unit_cases()
+    dispatch_model_cases(tmp)
+    wrapper_cases(tmp)
     comparison_cases(tmp)
     release_cases(tmp)
     more_release_cases(tmp)
     publisher_cases(tmp)
+    seed_cases(tmp)
+    boundary_cases(tmp)
+    target_cases(tmp)
+    inventory_cases(tmp)
+    suite_cases(tmp)
+    dispatch_block_cases(tmp)
+    suite_section_cases(tmp)
+    replace_cases(tmp)
 
 
 def main():
