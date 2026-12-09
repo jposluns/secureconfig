@@ -1371,8 +1371,8 @@ for f in *.md; do
   [ "$f" = README.md ] || [ "$readme_ok" = 0 ] || grep -qE "^\| \[$f\]\($f\) \|" <<< "$readme_stripped" || { bad "$f is not indexed in README.md"; wired=0; }
   # The generated Guides page (scripts/build-site.py) links each guide as a GitHub blob URL; since
   # promotion it is the site's guide index, replacing the old site/index.html menu check.
-  grep -qE "<a href=\"https://github.com/jposluns/secureconfig/blob/main/$f\"" site/guides/index.html \
-    || { bad "$f is not linked from site/guides/index.html"; wired=0; }
+  grep -qE "<a href=\"https://github.com/jposluns/secureconfig/blob/main/$f\"" site/details/index.html \
+    || { bad "$f is not linked from site/details/index.html"; wired=0; }
 done
 [ "$wired" = 1 ] && ok "every guide is listed in the build script, linked from llms.txt, indexed in README.md, and on the generated Guides page"
 
@@ -1485,7 +1485,7 @@ for name, start, end in readme_sections:
 # and each category's guides are the GitHub blob links up to the next heading. Since promotion it
 # is the site's guide index, so it replaced the old site/index.html menu here.
 import html as html_lib
-guides_page = open("site/guides/index.html", encoding="utf-8").read()
+guides_page = open("site/details/index.html", encoding="utf-8").read()
 guides_parts = re.split(r'<h2 id="cat-\d+">([^<]*)</h2>', guides_page)
 guides_cats = [html_lib.unescape(c) for c in guides_parts[1::2]]
 guides_members = {}
@@ -1498,12 +1498,12 @@ problems = []
 if readme_cats != llms_cats:
     problems.append(("site/llms.txt", llms_cats))
 if readme_cats != guides_cats:
-    problems.append(("site/guides/index.html", guides_cats))
+    problems.append(("site/details/index.html", guides_cats))
 
 if not problems:
     for name in readme_cats:
         for label, members in (("site/llms.txt", llms_members),
-                               ("site/guides/index.html", guides_members)):
+                               ("site/details/index.html", guides_members)):
             if readme_members.get(name) != members.get(name):
                 print(f"category {name!r} lists different guides in README.md and {label}")
                 print("  README:    " + repr(readme_members.get(name)))
