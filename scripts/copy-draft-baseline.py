@@ -41,8 +41,8 @@ PIN = PIN_DIR / "pin.toml"
 DRAFT_VERSION = "1.17.3"
 # From baseline-SOURCE.txt, handed over with the archive: the archive's SHA-256 and the unreleased
 # source commit it was built from.
-DRAFT_ARCHIVE_SHA256 = "0125304a3d364fc7fe8b489542344d707abc351b27fb4f4b2e8cf41a7644c6f6"
-SOURCE_COMMIT = "d49373b62a9f66be8f9820927a4cbf34595d1dd9"
+DRAFT_ARCHIVE_SHA256 = "2a6022d288f5e0900f9e260eb0dd4fdaff305d59dc16f0d4f8196437069e12ff"
+SOURCE_COMMIT = "47ea5b1ee6b669c0d3119f35937b15123cd7ee16"
 NOTE = "unreleased, draft use only"
 MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
 # Pin keys for the runtime files are relative to the draft site root (site/draft/).
