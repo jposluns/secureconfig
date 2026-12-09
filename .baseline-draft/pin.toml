@@ -6,9 +6,9 @@
 # edit a copied file. This folder, the copied files and the copy script are removed at promotion.
 
 version = "1.17.3"
-archive_sha256 = "66e5d7e92c2d27c1ba8ba9c415976277734a277f0b96873320c9197bd8f01594"
-sha256sums_sha256 = "fb14ff4ab87b14a8a580f3d846ef59ffd12e4493b9878dd22a617a9a19c080aa"
-source_commit = "5ce786cbd10c3019bee183e71e2e4463885120a6"
+archive_sha256 = "0125304a3d364fc7fe8b489542344d707abc351b27fb4f4b2e8cf41a7644c6f6"
+sha256sums_sha256 = "6ba95a27f5f3ae9cc2f2dc2302e2235410732c90bdad761727ce0a623afc9ad1"
+source_commit = "d49373b62a9f66be8f9820927a4cbf34595d1dd9"
 note = "unreleased, draft use only"
 copied = "2026-12-09"
 
@@ -45,7 +45,7 @@ copied = "2026-12-09"
 "assets/baseline/marks/github-invertocat-white.svg" = "ccd84c89b1056345608fc3489357f8acc7397e49a3cdc2d418b6c8016911d47b"
 "assets/baseline/marks/linkedin-in-bug.png" = "3c0149f26168b5fe0f43e68664abe40341a6443b3cd435d18a73e12f64f8b600"
 "assets/baseline/marks/orcid-id.svg" = "195be086656233fc1a0089086d9190d28dc6abce39c2290612d1893233e1f166"
-"assets/baseline/palettes.css" = "b774a4e22aec1991b07ec3d17c70f343066e93380b50c30869406ce59bb3ab65"
+"assets/baseline/palettes.css" = "d47922d5c95fa5061724e8325668c00ccaebe07303b4cf4c42ccd834e7368e5b"
 "assets/baseline/rail.js" = "83a27465fe49c60282e31306a64d3c19c98bd13dc8125fa75fb2a3c9c74d3bc2"
 "assets/baseline/scheme.js" = "39d035d986f53c987cbe92516b9a5fd499af5c7fcdda701ea896c63c45ef1634"
 ".baseline-draft/check_palette.py" = "4502a095b98a94031ca0a6fe9adc8544381e58b84739b18dd752f3900ab98654"
