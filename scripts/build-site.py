@@ -155,6 +155,9 @@ SITE_CSS = "assets/site.css"  # the optional per-site constants file (baseline R
 PUBLISHED = (".well-known/security.txt", "_headers", "apple-touch-icon.png", "favicon.ico",
              "favicon.svg", "images/secureconfig-card.png", "llms-full.txt", "llms.txt", "robots.txt",
              "secureconfig-instructions.md", "sitemap.xml")
+# Root-relative links to these fixed files are emitted without the base at every base (plan
+# section 1, llms links), so a staged page links the published root file instead of a copy.
+FIXED_ROOT_FILES = ("/llms.txt", "/llms-full.txt", "/secureconfig-instructions.md")
 # The release archives a root --check admits in downloads/ (plan-v3 sections 1.3 and 1.6): the
 # records pull request copies each released zip there byte for byte, and this build writes none.
 # Only the 2 versioned names, with the version in the form `VERSION` uses (1.0.<N>, no `v`), and no
@@ -651,6 +654,10 @@ class Builder:
         if target.startswith(("https://", "http://")):
             return target, True
         if target.startswith("#"):
+            return target, False
+        if target in FIXED_ROOT_FILES:
+            # fixed root files that never move are linked root-relative without the base, so a
+            # staged page links the published /llms.txt and no copy is made under the draft
             return target, False
         if target.startswith("/"):
             return self.base + target[1:], False
