@@ -90,6 +90,11 @@ PART 1, INDEXABILITY AND NO DRAFT TREE:
     merely starts with `draft`, case folded and percent-decoded, such as /draft.html or /drafts,
     is refused too, so no gated source even resembles the draft tree. No file under site/ has a
     `-latest.zip` name, since a latest link is a 302 redirect with no bytes of its own.
+    At any BASE the file also admits each 301 line of tools/moved_redirects.txt that
+    moved_redirect_lines() accepts: a canonical root source naming no file under site/ and a
+    target that is one of the INDEXABLE pages, neither opening with `draft`, so a moved root page
+    such as /guides/ answers 301 to its new page. While STAGED, a tools/draft_redirects.txt line
+    is admitted only when both fields are exactly /draft/<path> in canonical form.
     tools/check_hosted.py holds the file to the generator's output; tools/check_csp_hashes.py
     holds site/_headers, X-Robots-Tag included.
 
@@ -232,6 +237,14 @@ DRAFT_NAME = "draft"
 STAGED = BASE != "/"
 # The draft-only 301 lines tools/gen_hosted.py emits on the `draft` branch.
 DRAFT_REDIRECTS = Path("tools") / "draft_redirects.txt"
+# The one canonical form of a draft redirect field: /draft/ then lower-case letter, digit and
+# hyphen segments and an optional trailing slash, as tools/gen_hosted.py DRAFT_ENTRY writes one.
+DRAFT_REDIRECT_PATH = re.compile(r"/draft/(?:[a-z0-9-]+(?:/[a-z0-9-]+)*/?)?")
+# The root 301s of moved root pages (/for-humans/ to /use/, /guides/ to /details/), written into
+# site/_redirects by tools/gen_hosted.py at any BASE, so they outlive the draft branch.
+MOVED_REDIRECTS = Path("tools") / "moved_redirects.txt"
+MOVED_SOURCE = re.compile(r"/[a-z0-9-]+(?:/[a-z0-9-]+)*/?")
+MOVED_TARGET = re.compile(r"/(?:[a-z0-9-]+/)+")
 # The fixed root files a staged page may link without the base; they never move.
 STAGED_LIVE_FILES = ("/llms.txt", "/llms-full.txt", "/secureconfig-instructions.md")
 SITE_HOST = "secureconfig.ai"
@@ -401,19 +414,55 @@ def staged_url(root, value):
 
 def draft_redirect_lines(root):
     """The lines of tools/draft_redirects.txt that site/_redirects admits while STAGED is on:
-    each exactly `source target 301`, with DRAFT_NAME the first segment of both fields."""
+    each exactly `source target 301` with single spaces, both fields in the canonical form
+    /draft/<path> (DRAFT_REDIRECT_PATH: lower-case letter, digit and hyphen segments, an optional
+    trailing slash, so no `//`, dot, percent, upper-case or empty segment), and a source other
+    than its target. Any other line is not admitted, so site/_redirects carrying it is refused."""
     path = root / DRAFT_REDIRECTS
     if not STAGED or not path.is_file():
         return set()
     lines = set()
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in path.read_text(encoding="utf-8").split("\n"):
         if not line or line.startswith("#"):
             continue
         parts = line.split(" ")
-        if (len(parts) == 3 and parts[2] == "301"
-                and all(p.startswith("/") and Path(p.lstrip("/")).parts[:1] == (DRAFT_NAME,)
-                        for p in parts[:2])):
+        if (len(parts) == 3 and parts[2] == "301" and parts[0] != parts[1]
+                and all(DRAFT_REDIRECT_PATH.fullmatch(p) for p in parts[:2])):
             lines.add(line)
+    return lines
+
+
+def moved_redirect_lines(root):
+    """The lines of tools/moved_redirects.txt that site/_redirects admits at any BASE: the root
+    301s of moved root pages, each exactly `source target 301` with single spaces, both fields
+    canonical root paths (MOVED_SOURCE, MOVED_TARGET), neither field's first segment starting
+    with DRAFT_NAME, the source naming no file under site/ in any spelling source_forms() reads,
+    and the target one of the INDEXABLE pages. Any other line is not admitted."""
+    path = root / MOVED_REDIRECTS
+    if not path.is_file():
+        return set()
+    staged = set()
+    if (root / SITE).is_dir():
+        staged = {p.relative_to(root / SITE).as_posix().casefold()
+                  for p in (root / SITE).rglob("*") if p.is_file()}
+    site = (root / SITE).resolve()
+    lines = set()
+    for line in path.read_text(encoding="utf-8").split("\n"):
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split(" ")
+        if not (len(parts) == 3 and parts[2] == "301" and MOVED_SOURCE.fullmatch(parts[0])
+                and MOVED_TARGET.fullmatch(parts[1])):
+            continue
+        source, target = parts[0], parts[1]
+        if draft_source(source) or draft_source(target):
+            continue
+        if any(form in staged for form in source_forms(source)):
+            continue
+        file = resolved(root, target)
+        if file is None or not file.is_file() or file.relative_to(site).as_posix() not in INDEXABLE:
+            continue
+        lines.add(line)
     return lines
 
 
@@ -1144,8 +1193,9 @@ def redirect_findings(root):
             findings.append(f"{REDIRECTS}: the 2 latest links name 2 versions ({versions[0]} "
                             f"and {versions[1]}); both point at the current versioned archive")
     staged_lines = draft_redirect_lines(root)
+    moved_lines = moved_redirect_lines(root)
     for n, line in rest:
-        if line in rules or line in staged_lines:
+        if line in rules or line in staged_lines or line in moved_lines:
             continue
         if any(draft_path(field) for field in line.split(" ")):
             findings.append(f"{REDIRECTS}:{n}: {line!a} names /draft/; the live site carries no "

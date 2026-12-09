@@ -110,7 +110,10 @@ The staged cases hold the lower-case site/draft/ folder, the staged tree while c
 "/draft/", to the staged rules. A staged page with no noindex, with a canonical or linking a live
 page is refused, while a noindex staged page linking inside the base or a fixed live file, and a
 stylesheet alone, are accepted. A 301 that tools/draft_redirects.txt lists is accepted, and an
-unlisted, 302 or escaping draft redirect is refused.
+unlisted, 302 or escaping draft redirect, or a listed one not exactly /draft/<path> in canonical
+form (`//draft/...`, dot, percent, upper-case or empty segments), is refused. The moved root
+pages' 301s that tools/moved_redirects.txt lists are accepted, and an unlisted, 302, shadowing,
+non-canonical or draft-naming one is refused. The ROOT_CASES run a copy of the gate at BASE "/".
 
 The ASCII_CASES run the gate with its stdout encoded as strict ASCII, as on a host whose locale
 is ASCII: a site/_redirects line naming /draft/ and a latest link whose target is not a staged
@@ -168,14 +171,37 @@ def fixture():
     return _FIXTURE[0]
 
 
-def run(mutate=None, ascii_stdout=False):
+MOVED = "tools/moved_redirects.txt"
+# The root 301s of the moved root pages, each source in its slash and bare forms.
+MOVED_RULES = ("/for-humans/ /use/ 301\n/for-humans /use/ 301\n"
+               "/guides/ /details/ 301\n/guides /details/ 301\n")
+
+
+def run(mutate=None, ascii_stdout=False, base=None):
+    """check_draft.py run on a copy of the fixture (with tools/moved_redirects.txt beside it, as
+    the fixture's site/_redirects carries its rules); with base given, a copy of the gate whose
+    BASE line is set to base, run from the copy's own tools/ folder."""
     d = Path(tempfile.mkdtemp())
     try:
         shutil.copytree(fixture() / "site", d / "site")
+        if (ROOT / MOVED).is_file():
+            write(MOVED, (ROOT / MOVED).read_text(encoding="utf-8"))(d)
+        gate = TOOLS / "check_draft.py"
+        if base is not None:
+            stub = d / "stub-tools"
+            stub.mkdir()
+            for name in ("check_csp_hashes.py", "_reason.py"):
+                shutil.copyfile(TOOLS / name, stub / name)
+            text = gate.read_text(encoding="utf-8")
+            if '\nBASE = "/draft/"\n' not in text:
+                raise AssertionError('tools/check_draft.py no longer sets BASE = "/draft/"')
+            gate = stub / "check_draft.py"
+            gate.write_text(text.replace('\nBASE = "/draft/"\n', f'\nBASE = "{base}"\n', 1),
+                            encoding="utf-8")
         if mutate is not None:
             mutate(d)
         start = ["-c", ASCII_STDOUT] if ascii_stdout else []
-        r = subprocess.run([sys.executable, "-I", "-B", *start, str(TOOLS / "check_draft.py"),
+        r = subprocess.run([sys.executable, "-I", "-B", *start, str(gate),
                             "--root", str(d)], capture_output=True, text=True, timeout=60)
         return r.returncode, (r.stdout + r.stderr).strip()
     finally:
@@ -289,6 +315,15 @@ def staged_redirects(listed, served):
     header, served and the 2 latest links."""
     def mutate(d):
         write("tools/draft_redirects.txt", listed)(d)
+        redirects(served + LATEST)(d)
+    return mutate
+
+
+def moved_redirects(listed, served):
+    """tools/moved_redirects.txt holding listed, and site/_redirects holding the generator's
+    header, served and the 2 latest links."""
+    def mutate(d):
+        write(MOVED, listed)(d)
         redirects(served + LATEST)(d)
     return mutate
 
@@ -628,6 +663,47 @@ CASES = [
     ("a draft redirect whose target leaves the staged tree",
      staged_redirects("/draft/guides/ /guides/ 301\n", "/draft/guides/ /guides/ 301\n"),
      "names /draft/", 1),
+    # Only lines whose source and target are exactly /draft/<path> in canonical form are
+    # admitted, each listed in tools/draft_redirects.txt and served as listed.
+    *((f"a listed draft redirect not in canonical form, {rule!r}",
+       staged_redirects(rule + "\n", rule + "\n"), "names /draft/", 1)
+      for rule in ("//draft/guides/ /draft/details/ 301",
+                   "/draft/guides/ //draft/details/ 301",
+                   "/draft/x /draft/../guides/ 301",
+                   "/draft/x/. /draft/details/ 301",
+                   "/draft/%2e%2e/y /draft/%2e%2e/install/ 301",
+                   "/draft/%67uides/ /draft/details/ 301",
+                   "/draft/Use /draft/use/ 301",
+                   "/Draft/guides/ /draft/details/ 301",
+                   "/draft//guides /draft/details/ 301",
+                   "/draft /draft/use/ 301",
+                   "/draft/guides/ /draft 301",
+                   "/draft/guides\\x /draft/details/ 301",
+                   "/draft/use/ /draft/use/ 301",
+                   "/draft/guides/  /draft/details/ 301")),
+    # The moved root pages' 301s (tools/moved_redirects.txt) are admitted at any BASE; the
+    # pristine fixture carries the generated ones, and each refusal below is served as listed.
+    ("the moved root pages' 301s, slash and bare forms",
+     moved_redirects(MOVED_RULES, MOVED_RULES), OK_LINE, 0),
+    ("a moved root 301 that tools/moved_redirects.txt does not list",
+     moved_redirects("/guides/ /details/ 301\n", "/for-humans/ /use/ 301\n"),
+     "is not an allowlisted redirect", 1),
+    *((f"a listed moved root 301 the gate refuses, {rule!r}",
+       moved_redirects(rule + "\n", rule + "\n"), expected, 1)
+      for rule, expected in (
+          ("/guides/ /details/ 302", "is not an allowlisted redirect"),
+          ("//guides/ /details/ 301", "is not an allowlisted redirect"),
+          ("/Guides/ /details/ 301", "is not an allowlisted redirect"),
+          ("/guides/../x /details/ 301", "is not an allowlisted redirect"),
+          ("/%67uides/ /details/ 301", "is not an allowlisted redirect"),
+          ("/guides/ /details 301", "is not an allowlisted redirect"),
+          ("/guides/ /nowhere/ 301", "is not an allowlisted redirect"),
+          ("/guides/ /quality/ 301", "is not an allowlisted redirect"),
+          ("/use/ /details/ 301", "is not an allowlisted redirect"),
+          ("/details /use/ 301", "is not an allowlisted redirect"),
+          ("/drafts/ /use/ 301", "is not an allowlisted redirect"),
+          ("/guides/ /draft/details/ 301", "names /draft/"),
+          ("/draft/guides/ /draft/details/ 301", "names /draft/"))),
     ("a staged site/draft/ folder holding only a stylesheet",
      write("site/draft/assets/baseline/baseline.css", "p{}\n"), OK_LINE, 0),
     ("a site/DRAFT/ folder in upper case while staged", write("site/DRAFT/notes.txt", "x\n"),
@@ -1133,6 +1209,28 @@ ASCII_CASES = [
 ]
 
 
+# The ROOT_CASES run a copy of the gate with BASE = "/" (main after promotion): every staged rule
+# switches off, so the root behaviour is unchanged. The pristine live tree still passes, the moved
+# root pages' 301s are still admitted, and a lower-case site/draft/ tree (a noindex page, or a
+# stylesheet alone), a live link to it and a /draft/ 301 that tools/draft_redirects.txt lists are
+# each refused as before.
+ROOT_CASES = [
+    ("the pristine live tree at BASE /", None, OK_LINE, 0),
+    ("the moved root pages' 301s at BASE /", moved_redirects(MOVED_RULES, MOVED_RULES),
+     OK_LINE, 0),
+    ("a noindex site/draft/ page at BASE /",
+     write("site/draft/index.html", PLAIN.replace("<title>x</title>", f"<title>x</title>\n{META}")),
+     f"'site/draft' exists (folder); {NO_TREE}", 1),
+    ("a site/draft/ folder holding only a stylesheet at BASE /",
+     write("site/draft/assets/baseline/baseline.css", "p{}\n"),
+     f"'site/draft' exists (folder); {NO_TREE}", 1),
+    ("a live link to /draft/ at BASE /", draft_link("/draft/"), LINKS_DRAFT, 1),
+    ("a /draft/ 301 that tools/draft_redirects.txt lists, at BASE /",
+     staged_redirects("/draft/guides/ /draft/details/ 301\n",
+                      "/draft/guides/ /draft/details/ 301\n"), "names /draft/", 1),
+]
+
+
 def generated(edit_content, extra=None):
     """Build the pages from a scratch copy of their sources with 1 content edit, then run
     build-site.py --check and check_draft.py on it: the source-to-generated-page path."""
@@ -1223,6 +1321,19 @@ def main():
         if rc != 1 or expected not in out or "Traceback (most recent call last):" in out:
             failures.append(f"{desc}, on an ASCII stdout: expected exit 1, {expected!r} and no "
                             f"traceback, got exit {rc}: {out!r}")
+    for desc, mutate, expected, want in ROOT_CASES:
+        rc, out = run(mutate, base="/")
+        if rc != want or expected not in out or "Traceback (most recent call last):" in out:
+            failures.append(f"{desc}: expected exit {want} and {expected!r}, got exit {rc}: "
+                            f"{out!r}")
+        if want == 0 and "other than the staged site/draft" in out:
+            failures.append(f"{desc}: the BASE / copy still ran its staged rules: {out!r}")
+    # The generated site/_redirects carries the moved root pages' 301s, slash and bare forms.
+    served = (ROOT / "site" / "_redirects").read_text(encoding="utf-8").split("\n")
+    for rule in MOVED_RULES.split("\n")[:-1]:
+        if rule not in served:
+            failures.append(f"site/_redirects does not carry the moved root 301 {rule!r}; "
+                            f"rerun python3 -I -B tools/gen_hosted.py")
     # The real, whole site/ (the full guide corpus and the staged archives), read in place: the gate
     # accepts it as it stands.
     r = subprocess.run([sys.executable, "-I", "-B", str(TOOLS / "check_draft.py"), "--root",
@@ -1291,7 +1402,8 @@ def main():
     refusals = sum(1 for case in CASES if case[3])
     print(f"  ok    {len(CASES)} self-containment, indexability and published-index cases at the "
           f"root ({refusals} refusals and {len(CASES) - refusals} accepted changes, the pristine "
-          f"site among them), {len(ASCII_CASES)} refusals printed escaped on an ASCII stdout, "
+          f"site among them), {len(ROOT_CASES)} cases on a copy at BASE /, "
+          f"{len(ASCII_CASES)} refusals printed escaped on an ASCII stdout, "
           f"2 generated-page cases (a Unicode host refused, a site.css accepted by the build "
           f"and the gate), and the staging form built beside the root pages (its own --check "
           f"passes; the plain root --check refuses the draft tree, and the root --check "

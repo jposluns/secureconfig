@@ -2750,7 +2750,7 @@ echo "== no site page scrolls sideways at the template's widths =="
 # would answer its path with a directory listing. Every other .html or .htm file under site/ (in any
 # case, at any depth, outside assets/, whose files scripts/build-site.py does not write) that is not
 # a listed page fails, so a new page cannot go unchecked.
-overflow_pages=(/ /advisories/n8n-2026-11-07-jposluns.html /checklist/ /disclosure/ /for-ai/ /for-humans/ /guides/ /install/ /license/ /quality/)
+overflow_pages=(/ /about/ /advisories/n8n-2026-11-07-jposluns.html /checklist/ /details/ /disclosure/ /for-ai/ /install/ /license/ /quality/ /use/)
 # On the `draft` branch tools/check_draft.py sets BASE to "/draft/" (the one switch), and the staged
 # pages under site/draft/ are listed and checked here too, not excluded; /draft/404.html is the
 # staged not-found page and is not listed, as the root 404.html is not, and site/draft/assets/ is
