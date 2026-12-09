@@ -10,11 +10,19 @@ what search engines index. From baseline 1.11.0 (SPECIFICATION section 4.1 items
 draft for review is built on the `draft` branch and reviewed at
 https://draft.secureconfig.pages.dev/draft/; the production branch (`main`) carries no /draft/
 page, and no live page or published index refers to one (item 2). Nothing else in the suite
-checks any of that. On the `draft` branch this gate meets the staged tree under site/draft/ and
-refuses it, so that branch, as item 3 requires, either covers the draft under the template's
-rules or excludes /draft/ explicitly, and removes the exclusion at promotion. The sitemap gates
-import BASE and DRAFT below, and BASE = "/" switches their staged-draft rules off;
-tools/check_sitemap.py refuses a /draft/ `loc` by its first segment at any base.
+checks any of that. On the `draft` branch BASE below is "/draft/" (STAGED), and this gate covers
+the staged tree under site/draft/ under the template's rules, as item 3 requires: PART 1 admits
+exactly the real lower-case folder site/draft and the 301 lines of tools/draft_redirects.txt, and
+PART 2 holds each staged page to the staged rules (STAGED PAGES below). At promotion BASE goes
+back to "/" and every staged rule switches off. The sitemap gates import BASE and DRAFT below,
+and BASE = "/" switches their staged-draft rules off; tools/check_sitemap.py refuses a /draft/
+`loc` by its first segment at any base.
+
+STAGED PAGES (only while STAGED): a page under site/draft/ carries exactly 1 robots meta element
+whose content holds noindex, no canonical and no http-equiv; each of its URLs passes the live URL
+rules, and a root-relative one also resolves to a file inside site/draft/ under BASE or is one of
+STAGED_LIVE_FILES. A stylesheet under site/draft/ keeps its url() values inside
+site/draft/assets/. Live pages still link no /draft/ page, and PART 3 is unchanged.
 
 A PAGE is any file under site/ named .html or .htm in any case, read by the CSP gate's own suffix
 rule (check_csp_hashes.name_suffix), so a page the CSP gate checks is a page this gate checks too.
@@ -34,7 +42,9 @@ PART 1, INDEXABILITY AND NO DRAFT TREE:
     carry none, so one appearing is an edit this gate refuses rather than guesses about;
   - site/ holds no entry named `draft` in any case (a folder, with any file in it, or a file): the
     live site carries no /draft/ tree (SPECIFICATION section 4.1 items 0 and 3). Any case is
-    refused, as a case-insensitive file system or server could serve `Draft/` at /draft/;
+    refused, as a case-insensitive file system or server could serve `Draft/` at /draft/. While
+    STAGED, the one exception is a real (not linked) lower-case folder site/draft, the staged
+    tree; `Draft`, `DRAFT` and a file named `draft` are still refused;
   - site/_redirects, when present, holds only the fixed generator header (its first line), the
     entries of tools/redirects_allowlist.txt and, written only once a release record exists, the
     two latest links as the last 2 lines. Those are /downloads/secureconfig-latest.zip then
@@ -214,9 +224,16 @@ SITE = Path("site")
 # The published base path and the draft tree the `draft` branch stages, imported by
 # tools/check_sitemap.py and tools/check_sitemap_lastmod.py. At "/" their staged-draft rules
 # switch off. This gate refuses any site/ entry named DRAFT_NAME, in any case (PART 1).
-BASE = "/"
+BASE = "/draft/"
 DRAFT = Path("site") / "draft"
 DRAFT_NAME = "draft"
+# The staged-draft rules of this gate, on only while BASE is not "/" (the `draft` branch). At
+# promotion BASE goes back to "/" and every staged rule below switches off with it.
+STAGED = BASE != "/"
+# The draft-only 301 lines tools/gen_hosted.py emits on the `draft` branch.
+DRAFT_REDIRECTS = Path("tools") / "draft_redirects.txt"
+# The fixed root files a staged page may link without the base; they never move.
+STAGED_LIVE_FILES = ("/llms.txt", "/llms-full.txt", "/secureconfig-instructions.md")
 SITE_HOST = "secureconfig.ai"
 # site/_redirects (PART 1): the generator's header, the gated allowlist and the two latest links.
 # tools/gen_hosted.py writes the file whole; tools/test_hosted.py holds REDIRECTS_HEADER to the
@@ -354,6 +371,50 @@ def in_draft(rel):
     """True when a path relative to site/ lies in the draft tree: its first segment, in any case,
     is DRAFT_NAME."""
     return bool(rel.parts) and rel.parts[0].casefold() == DRAFT_NAME
+
+
+def staged_tree(root, rel):
+    """True when the staged rules hold a path relative to site/: STAGED is on, its first segment
+    is exactly DRAFT_NAME (lower case), and site/draft is a real folder, not a link."""
+    tree = root / DRAFT
+    return (STAGED and bool(rel.parts) and rel.parts[0] == DRAFT_NAME
+            and tree.is_dir() and not tree.is_symlink())
+
+
+def staged_url(root, value):
+    """None when a root-relative URL on a staged page is allowed, else the reason: it resolves
+    to a file inside the staged tree under BASE, or it is one of STAGED_LIVE_FILES."""
+    if value in STAGED_LIVE_FILES:
+        return None if resolves(root, value) else "names no file under site/"
+    if not value.startswith(BASE):
+        return (f"leaves the staged tree; a staged page links inside {BASE} or to one of "
+                f"{', '.join(STAGED_LIVE_FILES)}")
+    target = resolved(root, value)
+    if target is None or not resolves(root, value):
+        return "names no file under site/"
+    try:
+        target.relative_to((root / DRAFT).resolve())
+    except ValueError:
+        return f"resolves outside the staged tree {DRAFT}"
+    return None
+
+
+def draft_redirect_lines(root):
+    """The lines of tools/draft_redirects.txt that site/_redirects admits while STAGED is on:
+    each exactly `source target 301`, with DRAFT_NAME the first segment of both fields."""
+    path = root / DRAFT_REDIRECTS
+    if not STAGED or not path.is_file():
+        return set()
+    lines = set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split(" ")
+        if (len(parts) == 3 and parts[2] == "301"
+                and all(p.startswith("/") and Path(p.lstrip("/")).parts[:1] == (DRAFT_NAME,)
+                        for p in parts[:2])):
+            lines.add(line)
+    return lines
 
 
 def site_host(host):
@@ -1082,8 +1143,9 @@ def redirect_findings(root):
         if len(versions) == 2 and versions[0] != versions[1]:
             findings.append(f"{REDIRECTS}: the 2 latest links name 2 versions ({versions[0]} "
                             f"and {versions[1]}); both point at the current versioned archive")
+    staged_lines = draft_redirect_lines(root)
     for n, line in rest:
-        if line in rules:
+        if line in rules or line in staged_lines:
             continue
         if any(draft_path(field) for field in line.split(" ")):
             findings.append(f"{REDIRECTS}:{n}: {line!a} names /draft/; the live site carries no "
@@ -1108,6 +1170,30 @@ def check(root):
         page_rel = page.relative_to(root / SITE).as_posix()
         parsed = parse(page.read_text(encoding="utf-8"))
         robots = [" ".join(c.lower().replace(",", " , ").split()) for _, c in parsed.robots]
+        if staged_tree(root, Path(page_rel)):
+            # PART 2, staged: a page under site/draft is noindex, carries no canonical, and
+            # links only inside BASE or to the fixed live files.
+            if len(robots) != 1 or "noindex" not in robots[0].split():
+                findings.append(f"{rel} is a staged draft page and must carry exactly 1 robots "
+                                f"meta element with noindex; it carries "
+                                f"{[c for _, c in parsed.robots]!r}")
+            for line, value in parsed.canonicals:
+                findings.append(f"{rel}:{line}: carries the canonical {value!r}; a staged draft "
+                                f"page carries none")
+            for line in parsed.http_equiv:
+                findings.append(f"{rel}:{line}: carries http-equiv, which can refresh or "
+                                f"redirect the page without a link; the pages carry none")
+            for line, name, value in parsed.urls:
+                why = check_url(root, value)
+                if not why and value.startswith("/") and not value.startswith("//"):
+                    why = staged_url(root, value)
+                if why:
+                    findings.append(f"{rel}:{line}: {name!a}={value!r} {why}")
+            for line, label in parsed.newtab:
+                if NEWTAB not in label:
+                    findings.append(f"{rel}:{line}: a link that opens a new tab does not say "
+                                    f"so with a hidden {NEWTAB!r}")
+            continue
         if page_rel in NOINDEX_PAGES:
             if robots != ["noindex , nofollow"]:
                 findings.append(f"{rel} must carry exactly 1 robots meta element with content "
@@ -1165,6 +1251,8 @@ def check(root):
     if (root / SITE).is_dir():
         for entry in sorted((root / SITE).iterdir()):
             if in_draft(Path(entry.name)):
+                if staged_tree(root, Path(entry.name)) and entry.is_dir():
+                    continue
                 kind = "folder" if entry.is_dir() else "file"
                 findings.append(f"{str(SITE / entry.name)!a} exists ({kind}); the live site carries no "
                                 f"/draft/ tree: a draft is built and reviewed on the `draft` branch "
@@ -1182,11 +1270,14 @@ def check(root):
         path = root / SITE / name
         if path.is_file():
             findings.extend(index_findings(name, path.read_bytes().decode("utf-8")))
-    assets = (root / SITE / "assets").resolve()
+    live_assets = (root / SITE / "assets").resolve()
     css_files = sorted(p for p in (root / SITE).rglob("*") if p.is_file() and name_suffix(p.name) == ".css")
     for css in css_files:
         rel = ascii(str(css.relative_to(root)))  # printed escaped, like a page's name above
-        text = CSS_COMMENT.sub(" ", css.read_text(encoding="utf-8"))
+        # A staged stylesheet reads its own tree's assets, never the live ones.
+        staged_css = staged_tree(root, css.relative_to(root / SITE))
+        assets = (root / DRAFT / "assets").resolve() if staged_css else live_assets
+        text =CSS_COMMENT.sub(" ", css.read_text(encoding="utf-8"))
         for m in AT_KEYWORD.finditer(text):
             if css_unescape(m.group(1)).lower() == "import":
                 findings.append(f"{rel}: carries @import, which loads another stylesheet the "
@@ -1207,14 +1298,19 @@ def check(root):
             try:
                 target.relative_to(assets)
             except ValueError:
-                findings.append(f"{rel}: url({ref!a}) resolves outside {SITE}/assets/")
-    site_css = root / SITE / "assets" / "site.css"
-    if site_css.is_file():
-        body = CSS_COMMENT.sub(" ", site_css.read_text(encoding="utf-8"))
-        if not SITE_CSS.fullmatch(body):
-            findings.append(f"{SITE}/assets/site.css may hold only rules (at the top level or in "
-                            f"@media (prefers-color-scheme: dark|light)) that set --sw or "
-                            f"--logo-inset to a number")
+                findings.append(f"{rel}: url({ref!a}) resolves outside "
+                                f"{DRAFT if staged_css else SITE}/assets/")
+    css_roots = [SITE]
+    if staged_tree(root, Path(DRAFT_NAME)):
+        css_roots.append(DRAFT)
+    for css_root in css_roots:
+        site_css = root / css_root / "assets" / "site.css"
+        if site_css.is_file():
+            body = CSS_COMMENT.sub(" ", site_css.read_text(encoding="utf-8"))
+            if not SITE_CSS.fullmatch(body):
+                findings.append(f"{css_root}/assets/site.css may hold only rules (at the top "
+                                f"level or in @media (prefers-color-scheme: dark|light)) that "
+                                f"set --sw or --logo-inset to a number")
     return findings, len(pages)
 
 
@@ -1234,8 +1330,9 @@ def main(argv=None):
     print(f"  ok    {n} pages are self-contained (every root-relative link names a file under "
           f"site/, external links leave by http(s) on another host with the new-tab hint), only "
           f"the 404 page and the unlisted {ADVISORY} carry a robots noindex and no "
-          f"canonical, each other canonical is its page's own URL, site/ holds no draft tree or "
-          f"-latest file, no page or published index names /draft/, and site/_redirects, when "
+          f"canonical, each other canonical is its page's own URL, site/ holds no draft tree "
+          f"{'other than the staged site/draft held to the staged rules ' if STAGED else ''}or "
+          f"-latest file, no live page or published index names /draft/, and site/_redirects, when "
           f"present, holds only the generator's header, allowlisted redirects and the 2 latest "
           f"links")
     return 0

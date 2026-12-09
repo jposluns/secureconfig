@@ -2740,8 +2740,9 @@ echo "== no site page scrolls sideways at the template's widths =="
 # this section on stand-ins for node and the check.
 # The pages, the one place they are listed: every generated page that answers 200; 404.html is the
 # not-found page and is not listed, and the live site carries no /draft/ page (baseline
-# SPECIFICATION section 4.1 item 0: drafts are built on the `draft` branch), so a page under
-# site/draft/ is unlisted and fails here as well as in the site-draft section. The unlisted advisory
+# SPECIFICATION section 4.1 item 0: drafts are built on the `draft` branch), so while BASE is "/" a
+# page under site/draft/ is unlisted and fails here as well as in the site-draft section; the staged
+# list below applies only on the `draft` branch. The unlisted advisory
 # page /advisories/n8n-2026-11-07-jposluns.html is a real generated page that answers 200, so it IS
 # listed and checked; it is the one non-folder path in the list, named by its own file rather than
 # an index.html. Its plain-text copy (.txt) is not a page, so this list neither names nor reads it. A
@@ -2750,6 +2751,14 @@ echo "== no site page scrolls sideways at the template's widths =="
 # case, at any depth, outside assets/, whose files scripts/build-site.py does not write) that is not
 # a listed page fails, so a new page cannot go unchecked.
 overflow_pages=(/ /advisories/n8n-2026-11-07-jposluns.html /checklist/ /disclosure/ /for-ai/ /for-humans/ /guides/ /install/ /license/ /quality/)
+# On the `draft` branch tools/check_draft.py sets BASE to "/draft/" (the one switch), and the staged
+# pages under site/draft/ are listed and checked here too, not excluded; /draft/404.html is the
+# staged not-found page and is not listed, as the root 404.html is not, and site/draft/assets/ is
+# pruned like site/assets/. At promotion BASE goes back to "/" and this list switches off.
+overflow_base=$(python3 -I -B -c 'import sys; sys.path.insert(0, "tools"); import check_draft; print(check_draft.BASE)')
+if [ "$overflow_base" != "/" ]; then
+  overflow_pages+=(/draft/ /draft/about/ /draft/install/ /draft/use/ /draft/details/ /draft/for-ai/ /draft/checklist/ /draft/quality/ /draft/disclosure/ /draft/license/ /draft/advisories/n8n-2026-11-07-jposluns.html)
+fi
 overflow_missing=""
 for overflow_path in "${overflow_pages[@]}"; do
   # A folder path (ending with /) names its index.html; the one non-folder page, the unlisted
@@ -2773,7 +2782,11 @@ while IFS= read -r -d '' overflow_page; do
     *" $overflow_path "*) ;;
     *) overflow_unlisted+=" $overflow_page" ;;
   esac
-done < <(find site -path site/assets -prune -o -type f \( -iname '*.html' -o -iname '*.htm' \) ! -path site/404.html -print0 | sort -z)
+done < <(if [ "$overflow_base" != "/" ]; then
+            find site \( -path site/assets -o -path site/draft/assets \) -prune -o -type f \( -iname '*.html' -o -iname '*.htm' \) ! -path site/404.html ! -path site/draft/404.html -print0
+          else
+            find site -path site/assets -prune -o -type f \( -iname '*.html' -o -iname '*.htm' \) ! -path site/404.html -print0
+          fi | sort -z)
 if [ -n "$overflow_unlisted" ]; then
   bad "the overflow check's page list does not name the generated page(s)$overflow_unlisted"
 fi
