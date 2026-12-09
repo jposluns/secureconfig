@@ -1,0 +1,7 @@
+# The staged /draft/ build's moved pages, written into site/_redirects by tools/gen_hosted.py only when tools/check_draft.py sets BASE to anything but "/".
+# Each rule is SOURCE TARGET 301 with single spaces, both paths in the lower-case /draft tree, and each source in its trailing-slash and bare forms.
+# This file is draft-only: remove it when BASE goes back to "/" at promotion.
+/draft/for-humans/ /draft/use/ 301
+/draft/for-humans /draft/use/ 301
+/draft/guides/ /draft/details/ 301
+/draft/guides /draft/details/ 301

@@ -7,3 +7,6 @@
 # The unlisted advisories are kept out of search at the header level too, besides their own robots meta. tools/check_csp_hashes.py requires exactly this one X-Robots-Tag: noindex rule, under /advisories/*, and refuses any other X-Robots-Tag.
 /advisories/*
   X-Robots-Tag: noindex
+# The staged draft is kept out of search at the header level too, besides its pages' own robots meta; the shared policy under /* covers it unchanged, with no detach. tools/check_csp_hashes.py admits this rule only while tools/check_draft.py's BASE is /draft/, and it leaves at promotion.
+/draft/*
+  X-Robots-Tag: noindex

@@ -21,6 +21,10 @@ WHAT IT CHECKS:
   - with records: site/marketplace.json and site/_redirects each exist and equal the generator's
     output byte for byte, which pins the catalog's url and sha256 to the newest record and the
     two latest links, each 302, to that record's versioned zips, exactly;
+  - on a draft branch (tools/check_draft.py BASE not "/"), the generator's output, and so the
+    committed site/_redirects, also carries each rule of tools/draft_redirects.txt, each a 301
+    inside the lower-case /draft tree (gen_hosted.read_draft_redirects); with BASE = "/" a
+    tools/draft_redirects.txt left behind is a finding, so promotion removes it;
   - for every recorded release and each of its zips: the file is staged in site/downloads/
     with the record's SHA-256, or, for a version older than the newest, an allowlist entry of
     tools/redirects_allowlist.txt redirects /downloads/<zip> to that release's GitHub asset at
@@ -326,10 +330,20 @@ def staged_findings(root, records):
     return findings
 
 
+def draft_findings(root):
+    """The finding for a tools/draft_redirects.txt that outlives its draft branch: with
+    check_draft.BASE = "/" the generator never reads it, so it is stale."""
+    if not gen_hosted.draft_branch() and (root / gen_hosted.DRAFT_REDIRECTS).exists():
+        return [f"{gen_hosted.DRAFT_REDIRECTS} exists, but tools/check_draft.py BASE is \"/\", so "
+                f"no draft is staged; remove the file at promotion"]
+    return []
+
+
 def check(root):
     records = gen_hosted.read_records(root)
     rules = gen_hosted.read_allowlist(root)
-    return (generated_findings(root, records) + allowlist_findings(root, records, rules)
+    return (generated_findings(root, records) + draft_findings(root)
+            + allowlist_findings(root, records, rules)
             + record_findings(root, records, rules) + staged_findings(root, records),
             len(records))
 
