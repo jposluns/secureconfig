@@ -18,7 +18,9 @@ guide or rule makes `--check` report the pages stale. Internal links and assets 
 built on the `draft` branch with `--base /draft/ --out site/draft`, which Cloudflare Pages deploys
 at https://draft.secureconfig.pages.dev, so the owner reviews
 https://draft.secureconfig.pages.dev/draft/, and `main` never carries site/draft/. The root build
-writes no page under draft/, and its `--check` refuses any file there. A staged build is noindex
+writes no page under draft/, and its `--check` refuses any file there, except that on the draft
+branch `--check --staged-draft` skips exactly the real lower-case draft/ directory, which the
+staged `--check --base /draft/` holds instead. A staged build is noindex
 everywhere and carries no canonical or link previews. At the root base every page is indexable
 except the 404 page and the unlisted advisory advisories/n8n-2026-11-07-jposluns.html, which are
 noindex and carry no canonical, description or link previews. The build also writes that
@@ -925,7 +927,7 @@ class Builder:
             body += [f'<p class="lbl sec">{len(rows)} guide{"" if len(rows) == 1 else "s"}</p>',
                      f'<h2 id="cat-{i}">{esc(name)}</h2>',
                      f'<div class="wide"><ul class="plan described">\n{items}\n</ul></div>']
-        refs = "\n".join(f'<li>{self.inline(r["text"])}<span class="n">{esc(r["n"])}</span></li>'
+        refs = "\n".join(f'<li>{self.inline(r["text"])}<span class="n">{esc(self.n(r["n"]))}</span></li>'
                          for r in g["reference"])
         body += ['<p class="lbl sec">Reference</p>', '<h2 id="reference">Reference files</h2>',
                  f'<div class="wide"><ul class="plan">\n{refs}\n</ul></div>', self.next_block(g["next"])]
