@@ -104,8 +104,10 @@ too. A null guides.next.line must build every page and the plain-text copy as wi
 removed, and the script on a tree whose content.json has no "home" exits 2 in 1 FAIL line
 naming it.
 """
+import contextlib
 import hashlib
 import html
+import io
 import importlib.util
 import json
 import os
@@ -149,9 +151,10 @@ ABOUT_LINE = (
     '</a></p>')
 # Each page with link previews at the root: its title and the site-src/content.json key of its
 # description.
-PREVIEWS = {"index.html": ("Home", "home"), "guides/index.html": ("Guides", "guides"),
+PREVIEWS = {"index.html": ("Home", "home"), "about/index.html": ("About", "about"),
+            "details/index.html": ("Details", "guides"),
             "for-ai/index.html": ("For AI assistants", "for_ai"),
-            "for-humans/index.html": ("For humans", "for_humans"),
+            "use/index.html": ("Use it", "for_humans"),
             "install/index.html": ("Install", "install"),
             "checklist/index.html": ("Checklist", "checklist"),
             "disclosure/index.html": ("Disclosure", "disclosure"),
@@ -172,6 +175,107 @@ def refused(text):
     except build_site.Refused as exc:
         return str(exc)
     return None
+
+
+def template_cases(builder, pages):
+    """Site template 1.1 for this draft: the page map, the top bar and its slot marks, the 4 Home
+    cards, the Next links, and the D-541 rule that only Details links /quality/."""
+    failures = []
+    for gone in ("guides/index.html", "for-humans/index.html"):
+        if gone in pages:
+            failures.append(f"the build still writes {gone}, which moved (D-535)")
+    for name in ("about/index.html", "use/index.html", "details/index.html"):
+        if name not in pages:
+            failures.append(f"the build does not write {name} (D-535)")
+    bar = ('<nav class="nav" aria-label="Site"><a href="/about/"{0}>About</a><a href="/install/"{1}>'
+           'Install</a><a href="/use/"{2}>Use it</a><a href="/details/"{3}>Details</a>'
+           '<a href="/for-ai/"{4}>For AI</a><a href="https://github.com/jposluns/secureconfig" '
+           'target="_blank" rel="noopener noreferrer">GitHub')
+    marks = {"index.html": None, "about/index.html": 0, "install/index.html": 1,
+             "use/index.html": 2, "checklist/index.html": 2, "details/index.html": 3,
+             "quality/index.html": 3, "for-ai/index.html": 4, "disclosure/index.html": None,
+             "license/index.html": None, "404.html": None}
+    for name, slot in marks.items():
+        cur = [' aria-current="page"' if i == slot else "" for i in range(5)]
+        if pages.get(name, "").count(bar.format(*cur)) != 1:
+            failures.append(f"{name} lacks the template 1.1 top bar with slot {slot} marked")
+    home = pages["index.html"].partition('<ol class="entries">')[2].partition("</ol>")[0]
+    cards = re.findall(r'<li><a href="([^"]+)">', home)
+    if cards != ["/about/", "/install/", "/use/", "/details/"]:
+        failures.append(f"the Home cards are not About, Install, Use it and Details: {cards!r}")
+    nexts = {"install/index.html": ("/use/", "Use it"),
+             "use/index.html": ("/checklist/", "The verification checklist"),
+             "about/index.html": ("/install/", "Install")}
+    for name, (href, text) in nexts.items():
+        if f'<a class="start" href="{href}">{text} <span class="arrow"' not in pages[name]:
+            failures.append(f"{name} does not end with Next: {text} to {href}")
+    for name, text in pages.items():
+        has = 'href="/quality/"' in text
+        if name == "details/index.html" and not has:
+            failures.append("details/index.html does not link /quality/ (D-541)")
+        if name in ("index.html", "about/index.html") and has:
+            failures.append(f"{name} links /quality/, which only Details links (D-541)")
+    if 'href="/checklist/"' not in pages["details/index.html"]:
+        failures.append("details/index.html does not link /checklist/ (D-536)")
+    sections = builder.c["about"]["sections"]
+    for s in sections:
+        if f'<h2 id="{s["id"]}">{s["title"]}</h2>' not in pages["about/index.html"]:
+            failures.append(f"about/index.html lacks the section {s['id']!r}")
+    return failures
+
+
+def staged_draft_cases():
+    """The root --check's --staged-draft flag: refused on main (tools/check_draft.py BASE "/"),
+    with another base and without --check; with BASE switched, it skips exactly the real
+    lower-case draft/ directory, never Draft/ or DRAFT/ or a file named draft."""
+    failures = []
+    for args, why in ((("--check", "--staged-draft"), "while tools/check_draft.py BASE"),
+                      (("--check", "--base", "/draft/", "--staged-draft"), "root --check only"),
+                      (("--staged-draft",), "root --check only")):
+        if build_site.staged_base() != "/" and why.startswith("while"):
+            continue  # on the draft branch the switch is on, so this refusal does not apply
+        rc, text = run(*args)
+        if rc != 2 or why not in text:
+            failures.append(f"{args!r} was not refused ({why}): {text!r}")
+    saved = build_site.staged_base
+
+    def check(out):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = build_site.main(["--check", "--out", str(out), "--staged-draft"])
+        return rc, buf.getvalue()
+
+    d = Path(tempfile.mkdtemp())
+    build_site.staged_base = lambda: "/draft/"
+    try:
+        out = d / "root"
+        rc, text = run("--out", str(out))
+        rc2, text2 = run("--base", "/draft/", "--out", str(out / "draft"))
+        if rc or rc2:
+            failures.append(f"the root and staged builds for --staged-draft failed: {text!r} {text2!r}")
+        rc, text = check(out)
+        if rc != 0 or "match a fresh build" not in text:
+            failures.append(f"--staged-draft did not skip the staged tree under draft/: {text!r}")
+        rc, text = run("--check", "--out", str(out))
+        if rc != 1 or "draft/index.html" not in text:
+            failures.append(f"the root --check without the flag admitted draft/: {text!r}")
+        for stray in ("Draft/x.txt", "DRAFT/index.html"):
+            path = out / stray
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("x", encoding="utf-8")
+            rc, text = check(out)
+            if rc != 1 or stray not in text:
+                failures.append(f"--staged-draft skipped {stray}: {text!r}")
+            shutil.rmtree(path.parent)
+        shutil.rmtree(out / "draft")
+        (out / "draft").write_text("x", encoding="utf-8")
+        rc, text = check(out)
+        if rc != 1 or "/draft'" not in text:
+            failures.append(f"--staged-draft skipped a file named draft: {text!r}")
+    finally:
+        build_site.staged_base = saved
+        shutil.rmtree(d, ignore_errors=True)
+    return failures
 
 
 def run(*args):
@@ -882,24 +986,36 @@ def main():
         failures.append("checklist/index.html does not place the recording paragraph after the lead")
     licence = pages["license/index.html"].partition('<main id="main-content">')[2]
     licence = licence.partition("</main>")[0]
-    callout = ("Jeff Posluns prefers to publish openly and releases each project under the "
-               "licence that best fits it.")
+    # The approved fleet callout of the owner's ruling of 17:34 on 2026-12-09, copied here by hand
+    # word for word, so a drift in content.json is caught.
+    callout = (
+        "Jeff Posluns and the project teams prefer to publish openly. Under their policy, a "
+        "project focused on tooling, skills, plugins or capabilities licenses its own work under "
+        "the Apache License 2.0 by default. A project focused on written content licenses its own "
+        "written content under Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0) and its "
+        "own tooling under the Apache License 2.0, again by default. For a particular project, "
+        "file or release, check its licence files and notices and the project's licence page "
+        "where there is one; this policy does not itself grant any permission. The exceptions are "
+        "separately stated terms, public-domain dedications, and rights the licences do not "
+        "grant, such as names and marks. A later licensing change does not revoke permissions "
+        "already granted under the Apache License 2.0 or CC BY-SA 4.0, and those grants keep "
+        "their conditions; other terms govern themselves.")
     terms = ("This project's licences and terms are the Apache License 2.0 and the "
              "SIL Open Font License 1.1; what each covers, its exceptions and the third-party "
              "components are set out below.")
     paragraphs = re.findall(r"<p(?:\s[^>]*)?>.*?</p>", licence, re.DOTALL)
     disclaimer = "<p>The licence texts govern. This page is a summary, not legal advice.</p>"
-    # Owner direction of 2026-12-06: the licence line opens the page as plain text, directly
-    # after the title (and the rail beside it), then the disclaimer; the owner's note, word for
-    # word, closes <main> as its only callout, after every licence section.
-    opening = f"<h1>Licences and terms</h1>\n{builder.rail()}\n<p>{terms}</p>\n{disclaimer}\n"
-    closing = f'<div class="callout"><p>{callout}</p></div>\n</div></div>\n'
-    if paragraphs[:2] != [f"<p>{terms}</p>", disclaimer] or opening not in licence:
-        failures.append("license/index.html does not open with the licence line, as plain text "
-                        "directly after the title, and the page-wide summary disclaimer")
-    if (licence.count(callout) != 1 or licence.count('class="callout"') != 1
-            or paragraphs[-1] != f"<p>{callout}</p>" or not licence.endswith(closing)):
-        failures.append("license/index.html does not close <main> with the owner's note as its "
+    # Owner ruling of 17:34 on 2026-12-09: the approved callout, word for word, opens the page as
+    # its only callout, directly after the title (and the rail beside it); then the site's own
+    # licence as before: the licence line as plain text, then the disclaimer.
+    opening = (f'<h1>Licences and terms</h1>\n{builder.rail()}\n<div class="callout"><p>{callout}'
+               f"</p></div>\n<p>{terms}</p>\n{disclaimer}\n")
+    if (paragraphs[:3] != [f"<p>{callout}</p>", f"<p>{terms}</p>", disclaimer]
+            or opening not in licence):
+        failures.append("license/index.html does not open with the approved callout, then the "
+                        "licence line as plain text and the page-wide summary disclaimer")
+    if licence.count(callout) != 1 or licence.count('class="callout"') != 1:
+        failures.append("license/index.html does not carry the approved callout once, as its "
                         "only callout")
     for fragment in ("guides, configuration samples, code and site are licensed under the "
                      "Apache License, Version 2.0, with the exceptions below",
@@ -1228,7 +1344,7 @@ def main():
     staged_pages = build_site.Builder("/draft/").build()
     for base, built in (("/draft/", staged_pages), ("/", pages)):
         for name, text in built.items():
-            for needle in (f'href="{base}assets/baseline/baseline.css"', f'href="{base}guides/"',
+            for needle in (f'href="{base}assets/baseline/baseline.css"', f'href="{base}details/"',
                            f'src="{base}assets/baseline/logos/secureconfig.svg"'):
                 if needle not in text:
                     failures.append(f"base {base}: {name} lacks {needle}")
@@ -1327,12 +1443,12 @@ def main():
         rc, text = run("--check", "--out", str(out))
         if rc != 0 or "match a fresh build" not in text:
             failures.append(f"--check on a fresh build did not pass: {text!r}")
-        target = out / "guides" / "index.html"
+        target = out / "details" / "index.html"
         data = bytearray(target.read_bytes())
         data[100] ^= 1
         target.write_bytes(bytes(data))
         rc, text = run("--check", "--out", str(out))
-        if rc != 1 or f"{named(out, 'guides/index.html')} differs" not in text:
+        if rc != 1 or f"{named(out, 'details/index.html')} differs" not in text:
             failures.append(f"--check missed a one-byte change: {text!r}")
         run("--out", str(out))
         # The advisory's plain-text copy is written and verified like a page.
@@ -1548,6 +1664,8 @@ def main():
     failures += name_cases()
     more, out_count = out_cases()
     failures += more
+    failures += template_cases(builder, pages)
+    failures += staged_draft_cases()
 
     if failures:
         for f in failures:

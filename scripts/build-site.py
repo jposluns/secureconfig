@@ -195,10 +195,15 @@ SWITCH = ('<button class="scheme" type="button" data-scheme-toggle aria-pressed=
           f'<svg class="sun" {GLYPH}><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 '
           '19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 '
           '6.9l1.6-1.6"/></svg><span class="vh">Dark mode</span></button>')
-# The site's own pages, then GitHub last (the owner's template note of 2026-11-03): Disclosure and
-# Licence are linked from the landing page's "About this project" region, not the top bar.
-NAV = (("Guides", "guides/"), ("For AI assistants", "for-ai/"), ("For humans", "for-humans/"),
-       ("Checklist", "checklist/"))
+# The top bar of site template 1.1 (D-525, D-535): the 4 fixed slots About, Install, Use it and
+# Details, then For AI (slot 5, the template's label), then GitHub last, which mast() adds.
+# Disclosure and Licence are footer pages, linked from the landing page's "About this project"
+# region, not the top bar.
+NAV = (("About", "about/"), ("Install", "install/"), ("Use it", "use/"), ("Details", "details/"),
+       ("For AI", "for-ai/"))
+# The slot a page takes when the page is not itself a slot (the template's two-concepts rule, as
+# the orchestrator decided for this draft): the checklist marks Use it, the quality page Details.
+SLOT = {"checklist/": "use/", "quality/": "details/"}
 FAMILY = (("secureconfig", "SecureConfig", None), ("opfiles", "OPFiles", "https://opfiles.ai/"),
           ("auditthis", "AuditThis", "https://auditthis.ai/"),
           ("cleanlanguage", "CleanLanguage", "https://cleanlanguage.ai/"),
@@ -258,6 +263,8 @@ CONTENT_SCHEMA = {
              "start": {"text": str, "href": str},
              "tiles": [{"href": str, "title": str, "meta": str, "desc": str}],
              "about": {"links": [str]}},
+    "about": {"description": TEXT, "h1": TEXT, "meta": TEXT,
+              "sections": [{"id": str, "title": str, "text": str}], "next": NEXT},
     "guides": {"description": TEXT, "meta": TEXT, "scope": TEXT,
                "reference": [{"text": str, "n": str}], "next": NEXT},
     "for_ai": {"description": TEXT, "h1": TEXT, "meta": TEXT, "jump?": TEXT, "note": TEXT,
@@ -751,8 +758,9 @@ class Builder:
     def mast(self, current):
         b = self.base
         items = []
+        slot = SLOT.get(current, current)
         for label, path in NAV:
-            cur = ' aria-current="page"' if path == current else ""
+            cur = ' aria-current="page"' if path == slot else ""
             items.append(f'<a href="{b}{path}"{cur}>{esc(label)}</a>')
         items.append(f'<a href="{REPO}" target="_blank" rel="noopener noreferrer">GitHub{NEWTAB}</a>')
         return (f'<header class="mast"><a class="brand" href="{b}"><span class="name">SecureConfig'
@@ -877,7 +885,21 @@ class Builder:
                 f'<p class="about">{about}</p></div></div></div>')
         return self.page("Home", "", main, **self.indexable("home", ""))
 
+    def about(self):
+        # The About page at /about/ (D-535): a new written page describing the project, how the
+        # guides work and how the skill and plugin work, 1 headed section per topic, in slot 1.
+        a = self.c["about"]
+        body = [f'<p class="meta">{self.inline(a["meta"]["text"])}</p>']
+        for s in a["sections"]:
+            body += [f'<h2 id="{attr(s["id"])}">{esc(s["title"])}</h2>',
+                     f'<p>{self.inline(s["text"])}</p>']
+        body.append(self.next_block(a["next"]))
+        rail = self.rail([(s["id"], s["title"]) for s in a["sections"]])
+        return self.page("About", "about/", self.doc("About", a["h1"]["text"], rail, body),
+                         scripts=("rail.js",), **self.indexable("about", "about/"))
+
     def guides(self):
+        # The Details page at /details/ (D-535: Details holds the Guides, moved from /guides/).
         g = self.c["guides"]
         k = self.counts
         jump = "\n".join(f'<li><a href="#cat-{i}">{esc(name)}</a><span class="n">{len(rows)}</span></li>'
@@ -901,8 +923,8 @@ class Builder:
         body += ['<p class="lbl sec">Reference</p>', '<h2 id="reference">Reference files</h2>',
                  f'<div class="wide"><ul class="plan">\n{refs}\n</ul></div>', self.next_block(g["next"])]
         title = f'{k["guides"]} guides in {k["categories"]} categories'
-        return self.page("Guides", "guides/", self.doc("Guide index", title, self.rail(), body),
-                         **self.indexable("guides", "guides/"))
+        return self.page("Details", "details/", self.doc("Details", title, self.rail(), body),
+                         **self.indexable("guides", "details/"))
 
     def for_ai(self):
         a = self.c["for_ai"]
@@ -966,9 +988,11 @@ class Builder:
                      '<p class="lbl blk">Prompt</p>', self.copyblock(t["id"], t["prompt"])]
         body.append(self.next_block(f["next"]))
         rail = self.rail([(f"task-{i}", t["title"]) for i, t in enumerate(tasks, 1)])
-        return self.page("For humans", "for-humans/",
-                         self.doc("For humans", "Ready-made tasks for your assistant", rail, body),
-                         scripts=("copy.js", "rail.js"), **self.indexable("for_humans", "for-humans/"))
+        # The Use it page at /use/ (D-535: Use it is For humans, moved from /for-humans/); it ends
+        # with its Next link to the checklist (D-536).
+        return self.page("Use it", "use/",
+                         self.doc("Use it", "Ready-made tasks for your assistant", rail, body),
+                         scripts=("copy.js", "rail.js"), **self.indexable("for_humans", "use/"))
 
     def install_page(self):
         # The human install page at /install/ (D-455: a page for a person, with the machine-facing
@@ -1061,10 +1085,11 @@ class Builder:
     def license(self):
         lic = self.c["license"]
         parts = "".join(f"<li>{self.inline(p['text'])}</li>" for p in lic["parts"])
-        # Owner direction of 2026-12-06: the licence line opens the page as plain text, directly
-        # after the title, and the owner's note, word for word, closes <main> as its only callout,
-        # after every licence section.
-        body = [f'<p>{esc(lic["terms"]["text"])}</p>',
+        # Owner ruling of 17:34 on 2026-12-09, for the draft (it supersedes the 2026-12-06
+        # direction): the page opens with the approved fleet callout, word for word, as its only
+        # callout, then the site's own licence as before, the licence line first as plain text.
+        body = [f'<div class="callout"><p>{esc(lic["note"]["text"])}</p></div>',
+                f'<p>{esc(lic["terms"]["text"])}</p>',
                 f'<p>{esc(lic["governs"]["text"])}</p>',
                 "<h2>Apache License 2.0</h2>",
                 f'<p>{self.inline(lic["scope"]["text"])}</p>',
@@ -1072,8 +1097,7 @@ class Builder:
                 "<h2>SIL Open Font License 1.1</h2>",
                 f'<p>{esc(lic["font_pointer"]["text"])}</p>',
                 f'<p>{self.inline(lic["fonts"]["text"])}</p>',
-                self.next_block(lic["next"]),
-                f'<div class="callout"><p>{esc(lic["note"]["text"])}</p></div>']
+                self.next_block(lic["next"])]
         return self.page("Licence", "license/", self.doc(None, "Licences and terms", self.rail(), body),
                          **self.indexable("license", "license/"))
 
@@ -1197,7 +1221,7 @@ class Builder:
                 f'<div class="wide"><ul class="plan">\n{dist}\n</ul></div>',
                 f'<p class="lbl sec">Matrix</p>', f'<h2 id="matrix">{len(rows)} guides scored</h2>',
                 table, f'<p>{self.inline(q["note"]["text"])}</p>']
-        return self.page("Quality", "", self.doc("Guide quality", "The Guide Quality Standard",
+        return self.page("Quality", "quality/", self.doc("Guide quality", "The Guide Quality Standard",
                                                  self.rail(), body))
 
     def build(self):
@@ -1205,9 +1229,11 @@ class Builder:
         # the `draft` branch stages the whole site under /draft/ with --base /draft/.
         # ADVISORY_PAGE is the one unlisted noindex page beside the 404 (the maintainer's
         # instruction): noindex, no canonical, linked from nowhere, and in no index or menu.
-        pages = {"index.html": self.home(), "guides/index.html": self.guides(),
-                 "for-ai/index.html": self.for_ai(), "for-humans/index.html": self.for_humans(),
-                 "install/index.html": self.install_page(),
+        # Site template 1.1 page map (D-535): /about/ is new, /for-humans/ moves to /use/ and
+        # /guides/ to /details/; the 301s for the old paths are generated with the hosted files.
+        pages = {"index.html": self.home(), "about/index.html": self.about(),
+                 "install/index.html": self.install_page(), "use/index.html": self.for_humans(),
+                 "details/index.html": self.guides(), "for-ai/index.html": self.for_ai(),
                  "checklist/index.html": self.checklist(), "disclosure/index.html": self.disclosure(),
                  "license/index.html": self.license(), "404.html": self.notfound(),
                  "quality/index.html": self.quality(), ADVISORY_PAGE: self.advisory()}
@@ -1410,13 +1436,36 @@ def hosted_problems(out):
     return problems
 
 
+STAGED_DIR = "draft"  # the staged tree's folder under the site root, the only one --staged-draft skips
+
+
+def staged_base():
+    """tools/check_draft.py BASE, the shared switch for the draft branch's staged rules: "/" on
+    main, "/draft/" on the draft branch."""
+    import check_draft  # noqa: E402  (tools/ is on sys.path; imported only when the flag is given)
+    return check_draft.BASE
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--base", default="/")
     ap.add_argument("--out", type=Path)
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--list-inputs", action="store_true")
+    # On the draft branch only: the root --check skips the staged tree, exactly the real lower-case
+    # directory draft/ under the output folder, which the staged --check --base /draft/ holds
+    # instead. It is refused unless tools/check_draft.py BASE (the shared switch) is not "/", and
+    # it is refused with any other --base or without --check, so main's root check is unchanged.
+    ap.add_argument("--staged-draft", action="store_true")
     args = ap.parse_args(argv)
+    if args.staged_draft:
+        if not args.check or args.base != "/":
+            print("  FAIL  --staged-draft is for the root --check only (--check with --base /)")
+            return 2
+        if staged_base() == "/":
+            print("  FAIL  --staged-draft is refused while tools/check_draft.py BASE is \"/\"; "
+                  "it is the draft branch's switch")
+            return 2
     try:
         b = Builder(args.base)
         if args.list_inputs:
@@ -1459,11 +1508,17 @@ def main(argv=None):
         # and the path is printed below whole, the output folder included, with ascii(): no
         # character in it can end the FAIL line, forge another, or reach the terminal as a raw
         # control character or byte, and no quote opens partway through it.
+        # With --staged-draft, the skipped subtree is exactly the lower-case draft/ directory:
+        # never Draft or DRAFT, never a file named draft, and never a symbolic link named draft.
+        staged = out / STAGED_DIR
+        skip_staged = (args.staged_draft and staged.is_dir() and not staged.is_symlink())
         if out.is_dir():
             for path in sorted(p for p in out.rglob("*") if not p.is_dir()):
                 rel = path.relative_to(out).as_posix()
                 if rel in written or rel.startswith(COPIED) or rel == SITE_CSS:
                     continue
+                if skip_staged and rel.split("/", 1)[0] == STAGED_DIR and "/" in rel:
+                    continue  # the staged tree, held by the staged --check --base /draft/
                 if name_suffix(path.name) in (".html", ".htm"):
                     problems.append((rel, " is not a page this build writes"))
                 elif args.base != "/":
