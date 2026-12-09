@@ -1,0 +1,51 @@
+# Draft baseline pin, read by tools/check_draft_baseline.py. Draft use only.
+#
+# The files under site/draft/assets/baseline/ and .baseline-draft/check_palette.py are copied byte
+# for byte from the unreleased baseline archive whose SHA-256 is archive_sha256 below by
+# scripts/copy-draft-baseline.py, which checked each one against the archive's SHA256SUMS. Never
+# edit a copied file. This folder, the copied files and the copy script are removed at promotion.
+
+version = "1.17.3"
+archive_sha256 = "66e5d7e92c2d27c1ba8ba9c415976277734a277f0b96873320c9197bd8f01594"
+sha256sums_sha256 = "fb14ff4ab87b14a8a580f3d846ef59ffd12e4493b9878dd22a617a9a19c080aa"
+source_commit = "5ce786cbd10c3019bee183e71e2e4463885120a6"
+note = "unreleased, draft use only"
+copied = "2026-12-09"
+
+# Paths under assets/baseline/ are relative to site/draft/; the palette gate's path is
+# relative to the repository root.
+[files]
+"assets/baseline/LICENSE" = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+"assets/baseline/NOTICE.md" = "161ad1da47a6083558c90e407b0ddd37765827c7ec304b2584497faa2992b5eb"
+"assets/baseline/baseline.css" = "ab9210069a77d5c4dac18087e50e9ba75bc544ab1673ca9f3b5ed1fb991780db"
+"assets/baseline/copy.js" = "a5078520b537bf9d7c9c5f04ddc0d6007d05b55e2a205b5ff3101e756de74647"
+"assets/baseline/fonts.css" = "b9573d444f52dc81cae6e2620aedfe819976858bd7224bfa721ec00b8880dfad"
+"assets/baseline/fonts/dancing-script-LICENSE.txt" = "c02c0002d3bbd41a16933c162888c400469c7029f1362ca9d60d5ed20ea7d157"
+"assets/baseline/fonts/dancing-script-wght-normal.ttf" = "21808625578fe8d8cd10cb684be546dca077b27cd03a53a2f1ec11dc743c924c"
+"assets/baseline/fonts/jetbrains-mono-LICENSE.txt" = "403581b69dac5cff4079205e01c6b467e56af449ecbd7247693ddb1baafa005b"
+"assets/baseline/fonts/jetbrains-mono-latin-wght-italic.woff2" = "a8afa085e9ca5e53434e2ee918ba6b65c7dd4dda56509976b36591478c99d62e"
+"assets/baseline/fonts/jetbrains-mono-latin-wght-normal.woff2" = "18be452724bfdc236c074ca94a249a7f41a86752c7d04ab258ce9ed5651f6a7e"
+"assets/baseline/fonts/newsreader-LICENSE.txt" = "26028ec4e13b650065fa525a09532176f8a668b76ff849ea01c564a7480f91e7"
+"assets/baseline/fonts/newsreader-latin-wght-italic.woff2" = "48bc8861b9b2ca9300747cad4fd6a3b4ac3028d364df00bd1b72097baa75e509"
+"assets/baseline/fonts/newsreader-latin-wght-normal.woff2" = "62981321d9a3cc7a61a73792729043703fd6112da86e8ec848bb57f088578757"
+"assets/baseline/fonts/public-sans-LICENSE.txt" = "705a497c781f6463ff819abb513bb495f3fb05256f1d20321e3275813c0bafa5"
+"assets/baseline/fonts/public-sans-latin-wght-italic.woff2" = "16dc93252adb78785ae56a6465494f73b604b39817760ea92bd4046521bb5a35"
+"assets/baseline/fonts/public-sans-latin-wght-normal.woff2" = "5ed4d31c988e73b258894244f209069ebe77dc7e564861954b21198b6de90d68"
+"assets/baseline/logos/aiqt.svg" = "66ab34a8a0c03ef260e73cec128f53a714183cd8ba3c675969e9a04feb222781"
+"assets/baseline/logos/auditthis.svg" = "0f2fb19cd2917e8d39e57c08172987bbc72ca0597a096d892aaed44ff5374572"
+"assets/baseline/logos/cleanlanguage.svg" = "285c37c1d77bc24206e31c3eb99837a79ba79f6c16b4ccbd7470f1fbfc58f985"
+"assets/baseline/logos/grclibrary.svg" = "8ad4d338a68ce7afc781c02be91ee7e87ce464d44d0ed56eb10d5cddf80b45f8"
+"assets/baseline/logos/opfiles.svg" = "f294e493b3ad949b72e8f25500a507fa8f47e41f58247904f44b0434637d4f0c"
+"assets/baseline/logos/secureconfig-favicon.svg" = "526ca1f3606625306c4876bf8fe6ba5af86e87f622729cf003ef60949e26ccbd"
+"assets/baseline/logos/secureconfig-touch.png" = "5897da9f6f9a556358584faee1d33b210a96de56b7ef6177d32a5bd940f0c0c7"
+"assets/baseline/logos/secureconfig.svg" = "a74c1604acb4032e763afe0cf0a9ed9b4e5f4bdb76790d24a3de16a48eda5c1b"
+"assets/baseline/logos/vendorreplies.png" = "24c965ca0568376ea505b80aee61faf03428acb968cbca8f364236feb9cf990e"
+"assets/baseline/marks/NOTICE.md" = "50ad83e823faacee589bc3bbb88b7f3fc77efbdd270a89d7584d1bbd421cd04e"
+"assets/baseline/marks/github-invertocat-black.svg" = "693d7abe6f899646cc2e96856723b45e95f71885a54910b2749f6decdf7e1ee1"
+"assets/baseline/marks/github-invertocat-white.svg" = "ccd84c89b1056345608fc3489357f8acc7397e49a3cdc2d418b6c8016911d47b"
+"assets/baseline/marks/linkedin-in-bug.png" = "3c0149f26168b5fe0f43e68664abe40341a6443b3cd435d18a73e12f64f8b600"
+"assets/baseline/marks/orcid-id.svg" = "195be086656233fc1a0089086d9190d28dc6abce39c2290612d1893233e1f166"
+"assets/baseline/palettes.css" = "b774a4e22aec1991b07ec3d17c70f343066e93380b50c30869406ce59bb3ab65"
+"assets/baseline/rail.js" = "83a27465fe49c60282e31306a64d3c19c98bd13dc8125fa75fb2a3c9c74d3bc2"
+"assets/baseline/scheme.js" = "39d035d986f53c987cbe92516b9a5fd499af5c7fcdda701ea896c63c45ef1634"
+".baseline-draft/check_palette.py" = "4502a095b98a94031ca0a6fe9adc8544381e58b84739b18dd752f3900ab98654"

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en" class="site-secureconfig">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Install | SecureConfig.ai</title>
+<link rel="icon" href="/draft/assets/baseline/logos/secureconfig-favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/draft/assets/baseline/logos/secureconfig-touch.png">
+<script data-cfasync="false" src="/draft/assets/baseline/scheme.js"></script>
+<link rel="stylesheet" href="/draft/assets/baseline/fonts.css">
+<link rel="stylesheet" href="/draft/assets/baseline/palettes.css">
+<link rel="stylesheet" href="/draft/assets/baseline/baseline.css">
+<script src="/draft/assets/baseline/copy.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-content">Skip to content</a>
+<header class="mast"><a class="brand" href="/draft/"><span class="name">SecureConfig<span class="tld">.ai</span></span><span class="rule" aria-hidden="true"></span></a><nav class="nav" aria-label="Site"><a href="/draft/about/">About</a><a href="/draft/install/" aria-current="page">Install</a><a href="/draft/use/">Use it</a><a href="/draft/details/">Details</a><a href="/draft/for-ai/">For AI</a><a href="https://github.com/jposluns/secureconfig" target="_blank" rel="noopener noreferrer">GitHub<span class="vh"> (opens in a new tab)</span></a></nav><button class="scheme" type="button" data-scheme-toggle aria-pressed="false" hidden><svg class="moon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/></svg><svg class="sun" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg><span class="vh">Dark mode</span></button></header>
+<main id="main-content">
+<div class="wrap"><div class="doc"><p class="lbl first">Install</p>
+<h1>Install SecureConfig in Claude Code</h1>
+<div class="rail"><img class="rail-logo" src="/draft/assets/baseline/logos/secureconfig.svg" alt="A terminal window with a padlock and a small shield"></div>
+<p>The <a href="https://posluns.ca/lifecycle/" target="_blank" rel="noopener noreferrer">lifecycle page<span class="vh"> (opens in a new tab)</span></a> shows where SecureConfig fits among the phases a solution moves through. Projects with a plugin install from one place, jposluns/plugins, so one source gives you every project that can help you.</p>
+<p class="meta">If you use Claude Code, installing adds SecureConfig to it as a skill, so your AI assistant has the SecureConfig guides at hand while it deploys or checks a service: what to set, how to check the result, and what to report, including anything it could not test. You can use the bundled guides offline. If you installed the plugin, go online and ask Claude Code to refresh your SecureConfig guides. The skill checks the latest published release and downloads its guides if that release is newer than your copy. If you copied the skill folder, refresh it by copying the folder again.</p>
+<p class="lbl sec">In a session</p>
+<h2 id="session">In a Claude Code session</h2>
+<p>The default route installs SecureConfig from the shared catalogue <code>jposluns/plugins</code>. The second option installs the same plugin from this repository's marketplace. The shared catalogue is updated separately from this repository, so the version it installs may not be the one this repository's own catalogue serves. Use 1 route, not both, so that the plugin is installed once. The technical detail, and how to load the rules with your project instructions instead, is in the <a href="https://github.com/jposluns/secureconfig/blob/main/README.md#install-in-claude-code" target="_blank" rel="noopener noreferrer">README's install section<span class="vh"> (opens in a new tab)</span></a>.</p>
+<p class="lbl blk" id="install-shared-session-label">Default route (shared catalogue), in a session:</p>
+<pre id="install-shared-session" class="hascopy"><button class="copy" type="button" data-copy="install-shared-session" id="install-shared-session-button" aria-labelledby="install-shared-session-button install-shared-session-label" hidden>Copy</button>/plugin marketplace add jposluns/plugins
+/plugin install secureconfig@jposluns</pre>
+<p>Tooling for other AI assistants is coming soon.</p>
+<details><summary>If the shared catalogue does not work for you</summary>
+<p class="lbl blk" id="install-project-session-label">Second option (this repository, jposluns/secureconfig), in a session:</p>
+<pre id="install-project-session" class="hascopy"><button class="copy" type="button" data-copy="install-project-session" id="install-project-session-button" aria-labelledby="install-project-session-button install-project-session-label" hidden>Copy</button>/plugin marketplace add jposluns/secureconfig
+/plugin install secureconfig@secureconfig</pre>
+</details>
+<p class="lbl sec">In a shell</p>
+<h2 id="shell">From a shell</h2>
+<p>The same 2 routes from a shell, with the <code>claude</code> command. Again, use 1 route, not both.</p>
+<p class="lbl blk" id="install-shared-shell-label">Default route (shared catalogue), in a shell:</p>
+<pre id="install-shared-shell" class="hascopy"><button class="copy" type="button" data-copy="install-shared-shell" id="install-shared-shell-button" aria-labelledby="install-shared-shell-button install-shared-shell-label" hidden>Copy</button>claude plugin marketplace add jposluns/plugins
+claude plugin install secureconfig@jposluns</pre>
+<details><summary>If the shared catalogue does not work for you</summary>
+<p class="lbl blk" id="install-project-shell-label">Second option (this repository, jposluns/secureconfig), in a shell:</p>
+<pre id="install-project-shell" class="hascopy"><button class="copy" type="button" data-copy="install-project-shell" id="install-project-shell-button" aria-labelledby="install-project-shell-button install-project-shell-label" hidden>Copy</button>claude plugin marketplace add jposluns/secureconfig
+claude plugin install secureconfig@secureconfig</pre>
+</details>
+<p class="lbl sec">No marketplace</p>
+<h2 id="copy">Without a marketplace</h2>
+<p>Copy the skill's folder, <a href="https://github.com/jposluns/secureconfig/tree/main/plugin/skills/secureconfig" target="_blank" rel="noopener noreferrer">plugin/skills/secureconfig<span class="vh"> (opens in a new tab)</span></a>, to <code>~/.claude/skills/secureconfig/</code> for all your projects or to <code>.claude/skills/secureconfig/</code> in 1 project (<a href="https://code.claude.com/docs/en/skills" target="_blank" rel="noopener noreferrer">skills<span class="vh"> (opens in a new tab)</span></a>). To refresh a copied folder, copy it again.</p>
+<div class="next"><p class="lbl">Next</p><p>Once it is installed, try asking Claude Code to check whether your web app requires a login, or copy a ready-made task.</p><a class="start" href="/draft/use/">Use it <span class="arrow" aria-hidden="true">&rarr;</span></a></div>
+</div></div>
+</main>
+<footer class="family wrap"><div class="bar"><ul class="cards rainbow" aria-label="The 7 project sites"><li class="slice slice-1"><a class="card" href="/draft/" aria-current="page"><img src="/draft/assets/baseline/logos/secureconfig.svg" alt=""><span class="cname">SecureConfig<span class="tld">.ai</span></span><span class="vh"> (this site)</span></a></li><li class="slice slice-2"><a class="card" href="https://opfiles.ai/" target="_blank" rel="noopener noreferrer"><img src="/draft/assets/baseline/logos/opfiles.svg" alt=""><span class="cname">OPFiles<span class="tld">.ai</span></span><span class="vh"> (opens in a new tab)</span></a></li><li class="slice slice-3"><a class="card" href="https://auditthis.ai/" target="_blank" rel="noopener noreferrer"><img src="/draft/assets/baseline/logos/auditthis.svg" alt=""><span class="cname">AuditThis<span class="tld">.ai</span></span><span class="vh"> (opens in a new tab)</span></a></li><li class="slice slice-4"><a class="card" href="https://cleanlanguage.ai/" target="_blank" rel="noopener noreferrer"><img src="/draft/assets/baseline/logos/cleanlanguage.svg" alt=""><span class="cname">CleanLanguage<span class="tld">.ai</span></span><span class="vh"> (opens in a new tab)</span></a></li><li class="slice slice-5"><a class="card" href="https://aiqt.ai/" target="_blank" rel="noopener noreferrer"><img src="/draft/assets/baseline/logos/aiqt.svg" alt=""><span class="cname">AIQT<span class="tld">.ai</span></span><span class="vh"> (opens in a new tab)</span></a></li><li class="slice slice-6"><a class="card" href="https://grclibrary.ai/" target="_blank" rel="noopener noreferrer"><img src="/draft/assets/baseline/logos/grclibrary.svg" alt=""><span class="cname">GRCLibrary<span class="tld">.ai</span></span><span class="vh"> (opens in a new tab)</span></a></li><li class="slice slice-vr"><a class="card" href="https://vendorreplies.ai/" target="_blank" rel="noopener noreferrer"><img src="/draft/assets/baseline/logos/vendorreplies.png" alt=""><span class="cname">VendorReplies<span class="tld">.ai</span></span><span class="vh"> (opens in a new tab)</span></a></li></ul><ul class="tail" aria-label="Jeff Posluns elsewhere"><li class="tile tile-1"><a class="card" href="https://github.com/jposluns" target="_blank" rel="noopener noreferrer"><img class="only-light" src="/draft/assets/baseline/marks/github-invertocat-black.svg" alt=""><img class="only-dark" src="/draft/assets/baseline/marks/github-invertocat-white.svg" alt=""><span class="cname vh">GitHub</span><span class="vh"> (opens in a new tab)</span></a></li><li class="tile tile-2"><a class="card" href="https://www.linkedin.com/in/jposluns/" target="_blank" rel="noopener noreferrer"><img src="/draft/assets/baseline/marks/linkedin-in-bug.png" alt=""><span class="cname vh">LinkedIn</span><span class="vh"> (opens in a new tab)</span></a></li><li class="tile tile-3"><a class="card" href="https://orcid.org/0009-0000-7775-2233" target="_blank" rel="noopener noreferrer"><img src="/draft/assets/baseline/marks/orcid-id.svg" alt=""><span class="cname vh">ORCID</span><span class="vh"> (opens in a new tab)</span></a></li></ul><div class="tile sigtile"><a class="sig" href="https://posluns.ca/" target="_blank" rel="noopener noreferrer" aria-label="A Jeff at Posluns dot ca project: posluns.ca (opens in a new tab)"><span class="pre">A </span>jeff<span class="gold">@</span>posluns<span class="gold">.ca</span><span class="post"> Project</span></a></div></div></footer>
+<p class="vh" id="copy-status" role="status" aria-live="polite"></p>
+</body>
+</html>
