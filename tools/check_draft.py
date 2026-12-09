@@ -109,8 +109,8 @@ PART 2, SELF-CONTAINED:
     forms IDNA maps onto ASCII); a `pages.dev` host (the Pages project's own aliases); a
     scheme-relative URL; and a relative path, since the pages use root-relative paths;
   - a `<link rel="canonical">` href, which is required to be absolute, has its own rule instead:
-    each of the 8 indexable pages (INDEXABLE below) carries exactly 1, equal byte for byte to
-    `https://secureconfig.ai` plus that page's own root path (`/`, `/guides/`, ...,
+    each of the 9 indexable pages (INDEXABLE below) carries exactly 1, equal byte for byte to
+    `https://secureconfig.ai` plus that page's own root path (`/`, `/details/`, ...,
     `/license/`); the 404 page and the unlisted site/advisories/n8n-2026-11-07-jposluns.html
     (NO_CANONICAL_PAGES, by exact path) carry none, not even their own; any other page carries at
     most its own;
@@ -271,10 +271,10 @@ URL_FN = re.compile(r"url\(\s*(['\"]?)([^'\")]*)\1\s*\)", re.I)
 ABOUT_PAGES = {"index.html", "disclosure/index.html", "license/index.html"}
 # The files those 2 rules protect, compared after resolution (see resolved()).
 ABOUT_TARGETS = ("disclosure/index.html", "license/index.html")
-# The 8 indexable pages, each carrying exactly 1 canonical: the origin plus its own root path.
-INDEXABLE = ("index.html", "guides/index.html", "for-ai/index.html", "for-humans/index.html",
-             "install/index.html", "checklist/index.html", "disclosure/index.html",
-             "license/index.html")
+# The 9 indexable pages, each carrying exactly 1 canonical: the origin plus its own root path.
+INDEXABLE = ("index.html", "details/index.html", "for-ai/index.html", "use/index.html",
+             "install/index.html", "checklist/index.html", "about/index.html",
+             "disclosure/index.html", "license/index.html")
 NOTFOUND = "404.html"
 # The one unlisted advisory page (the maintainer's instruction of 2026-11-07 gave it this dated
 # name), as scripts/build-site.py ADVISORY_PAGE writes it.
