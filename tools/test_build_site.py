@@ -1110,25 +1110,29 @@ def main():
             failures.append(f"{name} does not carry the coming-soon note once, as a paragraph "
                             f"after the default route's {default_key} block and before the "
                             f"collapsed second route")
-    # The fleet wording of 2026-12-10, item 2: the Install page shows it exactly once, verbatim,
+    # The fleet wording of 2026-12-10, item 2: the Install page, published (base /) and draft
+    # (base /draft/, written to site/draft/install/index.html), shows it exactly once, verbatim,
     # as a paragraph of its own directly after the default route's older-version in-session
     # two-step commands (the shared_session_get block), with only whitespace between them, and
     # before the coming-soon note. The sentences are written out here, so a content.json edit
     # cannot change the expectation too.
     steps = ("In a session, run these 2 commands in turn. If the install command does not "
              "install the plugin, update Claude Code and use the commands above.")
-    page = pages["install/index.html"]
-    para = f"<p>{builder.inline(steps)}</p>"
-    default = install_block(builder, "shared_session_get", builder.install["shared_session_get"])
-    end, at = page.find(default) + len(default), page.find(para)
-    soon_at = page.find(f"<p>{builder.inline(soon)}</p>")
-    if (builder.c["install"].get("session_steps", {}).get("text") != steps
-            or page.count(builder.inline(steps)) != 1 or page.count(para) != 1
-            or page.count(default) != 1 or at < end or page[end:at].strip()
-            or not at < soon_at):
-        failures.append("install/index.html does not carry the older-version session wording once, "
-                        "as a paragraph directly after the default route's shared_session_get "
-                        "block and before the coming-soon note")
+    draft_builder = build_site.Builder("/draft/")
+    for base, built, page in (("/", builder, pages["install/index.html"]),
+                              ("/draft/", draft_builder,
+                               draft_builder.build()["install/index.html"])):
+        para = f"<p>{built.inline(steps)}</p>"
+        default = install_block(built, "shared_session_get", built.install["shared_session_get"])
+        end, at = page.find(default) + len(default), page.find(para)
+        soon_at = page.find(f"<p>{built.inline(soon)}</p>")
+        if (built.c["install"].get("session_steps", {}).get("text") != steps
+                or page.count(built.inline(steps)) != 1 or page.count(para) != 1
+                or page.count(default) != 1 or at < end or page[end:at].strip()
+                or not at < soon_at):
+            failures.append(f"base {base}: install/index.html does not carry the older-version "
+                            f"session wording once, as a paragraph directly after the default "
+                            f"route's shared_session_get block and before the coming-soon note")
     # The owner's ruling of 2026-12-05: on both pages the default route stays in view and the
     # second route (SECOND_ROUTE) sits in a native <details> element under its <summary> line,
     # collapsed by default, so its start tag carries no open attribute (nor any other). The For AI
