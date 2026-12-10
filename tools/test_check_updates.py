@@ -47,6 +47,7 @@ Exit 0 ok, 1 on a finding.
 import importlib.util
 import io
 import json
+import os
 import socket
 import subprocess
 import sys
@@ -572,6 +573,43 @@ with tempfile.TemporaryDirectory() as tmp:
         skill.write_text(text, encoding='utf-8')
         check(cu.skill_version(skill) is None,
               f'VERSION: a SKILL.md with {desc} should give None: {cu.skill_version(skill)!r}')
+    # The MEDIUM of the #1602 round 2 review: a quoted value that is closed only on a later line
+    # can hold a fake metadata: block, and a ... marker ends the YAML document; both are refused.
+    without_meta = SKILL_MD.replace('metadata:\n  source: https://github.com/jposluns/secureconfig\n'
+                                    + GOOD_LINE, '')
+    for desc, text in (
+            ('a multi-line single-quoted value holding metadata.version', without_meta.replace(
+                'A fixture.', "'intro\nmetadata:\n  version: \"1.0.4\"\n'")),
+            ('a multi-line double-quoted value holding metadata.version', without_meta.replace(
+                'A fixture.', '"intro\nmetadata:\n  version: \\"1.0.4\\"\n"')),
+            ('a multi-line quoted list item holding metadata.version', without_meta.replace(
+                'description: A fixture.', "tags:\n  - 'intro\nmetadata:\n  version: \"1.0.4\"\n'")),
+            ('a quoted value in a flow sequence run on over lines', without_meta.replace(
+                'A fixture.', "['intro\nmetadata:\n  version: \"1.0.4\"\n']")),
+            ('a tagged quoted value run on over lines', without_meta.replace(
+                'A fixture.', "!!str 'intro\nmetadata:\n  version: \"1.0.4\"\n'")),
+            ('a ... document-end marker', SKILL_MD.replace('metadata:\n', '...\nmetadata:\n')),
+            ('a ... document-end marker after metadata', SKILL_MD.replace(GOOD_LINE, GOOD_LINE + '...\n'))):
+        skill.write_text(text, encoding='utf-8')
+        check(cu.skill_version(skill) is None,
+              f'VERSION: a SKILL.md with {desc} should give None: {cu.skill_version(skill)!r}')
+    skill.write_text(SKILL_MD.replace('A fixture.', "|\n  it's\n  ...\n  'open"), encoding='utf-8')
+    check(cu.skill_version(skill) == '1.0.4',
+          f'VERSION: ... and quotes inside a block scalar body are text: {cu.skill_version(skill)!r}')
+    # The LOW of the #1602 round 2 review: a plugin.json folder that cannot be searched is the
+    # skill-only branch, read from SKILL.md, as update-guides.sh now does too.
+    skill.write_text(SKILL_MD, encoding='utf-8')
+    hidden = base / 'hidden'
+    hidden.mkdir()
+    hidden.chmod(0o600)
+    try:
+        if os.access(hidden, os.X_OK):
+            check(False, 'VERSION: the hidden folder is still searchable (running as root?)')
+        else:
+            check(cu.bundle_version(hidden / 'plugin.json', skill) == '1.0.4',
+                  'VERSION: a plugin.json folder that cannot be searched should read SKILL.md')
+    finally:
+        hidden.chmod(0o700)
     skill.unlink()
     check(cu.bundle_version(plugin, skill) == 'unknown', 'VERSION: no plugin.json and no SKILL.md')
 
@@ -625,6 +663,24 @@ PARITY_CASES = (
         GOOD_LINE, GOOD_LINE + "  more'\n")),
     ('an unclosed double-quoted value', SKILL_MD.replace(
         SOURCE_LINE, '  source: "https://github.com/jposluns/secureconfig\n')),
+    # The MEDIUM of the #1602 round 2 review: a closed multi-line quoted value, or a ... marker.
+    ('a multi-line single-quoted value holding a fake metadata.version', SKILL_MD.replace(
+        'metadata:\n' + SOURCE_LINE + GOOD_LINE, '').replace(
+        'A fixture.', "'intro\nmetadata:\n  version: \"1.0.4\"\n'")),
+    ('a multi-line double-quoted value holding a fake metadata.version', SKILL_MD.replace(
+        'metadata:\n' + SOURCE_LINE + GOOD_LINE, '').replace(
+        'A fixture.', '"intro\nmetadata:\n  version: \\"1.0.4\\"\n"')),
+    ('a quoted value in a flow sequence run on over lines', SKILL_MD.replace(
+        'metadata:\n' + SOURCE_LINE + GOOD_LINE, '').replace(
+        'A fixture.', "['intro\nmetadata:\n  version: \"1.0.4\"\n']")),
+    ('a tagged quoted value run on over lines', SKILL_MD.replace(
+        'metadata:\n' + SOURCE_LINE + GOOD_LINE, '').replace(
+        'A fixture.', "!!str 'intro\nmetadata:\n  version: \"1.0.4\"\n'")),
+    ('a ... document-end marker before metadata', SKILL_MD.replace('metadata:\n', '...\nmetadata:\n')),
+    ('a ... document-end marker with a comment', SKILL_MD.replace('metadata:\n', '... # end\nmetadata:\n')),
+    ('a ... document-end marker after metadata', SKILL_MD.replace(GOOD_LINE, GOOD_LINE + '...\n')),
+    ('a block scalar holding ... and quotes', SKILL_MD.replace(
+        'A fixture.', "|\n  it's\n  ...\n  'open")),
 )
 with tempfile.TemporaryDirectory() as tmp:
     skill = Path(tmp) / 'SKILL.md'

@@ -415,41 +415,59 @@ def check_online(checkable, opener, token):
 _TOP_META = re.compile(r'["\']?metadata["\']? *:')
 _ANY_VERSION = re.compile(r' *["\']?version["\']? *:')
 _VERSION_LINE = re.compile(r'( +)version: "([0123456789]+(?:\.[0123456789]+){2})"')
-_LIST_ITEM = re.compile(r'(?:- +)*-?')
 
 
-def _closes(text):
-    """Whether a value starting with a quote character closes on the same line."""
-    quote, i = text[0], 1
-    while i < len(text):
-        if quote == '"' and text[i] == '\\':
-            i += 2
-        elif text[i] == quote:
-            if quote == "'" and text[i + 1:i + 2] == "'":
-                i += 2
-                continue
-            return True
-        else:
-            i += 1
-    return False
+# The line forms that scripts/update-guides.sh reads in full, copied from its skill_tool. A quoted
+# or escaped key can spell version, an explicit ? key can be version on its own line, and a quoted
+# value left open on its line, bare or inside a flow collection or behind a tag, runs on into the
+# next lines and can swallow or fake the version line, so each is refused rather than modelled.
+_KEY_LINE = re.compile(r'( *)(?:- +)?[A-Za-z0123456789_][A-Za-z0123456789_.-]*:(?: +(.*))?')
+_ITEM_LINE = re.compile(r'( *)- +(.*)')
+_COMMENT = r'(?: +#.*)?'
+_DOUBLE = re.compile(r'"(?:[^"\\]|\\.)*"' + _COMMENT)
+_SINGLE = re.compile(r"'(?:[^']|'')*'" + _COMMENT)
+_FLOW = re.compile(r'(?:\[[^\[\]{}"\'#]*\]|\{[^\[\]{}"\'#]*\})' + _COMMENT)
+_BLOCK = re.compile(r'[|>][0123456789+-]{0,2}' + _COMMENT)
+_PLAIN = re.compile(r'[^"\'\[\]{}|>&*!%@`#?,: -][^#]*|[^"\'\[\]{}|>&*!%@`#?,: -]')
 
 
-def _ambiguous(item):
-    """Whether a front matter line has a quoted or explicit (?) key, or an unclosed quoted value.
-
-    A quoted key can spell version with an escape, an explicit key can be version on its own
-    line, and a quoted value left open on its line runs on into the next lines and can swallow
-    the version line, so each is refused rather than read.
-    """
-    rest = item.lstrip(' ')
-    if rest[:1] in ('"', "'", '?'):
+def _value_ok(value):
+    """'block' for a block scalar indicator, True for a value understood whole, else False."""
+    if value is None or value.strip() == '' or value.lstrip().startswith('#'):
         return True
-    rest = rest[_LIST_ITEM.match(rest).end():].lstrip(' ')
-    if rest[:1] in ('"', "'"):
-        return not _closes(rest)
-    colon = rest.find(': ')
-    value = rest[colon + 2:].lstrip(' ') if colon != -1 else ''
-    return value[:1] in ('"', "'") and not _closes(value)
+    value = value.rstrip(' ')
+    if _BLOCK.fullmatch(value):
+        return 'block'
+    if value[0] == '"':
+        return bool(_DOUBLE.fullmatch(value))
+    if value[0] == "'":
+        return bool(_SINGLE.fullmatch(value))
+    if value[0] in '[{':
+        return bool(_FLOW.fullmatch(value))
+    return bool(_PLAIN.fullmatch(value)) and ': ' not in value
+
+
+def _understood(front):
+    """True when every front matter line is of a form read in full, as in update-guides.sh."""
+    block = None
+    for line in front:
+        depth = len(line) - len(line.lstrip(' '))
+        if block is not None:
+            if line.strip() == '' or depth > block:
+                continue
+            block = None
+        if line.strip() == '' or line.lstrip(' ').startswith('#'):
+            continue
+        key = _KEY_LINE.fullmatch(line)
+        item = None if key else _ITEM_LINE.fullmatch(line)
+        if key is None and item is None:
+            return False
+        result = _value_ok(key.group(2) if key else item.group(2))
+        if result is False:
+            return False
+        if result == 'block':
+            block = depth
+    return True
 
 
 def skill_version(path=SKILL_MD):
@@ -459,8 +477,9 @@ def skill_version(path=SKILL_MD):
     of exactly ---, with no CR or tab. It must hold exactly one top-level metadata: line and
     exactly one line whose key is version, directly under metadata: at its indentation, written
     as the key, one space and a double-quoted N.N.N. A line whose key is quoted or explicit (?),
-    or whose quoted value does not close on that line, is refused. Anything else, ambiguous or
-    not, gives None.
+    or whose quoted value does not close on that line, is refused, as is a line starting with
+    the ... document-end marker and any line of a form update-guides.sh does not read in full.
+    Anything else, ambiguous or not, gives None.
     The same rules are applied by scripts/update-guides.sh.
     """
     try:
@@ -475,7 +494,9 @@ def skill_version(path=SKILL_MD):
     if lines[0] != '---' or '---' not in lines[1:]:
         return None
     front = lines[1:lines.index('---', 1)]
-    if any('\r' in item or '\t' in item or _ambiguous(item) for item in front):
+    if any('\r' in item or '\t' in item or item.startswith('...') for item in front):
+        return None
+    if not _understood(front):
         return None
     meta = [i for i, item in enumerate(front) if _TOP_META.match(item)]
     if len(meta) != 1 or front[meta[0]] != 'metadata:':

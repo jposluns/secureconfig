@@ -63,6 +63,9 @@ tag_re='^v[0123456789]+(\.[0123456789]+){2}$'
 # SKILL.md, with only that line's value changed and only if it still holds the expected version,
 # into a file the script has just created beside it with mktemp, which the script renames over
 # SKILL.md once the guides are replaced. Any failure there is a one-line refusal.
+# A quoted value that does not close on its own line could run on over the lines below it, and a
+# line starting with ... could end the YAML document, so each is refused rather than modelled.
+# shellcheck disable=SC2016  # the single quotes hold Python source, which bash must not expand
 skill_tool='
 import os, re, stat, sys
 
@@ -134,7 +137,7 @@ def parse(path):
         return None
     close = lines.index("---", 1)
     front = lines[1:close]
-    if any("\r" in line or "\t" in line for line in front):
+    if any("\r" in line or "\t" in line or line.startswith("...") for line in front):
         return None
     if not understood(front):
         return None
@@ -220,8 +223,14 @@ skill_current=$(python3 -I -c "$skill_tool" read "$skill_md")
 
 # A plugin install has ../../plugin.json; a skill-only install has none. Anything at that path,
 # a dangling link included, makes it a plugin install, so a damaged one is refused, not skipped.
-plugin_json="$(cd "$here/../.." && pwd)/plugin.json"
-if [ -e "$plugin_json" ] || [ -L "$plugin_json" ]; then
+# A ../.. that cannot be entered, as in a container that hides it, holds no readable plugin.json,
+# so it is the skill-only branch, as in check-updates.py, rather than an abort under set -e.
+if plugin_dir=$(cd "$here/../.." 2>/dev/null && pwd); then
+  plugin_json="$plugin_dir/plugin.json"
+else
+  plugin_json=''
+fi
+if [ -n "$plugin_json" ] && { [ -e "$plugin_json" ] || [ -L "$plugin_json" ]; }; then
   current=$(python3 -I -c '
 import json, sys
 try:

@@ -576,6 +576,20 @@ for desc, skill_text, tokens in (
             '  source: https://github.com/jposluns/secureconfig\n',
             '  source: "https://github.com/jposluns/secureconfig\n'), []),
         ('a line it does not understand', SKILL_MD.replace('license:', '%x\nlicense:'), []),
+        # The MEDIUM of the #1602 round 2 review: a quoted value closed only on a later line can
+        # plant a fake metadata.version, and a ... marker ends the YAML document.
+        ('a multi-line single-quoted value holding metadata.version', SKILL_MD.replace(
+            'metadata:\n  source: https://github.com/jposluns/secureconfig\n' + GOOD_LINE, '').replace(
+            'A fixture.', "'intro\nmetadata:\n  version: \"1.0.4\"\n'"), []),
+        ('a multi-line double-quoted value holding metadata.version', SKILL_MD.replace(
+            'metadata:\n  source: https://github.com/jposluns/secureconfig\n' + GOOD_LINE, '').replace(
+            'A fixture.', '"intro\nmetadata:\n  version: \\"1.0.4\\"\n"'), []),
+        ('a quoted value in a flow sequence run on over lines', SKILL_MD.replace(
+            'metadata:\n  source: https://github.com/jposluns/secureconfig\n' + GOOD_LINE, '').replace(
+            'A fixture.', "['intro\nmetadata:\n  version: \"1.0.4\"\n']"), []),
+        ('a ... document-end marker', SKILL_MD.replace('metadata:\n', '...\nmetadata:\n'), []),
+        ('a ... document-end marker after metadata', SKILL_MD.replace(
+            GOOD_LINE, GOOD_LINE + '...\n'), []),
         ('no front matter', SKILL_MD[4:], []),
         ('an unclosed front matter', SKILL_MD.split('\n---\n')[0] + '\n', []),
         ('a CR in the front matter', SKILL_MD.replace(GOOD_LINE, '  version: "1.0.4"\r\n'), []),
@@ -592,6 +606,31 @@ with tempfile.TemporaryDirectory() as tmp:
     rc, out, err = run(t)
     check(rc == 1 and BAD_SKILL_MESSAGE in err and fetched(t) == [],
           f'BAD SKILL: a skill-only install with no SKILL.md should refuse: {rc} {show(err)}')
+
+# The LOW of the #1602 round 2 review: when ../.. of the skill folder cannot be searched, the cd
+# that looks for plugin.json no longer aborts under set -e; it falls through to the skill-only
+# branch, which here refuses on SKILL.md, since the absolute path to it cannot be searched either.
+with tempfile.TemporaryDirectory() as tmp:
+    t = build(Path(tmp))
+    top = t.plugin_json.parent
+    before = state(t)
+    try:
+        done = subprocess.run(
+            [BASH, '-c', 'chmod 0600 ../../.. && exec "$0" ./update-guides.sh', BASH],
+            cwd=t.script.parent, env=t.env, stdin=subprocess.DEVNULL, capture_output=True,
+            timeout=60)
+        searchable = os.access(top, os.X_OK)
+    finally:
+        top.chmod(0o755)
+    if searchable:
+        check(False, 'BAD SKILL: the plugin folder is still searchable (running as root?)')
+    else:
+        check(done.returncode == 1 and BAD_SKILL_MESSAGE in done.stderr
+              and b'cd:' not in done.stderr and not done.stdout,
+              f'BAD SKILL: an unsearchable ../.. should fall through to the skill-only branch: '
+              f'{done.returncode} {show(done.stdout)} {show(done.stderr)}')
+        check(state(t) == before and fetched(t) == [],
+              f'BAD SKILL: an unsearchable ../.. should change and fetch nothing: {fetched(t)!r}')
 
 # ---------------------------------------------------------------- STAGING
 
