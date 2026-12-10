@@ -463,6 +463,10 @@ def front_matter_version(text):
         if match is None:
             return None
         nested, key, value = match.groups()
+        # A key PyYAML 6 reads as a bool or null (yes, on, null and so on) is refused, so two such
+        # keys never become one and no key becomes True or None.
+        if IMPLICIT.fullmatch(key):
+            return None
         if value[0] != "\x22" and (": " in value or " #" in value or value[-1] in ": "
                                    or value in ("=", "<<") or IMPLICIT.fullmatch(value)):
             return None

@@ -832,6 +832,21 @@ PARITY_CASES = (
     ('a plain yes please', SKILL_MD.replace('A fixture.', 'yes please')),
     ('a double-quoted yes', SKILL_MD.replace('A fixture.', '"yes"')),
     ('a double-quoted ~', SKILL_MD.replace('A fixture.', '"~"')),
+    # LOW-3 of the #1602 round 8 reviews: a key PyYAML 6 reads as a bool or null is refused, so
+    # yes: and on: never become the one key True, and null: never becomes the key None; a key that
+    # only starts like one, or that its resolver does not list, is read.
+    ('a top-level key yes and a key on', SKILL_MD.replace('name: secureconfig\n',
+                                                         'name: secureconfig\nyes: a\non: b\n')),
+    ('a top-level key yes', SKILL_MD.replace('name: secureconfig\n', 'name: secureconfig\nyes: a\n')),
+    ('a top-level key off', SKILL_MD.replace('name: secureconfig\n', 'name: secureconfig\noff: a\n')),
+    ('a top-level key true', SKILL_MD.replace('name: secureconfig\n', 'name: secureconfig\ntrue: a\n')),
+    ('a top-level key no', SKILL_MD.replace('name: secureconfig\n', 'name: secureconfig\nno: a\n')),
+    ('a metadata key null', SKILL_MD.replace(SOURCE_LINE, SOURCE_LINE + '  null: c\n')),
+    ('a metadata key false', SKILL_MD.replace(SOURCE_LINE, SOURCE_LINE + '  false: c\n')),
+    ('a top-level key y', SKILL_MD.replace('name: secureconfig\n', 'name: secureconfig\ny: a\n')),
+    ('a top-level key yes-no', SKILL_MD.replace('name: secureconfig\n', 'name: secureconfig\nyes-no: a\n')),
+    ('a metadata key nulls', SKILL_MD.replace(SOURCE_LINE, SOURCE_LINE + '  nulls: c\n')),
+    ('a metadata key on_call', SKILL_MD.replace(SOURCE_LINE, SOURCE_LINE + '  on_call: c\n')),
     ('the repository SKILL.md', (SCRIPT.parent.parent / 'SKILL.md').read_text(encoding='utf-8')),
 )
 # The #1602 round 4 whitelist grammar: these cases are read, with these versions, and every other
@@ -868,6 +883,10 @@ PARITY_READ = {
     'a plain yes please': '1.0.4',
     'a double-quoted yes': '1.0.4',
     'a double-quoted ~': '1.0.4',
+    'a top-level key y': '1.0.4',
+    'a top-level key yes-no': '1.0.4',
+    'a metadata key nulls': '1.0.4',
+    'a metadata key on_call': '1.0.4',
     'the repository SKILL.md': _repo_version,
 }
 check(set(PARITY_READ) <= {desc for desc, _ in PARITY_CASES}

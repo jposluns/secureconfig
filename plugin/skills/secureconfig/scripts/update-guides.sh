@@ -28,8 +28,8 @@
 # trap can run for a signal that cannot be caught, such as SIGKILL, or for a power loss. If one
 # of those stops the script between the two renames, SKILL.md records the new version and
 # plugin.json the old one, every later run refuses because the two disagree, and a .SKILL.md.*
-# file beside SKILL.md may hold the old copy. Reinstall or update the whole plugin to its latest
-# release, as the refusal says, not only the skill folder, which holds no plugin.json and so would
+# file beside SKILL.md may hold the old copy. Reinstall the whole plugin from its latest release,
+# as the refusal says (an update can do nothing when plugin.json already records that release), not only the skill folder, which holds no plugin.json and so would
 # leave the two disagreeing. The refusal names no version to set by hand because the script cannot
 # tell this state, in which the guides already match SKILL.md, from a hand edit of either file, so
 # it cannot know which version, if either, the installed guides match.
@@ -71,7 +71,8 @@ tag_re='^v[0123456789]+(\.[0123456789]+){2}$'
 # a top-level line, exactly a key, a colon, one space and a value; the one metadata: line, with
 # nothing after the colon; or a metadata line, exactly two spaces and then a key, a colon, one space
 # and a value, which may follow only metadata: or another metadata line. A key is [a-z][a-z0-9_-]*
-# and appears once at its level. A value is a double-quoted value on one line with no backslash or
+# that is not one PyYAML 6 reads as a bool or null, such as yes, on or null, and appears once at
+# its level. A value is a double-quoted value on one line with no backslash or
 # double quote inside, or a plain value on one line that does not start with a space or an
 # indicator character, holds no ": " and no " #", does not end in a colon or a space, is not
 # exactly = or << (YAML 1.1 gives those two a special type), and is not a whole value that PyYAML 6
@@ -135,6 +136,10 @@ def front_matter_version(text):
         if match is None:
             return None
         nested, key, value = match.groups()
+        # A key PyYAML 6 reads as a bool or null (yes, on, null and so on) is refused, so two such
+        # keys never become one and no key becomes True or None.
+        if IMPLICIT.fullmatch(key):
+            return None
         if value[0] != "\x22" and (": " in value or " #" in value or value[-1] in ": "
                                    or value in ("=", "<<") or IMPLICIT.fullmatch(value)):
             return None
@@ -270,10 +275,11 @@ print(version if ok else "")
   # Setting either version by hand could make a later run skip guides that are older than the
   # version kept, so the first line names both and the second gives the one recovery that is safe
   # either way: this branch runs only in a plugin install, so it is the whole plugin that is
-  # reinstalled, and line for line the same recovery is given when the put-back below fails.
+  # reinstalled (not updated, which does nothing when plugin.json already records the latest
+  # release), and line for line the same recovery is given wherever a put-back fails.
   if [ "$skill_current" != "$current" ]; then
     echo "plugin.json records $current but SKILL.md records $skill_current; refusing to update, nothing changed" >&2
-    echo "to recover, reinstall or update the whole plugin to its latest release, not only the skill folder, which holds no plugin.json; then delete any .SKILL.md.* file left beside SKILL.md and run this again" >&2
+    echo "to recover, reinstall the whole plugin from its latest release, not only the skill folder, which holds no plugin.json; then delete any .SKILL.md.* file left beside SKILL.md and run this again" >&2
     exit 1
   fi
 else
@@ -313,7 +319,9 @@ cleanup() {
     elif mv -f -- "$skill_old" "$skill_md"; then
       echo "stopped after SKILL.md was replaced; SKILL.md was put back from its backup copy, so both still record $current and the next run repeats the update" >&2
     else
-      echo "stopped after SKILL.md was replaced and could not put it back; its backup copy is kept at $skill_old: move it over SKILL.md, then run this again" >&2
+      # The same state and the same two lines as when the put-back after plugin.json fails below.
+      echo "stopped after SKILL.md was replaced and could not put it back, so plugin.json records $current but SKILL.md records $latest; its backup copy is kept at $skill_old" >&2
+      echo "to recover, reinstall the whole plugin from its latest release, not only the skill folder, which holds no plugin.json; then delete any .SKILL.md.* file left beside SKILL.md and run this again" >&2
     fi
     skill_old=''
   fi
@@ -581,7 +589,7 @@ if [ -n "$plugin_json" ]; then
       kept=$skill_old
       skill_old=''
       echo "could not replace plugin.json or put SKILL.md back, so plugin.json records $current but SKILL.md records $latest; its backup copy is kept at $kept" >&2
-      echo "to recover, reinstall or update the whole plugin to its latest release, not only the skill folder, which holds no plugin.json; then delete any .SKILL.md.* file left beside SKILL.md and run this again" >&2
+      echo "to recover, reinstall the whole plugin from its latest release, not only the skill folder, which holds no plugin.json; then delete any .SKILL.md.* file left beside SKILL.md and run this again" >&2
     fi
     exit 1
   fi

@@ -525,7 +525,7 @@ with tempfile.TemporaryDirectory() as tmp:
 # one recovery that is safe in either order, never a version to set by hand. This branch runs only
 # in a plugin install, so the recovery reinstalls the whole plugin, not the skill folder, which
 # holds no plugin.json. Both orders: plugin.json newer, SKILL.md newer.
-RECOVER_LINE = (b'to recover, reinstall or update the whole plugin to its latest release, not only the '
+RECOVER_LINE = (b'to recover, reinstall the whole plugin from its latest release, not only the '
                 b'skill folder, which holds no plugin.json; then delete any .SKILL.md.* file left '
                 b'beside SKILL.md and run this again\n')
 for label, skill_version in (('plugin.json newer', '1.0.3'), ('SKILL.md newer', PUBLISHED)):
@@ -949,6 +949,44 @@ for signal_name, want_rc in (('TERM', 143), ('INT', 130), ('HUP', 129)):
         t.outs.write_bytes(b'')
         rc, out, err = run(t)
         check_updated(t, rc, out, err, f'{label}: the next run')
+
+# LOW-1 of the #1602 round 8 reviews: a signal between the two renames, and the trap's put-back of
+# SKILL.md fails too. That is the state the failed put-back after plugin.json reports, so the trap
+# names both versions and the kept copy and prints the same recovery line, and the next run refuses
+# with that line again.
+for signal_name, want_rc in (('TERM', 143), ('INT', 130), ('HUP', 129)):
+    with tempfile.TemporaryDirectory() as tmp:
+        t = build(Path(tmp))
+        plugin_before = t.plugin_json.read_bytes()
+        marker = t.fixtures / '_skill_renamed'
+        stub = t.shim.parent / 'mv'
+        stub.write_text('#!/usr/bin/env bash\nfor last; do :; done\ncase "$last" in\n'
+                        '  */plugin.json) kill -%s "$PPID"; exit 1 ;;\n'
+                        '  */SKILL.md) if [ -e %s ]; then exit 1; fi; : > %s ;;\n'
+                        'esac\nexec %s "$@"\n'
+                        % (signal_name, shlex.quote(str(marker)), shlex.quote(str(marker)),
+                           shlex.quote(REAL_MV)), encoding='utf-8')
+        stub.chmod(0o755)
+        rc, out, err = run(t)
+        label = f'RENAME: SIG{signal_name} between the two renames, the put-back failing'
+        first = (f'stopped after SKILL.md was replaced and could not put it back, so plugin.json records '
+                 f'{INSTALLED} but SKILL.md records {PUBLISHED}; its backup copy is kept at '
+                 f'{t.skill}/.SKILL.md.')
+        check(rc == want_rc and err.startswith(first.encode()) and err.endswith(b'\n' + RECOVER_LINE)
+              and err.count(b'\n') == 2 and b'move it over' not in err and b'Traceback' not in err,
+              f'{label}: should give the one recovery line: {rc} {show(err)}')
+        kept = [p for p in t.skill.iterdir() if p.name.startswith('.SKILL.md.')]
+        check(t.plugin_json.read_bytes() == plugin_before
+              and f'version: "{PUBLISHED}"'.encode() in t.skill_md.read_bytes()
+              and len(kept) == 1 and kept[0].read_bytes() == SKILL_MD.encode()
+              and sorted(p.name for p in t.plugin_json.parent.iterdir()) == ['plugin.json', 'skills'],
+              f'{label}: should leave the stated state and the one exact old copy: '
+              f'{sorted(p.name for p in t.skill.iterdir())!r}')
+        stub.unlink()
+        rc, out, err = run(t)
+        check(rc == 1 and f'plugin.json records {INSTALLED} but SKILL.md records {PUBLISHED}'.encode() in err
+              and err.endswith(b'\n' + RECOVER_LINE) and err.count(b'\n') == 2,
+              f'{label}: the next run should refuse with the same recovery line: {rc} {show(err)}')
 
 # L3 of the #1602 round 4 review (claude): plugin.json cannot be replaced, and a signal arrives
 # while SKILL.md is being put back. The put-back finishes first, so the trap must say SKILL.md was
