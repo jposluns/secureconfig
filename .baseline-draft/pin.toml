@@ -6,18 +6,18 @@
 # edit a copied file. This folder, the copied files and the copy script are removed at promotion.
 
 version = "1.17.3"
-archive_sha256 = "2a6022d288f5e0900f9e260eb0dd4fdaff305d59dc16f0d4f8196437069e12ff"
-sha256sums_sha256 = "7c31526a6e6c1ef5c4e8108aa853f280f65eaee62bbc8178d875a7054b654076"
-source_commit = "47ea5b1ee6b669c0d3119f35937b15123cd7ee16"
+archive_sha256 = "85210864f46bf3de34a107a1b9afcb5831538e06e86ce18921f279e56bb7e110"
+sha256sums_sha256 = "b20b8df7c918eb9597e3150ff840175e8d4dfa6d0f405caf122d513a8374a11a"
+source_commit = "40e71c1af0e8f203193fe3668836a22151b96597"
 note = "unreleased, draft use only"
-copied = "2026-12-09"
+copied = "2026-12-10"
 
 # Paths under assets/baseline/ are relative to site/draft/; the palette gate's path is
 # relative to the repository root.
 [files]
 "assets/baseline/LICENSE" = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
 "assets/baseline/NOTICE.md" = "161ad1da47a6083558c90e407b0ddd37765827c7ec304b2584497faa2992b5eb"
-"assets/baseline/baseline.css" = "bede06e30cb99f11d762c906c3d374a8351c6a746b2a1c8de99be9c168c967a8"
+"assets/baseline/baseline.css" = "2ee248fb93e904cccbb65904bd621bc2d27daec2c584f58ee478944d30efcfbb"
 "assets/baseline/copy.js" = "a5078520b537bf9d7c9c5f04ddc0d6007d05b55e2a205b5ff3101e756de74647"
 "assets/baseline/fonts.css" = "b9573d444f52dc81cae6e2620aedfe819976858bd7224bfa721ec00b8880dfad"
 "assets/baseline/fonts/dancing-script-LICENSE.txt" = "c02c0002d3bbd41a16933c162888c400469c7029f1362ca9d60d5ed20ea7d157"
@@ -45,7 +45,7 @@ copied = "2026-12-09"
 "assets/baseline/marks/github-invertocat-white.svg" = "ccd84c89b1056345608fc3489357f8acc7397e49a3cdc2d418b6c8016911d47b"
 "assets/baseline/marks/linkedin-in-bug.png" = "3c0149f26168b5fe0f43e68664abe40341a6443b3cd435d18a73e12f64f8b600"
 "assets/baseline/marks/orcid-id.svg" = "195be086656233fc1a0089086d9190d28dc6abce39c2290612d1893233e1f166"
-"assets/baseline/palettes.css" = "c924c9c9dd1826e4fcbafc4efcf62a23af4d528d2c8e35f67b0e3bbeed2b3e6b"
+"assets/baseline/palettes.css" = "437e709fb66b33a9109cb0a47ab8865f3d403d6fc7011354d182e56d9313f40e"
 "assets/baseline/rail.js" = "83a27465fe49c60282e31306a64d3c19c98bd13dc8125fa75fb2a3c9c74d3bc2"
 "assets/baseline/scheme.js" = "39d035d986f53c987cbe92516b9a5fd499af5c7fcdda701ea896c63c45ef1634"
-".baseline-draft/check_palette.py" = "6e6e1f4c1423e69f131001e8486bb55a24e50a717bbd10f8a4ab611d1cd68c3e"
+".baseline-draft/check_palette.py" = "6525cb171ae05f330315a313bf185cd0d52badd938b0c2c8b1af598570fb2e9a"
