@@ -19,19 +19,15 @@ with this interpreter and sys.version_info set to the version it reports (3.10.1
 an inverted or wrong comparison fails the cases below. The gates are read from the script (every
 `python3 -I -B <file>.py` call on a line whose first non-blank character is not `#`, wherever it
 sits on that line, a trailing comment included), so the cases hold when the script's gate list
-changes. The script reads BASE from tools/check_draft.py (BASE_READ) and branches on it in 1
-`if [ "$base" = "/" ]; then ... else ... fi` block (a missing or reshaped block is a finding): the
-stand-in answers that read with "/" for the root form, whose gates are every gate but the else
-branch's, and with "/draft/" for the staged form on the `draft` branch, whose gates are every gate
-but the then branch's, with "$base" read as "/draft/". The cases:
+changes. The site is promoted to the root, so the script runs only the root gates: it reads no
+BASE from tools/check_draft.py and holds no staged-draft branch (a read of BASE or an
+`if [ "$base" = "/" ]` block is a finding). The cases:
   - a python3 that reports 3.10: exit 1, the message naming Python 3.11 on standard error, and no
     gate run (only the version check and `python3 --version` are called);
-  - the read of BASE failing: a non-zero exit before any gate, without the passed line;
-  - for each form, a python3 that reports 3.11: the version check, the read of BASE, then every
-    gate of that form in the script's order, each once, then exit 0 and "Pages build check
-    passed.";
-  - for each form, each gate in turn exiting 1: the build exits non-zero at that gate, runs no
-    later gate, and does not print the passed line.
+  - a python3 that reports 3.11: the version check, then every gate in the script's order, each
+    once, then exit 0 and "Pages build check passed.";
+  - each gate in turn exiting 1: the build exits non-zero at that gate, runs no later gate, and
+    does not print the passed line.
 
 THE PALETTE GATE (mandatory on every site from baseline 1.6.0): both runners must carry the exact call
 PALETTE_CALL outside a comment, pages-build.sh right after the pin gate that holds the copied gate
@@ -60,9 +56,8 @@ made, that the gate's output is printed, and whether it set fail=1:
 THE OVERFLOW SECTION of tools/run_all_checks.sh (from `# section: overflow` to the next section)
 and the ok and bad helpers are read out of the file and run with bash in a scratch tree holding a
 copy of tools/check_draft.py and the tools modules it imports (OVERFLOW_TOOLS), from which the
-section reads BASE as it does in the repository, and a generated file for each page of the
-section's list, the staged site/draft/ pages and site/draft/404.html included when the committed
-BASE is not "/", after an EXIT trap that prints a line. node is
+section could read BASE as it does in the repository, and a generated file for each page of the
+section's list, after an EXIT trap that prints a line. node is
 a stand-in first on PATH that records its arguments, answers the Chromium check (`node -e`, which
 must ask playwright-core's registry for the headless shell's path) with the case's status, and
 otherwise runs a stand-in check body; python3 is a function that records the server's PID and
@@ -80,9 +75,8 @@ running afterwards, that the HUP, INT and TERM traps are reset, and that the EXI
     before the Chromium check, the server or the check runs;
   - an HTML page outside the list fails naming it, at the top, nested or as .HTM, and the check
     still runs; 404.html and HTML files under assets/ are not pages;
-  - while BASE is "/", a page under site/draft/ is unlisted; otherwise a missing staged page fails
-    before the check runs, a site/draft/ page outside the staged list fails, and
-    site/draft/404.html and files under site/draft/assets/ are not pages;
+  - a page under site/draft/ is unlisted, site/draft/404.html and pages under site/draft/assets/
+    included, since the section has no staged list after promotion;
   - a TERM sent to the shell running the section, while the check runs, stops the check and the
     server, and the shell dies by that TERM after the EXIT trap; an INT to the process group of a
     copy of the suite run with `--sections overflow`, which reaches the shell running the section,
@@ -191,10 +185,10 @@ RUN_GATE = re.compile(r"^run_gate\(\) \{\n.*?^\}$", re.M | re.S)
 # A gate call: `python3 -I -B`, a .py file and its arguments, up to a shell operator or line end.
 GATE = re.compile(r"python3 -I -B ([\w./-]+\.py(?: [^\s;&|)]+)*)")
 PASSED = "Pages build check passed."
-# The read of tools/check_draft.py's BASE (the one staged-draft switch) that pages-build.sh and the
-# overflow section make, as the stand-in records it, and the block of pages-build.sh that branches
-# on it: the root gates when BASE is "/", the staged-draft gates otherwise. STAGED_BASE is the
-# value the draft branch sets, which the staged gates are run with.
+# The read of tools/check_draft.py's BASE (the one staged-draft switch) that the overflow section
+# makes, as the stand-in records it, and the shape of a block that branches on it, which
+# pages-build.sh must no longer hold after the promotion. STAGED_BASE is the value the draft
+# branch set, which the suite's site-build cases still run with.
 BASE_CODE = 'import sys; sys.path.insert(0, "tools"); import check_draft; print(check_draft.BASE)'
 BASE_READ = f"-I -B -c {BASE_CODE}"
 BASE_BRANCH = re.compile(r'^if \[ "\$base" = "/" \]; then\n(.*?)^else\n(.*?)^fi$', re.M | re.S)
@@ -375,29 +369,17 @@ OVERFLOW_CASES = (
      ["site/assets/baseline/demo.html", "site/assets/x/index.html"], False, True, [OVERFLOW_OK],
      [OVERFLOW_ANY_FAIL]),
 )
-# The cases that depend on the committed BASE. While it is "/", the live site carries no /draft/
-# page (baseline SPECIFICATION 4.1 item 0), so the list does not name one and a page under
-# site/draft/ is unlisted. On the `draft` branch the staged pages are listed and checked: a missing
-# staged page fails before the check runs, a staged page outside the list fails, and the staged
-# 404.html (which the scratch tree writes) and files under site/draft/assets/ are not pages.
+# The live site carries no /draft/ page (baseline SPECIFICATION 4.1 item 0), and the section has
+# no staged list since promotion, so a page under site/draft/ (the staged 404.html and pages under
+# site/draft/assets/ included) is unlisted and fails.
 OVERFLOW_ROOT_CASES = (
     ("a site/draft/ page, which the list does not name", "exit 0", 0, True, "", [],
      ["site/draft/index.html"], True, True,
      [f"{OVERFLOW_UNLISTED} site/draft/index.html", OVERFLOW_OK], [OVERFLOW_MISSING]),
-)
-OVERFLOW_STAGED_CASES = (
-    ("no staged home page file", "exit 0", 0, True, "", ["site/draft/index.html"], [], True,
-     False, [f"{OVERFLOW_MISSING} site/draft/index.html;"], [OVERFLOW_OK, OVERFLOW_SKIP]),
-    ("no staged advisory page file, the non-folder page", "exit 0", 0, True, "1",
-     ["site/draft/advisories/n8n-2026-11-07-jposluns.html"], [], True, False,
-     [f"{OVERFLOW_MISSING} site/draft/advisories/n8n-2026-11-07-jposluns.html;"],
-     [OVERFLOW_OK, OVERFLOW_REQUIRED]),
-    ("a site/draft/ page, which the staged list does not name", "exit 0", 0, True, "", [],
-     ["site/draft/extra/index.html"], True, True,
-     [f"{OVERFLOW_UNLISTED} site/draft/extra/index.html", OVERFLOW_OK], [OVERFLOW_MISSING]),
-    ("the staged 404.html and files under site/draft/assets/", "exit 0", 0, True, "", [],
-     ["site/draft/assets/baseline/demo.html", "site/draft/assets/x/index.html"], False, True,
-     [OVERFLOW_OK], [OVERFLOW_ANY_FAIL]),
+    ("the staged 404.html and a page under site/draft/assets/", "exit 0", 0, True, "", [],
+     ["site/draft/404.html", "site/draft/assets/x/index.html"], True, True,
+     [f"{OVERFLOW_UNLISTED} site/draft/404.html site/draft/assets/x/index.html", OVERFLOW_OK],
+     [OVERFLOW_MISSING]),
 )
 # The stand-in python3 for `--sections overflow`: it runs this interpreter's http.server for the
 # overflow section, recording its PID, runs the section's read of BASE with this interpreter on the
@@ -680,21 +662,17 @@ def version_check(calls):
     return bool(calls) and calls[0].startswith("-c ") and "(3, 11)" in calls[0]
 
 
-def base_forms(text):
-    """The gates of a pages-build.sh text for each value of BASE, from the 1 BASE_BRANCH block:
-    {"/": root gates, STAGED_BASE: staged gates}, each in the script's order. Raises LookupError
-    when the script does not hold the block in that shape, or a branch holds no gate."""
-    blocks = BASE_BRANCH.findall(text)
-    if len(blocks) != 1:
-        raise LookupError(f"{len(blocks)} `if [ \"$base\" = \"/\" ]; then ... else ... fi` blocks, "
-                          f"not 1")
-    root_only, staged_only = gates_of(blocks[0][0]), gates_of(blocks[0][1])
-    if not root_only or not staged_only:
-        raise LookupError(f"a branch of the BASE block runs no gate: root {root_only!r}, staged "
-                          f"{staged_only!r}")
-    gates = gates_of(text)
-    return {"/": [g for g in gates if g not in staged_only],
-            STAGED_BASE: [g.replace('"$base"', STAGED_BASE) for g in gates if g not in root_only]}
+def root_gates(text):
+    """The gates of a pages-build.sh text in the script's order. Raises LookupError when the
+    script still reads BASE or holds a BASE_BRANCH block, the staged-draft steps the promotion
+    removed."""
+    if BASE_CODE in text or "check_draft.BASE" in text:
+        raise LookupError("the script still reads BASE from tools/check_draft.py, a staged-draft "
+                          "step the promotion removed")
+    if BASE_BRANCH.search(text) or '"$base"' in text:
+        raise LookupError("the script still branches on BASE, a staged-draft step the promotion "
+                          "removed")
+    return gates_of(text)
 
 
 # The suite's site-build block that reads BASE and branches on it, and its cases: (what the
@@ -703,8 +681,7 @@ def base_forms(text):
 SUITE_BASE_BLOCK = re.compile(r"^if ! site_build_base=\$\(.*?^fi$", re.M | re.S)
 SUITE_BASE_CASES = (
     ("/", 0, ["build-site.py --check"], False),
-    (STAGED_BASE, 0, ["build-site.py --check --staged-draft",
-                      f"build-site.py --check --base {STAGED_BASE} --out site/draft"], False),
+    (STAGED_BASE, 0, [], True),
     ("/", 1, [], True),
     ("", 0, [], True),
 )
@@ -748,7 +725,7 @@ def pages_build_failures():
             failures.append(f"pages-build.sh, {name}: no `python3 -I -B` gate call was found")
             continue
         try:
-            by_base = base_forms(text)
+            gates = root_gates(text)
         except LookupError as exc:
             failures.append(f"pages-build.sh, {name}: {exc}")
             continue
@@ -759,29 +736,20 @@ def pages_build_failures():
             failures.append(f"pages-build.sh, {name}, with a python3 that reports 3.10 should stop "
                             f"before any gate: exit {rc}, calls {calls!r}, stdout {out!r}, "
                             f"stderr {err!r}")
-        # The read of BASE failing stops the build before any gate (set -e on the assignment).
-        rc, out, err, calls = build(text, "3.11.5", fail=BASE_READ)
+        rc, out, err, calls = build(text, "3.11.5")
         count += 1
-        if rc == 0 or not version_check(calls) or calls[1:] != [BASE_READ] or PASSED in out:
-            failures.append(f"pages-build.sh, {name}, with the read of BASE failing should stop "
-                            f"before any gate: exit {rc}, calls {calls!r}, stdout {out!r}")
-        for base, gates in by_base.items():
-            form = f"{name}, BASE {base!r}"
-            rc, out, err, calls = build(text, "3.11.5", base=base)
+        if (rc != 0 or not version_check(calls) or calls[1:] != gates
+                or out.rstrip("\n").split("\n")[-1] != PASSED):
+            failures.append(f"pages-build.sh, {name}, with Python 3.11 should run the version "
+                            f"check and then the gates {gates!r} in order: exit {rc}, calls "
+                            f"{calls!r}, stdout {out!r}, stderr {err!r}")
+        for i, gate in enumerate(gates):
+            rc, out, err, calls = build(text, "3.11.5", fail=gate)
             count += 1
-            if (rc != 0 or not version_check(calls) or calls[1:] != [BASE_READ] + gates
-                    or out.rstrip("\n").split("\n")[-1] != PASSED):
-                failures.append(f"pages-build.sh, {form}, with Python 3.11 should run the version "
-                                f"check, the read of BASE and then the gates {gates!r} in order: "
-                                f"exit {rc}, calls {calls!r}, stdout {out!r}, stderr {err!r}")
-            for i, gate in enumerate(gates):
-                rc, out, err, calls = build(text, "3.11.5", fail=gate, base=base)
-                count += 1
-                if (rc == 0 or not version_check(calls) or calls[1:] != [BASE_READ] + gates[:i + 1]
-                        or PASSED in out):
-                    failures.append(f"pages-build.sh, {form}, with {gate!r} failing should stop "
-                                    f"there without passing: exit {rc}, calls {calls!r}, stdout "
-                                    f"{out!r}")
+            if (rc == 0 or not version_check(calls) or calls[1:] != gates[:i + 1]
+                    or PASSED in out):
+                failures.append(f"pages-build.sh, {name}, with {gate!r} failing should stop there "
+                                f"without passing: exit {rc}, calls {calls!r}, stdout {out!r}")
     return failures, count, list(forms)
 
 
@@ -856,32 +824,21 @@ def palette_block_failures():
     return failures
 
 
-def committed_base():
-    """BASE of the committed tools/check_draft.py, read as the section reads it."""
-    r = subprocess.run([sys.executable, "-I", "-B", "-c", BASE_CODE], cwd=ROOT,
-                       capture_output=True, text=True, timeout=60)
-    if r.returncode or not r.stdout.strip():
-        raise LookupError(f"the read of BASE from tools/check_draft.py exited {r.returncode}: "
-                          f"{r.stdout + r.stderr!r}")
-    return r.stdout.strip()
-
-
 def overflow_source():
-    """The ok and bad helpers and the overflow section, its page list (with the staged pages when
-    the committed BASE is not "/"), and that BASE, read out of the suite."""
+    """The ok and bad helpers and the overflow section and its page list, read out of the suite.
+    The section has no staged list since promotion, so one is a LookupError."""
     text = SUITE.read_text(encoding="utf-8")
     helpers = HELPER.findall(text)
     sections = OVERFLOW_SECTION.findall(text)
     lists = OVERFLOW_LIST.findall(sections[0]) if len(sections) == 1 else []
     staged = OVERFLOW_STAGED_LIST.findall(sections[0]) if len(sections) == 1 else []
-    if len(helpers) != 2 or len(lists) != 1 or len(staged) != 1:
+    if len(helpers) != 2 or len(lists) != 1 or staged:
         raise LookupError(f"tools/run_all_checks.sh no longer holds the ok and bad helpers and 1 "
-                          f"overflow section with 1 overflow_pages list and 1 staged list in the "
+                          f"overflow section with 1 overflow_pages list and no staged list in the "
                           f"shape this test reads ({len(helpers)} helpers, {len(sections)} "
                           f"sections, {len(lists)} lists, {len(staged)} staged lists)")
-    base = committed_base()
-    pages = lists[0].split() + (staged[0].split() if base != "/" else [])
-    return "\n".join(helpers) + "\n" + sections[0], pages, base
+    pages = lists[0].split()
+    return "\n".join(helpers) + "\n" + sections[0], pages
 
 
 def overflow_tree(d, pages, remove=(), add=()):
@@ -989,11 +946,11 @@ def overflow_bin(d, python=None):
 def overflow_failures():
     """Run the overflow section of tools/run_all_checks.sh on each of OVERFLOW_CASES."""
     try:
-        source, pages, base = overflow_source()
+        source, pages = overflow_source()
     except (OSError, LookupError, subprocess.SubprocessError) as exc:
         return [f"overflow section: {exc}"], 0
     ok_line = OVERFLOW_OK_LINE.format(len(pages))
-    cases = OVERFLOW_CASES + (OVERFLOW_ROOT_CASES if base == "/" else OVERFLOW_STAGED_CASES)
+    cases = OVERFLOW_CASES + OVERFLOW_ROOT_CASES
     script = (f"trap 'printf \"{EXIT_TRAP}\\n\"' EXIT\nfail=0\n" + OVERFLOW_PYTHON + source
               + 'printf "fail=%s\\n" "$fail"\nprintf "signal traps=%s\\n" "$(trap -p HUP INT TERM)"\n')
     bash = shutil.which("bash")
@@ -1555,7 +1512,8 @@ def main():
     failures += suite_base_cases_failures
     if not suite_base_cases_failures:
         print(f"  ok    {suite_base_cases} cases of run_all_checks.sh's site-build BASE read (a "
-              f"failed or empty read a FAIL line and no gate; / and /draft/ each their gates)")
+              f"failed or empty read a FAIL line and no gate; / the root gate and /draft/ a FAIL line and "
+              f"no gate)")
     failures += palette_gate_failures()
     failures += palette_block_failures()
     overflow_cases_failures, overflow_cases = overflow_failures()

@@ -18,9 +18,8 @@ guide or rule makes `--check` report the pages stale. Internal links and assets 
 built on the `draft` branch with `--base /draft/ --out site/draft`, which Cloudflare Pages deploys
 at https://draft.secureconfig.pages.dev, so the owner reviews
 https://draft.secureconfig.pages.dev/draft/, and `main` never carries site/draft/. The root build
-writes no page under draft/, and its `--check` refuses any file there, except that on the draft
-branch `--check --staged-draft` skips exactly the real lower-case draft/ directory, which the
-staged `--check --base /draft/` holds instead. A staged build is noindex
+writes no page under draft/, and its `--check` refuses any file there, with no exception for a
+staged tree. A staged build is noindex
 everywhere and carries no canonical or link previews. At the root base every page is indexable
 except the 404 page and the unlisted advisory advisories/n8n-2026-11-07-jposluns.html, which are
 noindex and carry no canonical, description or link previews. The build also writes that
@@ -1512,7 +1511,7 @@ def hosted_problems(out):
     return problems
 
 
-STAGED_DIR = "draft"  # the staged tree's folder under the site root, the only one --staged-draft skips
+STAGED_DIR = "draft"  # the staged tree's folder under the site root (--base /draft/)
 # The staged base, and the only 2 files besides the pages, the copied template files and the
 # optional site.css that a staged --check admits: the new link-preview card (built from
 # .baseline-draft/site-card.toml) and its Teams-crop view, for the owner's review. Each must be a
@@ -1522,35 +1521,13 @@ STAGED_BASE = f"/{STAGED_DIR}/"
 STAGED_CARD = ("images/secureconfig-card.png", "images/secureconfig-card-teams.png")
 
 
-def staged_base():
-    """tools/check_draft.py BASE, the shared switch for the draft branch's staged rules: "/" on
-    main, "/draft/" on the draft branch."""
-    import check_draft  # noqa: E402  (tools/ is on sys.path; imported only when the flag is given)
-    return check_draft.BASE
-
-
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--base", default="/")
     ap.add_argument("--out", type=Path)
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--list-inputs", action="store_true")
-    # On the draft branch only: the root --check skips the staged tree, exactly the real lower-case
-    # directory draft/ under the output folder, which the staged --check --base /draft/ holds
-    # instead. It is refused unless tools/check_draft.py BASE (the shared switch) is not "/", and
-    # it is refused with any other --base or without --check, so main's root check is unchanged.
-    ap.add_argument("--staged-draft", action="store_true",
-                    help="draft branch only, with --check at --base /: skip the real lower-case "
-                         "draft/ directory, which the staged --check --base /draft/ holds")
     args = ap.parse_args(argv)
-    if args.staged_draft:
-        if not args.check or args.base != "/":
-            print("  FAIL  --staged-draft is for the root --check only (--check with --base /)")
-            return 2
-        if staged_base() == "/":
-            print("  FAIL  --staged-draft is refused while tools/check_draft.py BASE is \"/\"; "
-                  "it is the draft branch's switch")
-            return 2
     try:
         b = Builder(args.base)
         if args.list_inputs:
@@ -1593,17 +1570,11 @@ def main(argv=None):
         # and the path is printed below whole, the output folder included, with ascii(): no
         # character in it can end the FAIL line, forge another, or reach the terminal as a raw
         # control character or byte, and no quote opens partway through it.
-        # With --staged-draft, the skipped subtree is exactly the lower-case draft/ directory:
-        # never Draft or DRAFT, never a file named draft, and never a symbolic link named draft.
-        staged = out / STAGED_DIR
-        skip_staged = (args.staged_draft and staged.is_dir() and not staged.is_symlink())
         if out.is_dir():
             for path in sorted(p for p in out.rglob("*") if not p.is_dir()):
                 rel = path.relative_to(out).as_posix()
                 if rel in written or rel.startswith(COPIED) or rel == SITE_CSS:
                     continue
-                if skip_staged and rel.split("/", 1)[0] == STAGED_DIR and "/" in rel:
-                    continue  # the staged tree, held by the staged --check --base /draft/
                 if name_suffix(path.name) in (".html", ".htm"):
                     problems.append((rel, " is not a page this build writes"))
                 elif (args.base == STAGED_BASE and rel in STAGED_CARD

@@ -1,21 +1,18 @@
 #!/usr/bin/env python3
 """Cases for check_sitemap.py: the real files pass, and each defect it names fails.
 
-Each case copies the real gate and the modules it imports (check_draft.py, check_csp_hashes.py,
-_reason.py) into a throwaway tree with the real pages under site/, site/robots.txt and
-site/sitemap.xml, applies one change, and runs the gate as a subprocess, so what is under test
-is the shipped entry point. A must-fail case names a substring its finding must carry; every
-case checks the exit status, the ok line on a pass and a FAIL line on a refusal.
+Each case copies the real gate, which imports no other tools module since promotion, into a
+throwaway tree with the real pages under site/, site/robots.txt and site/sitemap.xml, applies
+one change, and runs the gate as a subprocess, so what is under test is the shipped entry point.
+A must-fail case names a substring its finding must carry; every case checks the exit status,
+the ok line on a pass and a FAIL line on a refusal.
 
-Each run sets the BASE line of the copied check_draft.py, so the cases hold whichever base the
-shipped file names. CASES run at base /, the promoted site, where the real sitemap lists the 9
-indexable pages and the 404 stays out by its noindex. The live site carries no /draft/ page
-(baseline SPECIFICATION section 4.1 items 0 and 2), so at base / a /draft/ loc, in any case, is
-refused by its first segment, with or without a page planted under site/draft/. STAGED_CASES run
-at base /draft/, where the gate's staged rules switch back on: a tree under site/draft/ is left
-out of the sitemap and a /draft/ loc is refused outright. One case at each base writes the pages
-of scripts/build-site.py, with `--base / --out <tree>/site` at / and under site/draft/ at
-/draft/.
+The cases run against the promoted site, where the real sitemap lists the 9 indexable pages and
+the 404 stays out by its noindex. The live site carries no /draft/ page (baseline SPECIFICATION
+section 4.1 items 0 and 2) and the gate has no draft switch, so a /draft/ loc, in any case, is
+refused by its first segment, with or without a page planted under site/draft/, and an indexable
+page under site/draft/ left out of the sitemap is refused. One case writes the pages of
+scripts/build-site.py with `--base / --out <tree>/site`.
 """
 import re
 import shutil
@@ -28,9 +25,7 @@ TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent
 SITE = ROOT / "site"
 BUILD = ROOT / "scripts" / "build-site.py"
-GATES = ("check_sitemap.py", "check_draft.py", "check_csp_hashes.py", "_reason.py")
-# The line of check_draft.py that sets the base path, which each run sets to its own base.
-BASE_LINE = re.compile(r'^BASE = "[^"\n]*"$', re.M)
+GATES = ("check_sitemap.py",)
 PAGES = ("index.html", "404.html", "about/index.html", "install/index.html", "use/index.html",
          "details/index.html", "for-ai/index.html", "checklist/index.html",
          "disclosure/index.html", "license/index.html")
@@ -56,18 +51,13 @@ def with_entry(path, lastmod=LASTMOD):
     return SITEMAP.replace("</urlset>", entry(path, lastmod) + "</urlset>", 1)
 
 
-def run(files=None, setup=None, base="/"):
+def run(files=None, setup=None):
     """Run the real gate against the real files with `files` (name: str, bytes or None) applied."""
     d = Path(tempfile.mkdtemp())
     try:
         (d / "tools").mkdir()
         for gate in GATES:
             shutil.copy(TOOLS / gate, d / "tools" / gate)
-        draft = d / "tools" / "check_draft.py"
-        text, count = BASE_LINE.subn(f'BASE = "{base}"', draft.read_text(encoding="utf-8"))
-        if count != 1:
-            return None, f"check_draft.py holds {count} BASE lines; this test sets exactly 1"
-        draft.write_text(text, encoding="utf-8")
         (d / "site").mkdir()
         merged = dict(REAL)
         merged.update(files or {})
@@ -146,6 +136,9 @@ CASES = [
     ("a /draft/ subpage loc with an indexable page planted under site/draft/",
      {"draft/details/index.html": INDEXABLE, "sitemap.xml": with_entry("/draft/details/")}, None,
      "is a /draft/ page; the live site carries no /draft/ page"),
+    ("an indexable page under site/draft/, left out of the sitemap",
+     {"draft/details/index.html": INDEXABLE}, None,
+     "does not list https://secureconfig.ai/draft/details/"),
     ("no sitemap", {"sitemap.xml": None}, None, "site/sitemap.xml is missing"),
     ("the sitemap as a symbolic link", None, symlinked, "symbolic link"),
     ("a sitemap that is not UTF-8", {"sitemap.xml": REAL["sitemap.xml"] + b"\xff"}, None,
@@ -217,30 +210,15 @@ CASES = [
     ("no robots.txt", {"robots.txt": None}, None, "site/robots.txt is missing"),
 ]
 
-# The same shape as CASES, run at base /draft/ (a staged rebuild), where the gate's draft rules
-# switch back on: the staged tree stays out of the sitemap and a /draft/ loc is refused outright.
-STAGED_CASES = [
-    ("the real files", None, None, None),
-    ("a staged tree with its own index pages, left out of the sitemap",
-     {"draft/staging/index.html": INDEXABLE, "draft/details/index.html": INDEXABLE}, None, None),
-    ("the staged build of scripts/build-site.py under site/draft/, left out of the sitemap", None,
-     built("/draft/", "site/draft"), None),
-    ("a /draft/ page", {"sitemap.xml": with_entry("/draft/")}, None, "is a /draft/ page"),
-    ("a /draft/ subpage", {"draft/details/index.html": INDEXABLE,
-                           "sitemap.xml": with_entry("/draft/details/")}, None, "is a /draft/ page"),
-]
-
 
 def main() -> int:
     failures = []
-    for (desc, files, setup, expected), base in (
-            [(case, "/") for case in CASES] + [(case, "/draft/") for case in STAGED_CASES]):
-        desc = desc if base == "/" else f"base /draft/: {desc}"
+    for desc, files, setup, expected in CASES:
         for name, content in (files or {}).items():
             if name in REAL and content is not None and (
                     content if isinstance(content, bytes) else content.encode("utf-8")) == REAL[name]:
                 failures.append(f"{desc}: the mutation of {name} did not change the real file")
-        rc, out = run(files, setup, base)
+        rc, out = run(files, setup)
         if rc != (0 if expected is None else 1):
             failures.append(f"{desc}: expected the gate to {'pass' if expected is None else 'fail'}"
                             f", exit {rc}: {out!r}")
@@ -256,8 +234,7 @@ def main() -> int:
         for f in failures:
             print(f"  FAIL  {f}")
         return 1
-    print(f"  ok    {len(CASES) + len(STAGED_CASES)} recorded cases for the sitemap gate, "
-          f"{len(STAGED_CASES)} of them at base /draft/")
+    print(f"  ok    {len(CASES)} recorded cases for the sitemap gate")
     return 0
 
 

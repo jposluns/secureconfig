@@ -31,9 +31,9 @@ literal that is a file name, such as "copy-baseline.py"):
 
 It also requires the build to reach each module in REQUIRED_MODULES, tools/_reason.py, which
 holds reason_present() for both parsers of tools/redirects_allowlist.txt, so a third-party import
-added to that module fails here. It requires the build to carry the staged-draft steps
-(--staged-draft and DRAFT_GATES); while tools/check_draft.py BASE is not "/" those gates are
-checked like the others and a missing one fails, and at BASE "/" they switch off with the steps.
+added to that module fails here. The site is promoted to the root, so it requires the build to
+carry none of the draft-only steps (DRAFT_ONLY): no staged-draft flag, no staged build under
+site/draft, no draft baseline gate and no draft palette gate.
 
 Before the files, it runs its own cases (SELF_CASES): each of those 4 forms is refused, the
 backslash both in a string and as a line continuation (the continuation also after a line
@@ -79,24 +79,11 @@ PALETTE_GATE = ROOT / ".baseline" / "check_palette.py"
 # tools/check_draft.py and tools/gen_hosted.py import reason_present() from tools/_reason.py, so a
 # third-party import added to it fails here; this test also fails when the build stops reaching it.
 REQUIRED_MODULES = (ROOT / "tools" / "_reason.py",)
-# The staged-draft steps the build must carry while tools/check_draft.py BASE is not "/": the root
-# check's --staged-draft flag, the staged check at the base, the draft baseline gate and the
-# 1.17.3 palette gate. While the switch is on, each gate here is checked like any other file, and
-# a missing one is a failure, because the build runs it.
-STAGED_FLAG = "--staged-draft"
-DRAFT_GATES = (ROOT / "tools" / "check_draft_baseline.py",
-               ROOT / ".baseline-draft" / "check_palette.py")
-
-
-def staged_base():
-    """tools/check_draft.py BASE, read from its source without importing it: the one switch."""
-    tree = ast.parse((ROOT / "tools" / "check_draft.py").read_text(encoding="utf-8"))
-    for node in tree.body:
-        if (isinstance(node, ast.Assign) and len(node.targets) == 1
-                and isinstance(node.targets[0], ast.Name) and node.targets[0].id == "BASE"
-                and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)):
-            return node.value.value
-    return None
+# The draft-only steps the promotion removed, none of which the build may name anywhere in its
+# text: the root check's staged-draft flag, the staged build under site/draft, the read of the
+# staged-draft switch, the draft baseline gate and the draft palette gate.
+DRAFT_ONLY = ("--staged-draft", "--out site/draft", "check_draft.BASE", "check_draft_baseline.py",
+              ".baseline-draft")
 
 
 def local(name, root=ROOT):
@@ -360,19 +347,10 @@ def main():
     failures = self_test()
     script = BUILD.read_text(encoding="utf-8")
     pending = [ROOT / rel for rel in RUN.findall(script)]
-    base = staged_base()
-    if base is None:
-        failures.append("tools/check_draft.py has no plain string BASE, the staged-draft switch")
-    if STAGED_FLAG not in script:
-        failures.append(f"{BUILD.relative_to(ROOT)} does not carry {STAGED_FLAG}, the root "
-                        f"check's staged-draft flag")
-    for gate in DRAFT_GATES:
-        if gate not in pending:
-            failures.append(f"{BUILD.relative_to(ROOT)} does not run "
-                            f"{gate.relative_to(ROOT)}, a staged-draft step")
-    if base == "/":
-        # The staged steps switch off with BASE, so a gate they name is not run or checked.
-        pending = [p for p in pending if p not in DRAFT_GATES]
+    for step in DRAFT_ONLY:
+        if step in script:
+            failures.append(f"{BUILD.relative_to(ROOT)} still names {step!r}, a draft-only step "
+                            f"that the promotion removed")
     if len(pending) < 6:
         failures.append(f"{BUILD.relative_to(ROOT)} runs {len(pending)} Python files; this test "
                         f"expects at least the 6 gates it documents")

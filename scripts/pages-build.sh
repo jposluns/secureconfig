@@ -14,11 +14,8 @@
 #     release record (tools/check_hosted.py), read from the committed files only, offline;
 #   - every page fits the template page model and site/_headers carries exactly the shared policy;
 #   - site/.well-known/security.txt carries the owner's fields.
-# On the `draft` branch tools/check_draft.py sets BASE to "/draft/" (the one switch). Then the root
-# build check skips exactly the lower-case draft/ subtree (--staged-draft), the staged tree is
-# checked against a fresh build at /draft/, the draft baseline copy is held to
-# .baseline-draft/pin.toml, and the draft palette passes the 1.17.3 gate in .baseline-draft/.
-# At promotion BASE goes back to "/" and these steps switch off.
+# The site is promoted to the root, so the build runs only the root checks; it carries no staged
+# draft build and no draft baseline gate.
 # It needs bash and Python 3.11 or later (tomllib), and no network.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -28,19 +25,9 @@ if ! python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)';
   exit 1
 fi
 
-# The staged-draft switch, read from tools/check_draft.py without running its checks.
-base="$(python3 -I -B -c 'import sys; sys.path.insert(0, "tools"); import check_draft; print(check_draft.BASE)')"
-
 python3 -I -B tools/check_baseline_pin.py
 python3 -I -B .baseline/check_palette.py --site secureconfig --palettes site/assets/baseline/palettes.css
-if [ "$base" = "/" ]; then
-  python3 -I -B scripts/build-site.py --check
-else
-  python3 -I -B scripts/build-site.py --check --staged-draft
-  python3 -I -B scripts/build-site.py --check --base "$base" --out site/draft
-  python3 -I -B tools/check_draft_baseline.py
-  python3 -I -B .baseline-draft/check_palette.py --site secureconfig --palettes site/draft/assets/baseline/palettes.css
-fi
+python3 -I -B scripts/build-site.py --check
 python3 -I -B tools/check_draft.py
 python3 -I -B tools/check_hosted.py
 python3 -I -B tools/check_csp_hashes.py

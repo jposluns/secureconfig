@@ -33,6 +33,8 @@ case group was kept, retargeted or dropped as follows, with the reason:
   - DROPPED, /draft/* rule-model cases: the rule and its model are gone; at BASE `/`
     reintroducing any /draft/* block fails the no-detach, one-policy or X-Robots-Tag rule, which
     the header cases below pin. The staged draft's noindex-only block has its own cases below.
+    The BASE-switched staged-draft cases left at the second promotion step (fix brief B): the
+    gate has no switch, so each leftover is a must-fail case.
   - DROPPED, wording and base-path-advice cases: they pinned message clauses of the hash model
     (pins that look like nonces, the per-shape handler advice) and the staged/promoted shape
     split, none of which exists in the gate; the surviving messages are pinned by the expected
@@ -69,14 +71,10 @@ X-Frame-Options, Permissions-Policy and Cross-Origin-Opener-Policy each fail whe
 detached, set twice or set only under a narrower rule; X-Content-Type-Options, Referrer-Policy
 and Strict-Transport-Security each fail when set or detached.
 
-STAGED DRAFT CASES (the `draft` branch). Every case above runs with the copy's tools/check_draft.py
-stub at BASE `/` and site/_headers without its /draft/* block, so the live model is pinned as it
-was. The staged-draft cases set BASE to /draft/: the one `/draft/*` noindex block and pages under
-site/draft/ in the draft script forms pass, and the real site/_headers passes while it carries the
-block. Each of these fails: the block missing, duplicated, under /Draft/* or /draft/, with another
-value, detached or with a policy detach; the block or draft pages at BASE `/`; a BASE other than
-`/` and /draft/; a draft page with a live script form, a non-deferred or deferred scheme.js draft
-script, or an inline block; a live page with a draft form; and draft forms under site/Draft/.
+NO STAGED DRAFT CASES. The gate has no draft switch since promotion and does not read
+tools/check_draft.py. Each staged-draft leftover fails: the `/draft/*` noindex block (with or
+without a comment, under /Draft/*, or with a policy detach), pages under site/draft/ in the draft
+script forms, a live page with a draft form, and draft forms under site/Draft/.
 
 Exit 0 ok, 1 on a finding.
 """
@@ -99,13 +97,7 @@ PAGE_404 = (ROOT / "site" / "404.html").read_bytes().decode("utf-8")
 SCRIPTED = (ROOT / "site" / "for-ai" / "index.html").read_bytes().decode("utf-8")
 LICENCE = (ROOT / "site" / "license" / "index.html").read_bytes().decode("utf-8")
 REAL_HEADERS = (ROOT / "site" / "_headers").read_text(encoding="utf-8")
-# The staged draft (the `draft` branch): its 1 `/draft/*` block, with the comment above it, comes
-# out for the live-model cases, which every case runs under unless it sets BASE (run_against).
-DRAFT_BLOCK = re.compile(r"^(?:#[^\n]*\n)?/draft/\*\n(?:[ \t][^\n]*\n)*", re.M)
-HEADERS = DRAFT_BLOCK.sub("", REAL_HEADERS)
-STAGED_HEADERS = HEADERS + "/draft/*\n  X-Robots-Tag: noindex\n"
-STAGED = "/draft/"
-DRAFT_RULE_COUNT = "under /draft/* while the site is staged at /draft/"
+HEADERS = REAL_HEADERS
 FAVICON = (ROOT / "site" / "favicon.svg").read_bytes()
 COPY_JS = '<script src="/assets/baseline/copy.js" defer></script>'
 # Baseline 1.6.0: the 1 head script without defer, and the first stylesheet it must precede.
@@ -150,11 +142,8 @@ SECTION9_LINES = (("X-Frame-Options", XFO_LINE), ("Permissions-Policy", PP_LINE)
 CLOUDFLARE_SENDS = "which Cloudflare sends itself"
 
 
-def run_against(page=None, headers=None, extra_files=None, setup=None, base="/"):
+def run_against(page=None, headers=None, extra_files=None, setup=None):
     """Run the real gate against a copy of the site. Returns (exit, stdout and stderr).
-
-    `base` is the staged-draft switch the copy's tools/check_draft.py stub sets as BASE: `/` (the
-    live model, every case's default) or the staged base a staged-draft case names.
 
     `page` is None (the fixture pages), a str (an index.html override), or a dict keyed by a
     FIXTURE path overriding that page; an unknown key RAISES, so a typo cannot silently test a
@@ -169,7 +158,6 @@ def run_against(page=None, headers=None, extra_files=None, setup=None, base="/")
         (d / "tools").mkdir()
         (d / "site").mkdir()
         shutil.copy(TOOLS / "check_csp_hashes.py", d / "tools" / "check_csp_hashes.py")
-        (d / "tools" / "check_draft.py").write_text(f"BASE = {base!r}\n", encoding="utf-8")
         pages = dict(FIXTURE)
         if isinstance(page, str):
             pages["index.html"] = page
@@ -928,85 +916,49 @@ scope_case("regular file as site root", expected="is not a directory", setup=reg
 
 CASES += SCOPE_CASES
 
-# THE STAGED DRAFT cases: tools/check_draft.py's BASE set to /draft/ (or kept at /) in the copy,
-# the /draft/* noindex block in _headers, and pages under site/draft/ written with the draft
-# prefix, as scripts/build-site.py --base /draft/ writes them.
+# NO STAGED DRAFT cases: the gate has no draft exception since promotion, so the staged tree's
+# /draft/* noindex block and pages under site/draft/ written with the draft prefix (as
+# scripts/build-site.py --base /draft/ writes them) are each refused, with no switch to admit them.
 DRAFT_CASES = []
 DRAFT_PAGE = PAGE.replace("/assets/baseline/", "/draft/assets/baseline/")
 DRAFT_SCRIPTED = SCRIPTED.replace("/assets/baseline/", "/draft/assets/baseline/")
 DRAFT_COPY_JS = COPY_JS.replace("/assets/baseline/", "/draft/assets/baseline/")
 DRAFT_PAGES = {"draft/index.html": DRAFT_PAGE, "draft/for-ai/index.html": DRAFT_SCRIPTED}
-STAGED_OK = "6 page(s) under site"
 if DRAFT_COPY_JS not in DRAFT_SCRIPTED or "/draft/assets/baseline/scheme.js" not in DRAFT_PAGE:
     raise AssertionError("the draft fixture pages no longer carry the draft script forms")
 
 
-def draft_case(desc, expected=None, headers=STAGED_HEADERS, base=STAGED, extra=None, page=None):
-    """Record one staged-draft case: a must-fail if `expected` names the finding, a must-pass if
-    None. `extra` replaces DRAFT_PAGES as the files written under site/."""
-    desc = "staged draft: " + desc
+def draft_case(desc, expected, headers=None, extra=None, page=None):
+    """Record one must-fail case for a staged-draft leftover. `extra` replaces DRAFT_PAGES as the
+    files written under site/."""
+    desc = "no staged draft: " + desc
     if desc in EXTRA_ARGS:
         raise KeyError(f"duplicate staged-draft case {desc!r}")
-    DRAFT_CASES.append((desc, page, headers, expected is not None,
-                        expected if expected is not None else STAGED_OK))
-    EXTRA_ARGS[desc] = {"base": base, "extra_files": DRAFT_PAGES if extra is None else extra}
+    DRAFT_CASES.append((desc, page, headers, True, expected))
+    EXTRA_ARGS[desc] = {"extra_files": DRAFT_PAGES if extra is None else extra}
 
 
-draft_case("the /draft/* noindex block and the draft pages at BASE /draft/")
-if DRAFT_BLOCK.search(REAL_HEADERS):
-    draft_case("the real site/_headers, with its /draft/* block, at BASE /draft/",
-               headers=REAL_HEADERS)
-draft_case("a comment between the /draft/* rule and its header",
-           headers=HEADERS + "/draft/*\n# held by tools/check_csp_hashes.py\n  X-Robots-Tag: noindex\n")
-draft_case("the /draft/* block missing at BASE /draft/", DRAFT_RULE_COUNT, headers=HEADERS)
-draft_case("the /draft/* block duplicated", DRAFT_RULE_COUNT,
-           headers=STAGED_HEADERS + "/draft/*\n  X-Robots-Tag: noindex\n")
-draft_case("a second X-Robots-Tag line under the one /draft/* rule", DRAFT_RULE_COUNT,
-           headers=STAGED_HEADERS + "  X-Robots-Tag: noindex\n")
-draft_case("the block under /Draft/* instead", "rule /Draft/* sets or detaches X-Robots-Tag",
-           headers=HEADERS + "/Draft/*\n  X-Robots-Tag: noindex\n")
-draft_case("the block under /draft/ without the star", "rule /draft/ sets or detaches X-Robots-Tag",
-           headers=HEADERS + "/draft/\n  X-Robots-Tag: noindex\n")
-draft_case("the /draft/* X-Robots-Tag with another value",
-           "rule /draft/* sets or detaches X-Robots-Tag",
-           headers=HEADERS + "/draft/*\n  X-Robots-Tag: none\n")
-draft_case("the /draft/* X-Robots-Tag detached", "rule /draft/* sets or detaches X-Robots-Tag",
-           headers=HEADERS + "/draft/*\n  ! X-Robots-Tag\n")
-draft_case("the old detach-and-reapply /draft/* block", "detaches the Content-Security-Policy",
-           headers=STAGED_HEADERS.replace("/draft/*\n", "/draft/*\n  ! Content-Security-Policy\n"))
-draft_case("the /draft/* block at BASE /", "rule /draft/* sets or detaches X-Robots-Tag", base="/",
+X_ROBOTS_DRAFT = "rule /draft/* sets or detaches X-Robots-Tag"
+draft_case("the staged /draft/* noindex block", X_ROBOTS_DRAFT,
+           headers=HEADERS + "/draft/*\n  X-Robots-Tag: noindex\n", extra={})
+draft_case("a comment between the /draft/* rule and its header", X_ROBOTS_DRAFT,
+           headers=HEADERS + "/draft/*\n# held by tools/check_csp_hashes.py\n  X-Robots-Tag: noindex\n",
            extra={})
-draft_case("the draft pages at BASE /, read as live pages",
-           "does not carry the scheme.js head line", headers=HEADERS, base="/")
-draft_case("a BASE other than / and /draft/", "this gate models only `/` and the staged /draft/",
-           base="/preview/")
-draft_case("a draft page with the live head script",
-           "does not carry the scheme.js head line",
-           extra={"draft/index.html": PAGE, "draft/for-ai/index.html": DRAFT_SCRIPTED})
-draft_case("a draft page with a live deferred script", "<script> elements",
-           extra={"draft/index.html": DRAFT_PAGE,
-                  "draft/for-ai/index.html": edited(DRAFT_SCRIPTED, DRAFT_COPY_JS, COPY_JS)})
-draft_case("a draft deferred script without defer", "<script> elements",
-           extra={"draft/index.html": DRAFT_PAGE,
-                  "draft/for-ai/index.html": edited(
-                      DRAFT_SCRIPTED, DRAFT_COPY_JS,
-                      '<script src="/draft/assets/baseline/copy.js"></script>')})
-draft_case("a deferred draft scheme.js", SCHEME_ELSEWHERE,
-           extra={"draft/index.html": DRAFT_PAGE,
-                  "draft/for-ai/index.html": edited(
-                      DRAFT_SCRIPTED, DRAFT_COPY_JS,
-                      '<script src="/draft/assets/baseline/scheme.js" defer></script>')})
-draft_case("a live page with the draft deferred script at BASE /draft/", "<script> elements",
+draft_case("the block under /Draft/* instead", "rule /Draft/* sets or detaches X-Robots-Tag",
+           headers=HEADERS + "/Draft/*\n  X-Robots-Tag: noindex\n", extra={})
+draft_case("the old detach-and-reapply /draft/* block", "detaches the Content-Security-Policy",
+           headers=HEADERS + "/draft/*\n  ! Content-Security-Policy\n  X-Robots-Tag: noindex\n",
+           extra={})
+draft_case("the staged draft pages, read as live pages", "does not carry the scheme.js head line")
+draft_case("a draft page with a draft deferred script", "<script> elements",
+           extra={"draft/for-ai/index.html": edited(
+               DRAFT_SCRIPTED, SCHEME_JS.replace("/assets/", "/draft/assets/"), SCHEME_JS)})
+draft_case("a live page with the draft deferred script", "<script> elements", extra={},
            page={"for-ai/index.html": edited(SCRIPTED, COPY_JS, DRAFT_COPY_JS)})
-draft_case("a live page with the draft head script at BASE /draft/",
-           "does not carry the scheme.js head line",
-           page=edited(PAGE, SCHEME_JS, SCHEME_JS.replace("/assets/", "/draft/assets/")))
-draft_case("draft-form pages under site/Draft/, which is not the draft tree",
-           "does not carry the scheme.js head line",
+draft_case("a live page with the draft head script", "does not carry the scheme.js head line",
+           extra={}, page=edited(PAGE, SCHEME_JS, SCHEME_JS.replace("/assets/", "/draft/assets/")))
+draft_case("draft-form pages under site/Draft/", "does not carry the scheme.js head line",
            extra={"Draft/index.html": DRAFT_PAGE})
-draft_case("an inline <script> on a draft page", "has 1 <script> elements and this gate models",
-           extra={"draft/index.html": edited(DRAFT_PAGE, "</head>", "<script>x</script>\n</head>"),
-                  "draft/for-ai/index.html": DRAFT_SCRIPTED})
 
 CASES += DRAFT_CASES
 
@@ -1096,7 +1048,7 @@ def main() -> int:
     model_cases = len(CASES) - len(SCOPE_CASES) - len(DRAFT_CASES)
     print(f"  ok    {model_cases} template page-model and shared-policy cases, "
           f"{len(SCOPE_CASES)} row 3.18 and P5 document, page and filesystem cases, "
-          f"{len(DRAFT_CASES)} staged-draft cases, "
+          f"{len(DRAFT_CASES)} refused staged-draft leftovers, "
           f"and {io_case_count} injected I/O failures; the docstring records the hash-model, A15 "
           f"and /draft/* case groups that retired at promotion and why")
     return 0

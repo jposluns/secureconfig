@@ -33,10 +33,9 @@ plugin/plugin.json; if those fields ever move, only that function changes.
 
 site/_redirects is written whole, so the whole file is generated and drift-checked: the fixed
 HEADER line, then the rule of each entry of tools/redirects_allowlist.txt (the part before the
-tab, in file order), then, at any BASE, each rule of tools/moved_redirects.txt (the root 301s
-of moved root pages, MOVED_ENTRY, in file order), then, only on a draft branch, each rule of
-tools/draft_redirects.txt (in file order), then, only when a record exists, the two latest
-lines, in this order:
+tab, in file order), then each rule of tools/moved_redirects.txt (the root 301s of moved root
+pages, MOVED_ENTRY, in file order), then, only when a record exists, the two latest lines, in
+this order:
 
     /downloads/secureconfig-latest.zip /downloads/secureconfig-1.0.<N>.zip 302
     /downloads/secureconfig-plugin-latest.zip /downloads/secureconfig-plugin-1.0.<N>.zip 302
@@ -49,13 +48,9 @@ refuses one that does not normalize cleanly, and refuses any `/draft` entry, whi
 tools/check_hosted.py holds each release-asset entry to the record: a recorded zip that is no
 longer staged.
 
-A draft branch is one whose tools/check_draft.py sets BASE to anything but "/" (the staged
-`/draft/` build); on it, and only on it, tools/draft_redirects.txt carries the moved draft pages'
-redirects. Each of its rule lines is `SOURCE TARGET 301` with single spaces, a `#` line is a
-comment, and both source and target lie in the exact lower-case `/draft` tree (DRAFT_ENTRY), so
-no draft rule can redirect a live path. A draft source repeats no other draft or allowlist source.
-With BASE = "/" the file is never read. With no record, no allowlist entry and no draft rule there
-is nothing to serve, so neither
+This generator has no draft rules since promotion and never reads tools/draft_redirects.txt
+(tools/check_hosted.py refuses that file if it exists). With no record, no allowlist entry and
+no moved rule there is nothing to serve, so neither
 file is written. This generator deletes nothing: a stale committed file is a finding for
 tools/check_hosted.py, never something quietly removed here.
 
@@ -97,15 +92,7 @@ ALLOWLIST = Path("tools") / "redirects_allowlist.txt"
 # rides into site/_redirects. tools/check_draft.py applies the full shape and target rules;
 # this module refuses only that shape, and a source a second entry repeats.
 ENTRY = re.compile(r"[!-~]+ [!-~]+ 302")
-# The draft branch's moved-page redirects, read only when check_draft.BASE is not "/".
-DRAFT_REDIRECTS = Path("tools") / "draft_redirects.txt"
-# A draft rule: source and target each the exact lower-case `/draft/` prefix, then lower-case
-# letter, digit and hyphen segments, an optional trailing slash, and the literal 301. No dot, no
-# percent sign and no other case, so no dot-segment or encoded spelling leaves the draft tree.
-# This is the one form tools/check_draft.py DRAFT_REDIRECT_PATH admits, so no bare `/draft`.
-DRAFT_PATH = r"/draft/(?:[a-z0-9-]+(?:/[a-z0-9-]+)*/?)?"
-DRAFT_ENTRY = re.compile(rf"({DRAFT_PATH}) ({DRAFT_PATH}) 301")
-# The root 301s of moved root pages, read at any BASE (they outlive the draft branch): a source
+# The root 301s of moved root pages: a source
 # of lower-case letter, digit and hyphen segments with an optional trailing slash, a folder
 # target of the same segments, and the literal 301. tools/check_draft.py moved_redirect_lines()
 # applies the source-shadow and target-page rules.
@@ -339,43 +326,8 @@ def read_allowlist(root):
     return rules
 
 
-def draft_branch():
-    """Whether this tree is a draft branch: tools/check_draft.py's BASE, the one shared switch,
-    is not "/". Imported here, not at the top, so check_draft's own imports never run first."""
-    import check_draft  # noqa: E402  (the shared BASE switch)
-    return check_draft.BASE != "/"
-
-
-def read_draft_redirects(root, taken=()):
-    """The rule lines of tools/draft_redirects.txt, in file order, on a draft branch, or [] when
-    BASE is "/" or the file is absent; HostedError for a line that is not DRAFT_ENTRY, a rule
-    that redirects to itself, or a source that a second draft rule or an allowlist rule in taken
-    already carries."""
-    path = root / DRAFT_REDIRECTS
-    if not draft_branch() or not path.is_file():
-        return []
-    sources = {rule.split(" ", 1)[0]: f"{ALLOWLIST}" for rule in taken}
-    rules = []
-    for n, line in enumerate(path.read_text(encoding="utf-8").split("\n"), 1):
-        if not line or line.startswith("#"):
-            continue
-        matched = DRAFT_ENTRY.fullmatch(line)
-        if not matched:
-            raise HostedError(f"{DRAFT_REDIRECTS}:{n} {line!a} is not `SOURCE TARGET 301` with "
-                              f"single spaces and both paths in the lower-case /draft tree")
-        source, target = matched.group(1), matched.group(2)
-        if source == target:
-            raise HostedError(f"{DRAFT_REDIRECTS}:{n} redirects {source} to itself")
-        first = sources.setdefault(source, f"{DRAFT_REDIRECTS}:{n}")
-        if first != f"{DRAFT_REDIRECTS}:{n}":
-            raise HostedError(f"{DRAFT_REDIRECTS}:{n} repeats the source {source} of {first}; "
-                              f"a host applies the first rule whose source matches")
-        rules.append(line)
-    return rules
-
-
 def read_moved_redirects(root, taken=()):
-    """The rule lines of tools/moved_redirects.txt, in file order, at any BASE, or [] when the
+    """The rule lines of tools/moved_redirects.txt, in file order, or [] when the
     file is absent; HostedError for a line that is not MOVED_ENTRY, a field whose first segment
     starts with draft, a rule that redirects to itself, or a source that a second moved rule or
     an allowlist rule in taken already carries."""
@@ -393,8 +345,8 @@ def read_moved_redirects(root, taken=()):
                               f"single spaces, lower-case root paths and a folder target")
         source, target = matched.group(1), matched.group(2)
         if any(field.split("/")[1].startswith("draft") for field in (source, target)):
-            raise HostedError(f"{MOVED_REDIRECTS}:{n} names a draft path; draft rules live in "
-                              f"{DRAFT_REDIRECTS}")
+            raise HostedError(f"{MOVED_REDIRECTS}:{n} names a draft path; the live site "
+                              f"carries no draft path")
         if source.rstrip("/") == target.rstrip("/"):
             raise HostedError(f"{MOVED_REDIRECTS}:{n} redirects {source} to itself")
         first = sources.setdefault(source, f"{MOVED_REDIRECTS}:{n}")
@@ -412,12 +364,11 @@ def latest_lines(version):
 
 
 def redirects_text(root, records):
-    """The whole site/_redirects: HEADER, the allowlist rules, the moved root rules, the draft
-    rules on a draft branch, then, when a record exists, the two latest lines; None when there
-    is nothing to serve."""
+    """The whole site/_redirects: HEADER, the allowlist rules, the moved root rules, then, when a
+    record exists, the two latest lines; None when there is nothing to serve."""
     allowed = read_allowlist(root)
     moved = read_moved_redirects(root, allowed)
-    lines = [HEADER, *allowed, *moved, *read_draft_redirects(root, [*allowed, *moved])]
+    lines = [HEADER, *allowed, *moved]
     if records:
         lines += latest_lines(newest(records))
     if lines == [HEADER]:

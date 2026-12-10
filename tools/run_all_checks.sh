@@ -2740,9 +2740,9 @@ echo "== no site page scrolls sideways at the template's widths =="
 # this section on stand-ins for node and the check.
 # The pages, the one place they are listed: every generated page that answers 200; 404.html is the
 # not-found page and is not listed, and the live site carries no /draft/ page (baseline
-# SPECIFICATION section 4.1 item 0: drafts are built on the `draft` branch), so while BASE is "/" a
-# page under site/draft/ is unlisted and fails here as well as in the site-draft section; the staged
-# list below applies only on the `draft` branch. The unlisted advisory
+# SPECIFICATION section 4.1 item 0: drafts are built on the `draft` branch), so a page under
+# site/draft/ is unlisted and fails here as well as in the site-draft section, whatever
+# tools/check_draft.py's BASE holds. The unlisted advisory
 # page /advisories/n8n-2026-11-07-jposluns.html is a real generated page that answers 200, so it IS
 # listed and checked; it is the one non-folder path in the list, named by its own file rather than
 # an index.html. Its plain-text copy (.txt) is not a page, so this list neither names nor reads it. A
@@ -2751,14 +2751,6 @@ echo "== no site page scrolls sideways at the template's widths =="
 # case, at any depth, outside assets/, whose files scripts/build-site.py does not write) that is not
 # a listed page fails, so a new page cannot go unchecked.
 overflow_pages=(/ /about/ /advisories/n8n-2026-11-07-jposluns.html /checklist/ /details/ /disclosure/ /for-ai/ /install/ /license/ /quality/ /use/)
-# On the `draft` branch tools/check_draft.py sets BASE to "/draft/" (the one switch), and the staged
-# pages under site/draft/ are listed and checked here too, not excluded; /draft/404.html is the
-# staged not-found page and is not listed, as the root 404.html is not, and site/draft/assets/ is
-# pruned like site/assets/. At promotion BASE goes back to "/" and this list switches off.
-overflow_base=$(python3 -I -B -c 'import sys; sys.path.insert(0, "tools"); import check_draft; print(check_draft.BASE)')
-if [ "$overflow_base" != "/" ]; then
-  overflow_pages+=(/draft/ /draft/about/ /draft/install/ /draft/use/ /draft/details/ /draft/for-ai/ /draft/checklist/ /draft/quality/ /draft/disclosure/ /draft/license/ /draft/advisories/n8n-2026-11-07-jposluns.html)
-fi
 overflow_missing=""
 for overflow_path in "${overflow_pages[@]}"; do
   # A folder path (ending with /) names its index.html; the one non-folder page, the unlisted
@@ -2782,11 +2774,7 @@ while IFS= read -r -d '' overflow_page; do
     *" $overflow_path "*) ;;
     *) overflow_unlisted+=" $overflow_page" ;;
   esac
-done < <(if [ "$overflow_base" != "/" ]; then
-            find site \( -path site/assets -o -path site/draft/assets \) -prune -o -type f \( -iname '*.html' -o -iname '*.htm' \) ! -path site/404.html ! -path site/draft/404.html -print0
-          else
-            find site -path site/assets -prune -o -type f \( -iname '*.html' -o -iname '*.htm' \) ! -path site/404.html -print0
-          fi | sort -z)
+done < <(find site -path site/assets -prune -o -type f \( -iname '*.html' -o -iname '*.htm' \) ! -path site/404.html -print0 | sort -z)
 if [ -n "$overflow_unlisted" ]; then
   bad "the overflow check's page list does not name the generated page(s)$overflow_unlisted"
 fi
@@ -2925,18 +2913,15 @@ fi
 # section: site-build
 echo "== the site pages are a fresh build of their sources =="
 run_gate test_build_site.py python3 -I -B tools/test_build_site.py
-# On the `draft` branch tools/check_draft.py sets BASE to "/draft/" (the one switch): then, as
-# scripts/pages-build.sh does, the root check skips exactly the lower-case draft/ subtree
-# (--staged-draft) and the staged tree is checked against a fresh build at BASE. At promotion BASE
-# goes back to "/" and the root check runs as before. A failed or empty read of BASE fails closed
-# (as set -e stops scripts/pages-build.sh): it is reported and neither branch runs.
+# Since promotion main carries no staged draft and the root check has no draft switch, so any
+# BASE in tools/check_draft.py other than "/" is a FAIL line and no gate runs. A failed or empty
+# read of BASE fails closed the same way.
 if ! site_build_base=$(python3 -I -B -c 'import sys; sys.path.insert(0, "tools"); import check_draft; print(check_draft.BASE)') || [ -z "$site_build_base" ]; then
   bad "the read of check_draft.BASE from tools/check_draft.py failed or printed nothing; the site-build gates did not run"
 elif [ "$site_build_base" = "/" ]; then
   run_gate "build-site.py --check" python3 -I -B scripts/build-site.py --check
 else
-  run_gate "build-site.py --check --staged-draft" python3 -I -B scripts/build-site.py --check --staged-draft
-  run_gate "build-site.py --check --base $site_build_base --out site/draft" python3 -I -B scripts/build-site.py --check --base "$site_build_base" --out site/draft
+  bad "tools/check_draft.py sets BASE to $site_build_base, but main carries no staged draft; the site-build gates have no draft switch since promotion"
 fi
 
 # section: install-blocks

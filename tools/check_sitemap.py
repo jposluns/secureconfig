@@ -20,26 +20,22 @@ WHAT IT CHECKS:
     empty segment and no percent sign, that is `/` or ends with `/`, so it names the folder page
     `site/<path>index.html` (page_of). Its first segment is not `draft` in any case at any base:
     the live site carries no /draft/ page (baseline SPECIFICATION section 4.1 items 0 and 2; a
-    draft is built and reviewed on the `draft` branch). That page exists as a regular file, is
-    not under the draft's base path while the site is staged, and carries no robots meta tag whose
+    draft is built and reviewed on the `draft` branch). That page exists as a regular file and
+    carries no robots meta tag whose
     content includes `noindex` or `none` (which means `noindex, nofollow`), each read as one
     comma-separated token in any case. No `loc` is listed twice;
   - every `lastmod` is a calendar date written YYYY-MM-DD;
-  - every indexable live page is listed: each `index.html` under site/, outside the draft tree
-    while the site is staged, with no robots `noindex` or `none`. Any other `.html` there must
+  - every indexable live page is listed: each `index.html` under site/, with no robots
+    `noindex` or `none`. Any other `.html` there must
     carry `noindex` or `none` (site/404.html carries `noindex`), because this gate maps only
     folder pages to URLs;
   - site/robots.txt carries exactly one Sitemap line (the field name in any case), and it is
     `Sitemap: https://secureconfig.ai/sitemap.xml`.
 
-THE BASE PATH: the draft tree (DRAFT, site/draft) and its base path (BASE, /draft/) are imported
-from tools/check_draft.py, so this gate keeps no copy of its own. The site is staged while BASE is
-not `/`. At BASE `/` the two staged-draft rules above switch off: no `loc` is refused for lying
-under BASE, and every page under site/ is a live page; a `/draft/` loc is still refused by its
-first segment, and tools/check_draft.py refuses any site/draft/ tree. That needs no edit here only
-while tools/check_draft.py stays importable with BASE = "/". If that gate is retired or rewritten
-and DRAFT and BASE move, the import below must name their new home, still with BASE = "/"; until
-it does, this gate and tools/check_sitemap_lastmod.py fail at import.
+NO STAGED DRAFT: since promotion this gate has no draft switch and does not read
+tools/check_draft.py's BASE. Every page under site/ is a live page, so a page under site/draft/
+must be listed or noindex like any other, a `/draft/` loc is refused by its first segment, and
+tools/check_draft.py refuses any site/draft/ tree.
 
 WHAT IT DOES NOT CHECK: that a `lastmod` is the date the page last changed. That needs git
 history, and this gate reads none, so it runs the same with or without a repository;
@@ -60,14 +56,9 @@ from html.parser import HTMLParser
 from pathlib import Path
 from xml.parsers import expat
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_draft import BASE, DRAFT  # noqa: E402  (the draft tree and its base path)
-
 SITE = Path("site")
 SITEMAP = SITE / "sitemap.xml"
 ROBOTS = SITE / "robots.txt"
-# The draft rules hold only while the site is staged below the root.
-STAGED = BASE != "/"
 ORIGIN = "https://secureconfig.ai"
 SITEMAP_URL = f"{ORIGIN}/sitemap.xml"
 NS = "http://www.sitemaps.org/schemas/sitemap/0.9"
@@ -181,8 +172,8 @@ def page_of(loc):
     """(page, None) for a loc in the one URL form this gate maps, else (None, the reason).
 
     `https://secureconfig.ai/` maps to site/index.html and `https://secureconfig.ai/<path>/` to
-    site/<path>/index.html, relative to the root, at any depth. While the site is staged, a loc
-    under BASE maps to no page. Whether the page exists is not checked here.
+    site/<path>/index.html, relative to the root, at any depth. A /draft/ loc, in any case, maps
+    to no page. Whether the page exists is not checked here.
     """
     path = loc[len(ORIGIN):] if loc.startswith(ORIGIN + "/") else None
     if path is None or not FOLDER_PATH.fullmatch(path):
@@ -191,18 +182,16 @@ def page_of(loc):
     if path.split("/")[1].casefold() == "draft":
         return None, (f"loc {loc!r} is a /draft/ page; the live site carries no /draft/ page "
                       f"(drafts are built and reviewed on the `draft` branch)")
-    if STAGED and path.startswith(BASE):
-        return None, f"loc {loc!r} is a {BASE} page, which stays out of search"
     return (SITE / path.strip("/") / "index.html" if path != "/" else SITE / "index.html"), None
 
 
 def live_pages(root):
-    """(folder page paths, other HTML paths) relative to root, skipping DRAFT while staged; no
-    links followed."""
+    """(folder page paths, other HTML paths) relative to root, with no folder skipped; no links
+    followed."""
     folders, others = [], []
     for current, dirs, files in os.walk(root / SITE):
         here = Path(current).relative_to(root)
-        dirs[:] = sorted(d for d in dirs if not (STAGED and here / d == DRAFT))
+        dirs[:] = sorted(dirs)
         for f in sorted(files):
             if f.lower().endswith((".html", ".htm")):
                 (folders if f == "index.html" else others).append(here / f)
@@ -301,9 +290,8 @@ def main() -> int:
         for finding in findings:
             print(f"  FAIL  {finding}")
         return 1
-    draft = f" and none under {BASE}" if STAGED else ""
     print(f"  ok    {SITEMAP} lists all {count} indexable live page(s), each existing with a "
-          f"lastmod{draft}, and {ROBOTS} names it in one Sitemap line")
+          f"lastmod, and {ROBOTS} names it in one Sitemap line")
     return 0
 
 

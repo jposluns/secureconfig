@@ -59,11 +59,9 @@ parse, and a string holding 300000 brackets, an escaped quote and an escaped bac
 One unmatched closing bracket followed by 150 opening ones is refused by json.loads at the first
 character, where the depth count stops, and an object holding a 5000-digit integer is a ValueError
 (the interpreter's 4300-digit integer limit), never a HostedError.
-In-process draft cases (check_draft_redirects) switch check_draft.BASE to "/draft/": the
-generator writes the tools/draft_redirects.txt rules after the allowlist and before the latest
-links and the gate passes them; with BASE = "/" the file is never read and a left-behind file is
-a finding; a live target, a /Draft/ source, a dot segment, a 302, a self redirect, a repeated
-draft source and a source an allowlist entry carries are each a HostedError.
+In-process draft cases (check_draft_redirects) set check_draft.BASE to "/" and to "/draft/": at
+either BASE the generator never reads tools/draft_redirects.txt and the gate reports the
+left-behind file, since the draft switch was removed after promotion.
 
 Nothing here reads git history or the network. Exit 0 ok, 1 on a finding.
 """
@@ -715,66 +713,31 @@ DRAFT_RULES = ("/draft/for-humans/ /draft/use/ 301\n/draft/for-humans /draft/use
 
 
 def check_draft_redirects(failures):
-    """tools/draft_redirects.txt in process, with check_draft.BASE switched for each case and
-    restored after: on a draft branch the generator writes its rules after the allowlist and
-    before the latest links and the gate passes the generated file; with BASE = "/" the file is
-    never read and a left-behind file is a finding; a live, mixed-case, dot-segment, 302,
-    self or repeated draft rule is a HostedError."""
+    """tools/draft_redirects.txt in process, with check_draft.BASE at "/" and, to show no switch
+    remains, at "/draft/", restored after: the generator never reads the file, so site/_redirects
+    is the header and the latest links only, and the gate reports the left-behind file."""
     count = 0
     saved = check_draft.BASE
-    cases = (
-        ("a /draft/ rule whose target is live", "/draft/guides/ /guides/ 301\n"),
-        ("a /Draft/ source", "/Draft/guides/ /draft/details/ 301\n"),
-        ("a dot-segment target", "/draft/guides/ /draft/../install/ 301\n"),
-        ("a draft rule with status 302", "/draft/guides/ /draft/details/ 302\n"),
-        ("a draft rule to itself", "/draft/use/ /draft/use/ 301\n"),
-        ("a repeated draft source", DRAFT_RULES + "/draft/guides /draft/use/ 301\n"),
-        ("a draft source an allowlist entry carries", "/draft/old /draft/use/ 301\n"),
-        # The generator reads the draft path form the gate admits: /draft/ then segments.
-        ("a bare /draft source", "/draft /draft/use/ 301\n"),
-        ("a bare /draft target", "/draft/guides/ /draft 301\n"),
-    )
     try:
-        d = Path(tempfile.mkdtemp())
-        try:
-            check_draft.BASE = "/draft/"
-            fixture(d, generate=False)
-            write(d, "tools/draft_redirects.txt", "# comment\n" + DRAFT_RULES)
-            with contextlib.redirect_stdout(io.StringIO()):
-                gen_hosted.main(["--root", str(d)])
-            lines = (d / "site/_redirects").read_text(encoding="utf-8").split("\n")
-            count += 1
-            want = [gen_hosted.HEADER, *DRAFT_RULES.split("\n")[:-1],
-                    *gen_hosted.latest_lines("1.0.7"), ""]
-            if lines != want:
-                failures.append(f"the draft branch's site/_redirects is not the header, the draft "
-                                f"rules and the latest links: {lines!r}")
-            findings, _ = check_hosted.check(d)
-            count += 1
-            if findings:
-                failures.append(f"check_hosted refused a generated draft branch: {findings!r}")
-            check_draft.BASE = "/"
-            findings, _ = check_hosted.check(d)
-            count += 1
-            if not any("draft_redirects.txt exists" in f for f in findings):
-                failures.append(f"with BASE = \"/\" a left-behind draft_redirects.txt passed: "
-                                f"{findings!r}")
-            count += 1
-            if gen_hosted.read_draft_redirects(d):
-                failures.append("with BASE = \"/\" the generator read draft_redirects.txt")
-        finally:
-            shutil.rmtree(d, ignore_errors=True)
-        check_draft.BASE = "/draft/"
-        for desc, text in cases:
+        for base in ("/", "/draft/"):
             d = Path(tempfile.mkdtemp())
             try:
-                write(d, "tools/draft_redirects.txt", text)
+                check_draft.BASE = base
+                fixture(d, generate=False)
+                write(d, "tools/draft_redirects.txt", "# comment\n" + DRAFT_RULES)
+                with contextlib.redirect_stdout(io.StringIO()):
+                    gen_hosted.main(["--root", str(d)])
+                lines = (d / "site/_redirects").read_text(encoding="utf-8").split("\n")
                 count += 1
-                try:
-                    gen_hosted.read_draft_redirects(d, ["/draft/old /llms.txt 302"])
-                    failures.append(f"read_draft_redirects accepted {desc}")
-                except gen_hosted.HostedError:
-                    pass
+                want = [gen_hosted.HEADER, *gen_hosted.latest_lines("1.0.7"), ""]
+                if lines != want:
+                    failures.append(f"at BASE {base} the generator wrote draft rules or other "
+                                    f"lines into site/_redirects: {lines!r}")
+                findings, _ = check_hosted.check(d)
+                count += 1
+                if not any("draft_redirects.txt exists" in f for f in findings):
+                    failures.append(f"at BASE {base} a left-behind draft_redirects.txt passed: "
+                                    f"{findings!r}")
             finally:
                 shutil.rmtree(d, ignore_errors=True)
     finally:
@@ -787,11 +750,10 @@ MOVED_RULES = ("/for-humans/ /use/ 301\n/for-humans /use/ 301\n"
 
 
 def check_moved_redirects(failures):
-    """tools/moved_redirects.txt in process, at BASE "/draft/" and "/": the generator writes its
-    rules after the allowlist and before any draft rule and the latest links at either BASE; a
-    non-canonical, 302, draft-naming, self or repeated moved rule is a HostedError."""
+    """tools/moved_redirects.txt in process: the generator writes its rules after the allowlist
+    and before the latest links; a non-canonical, 302, draft-naming, self or repeated moved rule
+    is a HostedError."""
     count = 0
-    saved = check_draft.BASE
     cases = (
         ("a 302 moved rule", "/guides/ /details/ 302\n"),
         ("a mixed-case moved source", "/Guides/ /details/ 301\n"),
@@ -803,40 +765,33 @@ def check_moved_redirects(failures):
         ("a repeated moved source", MOVED_RULES + "/guides /use/ 301\n"),
         ("a moved source an allowlist entry carries", "/old /use/ 301\n"),
     )
+    d = Path(tempfile.mkdtemp())
     try:
-        for base, draft in (("/draft/", DRAFT_RULES), ("/", "")):
-            d = Path(tempfile.mkdtemp())
-            try:
-                check_draft.BASE = base
-                fixture(d, generate=False)
-                write(d, "tools/moved_redirects.txt", "# comment\n" + MOVED_RULES)
-                if draft:
-                    write(d, "tools/draft_redirects.txt", draft)
-                with contextlib.redirect_stdout(io.StringIO()):
-                    gen_hosted.main(["--root", str(d)])
-                lines = (d / "site/_redirects").read_text(encoding="utf-8").split("\n")
-                count += 1
-                want = [gen_hosted.HEADER, *MOVED_RULES.split("\n")[:-1],
-                        *draft.split("\n")[:-1], *gen_hosted.latest_lines("1.0.7"), ""]
-                if lines != want:
-                    failures.append(f"at BASE {base} site/_redirects is not the header, the moved "
-                                    f"rules, the draft rules and the latest links: {lines!r}")
-            finally:
-                shutil.rmtree(d, ignore_errors=True)
-        for desc, text in cases:
-            d = Path(tempfile.mkdtemp())
-            try:
-                write(d, "tools/moved_redirects.txt", text)
-                count += 1
-                try:
-                    gen_hosted.read_moved_redirects(d, ["/old /llms.txt 302"])
-                    failures.append(f"read_moved_redirects accepted {desc}")
-                except gen_hosted.HostedError:
-                    pass
-            finally:
-                shutil.rmtree(d, ignore_errors=True)
+        fixture(d, generate=False)
+        write(d, "tools/moved_redirects.txt", "# comment\n" + MOVED_RULES)
+        with contextlib.redirect_stdout(io.StringIO()):
+            gen_hosted.main(["--root", str(d)])
+        lines = (d / "site/_redirects").read_text(encoding="utf-8").split("\n")
+        count += 1
+        want = [gen_hosted.HEADER, *MOVED_RULES.split("\n")[:-1],
+                *gen_hosted.latest_lines("1.0.7"), ""]
+        if lines != want:
+            failures.append(f"site/_redirects is not the header, the moved rules and the latest "
+                            f"links: {lines!r}")
     finally:
-        check_draft.BASE = saved
+        shutil.rmtree(d, ignore_errors=True)
+    for desc, text in cases:
+        d = Path(tempfile.mkdtemp())
+        try:
+            write(d, "tools/moved_redirects.txt", text)
+            count += 1
+            try:
+                gen_hosted.read_moved_redirects(d, ["/old /llms.txt 302"])
+                failures.append(f"read_moved_redirects accepted {desc}")
+            except gen_hosted.HostedError:
+                pass
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
     return count
 
 

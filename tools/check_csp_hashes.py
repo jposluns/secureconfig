@@ -124,26 +124,16 @@ the indented lines under it; `#` is a comment; `! Name` DETACHES a header. This 
     out of search besides the page's own robots meta; every OTHER X-Robots-Tag is refused, by rule, value, or a detach, so a header-level
     noindex cannot silently deindex anything else. The 404 page carries its own robots meta, and the
     live site carries no /draft/ page for a `/draft/*` noindex rule to cover (baseline SPECIFICATION
-    section 4.1 items 0 and 2: that rule belongs on the `draft` branch, see THE STAGED DRAFT);
+    section 4.1 items 0 and 2), so a `/draft/*` rule is refused like any other;
   - section 9's other headers (PINNED_HEADERS): X-Frame-Options, Permissions-Policy and
     Cross-Origin-Opener-Policy are each set exactly once across the whole file, under the bare
     `/*` rule, to exactly section 9's value, and no rule detaches one;
   - no rule sets or detaches a header Cloudflare sends itself (CLOUDFLARE_HEADERS):
     X-Content-Type-Options, Referrer-Policy or Strict-Transport-Security.
 
-THE STAGED DRAFT (the `draft` branch only). The switch is tools/check_draft.py's BASE, read when
-the gate runs (check_draft imports this module, so the import is deferred). At BASE `/` nothing
-below applies and every rule above holds unchanged. While BASE is not `/`, it must be exactly
-`/draft/` (DRAFT_BASE), and 2 narrow exceptions apply:
-
-  - _headers carries exactly ONE more X-Robots-Tag, `X-Robots-Tag: noindex` under the exact,
-    lower-case `/draft/*` rule (DRAFT_RULE), and nothing else under that rule detaches a policy;
-  - a page under the exact, lower-case site/draft/ tree is held to the same page model with its
-    scripts under the draft prefix: the head line is HEAD_SCRIPT with `/draft/assets/baseline/`
-    and the deferred scripts are BASELINE_SCRIPT with that prefix. The live forms are refused on a
-    draft page and the draft forms on a live page, so neither tree loads the other's baseline.
-
-A draft page's robots noindex meta needs no exception: `meta` is in PAGE_ELEMENTS already.
+NO STAGED DRAFT. Since promotion this gate has no draft exception and does not read
+tools/check_draft.py's BASE: a page under site/draft/ is held to the live page model, so its
+`/draft/assets/baseline/` scripts are refused, and a `/draft/*` X-Robots-Tag rule is refused.
 
 WHAT IT HASHES: nothing, since promotion. Pages are still read as a browser's tokenizer sees them
 (bytes decoded as UTF-8 with CRLF and lone CR normalized to LF), so the text every rule reads is
@@ -254,12 +244,6 @@ CSP = "content-security-policy"
 X_ROBOTS_TAG = "x-robots-tag"
 ADVISORIES_RULE = "/advisories/*"
 ADVISORIES_NOINDEX = "noindex"
-# The staged draft (see THE STAGED DRAFT in the docstring): the only base path this gate models
-# besides `/`, the one extra X-Robots-Tag rule, and the exact tree whose pages use the draft prefix.
-DRAFT_BASE = "/draft/"
-DRAFT_RULE = "/draft/*"
-DRAFT_PARTS = ("site", "draft")
-LIVE_PREFIX = "/assets/baseline/"
 # Row 3.18: suffixes refused under site/ in any case, with the reason a reader sees. See THE REST OF
 # `site/` in the docstring.
 XHTML_WHY = ("is XHTML, which a browser parses as XML and whose scripts it runs under the site's /* "
@@ -729,8 +713,7 @@ def as_url(text):
 
 def scheme_script(path, html, head_script=HEAD_SCRIPT):
     """(html with the accepted head line emptied, findings): rule 1 of the page's scripts, read on
-    the page as written. See the docstring. `head_script` is HEAD_SCRIPT, or its draft form for a
-    page under the staged draft tree (draft_forms).
+    the page as written. See the docstring. `head_script` is HEAD_SCRIPT.
 
     The line is emptied only when there is no finding; otherwise it stays, and the 0-<script>
     shape refuses it again.
@@ -787,44 +770,18 @@ def scheme_script(path, html, head_script=HEAD_SCRIPT):
     return "\n".join(lines), []
 
 
-def is_draft_page(path):
-    """True when `path` (relative to the root) lies under the exact, lower-case site/draft/ tree."""
-    return len(path.parts) > len(DRAFT_PARTS) and path.parts[:len(DRAFT_PARTS)] == DRAFT_PARTS
-
-
-def draft_forms():
-    """(head line, deferred-script pattern) for a page under the staged draft tree: HEAD_SCRIPT and
-    BASELINE_SCRIPT with DRAFT_BASE in front of their baseline path. See THE STAGED DRAFT."""
-    prefix = DRAFT_BASE + LIVE_PREFIX[1:]
-    return (HEAD_SCRIPT.replace(LIVE_PREFIX, prefix, 1),
-            re.compile(BASELINE_SCRIPT.pattern.replace(LIVE_PREFIX, prefix, 1)))
-
-
-def staged_base():
-    """tools/check_draft.py's BASE, the staged-draft switch, read when the gate runs.
-
-    The import is deferred because check_draft imports this module for name_suffix, so a module
-    level import would be circular.
-    """
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from check_draft import BASE  # noqa: E402  (the staged-draft switch)
-    return BASE
-
-
-def page_findings(path, html, draft=False):
+def page_findings(path, html):
     """Reasons a page is outside the template page model. See the docstring.
 
     Rule 1 of the page's scripts (scheme_script) and SVG CONTENT (svg_contents) read the page as
     written. Then the accepted scheme.js line and each deferred baseline script written exactly as
     BASELINE_SCRIPT are taken out of the text (their lines are kept), and what remains must carry
     no `<style>` and no `<script>` at all, under every rule simple_enough() applies and the
-    template element allowlist. With `draft`, a page under the staged draft tree, both script forms
-    carry the draft prefix instead (draft_forms).
+    template element allowlist.
     """
-    head_script, baseline_script = draft_forms() if draft else (HEAD_SCRIPT, BASELINE_SCRIPT)
-    rest, out = scheme_script(path, html, head_script)
+    rest, out = scheme_script(path, html, HEAD_SCRIPT)
     out += svg_contents(path, html)
-    rest = baseline_script.sub("", rest)
+    rest = BASELINE_SCRIPT.sub("", rest)
     page = parse_page(rest)
     out += simple_enough(path, page, rest, {"style": 0, "script": 0}, PAGE_ELEMENTS)
     for tag, name, line in sorted(set(page.svg_attrs)):
@@ -878,16 +835,14 @@ def header_values(blocks, key):
     return out
 
 
-def header_findings(headers_text, staged=False):
+def header_findings(headers_text):
     """Reasons site/_headers is outside the model: one CSP, under the bare /*, exactly the shared
     policy; no detach; exactly one X-Robots-Tag, `noindex` under /advisories/*, and no other
     X-Robots-Tag anywhere; each PINNED_HEADERS header once, under the bare /*, exactly section 9's
-    value, never detached; no CLOUDFLARE_HEADERS header anywhere. With `staged` (the staged draft),
-    exactly one more `X-Robots-Tag: noindex`, under DRAFT_RULE, is required."""
+    value, never detached; no CLOUDFLARE_HEADERS header anywhere."""
     blocks = all_rule_blocks(headers_text)
     out = []
     advisories_noindex = []  # the allowed `X-Robots-Tag: noindex` lines under /advisories/*
-    draft_noindex = []  # while staged, the allowed `X-Robots-Tag: noindex` lines under /draft/*
     for rule, lines in blocks:
         for line in lines:
             written = line.lstrip("!").split(":", 1)[0].strip()
@@ -903,11 +858,6 @@ def header_findings(headers_text, staged=False):
                 value = "" if ":" not in line else line.split(":", 1)[1].strip()
                 if not line.startswith("!") and rule == ADVISORIES_RULE and value == ADVISORIES_NOINDEX:
                     advisories_noindex.append(rule)
-                elif (staged and not line.startswith("!") and rule == DRAFT_RULE
-                      and value == ADVISORIES_NOINDEX):
-                    # The staged draft's exception: its pages stay out of search at the header
-                    # level too. Only while tools/check_draft.py's BASE is not `/`.
-                    draft_noindex.append(rule)
                 else:
                     out.append(f"{HEADERS} rule {rule} sets or detaches X-Robots-Tag other than the "
                                f"one `X-Robots-Tag: {ADVISORIES_NOINDEX}` under {ADVISORIES_RULE} "
@@ -931,10 +881,6 @@ def header_findings(headers_text, staged=False):
         out.append(f"{HEADERS} must carry exactly one `X-Robots-Tag: {ADVISORIES_NOINDEX}` under "
                    f"{ADVISORIES_RULE}, which keeps the unlisted advisory pages out of search; it "
                    f"carries {len(advisories_noindex)}")
-    if staged and len(draft_noindex) != 1:
-        out.append(f"{HEADERS} must carry exactly one `X-Robots-Tag: {ADVISORIES_NOINDEX}` under "
-                   f"{DRAFT_RULE} while the site is staged at {DRAFT_BASE}, which keeps the draft "
-                   f"pages out of search; it carries {len(draft_noindex)}")
     for key, (shown, value) in PINNED_HEADERS.items():
         sets = header_values(blocks, key)
         if len(sets) != 1:
@@ -1122,18 +1068,6 @@ def inspect_site(root):
 def main() -> int:
     root = Path(__file__).resolve().parents[1]
 
-    try:
-        base = staged_base()
-    except Exception as exc:
-        print(f"  FAIL  could not read BASE from tools/check_draft.py, the staged-draft switch: "
-              f"{exc}")
-        return 1
-    staged = base != "/"
-    if staged and base != DRAFT_BASE:
-        print(f"  FAIL  tools/check_draft.py sets BASE to {base!r}, and this gate models only `/` "
-              f"and the staged {DRAFT_BASE}")
-        return 1
-
     documents, inspected = inspect_site(root)
     if documents:
         for why in documents:
@@ -1147,8 +1081,7 @@ def main() -> int:
     reasons = []
     for path in pages:
         try:
-            reasons += page_findings(path, normalized((root / path).read_bytes()),
-                                     staged and is_draft_page(path))
+            reasons += page_findings(path, normalized((root / path).read_bytes()))
         except Exception as exc:
             reasons.append(f"could not read {path}: {exc}")
     if reasons:
@@ -1161,14 +1094,11 @@ def main() -> int:
     except Exception as exc:
         print(f"  FAIL  could not read {HEADERS}: {exc}")
         return 1
-    findings = header_findings(headers_text, staged)
+    findings = header_findings(headers_text)
     if findings:
         for why in findings:
             print(f"  FAIL  {why}")
         return 1
-    draft = (f", and while staged at {DRAFT_BASE} exactly one more under {DRAFT_RULE}, with the "
-             f"pages under {'/'.join(DRAFT_PARTS)}/ loading the baseline from "
-             f"{DRAFT_BASE}assets/baseline/" if staged else "")
 
     print(f"  ok    {len(pages)} page(s) under {SITE} carry no inline block, style= attribute or "
           f"on* handler, load scripts only as the generator's same-origin baseline forms (deferred, "
@@ -1176,7 +1106,7 @@ def main() -> int:
           f"SVG document(s) carry no <script>, on* handler, javascript: URL or inline style")
     print(f"  ok    {HEADERS} serves exactly the shared template policy (SPECIFICATION section 9) "
           f"under the 1 /* rule, with no other Content-Security-Policy and no detach, exactly one "
-          f"X-Robots-Tag: noindex under /advisories/*{draft} and no other X-Robots-Tag, and section 9's "
+          f"X-Robots-Tag: noindex under /advisories/* and no other X-Robots-Tag, and section 9's "
           f"X-Frame-Options, Permissions-Policy and Cross-Origin-Opener-Policy once each under /*, "
           f"with none of the headers Cloudflare sends itself")
     return 0

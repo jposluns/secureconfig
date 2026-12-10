@@ -226,56 +226,38 @@ def template_cases(builder, pages):
     return failures
 
 
-def staged_draft_cases():
-    """The root --check's --staged-draft flag: refused on main (tools/check_draft.py BASE "/"),
-    with another base and without --check; with BASE switched, it skips exactly the real
-    lower-case draft/ directory, never Draft/ or DRAFT/ or a file named draft."""
+def staged_tree_cases():
+    """The root --check has no draft exception since promotion: the --staged-draft flag is gone
+    (an unknown option), and a staged tree built under draft/ is refused, as are Draft/, DRAFT/
+    and a file named draft."""
     failures = []
-    for args, why in ((("--check", "--staged-draft"), "while tools/check_draft.py BASE"),
-                      (("--check", "--base", "/draft/", "--staged-draft"), "root --check only"),
-                      (("--staged-draft",), "root --check only")):
-        if build_site.staged_base() != "/" and why.startswith("while"):
-            continue  # on the draft branch the switch is on, so this refusal does not apply
-        rc, text = run(*args)
-        if rc != 2 or why not in text:
-            failures.append(f"{args!r} was not refused ({why}): {text!r}")
-    saved = build_site.staged_base
-
-    def check(out):
-        buf = io.StringIO()
-        with contextlib.redirect_stdout(buf):
-            rc = build_site.main(["--check", "--out", str(out), "--staged-draft"])
-        return rc, buf.getvalue()
-
+    rc, text = run("--check", "--staged-draft")
+    if rc != 2 or "--staged-draft" not in text:
+        failures.append(f"--staged-draft was not refused as an unknown option: {text!r}")
     d = Path(tempfile.mkdtemp())
-    build_site.staged_base = lambda: "/draft/"
     try:
         out = d / "root"
         rc, text = run("--out", str(out))
         rc2, text2 = run("--base", "/draft/", "--out", str(out / "draft"))
         if rc or rc2:
-            failures.append(f"the root and staged builds for --staged-draft failed: {text!r} {text2!r}")
-        rc, text = check(out)
-        if rc != 0 or "match a fresh build" not in text:
-            failures.append(f"--staged-draft did not skip the staged tree under draft/: {text!r}")
+            failures.append(f"the root and staged builds failed: {text!r} {text2!r}")
         rc, text = run("--check", "--out", str(out))
         if rc != 1 or "draft/index.html" not in text:
-            failures.append(f"the root --check without the flag admitted draft/: {text!r}")
+            failures.append(f"the root --check admitted the staged tree under draft/: {text!r}")
+        shutil.rmtree(out / "draft")
         for stray in ("Draft/x.txt", "DRAFT/index.html"):
             path = out / stray
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("x", encoding="utf-8")
-            rc, text = check(out)
+            rc, text = run("--check", "--out", str(out))
             if rc != 1 or stray not in text:
-                failures.append(f"--staged-draft skipped {stray}: {text!r}")
+                failures.append(f"the root --check admitted {stray}: {text!r}")
             shutil.rmtree(path.parent)
-        shutil.rmtree(out / "draft")
         (out / "draft").write_text("x", encoding="utf-8")
-        rc, text = check(out)
+        rc, text = run("--check", "--out", str(out))
         if rc != 1 or "/draft'" not in text:
-            failures.append(f"--staged-draft skipped a file named draft: {text!r}")
+            failures.append(f"the root --check admitted a file named draft: {text!r}")
     finally:
-        build_site.staged_base = saved
         shutil.rmtree(d, ignore_errors=True)
     return failures
 
@@ -1747,7 +1729,7 @@ def main():
     more, out_count = out_cases()
     failures += more
     failures += template_cases(builder, pages)
-    failures += staged_draft_cases()
+    failures += staged_tree_cases()
 
     if failures:
         for f in failures:
