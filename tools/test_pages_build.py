@@ -33,7 +33,8 @@ It also requires the build to reach each module in REQUIRED_MODULES, tools/_reas
 holds reason_present() for both parsers of tools/redirects_allowlist.txt, so a third-party import
 added to that module fails here. The site is promoted to the root, so it requires the build to
 carry none of the draft-only steps (DRAFT_ONLY): no staged-draft flag, no staged build under
-site/draft, no draft baseline gate and no draft palette gate.
+site/draft, no draft baseline gate and no draft palette gate. It also refuses the staged base
+`--base /draft/` in any spelling (DRAFT_BASE), since that base alone builds under site/draft.
 
 Before the files, it runs its own cases (SELF_CASES): each of those 4 forms is refused, the
 backslash both in a string and as a line continuation (the continuation also after a line
@@ -84,6 +85,10 @@ REQUIRED_MODULES = (ROOT / "tools" / "_reason.py",)
 # staged-draft switch, the draft baseline gate and the draft palette gate.
 DRAFT_ONLY = ("--staged-draft", "--out site/draft", "check_draft.BASE", "check_draft_baseline.py",
               ".baseline-draft")
+# The staged base itself, in any spelling argparse takes (`--base /draft/`, `--base=/draft/`,
+# quoted or not): without --out, scripts/build-site.py writes that base under site/draft, so a
+# staged build or a staged --check is a draft-only step even when it names no output folder.
+DRAFT_BASE = re.compile(r"""--base(?:\s+|=)["']?/draft/""")
 
 
 def local(name, root=ROOT):
@@ -351,6 +356,14 @@ def main():
         if step in script:
             failures.append(f"{BUILD.relative_to(ROOT)} still names {step!r}, a draft-only step "
                             f"that the promotion removed")
+    for found in DRAFT_BASE.findall(script):
+        failures.append(f"{BUILD.relative_to(ROOT)} still names {found!r}, the staged base of a "
+                        f"draft-only build that the promotion removed")
+    for text in ("--base /draft/", "--base=/draft/", "--base '/draft/'", '--base  "/draft/"'):
+        if not DRAFT_BASE.search(f"python3 -I -B scripts/build-site.py --check {text}\n"):
+            failures.append(f"self-test: DRAFT_BASE missed {text!r}")
+    if DRAFT_BASE.search("python3 -I -B scripts/build-site.py --check --base /\n"):
+        failures.append("self-test: DRAFT_BASE matched the root base")
     if len(pending) < 6:
         failures.append(f"{BUILD.relative_to(ROOT)} runs {len(pending)} Python files; this test "
                         f"expects at least the 6 gates it documents")
