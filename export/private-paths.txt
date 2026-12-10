@@ -35,3 +35,8 @@ deny	export/private-paths.txt
 # under one of those directories would fail as kept private by two deny lines.
 deny	site/draft/**	optional
 deny	**/*-latest.zip	optional
+
+# The `draft` branch's pin and palette gate for the staged baseline (scripts/copy-draft-baseline.py
+# writes both, outside .baseline/, whose gate refuses an unpinned file); not in the checkout on
+# main, and removed at promotion.
+deny	.baseline-draft/**	optional

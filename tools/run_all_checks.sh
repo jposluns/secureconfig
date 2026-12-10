@@ -1371,8 +1371,8 @@ for f in *.md; do
   [ "$f" = README.md ] || [ "$readme_ok" = 0 ] || grep -qE "^\| \[$f\]\($f\) \|" <<< "$readme_stripped" || { bad "$f is not indexed in README.md"; wired=0; }
   # The generated Guides page (scripts/build-site.py) links each guide as a GitHub blob URL; since
   # promotion it is the site's guide index, replacing the old site/index.html menu check.
-  grep -qE "<a href=\"https://github.com/jposluns/secureconfig/blob/main/$f\"" site/guides/index.html \
-    || { bad "$f is not linked from site/guides/index.html"; wired=0; }
+  grep -qE "<a href=\"https://github.com/jposluns/secureconfig/blob/main/$f\"" site/details/index.html \
+    || { bad "$f is not linked from site/details/index.html"; wired=0; }
 done
 [ "$wired" = 1 ] && ok "every guide is listed in the build script, linked from llms.txt, indexed in README.md, and on the generated Guides page"
 
@@ -1485,7 +1485,7 @@ for name, start, end in readme_sections:
 # and each category's guides are the GitHub blob links up to the next heading. Since promotion it
 # is the site's guide index, so it replaced the old site/index.html menu here.
 import html as html_lib
-guides_page = open("site/guides/index.html", encoding="utf-8").read()
+guides_page = open("site/details/index.html", encoding="utf-8").read()
 guides_parts = re.split(r'<h2 id="cat-\d+">([^<]*)</h2>', guides_page)
 guides_cats = [html_lib.unescape(c) for c in guides_parts[1::2]]
 guides_members = {}
@@ -1498,12 +1498,12 @@ problems = []
 if readme_cats != llms_cats:
     problems.append(("site/llms.txt", llms_cats))
 if readme_cats != guides_cats:
-    problems.append(("site/guides/index.html", guides_cats))
+    problems.append(("site/details/index.html", guides_cats))
 
 if not problems:
     for name in readme_cats:
         for label, members in (("site/llms.txt", llms_members),
-                               ("site/guides/index.html", guides_members)):
+                               ("site/details/index.html", guides_members)):
             if readme_members.get(name) != members.get(name):
                 print(f"category {name!r} lists different guides in README.md and {label}")
                 print("  README:    " + repr(readme_members.get(name)))
@@ -2740,8 +2740,9 @@ echo "== no site page scrolls sideways at the template's widths =="
 # this section on stand-ins for node and the check.
 # The pages, the one place they are listed: every generated page that answers 200; 404.html is the
 # not-found page and is not listed, and the live site carries no /draft/ page (baseline
-# SPECIFICATION section 4.1 item 0: drafts are built on the `draft` branch), so a page under
-# site/draft/ is unlisted and fails here as well as in the site-draft section. The unlisted advisory
+# SPECIFICATION section 4.1 item 0: drafts are built on the `draft` branch), so while BASE is "/" a
+# page under site/draft/ is unlisted and fails here as well as in the site-draft section; the staged
+# list below applies only on the `draft` branch. The unlisted advisory
 # page /advisories/n8n-2026-11-07-jposluns.html is a real generated page that answers 200, so it IS
 # listed and checked; it is the one non-folder path in the list, named by its own file rather than
 # an index.html. Its plain-text copy (.txt) is not a page, so this list neither names nor reads it. A
@@ -2749,7 +2750,15 @@ echo "== no site page scrolls sideways at the template's widths =="
 # would answer its path with a directory listing. Every other .html or .htm file under site/ (in any
 # case, at any depth, outside assets/, whose files scripts/build-site.py does not write) that is not
 # a listed page fails, so a new page cannot go unchecked.
-overflow_pages=(/ /advisories/n8n-2026-11-07-jposluns.html /checklist/ /disclosure/ /for-ai/ /for-humans/ /guides/ /install/ /license/ /quality/)
+overflow_pages=(/ /about/ /advisories/n8n-2026-11-07-jposluns.html /checklist/ /details/ /disclosure/ /for-ai/ /install/ /license/ /quality/ /use/)
+# On the `draft` branch tools/check_draft.py sets BASE to "/draft/" (the one switch), and the staged
+# pages under site/draft/ are listed and checked here too, not excluded; /draft/404.html is the
+# staged not-found page and is not listed, as the root 404.html is not, and site/draft/assets/ is
+# pruned like site/assets/. At promotion BASE goes back to "/" and this list switches off.
+overflow_base=$(python3 -I -B -c 'import sys; sys.path.insert(0, "tools"); import check_draft; print(check_draft.BASE)')
+if [ "$overflow_base" != "/" ]; then
+  overflow_pages+=(/draft/ /draft/about/ /draft/install/ /draft/use/ /draft/details/ /draft/for-ai/ /draft/checklist/ /draft/quality/ /draft/disclosure/ /draft/license/ /draft/advisories/n8n-2026-11-07-jposluns.html)
+fi
 overflow_missing=""
 for overflow_path in "${overflow_pages[@]}"; do
   # A folder path (ending with /) names its index.html; the one non-folder page, the unlisted
@@ -2773,7 +2782,11 @@ while IFS= read -r -d '' overflow_page; do
     *" $overflow_path "*) ;;
     *) overflow_unlisted+=" $overflow_page" ;;
   esac
-done < <(find site -path site/assets -prune -o -type f \( -iname '*.html' -o -iname '*.htm' \) ! -path site/404.html -print0 | sort -z)
+done < <(if [ "$overflow_base" != "/" ]; then
+            find site \( -path site/assets -o -path site/draft/assets \) -prune -o -type f \( -iname '*.html' -o -iname '*.htm' \) ! -path site/404.html ! -path site/draft/404.html -print0
+          else
+            find site -path site/assets -prune -o -type f \( -iname '*.html' -o -iname '*.htm' \) ! -path site/404.html -print0
+          fi | sort -z)
 if [ -n "$overflow_unlisted" ]; then
   bad "the overflow check's page list does not name the generated page(s)$overflow_unlisted"
 fi
@@ -2912,7 +2925,19 @@ fi
 # section: site-build
 echo "== the site pages are a fresh build of their sources =="
 run_gate test_build_site.py python3 -I -B tools/test_build_site.py
-run_gate "build-site.py --check" python3 -I -B scripts/build-site.py --check
+# On the `draft` branch tools/check_draft.py sets BASE to "/draft/" (the one switch): then, as
+# scripts/pages-build.sh does, the root check skips exactly the lower-case draft/ subtree
+# (--staged-draft) and the staged tree is checked against a fresh build at BASE. At promotion BASE
+# goes back to "/" and the root check runs as before. A failed or empty read of BASE fails closed
+# (as set -e stops scripts/pages-build.sh): it is reported and neither branch runs.
+if ! site_build_base=$(python3 -I -B -c 'import sys; sys.path.insert(0, "tools"); import check_draft; print(check_draft.BASE)') || [ -z "$site_build_base" ]; then
+  bad "the read of check_draft.BASE from tools/check_draft.py failed or printed nothing; the site-build gates did not run"
+elif [ "$site_build_base" = "/" ]; then
+  run_gate "build-site.py --check" python3 -I -B scripts/build-site.py --check
+else
+  run_gate "build-site.py --check --staged-draft" python3 -I -B scripts/build-site.py --check --staged-draft
+  run_gate "build-site.py --check --base $site_build_base --out site/draft" python3 -I -B scripts/build-site.py --check --base "$site_build_base" --out site/draft
+fi
 
 # section: install-blocks
 echo "== the site build reads README.md's install section as the pinned parser does =="

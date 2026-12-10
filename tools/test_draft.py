@@ -107,6 +107,9 @@ build: the staged --check passes, so the staging form keeps working, and on this
 `main`, the root --check and this gate each refuse the draft tree (baseline SPECIFICATION
 section 4.1 items 0 and 3).
 
+The moved root pages' 301s that tools/moved_redirects.txt lists are accepted, and an unlisted,
+302, shadowing, non-canonical or draft-naming one is refused.
+
 The ASCII_CASES run the gate with its stdout encoded as strict ASCII, as on a host whose locale
 is ASCII: a site/_redirects line naming /draft/ and a latest link whose target is not a staged
 zip, each carrying a printable non-ASCII character, must each exit 1 with the line printed
@@ -154,14 +157,25 @@ def fixture():
     return _FIXTURE[0]
 
 
+MOVED = "tools/moved_redirects.txt"
+# The root 301s of the moved root pages, each source in its slash and bare forms.
+MOVED_RULES = ("/for-humans/ /use/ 301\n/for-humans /use/ 301\n"
+               "/guides/ /details/ 301\n/guides /details/ 301\n")
+
+
 def run(mutate=None, ascii_stdout=False):
+    """check_draft.py run on a copy of the fixture (with tools/moved_redirects.txt beside it, as
+    the fixture's site/_redirects carries its rules)."""
     d = Path(tempfile.mkdtemp())
     try:
         shutil.copytree(fixture() / "site", d / "site")
+        if (ROOT / MOVED).is_file():
+            write(MOVED, (ROOT / MOVED).read_text(encoding="utf-8"))(d)
+        gate = TOOLS / "check_draft.py"
         if mutate is not None:
             mutate(d)
         start = ["-c", ASCII_STDOUT] if ascii_stdout else []
-        r = subprocess.run([sys.executable, "-I", "-B", *start, str(TOOLS / "check_draft.py"),
+        r = subprocess.run([sys.executable, "-I", "-B", *start, str(gate),
                             "--root", str(d)], capture_output=True, text=True, timeout=60)
         return r.returncode, (r.stdout + r.stderr).strip()
     finally:
@@ -195,15 +209,15 @@ def write_bytes(rel, data):
 
 
 HOME = "site/index.html"
-GUIDES = "site/guides/index.html"
+GUIDES = "site/details/index.html"
 P404 = "site/404.html"
 ADVISORY = "site/advisories/n8n-2026-11-07-jposluns.html"
 # The advisory's plain-text copy, which scripts/build-site.py writes beside it.
 ADVISORY_TEXT = "site/advisories/n8n-2026-11-07-jposluns.txt"
 META = '<meta name="robots" content="noindex, nofollow">'
-START = 'href="/guides/"'
-GUIDES_CANONICAL = 'href="https://secureconfig.ai/guides/"'
-OK_LINE = "11 pages are self-contained"
+START = 'href="/details/"'
+GUIDES_CANONICAL = 'href="https://secureconfig.ai/details/"'
+OK_LINE = "12 pages are self-contained"
 STRAY = ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>x</title>\n'
          '</head>\n<body><a href="/nowhere/">gone</a></body>\n</html>\n')
 # A page that passes every per-page rule of the gate, for planting where only its path matters.
@@ -262,6 +276,15 @@ def redirects(text, allow=None, zips=(SKILL_ZIP, PLUGIN_ZIP)):
         if allow is not None:
             write("tools/redirects_allowlist.txt", allow)(d)
         write("site/_redirects", R_HEADER + text)(d)
+    return mutate
+
+
+def moved_redirects(listed, served):
+    """tools/moved_redirects.txt holding listed, and site/_redirects holding the generator's
+    header, served and the 2 latest links."""
+    def mutate(d):
+        write(MOVED, listed)(d)
+        redirects(served + LATEST)(d)
     return mutate
 
 
@@ -538,7 +561,7 @@ CASES = [
      "must carry exactly 1 robots meta", 1),
     ("the 404 page's robots meta in upper case with other spacing",
      edit(P404, META, '<META NAME="Robots" CONTENT="NOINDEX,NOFOLLOW">'), OK_LINE, 0),
-    ("a robots meta on an indexable page", edit(GUIDES, "<title>Guides", META + "\n<title>Guides"),
+    ("a robots meta on an indexable page", edit(GUIDES, "<title>Details", META + "\n<title>Details"),
      "carries a robots meta element", 1),
     # The one unlisted advisory is admitted as a noindex page by its exact path: the pristine site
     # (it is noindex and carries no canonical) is accepted below, losing or doubling its noindex is
@@ -570,11 +593,34 @@ CASES = [
     ("a site/draft/ folder holding no page, only a stylesheet",
      write("site/draft/assets/baseline/baseline.css", "p{}\n"),
      f"'site/draft' exists (folder); {NO_TREE}", 1),
+    # The moved root pages' 301s (tools/moved_redirects.txt) are admitted at any BASE; the
+    # pristine fixture carries the generated ones, and each refusal below is served as listed.
+    ("the moved root pages' 301s, slash and bare forms",
+     moved_redirects(MOVED_RULES, MOVED_RULES), OK_LINE, 0),
+    ("a moved root 301 that tools/moved_redirects.txt does not list",
+     moved_redirects("/guides/ /details/ 301\n", "/for-humans/ /use/ 301\n"),
+     "is not an allowlisted redirect", 1),
+    *((f"a listed moved root 301 the gate refuses, {rule!r}",
+       moved_redirects(rule + "\n", rule + "\n"), expected, 1)
+      for rule, expected in (
+          ("/guides/ /details/ 302", "is not an allowlisted redirect"),
+          ("//guides/ /details/ 301", "is not an allowlisted redirect"),
+          ("/Guides/ /details/ 301", "is not an allowlisted redirect"),
+          ("/guides/../x /details/ 301", "is not an allowlisted redirect"),
+          ("/%67uides/ /details/ 301", "is not an allowlisted redirect"),
+          ("/guides/ /details 301", "is not an allowlisted redirect"),
+          ("/guides/ /nowhere/ 301", "is not an allowlisted redirect"),
+          ("/guides/ /quality/ 301", "is not an allowlisted redirect"),
+          ("/use/ /details/ 301", "is not an allowlisted redirect"),
+          ("/details /use/ 301", "is not an allowlisted redirect"),
+          ("/drafts/ /use/ 301", "is not an allowlisted redirect"),
+          ("/guides/ /draft/details/ 301", "names /draft/"),
+          ("/draft/guides/ /draft/details/ 301", "names /draft/"))),
     ("a site/Draft/ folder in another case", write("site/Draft/notes.txt", "x\n"),
      f"'site/Draft' exists (folder); {NO_TREE}", 1),
     ("a site/draft file", write("site/draft", "x\n"), f"'site/draft' exists (file); {NO_TREE}", 1),
     ("a site/drafts/ folder, which is not the draft tree", write("site/drafts/index.html", PLAIN),
-     "12 pages are self-contained", 0),
+     "13 pages are self-contained", 0),
     ("a link to a page that does not exist", link("/nowhere/"), "names no file", 1),
     ("a ../ path out of site/", link("/../SECURITY.md"), "names no file", 1),
     # A link that percent-decodes to a NUL names no file: a finding, never the ValueError that
@@ -999,7 +1045,7 @@ CASES = [
      edit(GUIDES, GUIDES_CANONICAL, 'href="https://secureconfig.ai/nowhere/"'),
      "is not this page's own URL", 1),
     ("a canonical over plain HTTP",
-     edit(GUIDES, GUIDES_CANONICAL, 'href="http://secureconfig.ai/guides/"'),
+     edit(GUIDES, GUIDES_CANONICAL, 'href="http://secureconfig.ai/details/"'),
      "is not this page's own URL", 1),
     ("an indexable page's canonical resolving to another page, the home page",
      edit(GUIDES, GUIDES_CANONICAL, 'href="https://secureconfig.ai/"'),
@@ -1008,8 +1054,8 @@ CASES = [
      edit(GUIDES, GUIDES_CANONICAL, 'href="https://secureconfig.ai/draft/"'),
      "the canonical 'https://secureconfig.ai/draft/' is not this page's own URL", 1),
     ("an indexable page without its canonical",
-     edit(GUIDES, '<link rel="canonical" href="https://secureconfig.ai/guides/">\n', ""),
-     "'site/guides/index.html' must carry exactly 1 canonical", 1),
+     edit(GUIDES, '<link rel="canonical" href="https://secureconfig.ai/details/">\n', ""),
+     "'site/details/index.html' must carry exactly 1 canonical", 1),
     ("an indexable page with a second canonical, also its own URL",
      edit(HOME, '<link rel="canonical" href="https://secureconfig.ai/">',
           '<link rel="canonical" href="https://secureconfig.ai/">\n'
@@ -1153,6 +1199,12 @@ def main():
         if rc != 1 or expected not in out or "Traceback (most recent call last):" in out:
             failures.append(f"{desc}, on an ASCII stdout: expected exit 1, {expected!r} and no "
                             f"traceback, got exit {rc}: {out!r}")
+    # The generated site/_redirects carries the moved root pages' 301s, slash and bare forms.
+    served = (ROOT / "site" / "_redirects").read_text(encoding="utf-8").split("\n")
+    for rule in MOVED_RULES.split("\n")[:-1]:
+        if rule not in served:
+            failures.append(f"site/_redirects does not carry the moved root 301 {rule!r}; "
+                            f"rerun python3 -I -B tools/gen_hosted.py")
     # The real, whole site/ (the full guide corpus and the staged archives), read in place: the gate
     # accepts it as it stands.
     r = subprocess.run([sys.executable, "-I", "-B", str(TOOLS / "check_draft.py"), "--root",
@@ -1188,7 +1240,7 @@ def main():
     # Source to generated page: a Unicode host written in content.json is generated, passes the
     # build's own --check, and is refused by this gate.
     (b, bout), (c, cout), (g, gout) = generated(
-        ('"start": {"text": "Browse the guides", "href": "/guides/"',
+        ('"start": {"text": "Browse the guides", "href": "/details/"',
          '"start": {"text": "Browse the guides", "href": "https://secureconfig。ai/"'))
     if b or c or g != 1 or "not plain ASCII" not in gout:
         failures.append(f"a Unicode host from content.json was not refused on the generated page: "

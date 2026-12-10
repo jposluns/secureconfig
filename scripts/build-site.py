@@ -18,7 +18,9 @@ guide or rule makes `--check` report the pages stale. Internal links and assets 
 built on the `draft` branch with `--base /draft/ --out site/draft`, which Cloudflare Pages deploys
 at https://draft.secureconfig.pages.dev, so the owner reviews
 https://draft.secureconfig.pages.dev/draft/, and `main` never carries site/draft/. The root build
-writes no page under draft/, and its `--check` refuses any file there. A staged build is noindex
+writes no page under draft/, and its `--check` refuses any file there, except that on the draft
+branch `--check --staged-draft` skips exactly the real lower-case draft/ directory, which the
+staged `--check --base /draft/` holds instead. A staged build is noindex
 everywhere and carries no canonical or link previews. At the root base every page is indexable
 except the 404 page and the unlisted advisory advisories/n8n-2026-11-07-jposluns.html, which are
 noindex and carry no canonical, description or link previews. The build also writes that
@@ -33,16 +35,19 @@ and dark switch as the last child of the top bar, after its `nav`, and loads sch
 The install commands have 1 source, README.md's "Install in Claude Code" section, so
 site-src/content.json carries none of them. The build reads that section with install_blocks()
 below, a small standard-library fence reader, not a Markdown parser. The section must hold exactly
-4 fenced blocks, each opened at the start of a line and closed by a fence of the same character
-and length, and each holding 1 route, so that each block's Copy button copies 1 route: the shared
-catalogue's marketplace as an in-session block, info string `text`, every line starting
-`/plugin `, then as a shell block, info string `bash`, every line starting `claude plugin `; then
-this repository's marketplace in the same 2 forms. A route is 2 lines, `marketplace add`
-and then `install`, each with exactly 1 argument. The install line's argument is the plugin's
-name, `@`, and the name of the marketplace that the block's add line registers
-(INSTALL_MARKETPLACES), and the 2 blocks of a route add the same marketplace and install the same
-plugin, while the 2 routes add different marketplaces. The first 2 blocks must add
-jposluns/plugins and the last 2 jposluns/secureconfig (INSTALL_ROUTES), so 2 routes swapped are
+10 fenced blocks, each opened at the start of a line and closed by a fence of the same character
+and length, and each holding 1 route in 1 form, so that each block's Copy button copies 1 route
+and never 2 slash commands (fleet decision Q-INSTALL1). For the shared catalogue and then this
+repository, in INSTALL_FENCES order: the one-line form in a session (info string `text`, `/plugin
+install <plugin> --marketplace <source>`, no space in the source) and in a shell (info string
+`bash`, the same after `claude plugin `), then the two-step form for older versions: `/plugin
+marketplace add <source>` and `/plugin install <plugin>@<marketplace>` in 2 in-session blocks,
+and both lines in 1 shell block. The one-line form takes the bare plugin name; only the two-step
+form names `@` and the marketplace the route's source registers (INSTALL_MARKETPLACES). Each
+block of a route that adds a marketplace adds the route's marketplace, and each block that
+installs installs INSTALL_PLUGIN from it, while the 2 routes add
+different marketplaces. The first 5 blocks must add
+jposluns/plugins and the last 5 jposluns/secureconfig (INSTALL_ROUTES), so 2 routes swapped are
 refused. On both pages the default route stays in view and the second route (SECOND_ROUTE) sits in
 a native <details> element with a <summary>, collapsed by default (no open attribute), by the
 owner's ruling of 2026-12-05. Marketplaces are compared without case,
@@ -50,7 +55,7 @@ and an owner/repo and its GitHub URL are the same marketplace. Any other count, 
 both routes and anything else is refused (exit 2), and so is a README with no such section or
 more than 1. The reader does not know HTML comments, indented code blocks, lists or block
 quotes, so tools/check_install_blocks.py, a CI gate, reads the same section with the pinned
-CommonMark parser and fails unless the parser finds exactly the 4 blocks this reader extracted,
+CommonMark parser and fails unless the parser finds exactly the 10 blocks this reader extracted,
 at the same lines, with the same content.
 
 The build refuses to write, and `--check` fails, when a page would contain a dash character
@@ -70,7 +75,11 @@ an extra page (a .html or .htm file in any case, as the CSP gate names one) at a
 other file except, at base `/` only, the published files the root holds beside the pages
 (PUBLISHED: llms.txt, llms-full.txt, secureconfig-instructions.md, robots.txt, sitemap.xml,
 _headers, .well-known/security.txt, favicon.svg, favicon.ico, apple-touch-icon.png and
-images/secureconfig-card.png). A new published file is added to PUBLISHED before it ships. At base `/` only, the folder may also hold release
+images/secureconfig-card.png). A new published file is added to PUBLISHED before it ships. At
+the staged base `/draft/` only, the folder may also hold the 2 staged card files (STAGED_CARD:
+images/secureconfig-card.png and images/secureconfig-card-teams.png, the new card and its Teams
+crop view for the owner's review), each a regular file, and no other file under images/; the live
+card at the root is unchanged. At base `/` only, the folder may also hold release
 archives, which the build never writes (download_problems()): regular files directly in downloads/
 named secureconfig-1.0.<N>.zip or secureconfig-plugin-1.0.<N>.zip, with <N> in the form `VERSION`
 uses (ASCII digits, no leading zero, no `v`). Each file may be at most DOWNLOAD_MAX bytes, and
@@ -121,16 +130,30 @@ QUALITY_TSV = Path("tools") / "guide_quality.tsv"
 # 2 forms. The key identifies the caption in site-src/content.json and the copy
 # block ID.
 INSTALL = "## Install in Claude Code"
-INSTALL_FENCES = (("shared_session", "text", "/plugin "), ("shared_shell", "bash", "claude plugin "),
-                  ("project_session", "text", "/plugin "), ("project_shell", "bash", "claude plugin "))
-# The 2 routes, each as the positions in INSTALL_FENCES of its in-session and its shell block,
-# and the marketplace, as install_marketplace() gives it, that the route in those positions must
-# add. This binds each route's labels to its own commands and lets the build refuse swapped routes.
-INSTALL_ROUTES = ((0, 1, "jposluns/plugins"), (2, 3, "jposluns/secureconfig"))
+# Each route is 5 blocks (fleet decision Q-INSTALL1): the one-line form in a session and in a
+# shell, then the two-step form for older versions, with each slash command in its own block and
+# the 2 shell lines in 1 block.
+INSTALL_FENCES = tuple(
+    (f"{route}{suffix}", info, prefix)
+    for route in ("shared", "project")
+    for suffix, info, prefix in (("_session", "text", "/plugin "), ("_shell", "bash", "claude plugin "),
+                                 ("_session_add", "text", "/plugin "),
+                                 ("_session_get", "text", "/plugin "),
+                                 ("_shell_steps", "bash", "claude plugin ")))
+# The form of each block: "one" is `install <plugin> --marketplace <source>` on 1 line, "add" is
+# `marketplace add <source>`, "get" is `install <plugin>@<marketplace>`, and "steps" is the add
+# line then the install line in 1 block.
+INSTALL_FORMS = {key: ("one" if key.endswith(("_session", "_shell")) else
+                       "add" if key.endswith("_add") else "get" if key.endswith("_get") else "steps")
+                 for key, _, _ in INSTALL_FENCES}
+# The 2 routes, each as the positions in INSTALL_FENCES of its 5 blocks, and the marketplace, as
+# install_marketplace() gives it, that the route in those positions must add. This binds each
+# route's labels to its own commands and lets the build refuse swapped routes.
+INSTALL_ROUTES = (((0, 1, 2, 3, 4), "jposluns/plugins"), ((5, 6, 7, 8, 9), "jposluns/secureconfig"))
 # The second route's blocks, which both pages put in a <details> element collapsed by default,
 # under the summary line content.json gives as second_summary (owner ruling of 2026-12-05: the
 # default route stays in view, the second route is for readers who have an issue with it).
-SECOND_ROUTE = ("project_session", "project_shell")
+SECOND_ROUTE = tuple(key for key, _, _ in INSTALL_FENCES if key.startswith("project_"))
 # The plugin every route installs, and the name of the marketplace each `marketplace add` source
 # registers, keyed by its owner/repo in lower case (install_marketplace()): the install line's
 # argument must be that plugin, `@`, and that name. This repository's name is the `name` field of
@@ -143,11 +166,21 @@ GITHUB_REPO = re.compile(r"(?:https?://(?:www\.)?github\.com/)?([\w.-]+)/([\w.-]
                          re.ASCII | re.IGNORECASE)
 # A nonempty route name enables aria-labelledby in copyblock(). The rendered
 # caption comes from content.json. tools/test_build_site.py checks that it
-# equals the route name followed by a colon.
-INSTALL_LABELS = {"project_session": "Second option (this repository, jposluns/secureconfig), in a session",
-                  "project_shell": "Second option (this repository, jposluns/secureconfig), in a shell",
-                  "shared_session": "Default route (shared catalogue), in a session",
-                  "shared_shell": "Default route (shared catalogue), in a shell"}
+# equals the route name followed by a colon. A one-line label carries its minimum Claude Code
+# version (code.claude.com/docs/en/plugins/install.md, read 2026-12-09).
+INSTALL_LABELS = {
+    "shared_session": "Default route (shared catalogue), in a session, Claude Code v2.1.275 or later",
+    "shared_shell": "Default route (shared catalogue), in a shell, Claude Code v2.1.292 or later",
+    "shared_session_add": "Default route, older versions, in a session, step 1",
+    "shared_session_get": "Default route, older versions, in a session, step 2",
+    "shared_shell_steps": "Default route, older versions, in a shell",
+    "project_session": "Second option (this repository, jposluns/secureconfig), in a session, "
+                       "Claude Code v2.1.275 or later",
+    "project_shell": "Second option (this repository, jposluns/secureconfig), in a shell, "
+                     "Claude Code v2.1.292 or later",
+    "project_session_add": "Second option, older versions, in a session, step 1",
+    "project_session_get": "Second option, older versions, in a session, step 2",
+    "project_shell_steps": "Second option, older versions, in a shell"}
 COPIED = "assets/baseline/"  # the copied template files, which this build does not write
 SITE_CSS = "assets/site.css"  # the optional per-site constants file (baseline README), hand-written
 # The files the root holds beside the pages and the copied template files; a root --check refuses
@@ -155,6 +188,9 @@ SITE_CSS = "assets/site.css"  # the optional per-site constants file (baseline R
 PUBLISHED = (".well-known/security.txt", "_headers", "apple-touch-icon.png", "favicon.ico",
              "favicon.svg", "images/secureconfig-card.png", "llms-full.txt", "llms.txt", "robots.txt",
              "secureconfig-instructions.md", "sitemap.xml")
+# Root-relative links to these fixed files are emitted without the base at every base (plan
+# section 1, llms links), so a staged page links the published root file instead of a copy.
+FIXED_ROOT_FILES = ("/llms.txt", "/llms-full.txt", "/secureconfig-instructions.md")
 # The release archives a root --check admits in downloads/ (plan-v3 sections 1.3 and 1.6): the
 # records pull request copies each released zip there byte for byte, and this build writes none.
 # Only the 2 versioned names, with the version in the form `VERSION` uses (1.0.<N>, no `v`), and no
@@ -195,10 +231,15 @@ SWITCH = ('<button class="scheme" type="button" data-scheme-toggle aria-pressed=
           f'<svg class="sun" {GLYPH}><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 '
           '19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 '
           '6.9l1.6-1.6"/></svg><span class="vh">Dark mode</span></button>')
-# The site's own pages, then GitHub last (the owner's template note of 2026-11-03): Disclosure and
-# Licence are linked from the landing page's "About this project" region, not the top bar.
-NAV = (("Guides", "guides/"), ("For AI assistants", "for-ai/"), ("For humans", "for-humans/"),
-       ("Checklist", "checklist/"))
+# The top bar of site template 1.1 (D-525, D-535): the 4 fixed slots About, Install, Use it and
+# Details, then For AI (slot 5, the template's label), then GitHub last, which mast() adds.
+# Disclosure and Licence are footer pages, linked from the landing page's "About this project"
+# region, not the top bar.
+NAV = (("About", "about/"), ("Install", "install/"), ("Use it", "use/"), ("Details", "details/"),
+       ("For AI", "for-ai/"))
+# The slot a page takes when the page is not itself a slot (the template's two-concepts rule, as
+# the orchestrator decided for this draft): the checklist marks Use it, the quality page Details.
+SLOT = {"checklist/": "use/", "quality/": "details/"}
 FAMILY = (("secureconfig", "SecureConfig", None), ("opfiles", "OPFiles", "https://opfiles.ai/"),
           ("auditthis", "AuditThis", "https://auditthis.ai/"),
           ("cleanlanguage", "CleanLanguage", "https://cleanlanguage.ai/"),
@@ -258,6 +299,8 @@ CONTENT_SCHEMA = {
              "start": {"text": str, "href": str},
              "tiles": [{"href": str, "title": str, "meta": str, "desc": str}],
              "about": {"links": [str]}},
+    "about": {"description": TEXT, "h1": TEXT, "meta": TEXT,
+              "sections": [{"id": str, "title": str, "text": str}], "next": NEXT},
     "guides": {"description": TEXT, "meta": TEXT, "scope": TEXT,
                "reference": [{"text": str, "n": str}], "next": NEXT},
     "for_ai": {"description": TEXT, "h1": TEXT, "meta": TEXT, "jump?": TEXT, "note": TEXT,
@@ -273,7 +316,7 @@ CONTENT_SCHEMA = {
     "install": {**{key: TEXT for key in ("description", "h1", "lifecycle", "meta", "routes",
                                          "shell", "copy",
                                          *(fence[0] for fence in INSTALL_FENCES),
-                                         "soon", "second_summary")},
+                                         "session_steps", "soon", "second_summary")},
                 "next": NEXT},
     "checklist": {"description": TEXT, "meta": TEXT, "record?": TEXT, "scope": TEXT, "rule": TEXT,
                   "rows": [Either("code", {"quote": str, "check": str, "code": str},
@@ -384,11 +427,13 @@ def install_blocks(text):
     at the start of the line. A fence
     never closed, and a fence indented by spaces or tabs in the section, are refused. The section
     must hold exactly len(INSTALL_FENCES) blocks, each of the shape INSTALL_FENCES gives and each
-    exactly 1 route: a `marketplace add` line, then an `install` line, each with exactly 1
-    argument, so that a block holding both routes is refused. The install line's argument must be
-    INSTALL_PLUGIN, `@`, and the name of the marketplace the block's add line registers
-    (INSTALL_MARKETPLACES), and a source the build knows no name for is refused. The 2 blocks of
-    each pair in INSTALL_ROUTES must add the same marketplace and install the same plugin, and the
+    exactly 1 route in the form INSTALL_FORMS gives, so that a block holding both routes or 2
+    slash commands is refused. The one-line form is `install INSTALL_PLUGIN --marketplace
+    <source>`, the bare name with no `@`, and its source holds no space. In the two-step form the
+    install argument must be INSTALL_PLUGIN, `@`, and the name of the marketplace the route's add
+    line registers (INSTALL_MARKETPLACES), and a source the build knows no name for is refused. The
+    blocks of each route in INSTALL_ROUTES that add a marketplace must add the route's
+    marketplace, each block that installs must install INSTALL_PLUGIN from it, and the
     2 routes must add different marketplaces, compared as install_marketplace() gives them. Each
     route must add the marketplace INSTALL_ROUTES gives for its positions, so 2 routes swapped
     are refused. It does not
@@ -435,60 +480,90 @@ def install_blocks(text):
             raise SourceError(f"{where}: fenced block {n} (line {line}) does not have info string "
                               f"{need!r} and every line starting {prefix!r}; the build needs {want}")
         blocks.append((key, line, body))
-    # Each block is 1 route, so that its Copy button never copies both: exactly a `marketplace
-    # add <source>` line, then an `install <plugin>@<marketplace>` line, each with its 1 argument,
-    # and the install line installs the plugin from the marketplace the add line registers.
+    # Each block is 1 route in 1 form, so that its Copy button never copies both routes or 2 slash
+    # commands. The one-line form installs the bare plugin name with `--marketplace <source>`; only
+    # the two-step form names `<plugin>@<marketplace>`, the marketplace its add line registers.
     routes = []
-    for n, ((key, line, body), (_, _, prefix)) in enumerate(zip(blocks, INSTALL_FENCES), 1):
+    for n, ((key, line, body), (_, info, prefix)) in enumerate(zip(blocks, INSTALL_FENCES), 1):
+        form = INSTALL_FORMS[key]
         add, get = prefix + "marketplace add ", prefix + "install "
         rows = body.split("\n")
-        if (len(rows) != 2 or not rows[0].startswith(add) or not rows[1].startswith(get)
-                or not rows[0][len(add):].split() or not rows[1][len(get):].split()):
-            raise SourceError(f"{where}: fenced block {n} (line {line}) is not 1 route, a "
-                              f"{add.strip()!r} line and then a {get.strip()!r} line; each block "
-                              f"holds 1 route, so that its Copy button copies 1, and the build "
-                              f"needs {want}")
-        args = rows[0][len(add):].split(), rows[1][len(get):].split()
-        if len(args[0]) != 1 or len(args[1]) != 1:
-            raise SourceError(f"{where}: fenced block {n} (line {line}) has an extra argument: "
-                              f"{args[0]!r} after {add.strip()!r} and {args[1]!r} after "
-                              f"{get.strip()!r}, where each line takes exactly 1")
-        source, plugin = args[0][0], args[1][0]
-        market = install_marketplace(source)
-        name = INSTALL_MARKETPLACES.get(market)
-        if name is None:
-            raise SourceError(f"{where}: fenced block {n} (line {line}) adds the marketplace "
-                              f"{source!r}, whose name the build does not know; it knows "
-                              f"{sorted(INSTALL_MARKETPLACES)} (INSTALL_MARKETPLACES)")
-        entry, _, target = plugin.partition("@")
-        if entry != INSTALL_PLUGIN:
-            raise SourceError(f"{where}: fenced block {n} (line {line}) installs the entry "
-                              f"{entry!r}, not the plugin {INSTALL_PLUGIN!r}")
-        if target != name:
-            raise SourceError(f"{where}: fenced block {n} (line {line}) installs {plugin!r}, but "
-                              f"its add line registers {source!r}, the marketplace named "
-                              f"{name!r}, so its install line must be "
-                              f"{get + INSTALL_PLUGIN + '@' + name!r}")
-        routes.append((line, market, plugin))
-    for first, second, _ in INSTALL_ROUTES:
-        if routes[first][1:] != routes[second][1:]:
-            raise SourceError(f"{where}: fenced blocks {first + 1} (line {routes[first][0]}) and "
-                              f"{second + 1} (line {routes[second][0]}) are 1 route in 2 forms, but "
-                              f"they add or install different things: {routes[first][1:]} and "
-                              f"{routes[second][1:]}")
-    sources = [routes[pair[0]][1] for pair in INSTALL_ROUTES]
+        shape = {"one": [get], "add": [add], "get": [get], "steps": [add, get]}[form]
+        if (len(rows) != len(shape) or not all(r.startswith(s) and r[len(s):].split()
+                                               for r, s in zip(rows, shape))):
+            raise SourceError(f"{where}: fenced block {n} (line {line}) is not 1 route in 1 form, "
+                              f"{' then '.join(repr(s.strip()) for s in shape)}; each block holds "
+                              f"1 route and at most 1 slash command, and the build needs {want}")
+        args = [r[len(s):].split() for r, s in zip(rows, shape)]
+        source = plugin = None
+        if form == "one":
+            if len(args[0]) != 3 or args[0][1] != "--marketplace":
+                raise SourceError(f"{where}: fenced block {n} (line {line}) has the arguments "
+                                  f"{args[0]!r} after {get.strip()!r}, where the one-line form "
+                                  f"takes exactly the plugin, '--marketplace' and 1 source"
+                                  + (" with no space in it" if info == "text" else ""))
+            plugin, source = args[0][0], args[0][2]
+            if plugin != INSTALL_PLUGIN:
+                raise SourceError(f"{where}: fenced block {n} (line {line}) installs {plugin!r}, "
+                                  f"where the one-line form takes the bare plugin name "
+                                  f"{INSTALL_PLUGIN!r}, with no @marketplace suffix")
+        else:
+            if any(len(a) != 1 for a in args):
+                raise SourceError(f"{where}: fenced block {n} (line {line}) has an extra argument: "
+                                  f"{args!r}, where each line takes exactly 1")
+            if form in ("add", "steps"):
+                source = args[0][0]
+            if form in ("get", "steps"):
+                plugin = args[-1][0]
+        market = name = None
+        if source is not None:
+            market = install_marketplace(source)
+            name = INSTALL_MARKETPLACES.get(market)
+            if name is None:
+                raise SourceError(f"{where}: fenced block {n} (line {line}) adds the marketplace "
+                                  f"{source!r}, whose name the build does not know; it knows "
+                                  f"{sorted(INSTALL_MARKETPLACES)} (INSTALL_MARKETPLACES)")
+        target = None
+        if form in ("get", "steps"):
+            entry, _, target = plugin.partition("@")
+            if entry != INSTALL_PLUGIN:
+                raise SourceError(f"{where}: fenced block {n} (line {line}) installs the entry "
+                                  f"{entry!r}, not the plugin {INSTALL_PLUGIN!r}")
+            if form == "steps" and target != name:
+                raise SourceError(f"{where}: fenced block {n} (line {line}) installs {plugin!r}, "
+                                  f"but its add line registers {source!r}, the marketplace named "
+                                  f"{name!r}, so its install line must be "
+                                  f"{get + INSTALL_PLUGIN + '@' + name!r}")
+        routes.append((line, market, target))
+    for positions, market in INSTALL_ROUTES:
+        first = positions[0]
+        markets = {routes[p][1] for p in positions if routes[p][1] is not None}
+        if len(markets) != 1:
+            raise SourceError(f"{where}: fenced blocks {', '.join(str(p + 1) for p in positions)} "
+                              f"are the 5 blocks of 1 route, but they add different marketplaces: "
+                              f"{sorted(markets)}")
+        name = INSTALL_MARKETPLACES[next(iter(markets))]
+        for p in positions:
+            if routes[p][2] is not None and routes[p][2] != name:
+                raise SourceError(f"{where}: fenced block {p + 1} (line {routes[p][0]}) installs "
+                                  f"from the marketplace {routes[p][2]!r}, but its route adds the "
+                                  f"marketplace named {name!r}, so it must install "
+                                  f"{INSTALL_PLUGIN + '@' + name!r}")
+        routes[first] = (routes[first][0], next(iter(markets)), routes[first][2])
+    sources = [routes[pair[0][0]][1] for pair in INSTALL_ROUTES]
     if len(set(sources)) != len(sources):
         raise SourceError(f"{where}: the {len(sources)} routes add the marketplaces {sources}; each "
                           f"route adds its own marketplace")
     # Each route is tied to its positions, so 2 routes swapped, each still consistent with itself,
     # are refused: the page's labels would otherwise sit over the other route's commands.
-    for first, second, market in INSTALL_ROUTES:
+    for positions, market in INSTALL_ROUTES:
+        first = positions[0]
         if routes[first][1] != market:
-            raise SourceError(f"{where}: fenced blocks {first + 1} (line {routes[first][0]}) and "
-                              f"{second + 1} (line {routes[second][0]}) add {routes[first][1]!r}, "
-                              f"but the route in those positions must add {market!r} "
-                              f"(INSTALL_ROUTES), so that each label on the page sits over its "
-                              f"own route")
+            raise SourceError(f"{where}: fenced blocks {positions[0] + 1} (line "
+                              f"{routes[first][0]}) to {positions[-1] + 1} add "
+                              f"{routes[first][1]!r}, but the route in those positions must add "
+                              f"{market!r} (INSTALL_ROUTES), so that each label on the page sits "
+                              f"over its own route")
     return blocks
 
 
@@ -645,6 +720,10 @@ class Builder:
             return target, True
         if target.startswith("#"):
             return target, False
+        if target in FIXED_ROOT_FILES:
+            # fixed root files that never move are linked root-relative without the base, so a
+            # staged page links the published /llms.txt and no copy is made under the draft
+            return target, False
         if target.startswith("/"):
             return self.base + target[1:], False
         return BLOB + target, True
@@ -751,8 +830,9 @@ class Builder:
     def mast(self, current):
         b = self.base
         items = []
+        slot = SLOT.get(current, current)
         for label, path in NAV:
-            cur = ' aria-current="page"' if path == current else ""
+            cur = ' aria-current="page"' if path == slot else ""
             items.append(f'<a href="{b}{path}"{cur}>{esc(label)}</a>')
         items.append(f'<a href="{REPO}" target="_blank" rel="noopener noreferrer">GitHub{NEWTAB}</a>')
         return (f'<header class="mast"><a class="brand" href="{b}"><span class="name">SecureConfig'
@@ -877,7 +957,21 @@ class Builder:
                 f'<p class="about">{about}</p></div></div></div>')
         return self.page("Home", "", main, **self.indexable("home", ""))
 
+    def about(self):
+        # The About page at /about/ (D-535): a new written page describing the project, how the
+        # guides work and how the skill and plugin work, 1 headed section per topic, in slot 1.
+        a = self.c["about"]
+        body = [f'<p class="meta">{self.inline(a["meta"]["text"])}</p>']
+        for s in a["sections"]:
+            body += [f'<h2 id="{attr(s["id"])}">{esc(s["title"])}</h2>',
+                     f'<p>{self.inline(s["text"])}</p>']
+        body.append(self.next_block(a["next"]))
+        rail = self.rail([(s["id"], s["title"]) for s in a["sections"]])
+        return self.page("About", "about/", self.doc("About", a["h1"]["text"], rail, body),
+                         scripts=("rail.js",), **self.indexable("about", "about/"))
+
     def guides(self):
+        # The Details page at /details/ (D-535: Details holds the Guides, moved from /guides/).
         g = self.c["guides"]
         k = self.counts
         jump = "\n".join(f'<li><a href="#cat-{i}">{esc(name)}</a><span class="n">{len(rows)}</span></li>'
@@ -896,13 +990,13 @@ class Builder:
             body += [f'<p class="lbl sec">{len(rows)} guide{"" if len(rows) == 1 else "s"}</p>',
                      f'<h2 id="cat-{i}">{esc(name)}</h2>',
                      f'<div class="wide"><ul class="plan described">\n{items}\n</ul></div>']
-        refs = "\n".join(f'<li>{self.inline(r["text"])}<span class="n">{esc(r["n"])}</span></li>'
+        refs = "\n".join(f'<li>{self.inline(r["text"])}<span class="n">{esc(self.n(r["n"]))}</span></li>'
                          for r in g["reference"])
         body += ['<p class="lbl sec">Reference</p>', '<h2 id="reference">Reference files</h2>',
                  f'<div class="wide"><ul class="plan">\n{refs}\n</ul></div>', self.next_block(g["next"])]
         title = f'{k["guides"]} guides in {k["categories"]} categories'
-        return self.page("Guides", "guides/", self.doc("Guide index", title, self.rail(), body),
-                         **self.indexable("guides", "guides/"))
+        return self.page("Details", "details/", self.doc("Details", title, self.rail(), body),
+                         **self.indexable("guides", "details/"))
 
     def for_ai(self):
         a = self.c["for_ai"]
@@ -966,25 +1060,30 @@ class Builder:
                      '<p class="lbl blk">Prompt</p>', self.copyblock(t["id"], t["prompt"])]
         body.append(self.next_block(f["next"]))
         rail = self.rail([(f"task-{i}", t["title"]) for i, t in enumerate(tasks, 1)])
-        return self.page("For humans", "for-humans/",
-                         self.doc("For humans", "Ready-made tasks for your assistant", rail, body),
-                         scripts=("copy.js", "rail.js"), **self.indexable("for_humans", "for-humans/"))
+        # The Use it page at /use/ (D-535: Use it is For humans, moved from /for-humans/); it ends
+        # with its Next link to the checklist (D-536).
+        return self.page("Use it", "use/",
+                         self.doc("Use it", "Ready-made tasks for your assistant", rail, body),
+                         scripts=("copy.js", "rail.js"), **self.indexable("for_humans", "use/"))
 
     def install_page(self):
         # The human install page at /install/ (D-455: a page for a person, with the machine-facing
-        # detail left on the For AI assistants page and in README.md). It carries the same 4
+        # detail left on the For AI assistants page and in README.md). It carries the same 10
         # README blocks as the For AI assistants page, 1 copy block each, in this page's order:
-        # each route in a session, the shared catalogue first, then the same 2 routes in a shell.
+        # each route in a session, the shared catalogue first, then the same 2 routes in a shell;
+        # in each, the one-line command first and then the two-step form for older versions.
         # In each form the second route sits after the default route in a details element
         # collapsed by default (owner ruling of 2026-12-05).
         p = self.c["install"]
-        session = ("shared_session", "project_session")
-        shell = ("shared_shell", "project_shell")
+        session = tuple(f"{r}{s}" for r in ("shared", "project")
+                        for s in ("_session", "_session_add", "_session_get"))
+        shell = tuple(f"{r}{s}" for r in ("shared", "project") for s in ("_shell", "_shell_steps"))
 
         def blocks(keys, note=()):
             # `note` is any paragraph to show between the default route and the collapsed second
-            # route: the session form carries the coming-soon note (owner request of 2026-12-05),
-            # so the page shows it once.
+            # route: the session form carries the fleet wording for the older-version two-step
+            # commands (session_steps, directly after them) and then the coming-soon note (owner
+            # request of 2026-12-05), each as a paragraph of its own, so the page shows each once.
             out, second = [], []
             for key in keys:
                 (second if key in SECOND_ROUTE else out).extend(
@@ -1000,7 +1099,8 @@ class Builder:
                 f'<p class="meta">{self.inline(p["meta"]["text"])}</p>',
                 '<p class="lbl sec">In a session</p>', '<h2 id="session">In a Claude Code session</h2>',
                 f'<p>{self.inline(p["routes"]["text"])}</p>',
-                *blocks(session, [f'<p>{self.inline(p["soon"]["text"])}</p>']),
+                *blocks(session, [f'<p>{self.inline(p["session_steps"]["text"])}</p>',
+                                  f'<p>{self.inline(p["soon"]["text"])}</p>']),
                 '<p class="lbl sec">In a shell</p>', '<h2 id="shell">From a shell</h2>',
                 f'<p>{self.inline(p["shell"]["text"])}</p>', *blocks(shell),
                 '<p class="lbl sec">No marketplace</p>', '<h2 id="copy">Without a marketplace</h2>',
@@ -1061,10 +1161,11 @@ class Builder:
     def license(self):
         lic = self.c["license"]
         parts = "".join(f"<li>{self.inline(p['text'])}</li>" for p in lic["parts"])
-        # Owner direction of 2026-12-06: the licence line opens the page as plain text, directly
-        # after the title, and the owner's note, word for word, closes <main> as its only callout,
-        # after every licence section.
-        body = [f'<p>{esc(lic["terms"]["text"])}</p>',
+        # Owner ruling of 17:34 on 2026-12-09, for the draft (it supersedes the 2026-12-06
+        # direction): the page opens with the approved fleet callout, word for word, as its only
+        # callout, then the site's own licence as before, the licence line first as plain text.
+        body = [f'<div class="callout"><p>{esc(lic["note"]["text"])}</p></div>',
+                f'<p>{esc(lic["terms"]["text"])}</p>',
                 f'<p>{esc(lic["governs"]["text"])}</p>',
                 "<h2>Apache License 2.0</h2>",
                 f'<p>{self.inline(lic["scope"]["text"])}</p>',
@@ -1072,8 +1173,7 @@ class Builder:
                 "<h2>SIL Open Font License 1.1</h2>",
                 f'<p>{esc(lic["font_pointer"]["text"])}</p>',
                 f'<p>{self.inline(lic["fonts"]["text"])}</p>',
-                self.next_block(lic["next"]),
-                f'<div class="callout"><p>{esc(lic["note"]["text"])}</p></div>']
+                self.next_block(lic["next"])]
         return self.page("Licence", "license/", self.doc(None, "Licences and terms", self.rail(), body),
                          **self.indexable("license", "license/"))
 
@@ -1197,7 +1297,7 @@ class Builder:
                 f'<div class="wide"><ul class="plan">\n{dist}\n</ul></div>',
                 f'<p class="lbl sec">Matrix</p>', f'<h2 id="matrix">{len(rows)} guides scored</h2>',
                 table, f'<p>{self.inline(q["note"]["text"])}</p>']
-        return self.page("Quality", "", self.doc("Guide quality", "The Guide Quality Standard",
+        return self.page("Quality", "quality/", self.doc("Guide quality", "The Guide Quality Standard",
                                                  self.rail(), body))
 
     def build(self):
@@ -1205,9 +1305,11 @@ class Builder:
         # the `draft` branch stages the whole site under /draft/ with --base /draft/.
         # ADVISORY_PAGE is the one unlisted noindex page beside the 404 (the maintainer's
         # instruction): noindex, no canonical, linked from nowhere, and in no index or menu.
-        pages = {"index.html": self.home(), "guides/index.html": self.guides(),
-                 "for-ai/index.html": self.for_ai(), "for-humans/index.html": self.for_humans(),
-                 "install/index.html": self.install_page(),
+        # Site template 1.1 page map (D-535): /about/ is new, /for-humans/ moves to /use/ and
+        # /guides/ to /details/; the 301s for the old paths are generated with the hosted files.
+        pages = {"index.html": self.home(), "about/index.html": self.about(),
+                 "install/index.html": self.install_page(), "use/index.html": self.for_humans(),
+                 "details/index.html": self.guides(), "for-ai/index.html": self.for_ai(),
                  "checklist/index.html": self.checklist(), "disclosure/index.html": self.disclosure(),
                  "license/index.html": self.license(), "404.html": self.notfound(),
                  "quality/index.html": self.quality(), ADVISORY_PAGE: self.advisory()}
@@ -1410,13 +1512,45 @@ def hosted_problems(out):
     return problems
 
 
+STAGED_DIR = "draft"  # the staged tree's folder under the site root, the only one --staged-draft skips
+# The staged base, and the only 2 files besides the pages, the copied template files and the
+# optional site.css that a staged --check admits: the new link-preview card (built from
+# .baseline-draft/site-card.toml) and its Teams-crop view, for the owner's review. Each must be a
+# regular file, never a symbolic link; any other file under images/ is refused. The live card
+# images/secureconfig-card.png at the root (PUBLISHED) is not touched by this.
+STAGED_BASE = f"/{STAGED_DIR}/"
+STAGED_CARD = ("images/secureconfig-card.png", "images/secureconfig-card-teams.png")
+
+
+def staged_base():
+    """tools/check_draft.py BASE, the shared switch for the draft branch's staged rules: "/" on
+    main, "/draft/" on the draft branch."""
+    import check_draft  # noqa: E402  (tools/ is on sys.path; imported only when the flag is given)
+    return check_draft.BASE
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--base", default="/")
     ap.add_argument("--out", type=Path)
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--list-inputs", action="store_true")
+    # On the draft branch only: the root --check skips the staged tree, exactly the real lower-case
+    # directory draft/ under the output folder, which the staged --check --base /draft/ holds
+    # instead. It is refused unless tools/check_draft.py BASE (the shared switch) is not "/", and
+    # it is refused with any other --base or without --check, so main's root check is unchanged.
+    ap.add_argument("--staged-draft", action="store_true",
+                    help="draft branch only, with --check at --base /: skip the real lower-case "
+                         "draft/ directory, which the staged --check --base /draft/ holds")
     args = ap.parse_args(argv)
+    if args.staged_draft:
+        if not args.check or args.base != "/":
+            print("  FAIL  --staged-draft is for the root --check only (--check with --base /)")
+            return 2
+        if staged_base() == "/":
+            print("  FAIL  --staged-draft is refused while tools/check_draft.py BASE is \"/\"; "
+                  "it is the draft branch's switch")
+            return 2
     try:
         b = Builder(args.base)
         if args.list_inputs:
@@ -1459,13 +1593,22 @@ def main(argv=None):
         # and the path is printed below whole, the output folder included, with ascii(): no
         # character in it can end the FAIL line, forge another, or reach the terminal as a raw
         # control character or byte, and no quote opens partway through it.
+        # With --staged-draft, the skipped subtree is exactly the lower-case draft/ directory:
+        # never Draft or DRAFT, never a file named draft, and never a symbolic link named draft.
+        staged = out / STAGED_DIR
+        skip_staged = (args.staged_draft and staged.is_dir() and not staged.is_symlink())
         if out.is_dir():
             for path in sorted(p for p in out.rglob("*") if not p.is_dir()):
                 rel = path.relative_to(out).as_posix()
                 if rel in written or rel.startswith(COPIED) or rel == SITE_CSS:
                     continue
+                if skip_staged and rel.split("/", 1)[0] == STAGED_DIR and "/" in rel:
+                    continue  # the staged tree, held by the staged --check --base /draft/
                 if name_suffix(path.name) in (".html", ".htm"):
                     problems.append((rel, " is not a page this build writes"))
+                elif (args.base == STAGED_BASE and rel in STAGED_CARD
+                        and stat.S_ISREG(os.lstat(path).st_mode)):
+                    continue  # the staged card and its crop view, for the owner's review
                 elif args.base != "/":
                     problems.append((rel, f" is neither a page this build writes nor a copied "
                                           f"template file under {COPIED}"))

@@ -8,7 +8,7 @@ is the shipped entry point. A must-fail case names a substring its finding must 
 case checks the exit status, the ok line on a pass and a FAIL line on a refusal.
 
 Each run sets the BASE line of the copied check_draft.py, so the cases hold whichever base the
-shipped file names. CASES run at base /, the promoted site, where the real sitemap lists the 7
+shipped file names. CASES run at base /, the promoted site, where the real sitemap lists the 9
 indexable pages and the 404 stays out by its noindex. The live site carries no /draft/ page
 (baseline SPECIFICATION section 4.1 items 0 and 2), so at base / a /draft/ loc, in any case, is
 refused by its first segment, with or without a page planted under site/draft/. STAGED_CASES run
@@ -31,8 +31,8 @@ BUILD = ROOT / "scripts" / "build-site.py"
 GATES = ("check_sitemap.py", "check_draft.py", "check_csp_hashes.py", "_reason.py")
 # The line of check_draft.py that sets the base path, which each run sets to its own base.
 BASE_LINE = re.compile(r'^BASE = "[^"\n]*"$', re.M)
-PAGES = ("index.html", "404.html", "guides/index.html", "for-ai/index.html",
-         "for-humans/index.html", "install/index.html", "checklist/index.html",
+PAGES = ("index.html", "404.html", "about/index.html", "install/index.html", "use/index.html",
+         "details/index.html", "for-ai/index.html", "checklist/index.html",
          "disclosure/index.html", "license/index.html")
 REAL = {name: (SITE / name).read_bytes() for name in PAGES + ("robots.txt", "sitemap.xml")}
 SITEMAP = REAL["sitemap.xml"].decode("utf-8")
@@ -144,7 +144,7 @@ CASES = [
      {"draft/index.html": HIDDEN, "sitemap.xml": with_entry("/draft/")}, None,
      "is a /draft/ page; the live site carries no /draft/ page"),
     ("a /draft/ subpage loc with an indexable page planted under site/draft/",
-     {"draft/guides/index.html": INDEXABLE, "sitemap.xml": with_entry("/draft/guides/")}, None,
+     {"draft/details/index.html": INDEXABLE, "sitemap.xml": with_entry("/draft/details/")}, None,
      "is a /draft/ page; the live site carries no /draft/ page"),
     ("no sitemap", {"sitemap.xml": None}, None, "site/sitemap.xml is missing"),
     ("the sitemap as a symbolic link", None, symlinked, "symbolic link"),
@@ -222,12 +222,12 @@ CASES = [
 STAGED_CASES = [
     ("the real files", None, None, None),
     ("a staged tree with its own index pages, left out of the sitemap",
-     {"draft/staging/index.html": INDEXABLE, "draft/guides/index.html": INDEXABLE}, None, None),
+     {"draft/staging/index.html": INDEXABLE, "draft/details/index.html": INDEXABLE}, None, None),
     ("the staged build of scripts/build-site.py under site/draft/, left out of the sitemap", None,
      built("/draft/", "site/draft"), None),
     ("a /draft/ page", {"sitemap.xml": with_entry("/draft/")}, None, "is a /draft/ page"),
-    ("a /draft/ subpage", {"draft/guides/index.html": INDEXABLE,
-                           "sitemap.xml": with_entry("/draft/guides/")}, None, "is a /draft/ page"),
+    ("a /draft/ subpage", {"draft/details/index.html": INDEXABLE,
+                           "sitemap.xml": with_entry("/draft/details/")}, None, "is a /draft/ page"),
 ]
 
 

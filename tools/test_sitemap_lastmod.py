@@ -16,7 +16,7 @@ scripts/build-site.py. At base /draft/ the staged build sits under site/draft/, 
 undated, beside a live root page. At base /, the shipped value since promotion, the promoted
 build (`--base / --out <fixture>/site`) puts the template pages at the root, and writes no page
 under draft/ (the live site carries no /draft/ page, baseline SPECIFICATION section 4.1 item 0),
-where the sitemap lists the 8 indexable folder pages (INDEXABLE in check_draft.py), each dated by
+where the sitemap lists the 9 indexable folder pages (INDEXABLE in check_draft.py), each dated by
 its own file. One case adds a /draft/ loc with a stale lastmod, and a committed page at
 site/draft/index.html, to that sitemap: check_sitemap.page_of refuses the loc by its first segment
 at any base, so this gate does not date it. Another lists a live promoted page, with a stale
@@ -246,8 +246,8 @@ def staged_edit(dated_today):
 
 def untracked(tmp):
     repo = start(tmp)
-    repo.write({"site/guides/index.html": page("guides"),
-                "site/sitemap.xml": sitemap(("/", "2026-10-01"), ("/guides/", "2026-10-01"))})
+    repo.write({"site/details/index.html": page("details"),
+                "site/sitemap.xml": sitemap(("/", "2026-10-01"), ("/details/", "2026-10-01"))})
     return repo.root
 
 
@@ -267,7 +267,7 @@ def unmapped(tmp):
 def missing_page(tmp):
     repo = start(tmp)
     repo.commit("2026-10-02T12:00:00+00:00",
-                {"site/sitemap.xml": sitemap(("/", "2026-10-01"), ("/guides/", "2026-10-02"))})
+                {"site/sitemap.xml": sitemap(("/", "2026-10-01"), ("/details/", "2026-10-02"))})
     return repo.root
 
 
@@ -275,7 +275,7 @@ def staged_repo(tmp):
     """Base /draft/: the draft build lands on 2026-10-06 under site/draft/, beside the root page."""
     repo = start(tmp)
     pages = build("/draft/", repo.root / "site" / "draft")
-    assert "guides/index.html" in pages, pages
+    assert "details/index.html" in pages, pages
     repo.commit("2026-10-06T12:00:00+00:00")
     return repo
 
@@ -287,14 +287,14 @@ def staged(tmp):
 def staged_draft_listed(tmp):
     repo = staged_repo(tmp)
     repo.commit("2026-10-07T12:00:00+00:00", {"site/sitemap.xml": sitemap(
-        ("/", "2026-10-01"), ("/draft/guides/", "2026-10-06"))})
+        ("/", "2026-10-01"), ("/draft/details/", "2026-10-06"))})
     return repo.root
 
 
 def promote(tmp, lastmod=lambda loc: "2026-10-08"):
     """Base /: on 2026-10-08 the draft is removed and the promoted build is written at the root.
 
-    The sitemap lists the build's 8 indexable folder pages, `lastmod(loc path)` each, and leaves
+    The sitemap lists the build's 9 indexable folder pages, `lastmod(loc path)` each, and leaves
     out a page whose lastmod is None; the root build writes no page under draft/. Returns the repo.
     """
     repo = staged_repo(tmp)
@@ -315,36 +315,36 @@ def promoted(tmp):
 
 def promoted_by_draft_date(tmp):
     # The root page is a new file; the draft copy it replaced dates nothing.
-    return promote(tmp, lambda p: "2026-10-06" if p == "/guides/" else "2026-10-08").root
+    return promote(tmp, lambda p: "2026-10-06" if p == "/details/" else "2026-10-08").root
 
 
 def promoted_subpage_stale(tmp):
     repo = promote(tmp)
-    path = repo.root / "site" / "guides" / "index.html"
+    path = repo.root / "site" / "details" / "index.html"
     repo.commit("2026-10-10T12:00:00+00:00",
-                {"site/guides/index.html": path.read_text(encoding="utf-8") + "\n"})
+                {"site/details/index.html": path.read_text(encoding="utf-8") + "\n"})
     return repo.root
 
 
 def promoted_subpage_current(tmp):
     repo = promote(tmp)
-    path = repo.root / "site" / "guides" / "index.html"
+    path = repo.root / "site" / "details" / "index.html"
     text = (repo.root / "site" / "sitemap.xml").read_text(encoding="utf-8")
-    old = "/guides/</loc>\n    <lastmod>2026-10-08</lastmod>"
+    old = "/details/</loc>\n    <lastmod>2026-10-08</lastmod>"
     assert text.count(old) == 1, text
     repo.commit("2026-10-10T12:00:00+00:00", {
-        "site/guides/index.html": path.read_text(encoding="utf-8") + "\n",
+        "site/details/index.html": path.read_text(encoding="utf-8") + "\n",
         "site/sitemap.xml": text.replace(old, old.replace("2026-10-08", "2026-10-10"))})
     return repo.root
 
 
 def promoted_listed_later(tmp):
-    # The promotion commits the live guides page on 2026-10-08 but leaves its loc out; a commit
+    # The promotion commits the live details page on 2026-10-08 but leaves its loc out; a commit
     # on 2026-10-09 lists it with a stale lastmod. The page's own commit dates it, not that one.
-    repo = promote(tmp, lambda p: None if p == "/guides/" else "2026-10-08")
+    repo = promote(tmp, lambda p: None if p == "/details/" else "2026-10-08")
     text = (repo.root / "site" / "sitemap.xml").read_text(encoding="utf-8")
-    assert "/guides/</loc>" not in text and text.count("</urlset>") == 1, text
-    entry = ("  <url>\n    <loc>https://secureconfig.ai/guides/</loc>\n"
+    assert "/details/</loc>" not in text and text.count("</urlset>") == 1, text
+    entry = ("  <url>\n    <loc>https://secureconfig.ai/details/</loc>\n"
              "    <lastmod>2026-10-06</lastmod>\n  </url>\n")
     repo.commit("2026-10-09T12:00:00+00:00",
                 {"site/sitemap.xml": text.replace("</urlset>\n", entry + "</urlset>\n")})
@@ -392,7 +392,7 @@ CASES = [
     ("a listed page with an uncommitted edit", uncommitted, "/draft/", 1,
      ("site/index.html has a change that is not committed", "must be today's UTC date")),
     ("a listed page that was never committed", untracked, "/draft/", 1,
-     ("site/guides/index.html has a change that is not committed", "must be today's UTC date")),
+     ("site/details/index.html has a change that is not committed", "must be today's UTC date")),
     ("a staged page edit dated today in UTC, before its commit", staged_edit(True), "/draft/", 0,
      ()),
     ("a staged page edit dated another day", staged_edit(False), "/draft/", 1,
@@ -402,23 +402,23 @@ CASES = [
     ("a loc this gate cannot map to a page", unmapped, "/draft/", 1,
      ("the only URL form this gate maps to a page", "cannot be dated")),
     ("a listed page that does not exist", missing_page, "/draft/", 1,
-     ("site/guides/index.html is missing",)),
+     ("site/details/index.html is missing",)),
     ("base /draft/: the draft build, unlisted, beside a current root page", staged, "/draft/", 0,
      ()),
     ("base /draft/: a listed draft page", staged_draft_listed, "/draft/", 1,
      ("is a /draft/ page", "cannot be dated")),
-    ("base /: the 8 indexable promoted pages, each dated by the promotion", promoted, "/", 0, ()),
+    ("base /: the 9 indexable promoted pages, each dated by the promotion", promoted, "/", 0, ()),
     ("base /: a promoted page dated by its draft copy", promoted_by_draft_date, "/", 1,
-     ("site/guides/index.html last changed", "on 2026-10-08", "its lastmod is '2026-10-06'")),
+     ("site/details/index.html last changed", "on 2026-10-08", "its lastmod is '2026-10-06'")),
     ("base /: a promoted subpage edited later, its lastmod left", promoted_subpage_stale, "/", 1,
-     ("site/guides/index.html last changed", "on 2026-10-10",
-      "set the lastmod of https://secureconfig.ai/guides/ to 2026-10-10")),
+     ("site/details/index.html last changed", "on 2026-10-10",
+      "set the lastmod of https://secureconfig.ai/details/ to 2026-10-10")),
     ("base /: a promoted subpage edited later, with its lastmod", promoted_subpage_current, "/",
      0, ()),
     ("base /: a live page listed after its own commit, stale, is dated by the page",
      promoted_listed_later, "/", 1,
-     ("site/guides/index.html last changed", "on 2026-10-08", "its lastmod is '2026-10-06'",
-      "set the lastmod of https://secureconfig.ai/guides/ to 2026-10-08")),
+     ("site/details/index.html last changed", "on 2026-10-08", "its lastmod is '2026-10-06'",
+      "set the lastmod of https://secureconfig.ai/details/ to 2026-10-08")),
     ("base /: a /draft/ loc is refused, not dated, even with a page under site/draft/",
      promoted_draft_loc, "/", 1,
      ("is a /draft/ page; the live site carries no /draft/ page", "cannot be dated")),

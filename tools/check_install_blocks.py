@@ -11,9 +11,9 @@ the pinned CommonMark parser (gate_parser(required=True) in tools/check_verify_m
 by tools/requirements-gates.txt) and fails unless:
 
   - install_blocks() accepts the section (its refusal is the finding);
-  - install_blocks() extracted exactly BLOCKS (4) blocks in README order, 1 route in 1 form each,
+  - install_blocks() extracted exactly BLOCKS (10) blocks in README order, 1 route in 1 form each,
     so that each Copy button copies 1 route. The gate holds this count itself, so a build changed to
-    accept 3 blocks, 5 blocks or the 2 merged blocks that each hold both routes still fails here;
+    accept 9 blocks, 11 blocks or merged blocks that hold both routes still fails here;
   - the parser finds exactly 1 level-2 heading "Install in Claude Code";
   - from that heading to the next level-1 or level-2 heading, the parser finds exactly as many
     code blocks, fenced or indented and at any depth, as install_blocks() extracted, and each in
@@ -42,9 +42,10 @@ spec = importlib.util.spec_from_file_location("build_site", ROOT / "scripts" / "
 build_site = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(build_site)
 WHERE = "README.md section 'Install in Claude Code'"
-# The number of install blocks README.md's section must hold: 2 routes, each in a session and in a
-# shell, each block on its own so that its Copy button copies 1 route.
-BLOCKS = 4
+# The number of install blocks README.md's section must hold: 2 routes, each as the one-line form
+# in a session and in a shell, then the two-step form as 2 in-session blocks (1 slash command each)
+# and 1 shell block, each block on its own so that its Copy button copies 1 route.
+BLOCKS = 10
 
 
 def starts(lines):

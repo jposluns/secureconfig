@@ -85,7 +85,7 @@ def run_gate(name, readme_text, llms_text=LLMS, lock_text=None):
     start = "wired=1\n" if name == "guide-wiring" else "if cat_diff=$(python3 - <<'PY'\n"
     with tempfile.TemporaryDirectory(prefix="guide-index-test-") as directory:
         root = Path(directory)
-        for sub in ("tools", "scripts", "site/guides"):
+        for sub in ("tools", "scripts", "site/details"):
             (root / sub).mkdir(parents=True)
         for copied in COPIED:
             shutil.copyfile(TOOLS / copied, root / "tools" / copied)
@@ -98,7 +98,7 @@ def run_gate(name, readme_text, llms_text=LLMS, lock_text=None):
         (root / "scripts" / "build-llms-full.sh").write_text('GUIDES=" README.md a.md b.md"\n',
                                                              encoding="utf-8")
         (root / "site" / "llms.txt").write_bytes(llms_text.encode("utf-8"))
-        (root / "site" / "guides" / "index.html").write_text(PAGE, encoding="utf-8")
+        (root / "site" / "details" / "index.html").write_text(PAGE, encoding="utf-8")
         (root / "README.md").write_bytes(readme_text.encode("utf-8"))
         script = ("set -uo pipefail\nfail=0\n"
                   "ok()  { printf '  ok    %s\\n' \"$1\"; }\n"

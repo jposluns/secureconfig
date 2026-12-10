@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en" class="site-secureconfig">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About | SecureConfig.ai</title>
+<meta name="description" content="What SecureConfig is, what its guides cover, where every line comes from, how Verify steps work, and how the skill and the Claude Code plugin work.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="SecureConfig.ai">
+<meta property="og:url" content="https://secureconfig.ai/about/">
+<meta property="og:title" content="About | SecureConfig.ai">
+<meta property="og:description" content="What SecureConfig is, what its guides cover, where every line comes from, how Verify steps work, and how the skill and the Claude Code plugin work.">
+<meta property="og:image" content="https://secureconfig.ai/images/secureconfig-card.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="SecureConfig.ai: The secure option at every decision. TLS, identity, MFA, secrets, network.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="About | SecureConfig.ai">
+<meta name="twitter:description" content="What SecureConfig is, what its guides cover, where every line comes from, how Verify steps work, and how the skill and the Claude Code plugin work.">
+<meta name="twitter:image" content="https://secureconfig.ai/images/secureconfig-card.png">
+<meta name="twitter:image:alt" content="SecureConfig.ai: The secure option at every decision. TLS, identity, MFA, secrets, network.">
+<link rel="icon" href="/assets/baseline/logos/secureconfig-favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/baseline/logos/secureconfig-touch.png">
+<script data-cfasync="false" src="/assets/baseline/scheme.js"></script>
+<link rel="stylesheet" href="/assets/baseline/fonts.css">
+<link rel="stylesheet" href="/assets/baseline/palettes.css">
+<link rel="stylesheet" href="/assets/baseline/baseline.css">
+<link rel="canonical" href="https://secureconfig.ai/about/">
+<script src="/assets/baseline/rail.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-content">Skip to content</a>
+<header class="mast"><a class="brand" href="/"><span class="name">SecureConfig<span class="tld">.ai</span></span><span class="rule" aria-hidden="true"></span></a><nav class="nav" aria-label="Site"><a href="/about/" aria-current="page">About</a><a href="/install/">Install</a><a href="/use/">Use it</a><a href="/details/">Details</a><a href="/for-ai/">For AI</a><a href="https://github.com/jposluns/secureconfig" target="_blank" rel="noopener noreferrer">GitHub<span class="vh"> (opens in a new tab)</span></a></nav><button class="scheme" type="button" data-scheme-toggle aria-pressed="false" hidden><svg class="moon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/></svg><svg class="sun" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg><span class="vh">Dark mode</span></button></header>
+<main id="main-content">
+<div class="wrap"><div class="doc"><p class="lbl first">About</p>
+<h1>About SecureConfig</h1>
+<nav class="rail" aria-label="On this page"><img class="rail-logo" src="/assets/baseline/logos/secureconfig.svg" alt="A terminal window with a padlock and a small shield"><p class="lbl">On this page</p><ol><li><a href="#what">What SecureConfig is</a></li><li><a href="#cover">What the guides cover</a></li><li><a href="#sources">Where every line comes from</a></li><li><a href="#verify">How Verify steps work</a></li><li><a href="#honesty">Honesty over coverage</a></li><li><a href="#skill">How the skill works</a></li><li><a href="#plugin">How the plugin installs</a></li><li><a href="#scope">Scope</a></li><li><a href="#checked">How changes are checked</a></li></ol></nav>
+<p class="meta">What the project is, how its guides are written and checked, and how the skill and plugin bring them to your assistant.</p>
+<h2 id="what">What SecureConfig is</h2>
+<p>Security guides that tell your AI assistant what to apply, how to verify the result, and how to report what passed, what failed, and what it could not test.</p>
+<h2 id="cover">What the guides cover</h2>
+<p>A library of short, generic, copy-ready guides covering the full deployment surface, with 108 guides across 12 categories plus <a href="https://github.com/jposluns/secureconfig/blob/main/controls-reference.md" target="_blank" rel="noopener noreferrer">controls-reference.md<span class="vh"> (opens in a new tab)</span></a> for any service with no guide yet.</p>
+<h2 id="sources">Where every line comes from</h2>
+<p>Every configuration line, flag or variable name comes from the vendor's documentation, with that page linked in a dated Sources section.</p>
+<h2 id="verify">How Verify steps work</h2>
+<p>A Verify step must fail while the service is still exposed: DEMONSTRATED means the check ran against both the exposed and the fixed state, and a REASONED step says so and is never presented as verified.</p>
+<h2 id="honesty">Honesty over coverage</h2>
+<p>Where a tool has no native control, the guide says so plainly and gives the fronting-layer pattern instead of inventing one.</p>
+<h2 id="skill">How the skill works</h2>
+<p>The skill carries every guide bundled, so it needs no network, and the guides stay frozen at the version in <code>plugin.json</code> until you ask for an update.</p>
+<h2 id="plugin">How the plugin installs</h2>
+<p>This repository is a Claude Code plugin marketplace listing 1 plugin, <code>secureconfig</code>, whose skill sits under <code>plugin/skills/</code>, and the default route installs it from the shared catalogue <code>jposluns/plugins</code>.</p>
+<h2 id="scope">Scope</h2>
+<p>The guides cover deployment exposure from first deployment through teardown, and general application security and LLM application risks belong to the OWASP resources the guides link.</p>
+<h2 id="checked">How changes are checked</h2>
+<p>An automated gate suite checks the structure of the Verify steps' DEMONSTRATED or REASONED declarations on every change, with the steps exempted from the marking check listed in <a href="https://github.com/jposluns/secureconfig/blob/main/tools/verify_marking_baseline.txt" target="_blank" rel="noopener noreferrer">tools/verify_marking_baseline.txt<span class="vh"> (opens in a new tab)</span></a>; whether a demonstration ran or a reasoned step is justified is checked in review, not by the gates, and each guide is scored against the Guide Quality Standard.</p>
+<div class="next"><p class="lbl">Next</p><p>Add SecureConfig to Claude Code so your assistant has the guides at hand.</p><a class="start" href="/install/">Install <span class="arrow" aria-hidden="true">&rarr;</span></a></div>
+</div></div>
+</main>
+<footer class="family wrap"><div class="bar"><ul class="cards rainbow" aria-label="The 7 project sites"><li class="slice slice-1"><a class="card" href="/" aria-current="page"><img src="/assets/baseline/logos/secureconfig.svg" alt=""><span class="cname">SecureConfig<span class="tld">.ai</span></span><span class="vh"> (this site)</span></a></li><li class="slice slice-2"><a class="card" href="https://opfiles.ai/" target="_blank" rel="noopener noreferrer"><img src="/assets/baseline/logos/opfiles.svg" alt=""><span class="cname">OPFiles<span class="tld">.ai</span></span><span class="vh"> (opens in a new tab)</span></a></li><li class="slice slice-3"><a class="card" href="https://auditthis.ai/" target="_blank" rel="noopener noreferrer"><img src="/assets/baseline/logos/auditthis.svg" alt=""><span class="cname">AuditThis<span class="tld">.ai</span></span><span class="vh"> (opens in a new tab)</span></a></li><li class="slice slice-4"><a class="card" href="https://cleanlanguage.ai/" target="_blank" rel="noopener noreferrer"><img src="/assets/baseline/logos/cleanlanguage.svg" alt=""><span class="cname">CleanLanguage<span class="tld">.ai</span></span><span class="vh"> (opens in a new tab)</span></a></li><li class="slice slice-5"><a class="card" href="https://aiqt.ai/" target="_blank" rel="noopener noreferrer"><img src="/assets/baseline/logos/aiqt.svg" alt=""><span class="cname">AIQT<span class="tld">.ai</span></span><span class="vh"> (opens in a new tab)</span></a></li><li class="slice slice-6"><a class="card" href="https://grclibrary.ai/" target="_blank" rel="noopener noreferrer"><img src="/assets/baseline/logos/grclibrary.svg" alt=""><span class="cname">GRCLibrary<span class="tld">.ai</span></span><span class="vh"> (opens in a new tab)</span></a></li><li class="slice slice-vr"><a class="card" href="https://vendorreplies.ai/" target="_blank" rel="noopener noreferrer"><img src="/assets/baseline/logos/vendorreplies.png" alt=""><span class="cname">VendorReplies<span class="tld">.ai</span></span><span class="vh"> (opens in a new tab)</span></a></li></ul><ul class="tail" aria-label="Jeff Posluns elsewhere"><li class="tile tile-1"><a class="card" href="https://github.com/jposluns" target="_blank" rel="noopener noreferrer"><img class="only-light" src="/assets/baseline/marks/github-invertocat-black.svg" alt=""><img class="only-dark" src="/assets/baseline/marks/github-invertocat-white.svg" alt=""><span class="cname vh">GitHub</span><span class="vh"> (opens in a new tab)</span></a></li><li class="tile tile-2"><a class="card" href="https://www.linkedin.com/in/jposluns/" target="_blank" rel="noopener noreferrer"><img src="/assets/baseline/marks/linkedin-in-bug.png" alt=""><span class="cname vh">LinkedIn</span><span class="vh"> (opens in a new tab)</span></a></li><li class="tile tile-3"><a class="card" href="https://orcid.org/0009-0000-7775-2233" target="_blank" rel="noopener noreferrer"><img src="/assets/baseline/marks/orcid-id.svg" alt=""><span class="cname vh">ORCID</span><span class="vh"> (opens in a new tab)</span></a></li></ul><div class="tile sigtile"><a class="sig" href="https://posluns.ca/" target="_blank" rel="noopener noreferrer" aria-label="A Jeff at Posluns dot ca project: posluns.ca (opens in a new tab)"><span class="pre">A </span>jeff<span class="gold">@</span>posluns<span class="gold">.ca</span><span class="post"> Project</span></a></div></div></footer>
+<p class="vh" id="copy-status" role="status" aria-live="polite"></p>
+</body>
+</html>

@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-10
 
+- The site's new pages go live at the root, replacing the old Guides and For humans pages, which now redirect to Details and Use (#1600)
 - The link-preview card uses the centred layout, so LinkedIn and Teams no longer clip its left edge (#1599)
 
 ## 2026-12-06
