@@ -420,27 +420,37 @@ def draft_redirect_lines(root):
     than its target, the source naming no file under site/ in any spelling source_forms() reads,
     and the target resolving to a file inside the staged tree site/draft/ (staged_url()). Any
     other line is not admitted, so site/_redirects carrying it is refused."""
+    return {line for line, why in draft_redirect_verdicts(root).items() if why is None}
+
+
+def draft_redirect_verdicts(root):
+    """Each line of tools/draft_redirects.txt, while STAGED is on, mapped to None when
+    draft_redirect_lines() admits it, or else to the draft check it fails, so a refusal of a
+    listed line names its cause."""
     path = root / DRAFT_REDIRECTS
     if not STAGED or not path.is_file():
-        return set()
+        return {}
     staged = set()
     if (root / SITE).is_dir():
         staged = {p.relative_to(root / SITE).as_posix().casefold()
                   for p in (root / SITE).rglob("*") if p.is_file()}
-    lines = set()
+    verdicts = {}
     for line in path.read_text(encoding="utf-8").split("\n"):
         if not line or line.startswith("#"):
             continue
         parts = line.split(" ")
         if not (len(parts) == 3 and parts[2] == "301" and parts[0] != parts[1]
                 and all(DRAFT_REDIRECT_PATH.fullmatch(p) for p in parts[:2])):
-            continue
-        if any(form in staged for form in source_forms(parts[0])):
-            continue
-        if not staged_tree(root, Path(DRAFT_NAME)) or staged_url(root, parts[1]) is not None:
-            continue
-        lines.add(line)
-    return lines
+            why = ("is not `SOURCE TARGET 301` with single spaces, a source other than its "
+                   "target and both fields in the canonical form /draft/<path>")
+        elif any(form in staged for form in source_forms(parts[0])):
+            why = "has a source that names a staged file under site/, which the 301 would shadow"
+        elif not staged_tree(root, Path(DRAFT_NAME)) or staged_url(root, parts[1]) is not None:
+            why = f"has a target that names no staged file inside {DRAFT}"
+        else:
+            why = None
+        verdicts[line] = why
+    return verdicts
 
 
 def moved_redirect_lines(root):
@@ -1203,10 +1213,16 @@ def redirect_findings(root):
         if len(versions) == 2 and versions[0] != versions[1]:
             findings.append(f"{REDIRECTS}: the 2 latest links name 2 versions ({versions[0]} "
                             f"and {versions[1]}); both point at the current versioned archive")
-    staged_lines = draft_redirect_lines(root)
+    draft_verdicts = draft_redirect_verdicts(root)
+    staged_lines = {line for line, why in draft_verdicts.items() if why is None}
     moved_lines = moved_redirect_lines(root)
     for n, line in rest:
         if line in rules or line in staged_lines or line in moved_lines:
+            continue
+        if draft_verdicts.get(line) is not None:
+            findings.append(f"{REDIRECTS}:{n}: {line!a} names /draft/ and is listed in "
+                            f"{DRAFT_REDIRECTS}, but the draft check refuses it: the line "
+                            f"{draft_verdicts[line]}")
             continue
         if any(draft_path(field) for field in line.split(" ")):
             findings.append(f"{REDIRECTS}:{n}: {line!a} names /draft/; the live site carries no "

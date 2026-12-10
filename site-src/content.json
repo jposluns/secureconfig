@@ -163,7 +163,7 @@
        "limitation": "Tracing each line to its source is an authoring and review duty. The guide-shape gate checks that a guide has a Verify section and dated Sources; it cannot check that a line matches the page it cites.",
        "evidence": [["What a guide needs", "CONTRIBUTING.md#what-a-guide-needs"], ["The guide-shape gate", "tools/check_guide_shape.py"], ["The guide quality matrix", "/quality/"]],
        "source": "CONTRIBUTING.md rules 1, 3 and 5 (lines 13, 15, 17); README.md line 13; for the quality matrix, the quality page's meta ('This page renders the matrix') and the maintainer's ruling of 2026-12-02 (the quality page is public and linked from the Details and Disclosure pages)"},
-  {"id": "d-2", "title": "What a Verify step rests on",
+      {"id": "d-2", "title": "What a Verify step rests on",
        "claim": "Verify steps declare DEMONSTRATED, meaning the check ran against both the exposed and the fixed state, or REASONED, which records source reasoning, and any earlier-form run it rests on, not a live demonstration of the shipped form. A reasoned step is never presented as verified.",
        "limitation": "The marking gate checks that a declaration exists, not that the demonstration occurred or that the reasoning holds; that is checked in review. Steps exempted from the marking check are listed in a baseline file.",
        "evidence": [["The gap and the standard", "README.md#the-gap-and-the-standard"], ["The marking baseline", "tools/verify_marking_baseline.txt"]],
