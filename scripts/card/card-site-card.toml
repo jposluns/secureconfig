@@ -1,0 +1,21 @@
+# secureconfig's card data file for .baseline/build_card.js (baseline 1.15.2, the version that
+# builder reports), written from the template's tools/site-card.example.toml, which is not copied.
+# layout = "centre" (posluns, 2026-12-10: the side-layout card is clipped on the left by the
+# LinkedIn and Teams crop). Paths are relative to this file, which sits in scripts/card/.
+# site and favicon name the same site and favicon file as .baseline/site-card.toml.
+site = "secureconfig"
+layout = "centre"
+name = "SecureConfig"
+tld = ".ai"
+line1 = "The secure option at every decision."
+line2 = "TLS, identity, MFA, secrets, network."
+sub = "Guides your AI assistant follows so that every deployment decision is the secure one."
+art = "illustration.svg"
+favicon = "../../site/assets/baseline/logos/secureconfig-favicon.svg"
+word_colour = "#4fb08c"
+background = "radial-gradient(900px 620px at 1040px 560px,rgba(14,165,233,.42),rgba(14,165,233,0) 60%),radial-gradient(760px 540px at 120px 60px,rgba(10,42,74,.95),rgba(10,42,74,0) 62%),#061426"
+site_name = "SecureConfig.ai"
+domain = "secureconfig.ai"
+title = "Home | SecureConfig.ai"
+description = "Deployment exposure guides for AI-assisted projects: TLS, identity, MFA, secrets, and network controls for web apps, AI infrastructure, and the services behind them."
+alt = "SecureConfig.ai: The secure option at every decision. TLS, identity, MFA, secrets, network."
