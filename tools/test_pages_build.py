@@ -85,9 +85,10 @@ REQUIRED_MODULES = (ROOT / "tools" / "_reason.py",)
 # staged-draft switch, the draft baseline gate and the draft palette gate.
 DRAFT_ONLY = ("--staged-draft", "--out site/draft", "check_draft.BASE", "check_draft_baseline.py",
               ".baseline-draft")
-# The staged base itself, in any spelling argparse takes (`--base /draft/`, `--base=/draft/`,
-# quoted or not): without --out, scripts/build-site.py writes that base under site/draft, so a
-# staged build or a staged --check is a draft-only step even when it names no output folder.
+# The staged base itself, spelled `--base /draft/` or `--base=/draft/`, either with a single or
+# double quote before the `/` or with none (not an abbreviated option such as `--ba`, which
+# argparse also takes): without --out, scripts/build-site.py writes that base under site/draft, so
+# a staged build or a staged --check is a draft-only step even when it names no output folder.
 DRAFT_BASE = re.compile(r"""--base(?:\s+|=)["']?/draft/""")
 
 

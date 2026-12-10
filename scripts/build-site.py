@@ -51,7 +51,7 @@ refused. On both pages the default route stays in view and the second route (SEC
 a native <details> element with a <summary>, collapsed by default (no open attribute), by the
 owner's ruling of 2026-12-05. In each route the one-line command stays in view and the two-step
 blocks for older versions (OLDER_STEPS) sit after it in 1 more such element, whose summary names
-the minimum version the one-line caption gives (older_summary(); maintainer request of
+the minimum version the one-line caption gives and the route (older_summary(); maintainer request of
 2026-12-10). Marketplaces are compared without case,
 and an owner/repo and its GitHub URL are the same marketplace. Any other count, a block holding
 both routes and anything else is refused (exit 2), and so is a README with no such section or
@@ -164,6 +164,8 @@ OLDER_STEPS = tuple(key for key, _, _ in INSTALL_FENCES if INSTALL_FORMS[key] !=
 MIN_VERSION = re.compile(r"\bv(\d+(?:\.\d+)+) or later\b")
 # The form each one-line block is in, as older_summary() names it.
 ONE_LINE_FORM = {"_session": "in a session", "_shell": "in a shell"}
+# The route each install block is in, as INSTALL_LABELS and older_summary() name it.
+ROUTE_NAME = {"shared_": "default route", "project_": "second option"}
 # The plugin every route installs, and the name of the marketplace each `marketplace add` source
 # registers, keyed by its owner/repo in lower case (install_marketplace()): the install line's
 # argument must be that plugin, `@`, and that name. This repository's name is the `name` field of
@@ -592,23 +594,37 @@ def install_id(key):
 
 def older_summary(captions):
     """The summary line of 1 route's collapsed older-version blocks, from the (key, caption text)
-    of each one-line block shown before it, so it names the version the page itself gives: 'For
-    Claude Code older than v2.1.292' when the captions give 1 version, else each version with its
-    form, as in 'For Claude Code older than v2.1.275 in a session or v2.1.292 in a shell'.
-    ValueError when a caption does not give exactly 1 minimum version, so none is invented."""
-    versions = []
+    of each one-line block shown before it, so it names the version the page itself gives and the
+    route, as INSTALL_LABELS names it, so that each route's summary reads differently to a screen
+    reader: 'For Claude Code older than v2.1.292 (default route)' when the captions give 1
+    version, else each version with its form, as in 'For Claude Code older than v2.1.275 in a
+    session or v2.1.292 in a shell (second option)'. SourceError when a caption does not give
+    exactly 1 minimum version, so none is invented, or names no known form or route."""
+    versions, routes = [], set()
     for key, text in captions:
         found = MIN_VERSION.findall(text)
         if len(found) != 1:
-            raise ValueError(f"the install caption {text!r} does not give 1 minimum Claude Code "
-                             f"version as 'vX.Y.Z or later'")
-        form = next(name for suffix, name in ONE_LINE_FORM.items() if key.endswith(suffix))
+            raise SourceError(f"the install caption {text!r} does not give 1 minimum Claude Code "
+                              f"version as 'vX.Y.Z or later'")
+        form = next((name for suffix, name in ONE_LINE_FORM.items() if key.endswith(suffix)),
+                    None)
+        route = next((name for prefix, name in ROUTE_NAME.items() if key.startswith(prefix)),
+                     None)
+        if form is None or route is None:
+            raise SourceError(f"the one-line install block {key!r} ends in none of "
+                              f"{sorted(ONE_LINE_FORM)} or starts with none of {sorted(ROUTE_NAME)}")
         versions.append((form, found[0]))
+        routes.add(route)
     if not versions:
-        raise ValueError("older-version install blocks follow no one-line block")
+        raise SourceError("older-version install blocks follow no one-line block")
+    if len(routes) != 1:
+        raise SourceError(f"the one-line install blocks {[key for key, _ in captions]!r} are not "
+                          f"in 1 route")
+    named = f" ({routes.pop()})"
     if len({version for _, version in versions}) == 1:
-        return f"For Claude Code older than v{versions[0][1]}"
-    return "For Claude Code older than " + " or ".join(f"v{v} {form}" for form, v in versions)
+        return f"For Claude Code older than v{versions[0][1]}{named}"
+    return ("For Claude Code older than " + " or ".join(f"v{v} {form}" for form, v in versions)
+            + named)
 
 
 def esc(text):

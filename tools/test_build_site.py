@@ -50,8 +50,9 @@ both second-route blocks on the For AI assistants page, and 1 per form on the In
 summary the second_summary line of site-src/content.json and no default-route block inside one.
 By the maintainer's request of 2026-12-10 each route's one-line blocks stay in view and its
 older-version blocks (OLDER_STEPS) sit together in 1 more details element, closed by default,
-whose summary names the minimum version of the page's own one-line caption ("For Claude Code
-older than v2.1.292"), holding no one-line block and no other route's block.
+whose summary names the minimum version of the page's own one-line caption and the route ("For
+Claude Code older than v2.1.292 (default route)"), holding no one-line block and no other route's
+block, and each summary is also pinned as literal text.
 README.md may hold no raw HTML outside a whole HTML comment (the README reader gate), so its
 install section holds no <details> or <summary>: the second route follows the default route as
 plain Markdown, introduced by the same summary line and a colon as a paragraph of its own.
@@ -1215,9 +1216,10 @@ def main():
     # The maintainer's request of 2026-12-10: in each route on both pages the one-line command
     # stays in view and the route's older-version blocks (with their captions) sit together in 1
     # details element that is closed by default (no open attribute, nor any other), under a
-    # summary naming the minimum version the page's own one-line caption gives ("For Claude Code
-    # older than v2.1.292"; on the For AI assistants page, whose element holds both forms, each
-    # version with its form). That element holds no one-line block and no other route's block.
+    # summary naming the minimum version the page's own one-line caption gives and the route ("For
+    # Claude Code older than v2.1.292 (default route)"; on the For AI assistants page, whose element
+    # holds both forms, each version with its form). That element holds no one-line block and no
+    # other route's block.
     def version(text):
         found = re.findall(r"\bv(\d+(?:\.\d+)+) or later\b", text)
         return found[0] if len(found) == 1 else None
@@ -1227,9 +1229,29 @@ def main():
                   version(content[key]["text"])) for key in ones]
         if not forms or any(v is None for _, v in forms):
             return None
+        route = " (default route)" if ones[0].startswith("shared_") else " (second option)"
         if len({v for _, v in forms}) == 1:
-            return f"For Claude Code older than v{forms[0][1]}"
-        return "For Claude Code older than " + " or ".join(f"v{v} {f}" for f, v in forms)
+            return f"For Claude Code older than v{forms[0][1]}{route}"
+        return "For Claude Code older than " + " or ".join(f"v{v} {f}" for f, v in forms) + route
+
+    # The literal summary each route's older-version element carries on each page, pinned here so
+    # that a change to the captions or to the rule above that changes the page text fails here
+    # too, and so that each route's summary names its route (an accessible name of its own).
+    literal_summaries = {
+        ("for-ai/index.html", ("shared_session", "shared_shell")):
+            "For Claude Code older than v2.1.275 in a session or v2.1.292 in a shell "
+            "(default route)",
+        ("for-ai/index.html", ("project_session", "project_shell")):
+            "For Claude Code older than v2.1.275 in a session or v2.1.292 in a shell "
+            "(second option)",
+        ("install/index.html", ("shared_session",)):
+            "For Claude Code older than v2.1.275 (default route)",
+        ("install/index.html", ("project_session",)):
+            "For Claude Code older than v2.1.275 (second option)",
+        ("install/index.html", ("shared_shell",)):
+            "For Claude Code older than v2.1.292 (default route)",
+        ("install/index.html", ("project_shell",)):
+            "For Claude Code older than v2.1.292 (second option)"}
 
     one_line = [key for key in order if key.endswith(("_session", "_shell"))]
     for name, content, routes in (
@@ -1266,6 +1288,10 @@ def main():
             if shown != builder.inline(want):
                 failures.append(f"{name}: the older-version summary for {steps!r} reads {shown!r}, "
                                 f"not {want!r}")
+            literal = literal_summaries.get((name, ones))
+            if literal is None or shown != literal:
+                failures.append(f"{name}: the older-version summary for {steps!r} reads {shown!r}, "
+                                f"not the pinned {literal!r}")
             for key in one_line:
                 if f'<pre id="{pids[key]}"' in inner or f'id="{pids[key]}-label"' in inner:
                     failures.append(f"{name}: the one-line {key} block is inside an older-version "
@@ -1819,8 +1845,12 @@ def main():
             if rc != 1 or f"{named(staged, stray)} is neither a page this" not in text:
                 failures.append(f"staged --check accepted a stray {stray}: {text!r}")
             (staged / stray).unlink()
+        # The link names a file that exists (the staged home page), so the case tests a card that
+        # is a link, not a dangling link: the loop above removed images/secureconfig-card.png.
         teams = staged / "images" / "secureconfig-card-teams.png"
-        os.symlink("secureconfig-card.png", teams)
+        os.symlink(os.path.join("..", "index.html"), teams)
+        if not teams.is_file():
+            failures.append(f"the card link case does not name an existing file: {teams}")
         rc, text = run("--check", "--base", "/draft/", "--out", str(staged))
         if rc != 1 or f"{named(staged, 'images/secureconfig-card-teams.png')} is neither" not in text:
             failures.append(f"staged --check accepted a card file that is a link: {text!r}")

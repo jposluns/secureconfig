@@ -41,8 +41,9 @@ span hides nothing, and any other raw HTML is a finding:
   - no URL is listed twice, whether a page, a site file or a repository link. URLs are
     compared as written, as the page entries above are, and a finding names every line.
 
-THE BASE PATH comes from tools/check_sitemap.py, which imports it from tools/check_draft.py, so
-while the site is staged a page under the draft tree is not a live page here either.
+NO BASE PATH: since promotion neither this gate nor tools/check_sitemap.py reads a base switch or
+imports tools/check_draft.py's BASE, so every page under site/ that live_pages() finds, one under
+site/draft/ included, is a live page here, and tools/check_draft.py refuses any site/draft/ tree.
 
 WHAT IT DOES NOT CHECK: that a repository link names a file in the repository (the
 guide-wiring and guide-categories sections of tools/run_all_checks.sh check guide links), that
