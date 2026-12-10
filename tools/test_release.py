@@ -47,8 +47,11 @@ create_system is 3 even where ZipInfo's default is 0.
 
 The repository's own icons are checked in-process too: plugin/plugin.json's "icon" names a file
 inside the plugin, agents/openai.yaml's icon_small and icon_large name files relative to the
-skill root, and the skill zip built from the tracked skill folder holds both icons and
-openai.yaml within the 200-file limit.
+skill root, openai.yaml is exactly an `interface:` block of its six documented keys, and the skill
+zip built from the tracked skill folder holds both icons and openai.yaml within the 200-file
+limit. A non-string icon value is refused, not raised. When `git ls-files` cannot list the
+tracked skill folder, as outside a git work tree, the run stops at once with one line naming the
+git failure. A SKILL.md `name:` is read bare or inside one matching pair of quotes only.
 """
 import io
 import os
@@ -526,6 +529,17 @@ def chat_limit_cases():
     accepted("a quoted name: \"secureconfig\" matches the folder",
              lambda: _archives.build({SKILL_DIR + "SKILL.md": (
                  _archives.FILE_MODE, b'---\nname: "secureconfig"\n---\n')}, skill))
+    accepted("a single-quoted name: 'secureconfig' matches the folder",
+             lambda: _archives.build({SKILL_DIR + "SKILL.md": (
+                 _archives.FILE_MODE, b"---\nname: 'secureconfig'\n---\n")}, skill))
+    # Only a bare name or one matching pair of quotes is read; any other quoting is refused.
+    for value in ("\"secureconfig'", "'secureconfig\"", '""secureconfig""', "''secureconfig''",
+                  '"secureconfig', "secureconfig'", 'secure"config', "\"'secureconfig'\""):
+        files = {SKILL_DIR + "SKILL.md": (_archives.FILE_MODE,
+                                          f"---\nname: {value}\n---\n".encode())}
+        refused(f"a SKILL.md whose name: is {value}, not bare or in one matching pair of quotes, "
+                "is refused", lambda: _archives.build(files, skill), repr(value),
+                "which is neither a bare name nor one inside one matching pair of quotes")
     # The plugin zip, which also holds the skill folder, may exceed every limit.
     big = {f"plugin/{p}": (_archives.FILE_MODE, b"x")
            for p in ("plugin.json", ".claude-plugin/plugin.json", "skills/a/SKILL.md",
@@ -697,7 +711,7 @@ def icon_value(text, key):
 def icon_inside(root, value):
     """(0, path) when value is a `./` path that resolves to a regular file inside root, else
     (1, why)."""
-    if not value or not value.startswith("./"):
+    if not isinstance(value, str) or not value.startswith("./"):
         return (1, f"{value!r} is not a ./ path relative to {root}")
     target = (root / value).resolve()
     if root.resolve() not in target.parents:
@@ -707,19 +721,81 @@ def icon_inside(root, value):
     return (0, str(target))
 
 
+# The keys agents/openai.yaml's interface: block documents, and the only ones it may hold.
+INTERFACE_KEYS = ("display_name", "short_description", "icon_small", "icon_large", "brand_color",
+                  "default_prompt")
+
+
+def interface_problems(text):
+    """(0, "") when text is exactly an `interface:` line followed by one `  <key>: <value>` line
+    for each of INTERFACE_KEYS, each once and with a nonempty value, and nothing else; else
+    (1, why)."""
+    lines = text.splitlines()
+    if lines[:1] != ["interface:"]:
+        return (1, f"the first line is {lines[:1]!r}, not 'interface:'")
+    keys = []
+    for line in lines[1:]:
+        key, sep, value = line[2:].partition(": ")
+        if (not line.startswith("  ") or not sep or not value.strip()
+                or not key.isidentifier()):
+            return (1, f"the line {line!r} is not '  <key>: <value>' inside interface:")
+        keys.append(key)
+    if sorted(keys) != sorted(INTERFACE_KEYS):
+        return (1, f"interface: holds the keys {keys}, not exactly {list(INTERFACE_KEYS)}")
+    return (0, "")
+
+
+def skill_listing(repo):
+    """(0, {path: (mode, bytes)}) for the files git tracks under SKILL_DIR in repo, or (1, a
+    one-line message naming the git failure) when `git ls-files` fails or matches no file, as
+    outside a git work tree. Discovery stops at repo, so an enclosing repository is not used."""
+    command = ["git", "-C", str(repo), "ls-files", "-z", "--error-unmatch", "--", SKILL_DIR]
+    try:
+        listed = subprocess.run(command, capture_output=True, env=environment(repo), timeout=60)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return (1, f"git ls-files under {SKILL_DIR} in {repo} could not run: "
+                   f"{type(exc).__name__}: {exc}")
+    if listed.returncode != 0:
+        said = listed.stderr.decode("utf-8", "replace").split("\n")
+        first = next((line.strip() for line in said if line.strip()), "no message")
+        return (1, f"git ls-files under {SKILL_DIR} in {repo} exited {listed.returncode}: "
+                   f"{first}")
+    return (0, {p: (_archives.FILE_MODE, (repo / p).read_bytes())
+                for p in listed.stdout.decode("utf-8").split("\0") if p})
+
+
+def file_limit(got):
+    """(0, count) when got is entries()'s (0, newline-joined paths) within the chat upload's file
+    limit; (1, why) when it is over the limit or entries() failed, so a failure never passes."""
+    if got[0] != 0:
+        return (1, f"entries() failed, so no file count: {got[1]}")
+    count = len(got[1].splitlines())
+    return (0 if count <= _archives.CHAT_MAX_FILES else 1, f"{count} files")
+
+
 def icon_cases():
     """The repository's own plugin and skill icons. plugin/plugin.json's "icon" names an image
     file inside the plugin; plugin/skills/secureconfig/agents/openai.yaml's icon_small and
     icon_large name files that exist relative to the skill root; and the skill zip built from the
     tracked skill folder holds both icons and openai.yaml under secureconfig/ within the chat
-    upload's 200-file limit. A path that leaves the root or names no file is refused."""
+    upload's 200-file limit. A path that leaves the root or names no file is refused. When git
+    cannot list the tracked skill folder, as outside a git work tree, the run stops at once with
+    a one-line message naming the git failure."""
     import json
     repo = GATE.parent.parent
+    # The skill zip's entries come from the files git tracks under the skill folder, as the
+    # fixtures' tree_at() reads them from git; a failed listing ends the run here, not later.
+    listing = skill_listing(repo)
+    if listing[0] != 0:
+        sys.exit(f"  FAIL  icon cases cannot list the skill folder: {listing[1]}")
+    files = listing[1]
     plugin = repo / "plugin"
     skill = repo / SKILL_DIR
     icon = json.loads((plugin / "plugin.json").read_text(encoding="utf-8")).get("icon")
     expect("plugin.json's icon names a file inside the plugin", icon_inside(plugin, icon), 0)
     yaml = (skill / "agents" / "openai.yaml").read_text(encoding="utf-8")
+    expect("openai.yaml holds exactly an interface: block with the six documented keys",
+           interface_problems(yaml), 0)
     for key in ("icon_small", "icon_large"):
         expect(f"openai.yaml's {key} names a file relative to the skill root",
                icon_inside(skill, icon_value(yaml, key)), 0)
@@ -730,11 +806,47 @@ def icon_cases():
            icon_inside(skill, "./../../plugin.json"), 1, "outside")
     expect("an icon path without ./ is refused", icon_inside(plugin, "assets/x.png"), 1,
            "is not a ./ path")
-    # The skill zip's entries, from the tracked files under the skill folder.
-    listed = subprocess.run(["git", "-C", str(repo), "ls-files", "-z", "--", SKILL_DIR],
-                            capture_output=True, check=False)
-    files = {p: (_archives.FILE_MODE, (repo / p).read_bytes())
-             for p in listed.stdout.decode("utf-8").split("\0") if p}
+    for value in (None, 7, ["./assets/secureconfig.png"], {"path": "./x.png"}):
+        expect(f"a non-string icon value {value!r} is refused, not raised",
+               icon_inside(plugin, value), 1, "is not a ./ path")
+    # The interface: check refuses any other shape of openai.yaml.
+    head = "interface:\n"
+    body = "".join(f'  {key}: "v"\n' for key in INTERFACE_KEYS)
+    for name, text, needle in (
+            ("an extra key", head + body + '  extra: "v"\n', "not exactly"),
+            ("a missing key", head + body.replace('  brand_color: "v"\n', ""), "not exactly"),
+            ("a repeated key", head + body + '  icon_small: "v"\n', "not exactly"),
+            ("a second top-level block", head + body + "other:\n", "is not '  <key>: <value>'"),
+            ("a nested key", head + body + '    deep: "v"\n', "is not '  <key>: <value>'"),
+            ("an empty value", head + body.replace('brand_color: "v"', "brand_color:"),
+             "is not '  <key>: <value>'"),
+            ("no interface: line", body, "not 'interface:'"),
+            ("a comment before interface:", "# note\n" + head + body, "not 'interface:'")):
+        expect(f"an openai.yaml with {name} is refused", interface_problems(text), 1, needle)
+    expect("an openai.yaml of exactly the six keys in another order passes",
+           interface_problems(head + "".join(f'  {key}: "v"\n'
+                                             for key in reversed(INTERFACE_KEYS))), 0)
+    # The listing refuses a folder outside any git work tree and a repository that tracks no
+    # file under the skill folder, with one line naming the git failure.
+    with tempfile.TemporaryDirectory() as directory:
+        bare = Path(directory) / "not-a-repo"
+        bare.mkdir()
+        got = skill_listing(bare)
+        expect("listing the skill folder outside a git work tree fails with one line naming git",
+               (got[0], got[1] if isinstance(got[1], str) else str(sorted(got[1]))), 1,
+               "git ls-files under plugin/skills/secureconfig/", "exited 128")
+        expect("that failure is one line", (0 if "\n" not in str(got[1]) else 1, str(got[1])), 0)
+        empty = Path(directory) / "empty-repo"
+        empty.mkdir()
+        git(empty, "init", "-q")
+        got = skill_listing(empty)
+        expect("listing a repository that tracks no skill file fails rather than listing none",
+               (got[0], got[1] if isinstance(got[1], str) else str(sorted(got[1]))), 1,
+               "git ls-files under plugin/skills/secureconfig/", "exited 1")
+    expect("a failed entries() never passes the file limit",
+           file_limit((1, "ArchiveError: the zip would hold 201 files")), 1, "entries() failed")
+    expect("201 listed paths fail the file limit",
+           file_limit((0, "\n".join(f"secureconfig/{i}" for i in range(201)))), 1, "201 files")
     skill_kind = _archives.ARCHIVES[0]
     try:
         paths = [path for path, _, _ in _archives.entries(files, skill_kind)]
@@ -744,9 +856,7 @@ def icon_cases():
     expect("the skill zip holds both icons and openai.yaml under secureconfig/", got, 0,
            "secureconfig/assets/secureconfig.svg", "secureconfig/assets/secureconfig.png",
            "secureconfig/agents/openai.yaml")
-    expect("the skill zip stays within the chat upload's file limit",
-           (0 if len(got[1].splitlines()) <= _archives.CHAT_MAX_FILES else 1,
-            f"{len(got[1].splitlines())} files"), 0)
+    expect("the skill zip stays within the chat upload's file limit", file_limit(got), 0)
 
 
 def cases(tmp):

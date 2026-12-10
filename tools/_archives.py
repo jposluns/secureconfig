@@ -47,7 +47,8 @@ whose root file (`SKILL.md` for the skill, `plugin.json` for the plugin) is miss
 folder, and a chat_upload kind that breaks one of the upload limits above. A Kind is refused when
 it is made if its folder is not one folder name ending in `/` (empty is allowed only on a kind
 that is not chat_upload). A chat_upload kind's build is refused unless its folder name equals the
-`name:` value in the front matter of its `SKILL.md`, and chat_limits() on its own refuses any path
+`name:` value in the front matter of its `SKILL.md`, taken bare or inside one matching pair of
+quotes (any other quoting is refused), and chat_limits() on its own refuses any path
 that is not a file under the folder: a bare folder, a trailing `/`, or an empty, `.` or `..`
 segment. tools/test_release.py
 has a case for each of these refusals except three: an entry of another type, such as a FIFO or
@@ -74,6 +75,9 @@ LEVEL = 9
 CHAT_MAX_FILES = 200
 CHAT_SKILL_FILE = "skill.md"
 CHAT_MANIFEST_FOLDER = ".claude-plugin"
+# A SKILL.md front matter `name:` value: bare, or inside one matching pair of quotes, with no
+# other quote character; group 2 is the name.
+NAME_VALUE = re.compile(r"""(["']?)([^"']*)\1""")
 
 
 class ArchiveError(ValueError):
@@ -172,12 +176,20 @@ def entries(files, kind):
 
 def skill_name(kind, data):
     """Refuse (ArchiveError) a chat_upload kind whose folder name is not the `name:` value in
-    the front matter of its SKILL.md (data, its bytes): the `---` block on its first lines."""
+    the front matter of its SKILL.md (data, its bytes): the `---` block on its first lines. The
+    value is taken bare or inside one matching pair of `"` or `'` quotes; any other quote in it
+    (a mismatched pair, a repeated pair, or a quote at one end only or inside) is refused."""
     folder = kind.folder[:-1]
     lines = data.decode("utf-8", "replace").splitlines()
     end = lines.index("---", 1) if lines[:1] == ["---"] and "---" in lines[1:] else 0
-    names = [line[len("name:"):].strip().strip("\"'") for line in lines[1:end]
-             if line.startswith("name:")]
+    values = [line[len("name:"):].strip() for line in lines[1:end] if line.startswith("name:")]
+    unquoted = [NAME_VALUE.fullmatch(value) for value in values]
+    bad = [value for value, match in zip(values, unquoted) if not match]
+    if bad:
+        raise ArchiveError(f"{kind.prefix}{kind.root_file} front matter gives the name: "
+                           f"{', '.join(map(repr, bad))}, which is neither a bare name nor one "
+                           f"inside one matching pair of quotes")
+    names = [match.group(2) for match in unquoted]
     if names != [folder]:
         raise ArchiveError(f"the zip's folder {kind.folder} is not the skill's name: "
                            f"{kind.prefix}{kind.root_file} front matter gives "
