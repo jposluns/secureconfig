@@ -2,9 +2,10 @@
 """Offline cases for plugin/skills/secureconfig/scripts/update-guides.sh.
 
 No case reaches the network and nothing listens. Each case builds a temporary tree laid out like
-the plugin (plugin.json, skills/secureconfig/scripts/update-guides.sh copied from this repository,
-skills/secureconfig/references with two guides and a MANIFEST.sha256), because the script finds
-plugin.json and the references relative to itself, and runs it as bash <script> with an explicit
+the plugin (plugin.json, skills/secureconfig/SKILL.md, skills/secureconfig/scripts/update-guides.sh
+copied from this repository, skills/secureconfig/references with two guides and a MANIFEST.sha256;
+the SKILL ONLY cases leave out plugin.json), because the script finds plugin.json, SKILL.md and
+the references relative to itself, and runs it as bash <script> with an explicit
 minimal environment and a working directory the test controls. A bash shim named curl comes first
 on PATH: it serves the GitHub API's releases/latest URL from a fixture JSON file, maps a URL under
 https://raw.githubusercontent.com/jposluns/secureconfig/refs/tags/ to a file in the case's fixture
@@ -42,6 +43,17 @@ cases.
   - BAD LOCAL: a plugin.json version of "x", none, a number, null, a list, an escape, a second
     line or two parts, and a plugin.json that is not an object, are refused before any fetch,
     with exit 1 and a message that does not echo the value, nothing written;
+  - SKILL ONLY: with no plugin.json, as in a chat skill upload, the version is read from and
+    re-pinned in SKILL.md's metadata.version alone (every other byte and the file mode kept), an
+    equal or older release changes nothing, and a digest failure leaves SKILL.md untouched;
+  - PLUGIN: plugin.json and SKILL.md disagreeing is refused before any fetch, naming both values,
+    and a dangling plugin.json link is refused as a plugin install, not read as skill-only;
+  - BAD SKILL: in both installs, a metadata.version that is missing, unquoted, single-quoted, two
+    parts, a word, an escape, non-ASCII digits, followed by a comment, repeated, also present at
+    top level or nested, indented deeper, under a second or a flow-style metadata, outside the
+    first front matter block, with no or an unclosed front matter, a CR, a tab, invalid UTF-8, a
+    NUL byte or an empty file, is refused before any fetch with nothing echoed or written; a
+    skill-only install with no SKILL.md is refused too;
   - LOCALE: up to two UTF-8 locales from a fixed list, each used only if a bash probe run under it
     shows [0-9] matching an Arabic-Indic digit (no usable locale is a PREREQ failure, and the
     probe under LC_ALL=C is its negative control); under each, Arabic-Indic, superscript and
@@ -106,6 +118,12 @@ PLUGIN_JSON = '{\n  "name": "secureconfig",\n  "version": "1.0.4"\n}\n'
 BAD_PUBLISHED_MESSAGE = b'the published version is not of the form N.N.N'
 EMPTY_PUBLISHED_MESSAGE = b'could not read the published version; nothing changed'
 BAD_LOCAL_MESSAGE = b'plugin.json records no version of the form N.N.N'
+BAD_SKILL_MESSAGE = b'SKILL.md records no metadata.version of the form N.N.N'
+DISAGREE_MESSAGE = b'plugin.json records 1.0.4 but SKILL.md records 1.0.3'
+SKILL_MD = ('---\nname: secureconfig\ndescription: A fixture.\nlicense: Apache-2.0\n'
+            'metadata:\n  source: https://github.com/jposluns/secureconfig\n'
+            '  version: "1.0.4"\n---\n\n# Secure deployment configuration\n\n'
+            '---\n\nversion: "9.9.9" after the front matter is not read.\n')
 MARKER = 'json-was-imported'
 # The LOCALE cases run under at most two of these, one per language and territory.
 LOCALE_CANDIDATES = ('en_US.UTF-8', 'en_US.utf8', 'de_DE.UTF-8', 'de_DE.utf8',
@@ -256,9 +274,11 @@ def padded_release(size):
 
 
 def build(base, version=PUBLISHED.encode() + b'\n', plugin_text=PLUGIN_JSON,
-          guides=None, manifest=None, release=None, tag=TAG):
+          guides=None, manifest=None, release=None, tag=TAG, skill_text=None):
     """A plugin tree, a fixture folder the shim serves, the shim, a working directory.
 
+    plugin_text None leaves out plugin.json, as a skill-only install does. skill_text is SKILL.md
+    (default: SKILL_MD, with plugin.json's version when plugin_text names one).
     release is the bytes the API answers with (default: a published release named tag), or False
     for no release. The VERSION, manifest and guides are served under refs/tags/<tag>/."""
     guides = NEW_GUIDES if guides is None else guides
@@ -268,7 +288,13 @@ def build(base, version=PUBLISHED.encode() + b'\n', plugin_text=PLUGIN_JSON,
     (skill / 'references').mkdir()
     script = skill / 'scripts' / 'update-guides.sh'
     shutil.copyfile(SCRIPT, script)
-    (plugin / 'plugin.json').write_text(plugin_text, encoding='utf-8')
+    if plugin_text is not None:
+        (plugin / 'plugin.json').write_text(plugin_text, encoding='utf-8')
+    if skill_text is None:
+        found = re.search(r'"version": "([0-9.]+)"', plugin_text or '')
+        skill_text = SKILL_MD.replace(INSTALLED, found.group(1) if found else INSTALLED, 1)
+    (skill / 'SKILL.md').write_bytes(skill_text.encode('utf-8') if isinstance(skill_text, str)
+                                     else skill_text)
     for name, body in OLD_GUIDES.items():
         (skill / 'references' / name).write_bytes(body)
     (skill / 'references' / 'MANIFEST.sha256').write_bytes(manifest_for(OLD_GUIDES))
@@ -309,7 +335,7 @@ def build(base, version=PUBLISHED.encode() + b'\n', plugin_text=PLUGIN_JSON,
     tmp.mkdir()
     env = {'PATH': str(shim_dir) + os.pathsep + BASE_PATH, 'HOME': str(cwd),
            'TMPDIR': str(tmp), 'LC_ALL': 'C'}
-    return SimpleNamespace(plugin_json=plugin / 'plugin.json', skill=skill,
+    return SimpleNamespace(plugin_json=plugin / 'plugin.json', skill=skill, skill_md=skill / 'SKILL.md',
                            refs=skill / 'references', script=script, fixtures=fixtures,
                            shim=shim, log=log, outs=outs, cwd=cwd, tmp=tmp, env=env)
 
@@ -324,8 +350,10 @@ def run(t):
 
 
 def state(t):
-    """plugin.json bytes, every reference file, the skill folder listing and the temp folder."""
-    return (t.plugin_json.read_bytes(),
+    """plugin.json bytes (None when absent), SKILL.md bytes, every reference file, the skill
+    folder listing and the temp folder."""
+    return (t.plugin_json.read_bytes() if t.plugin_json.exists() else None,
+            t.skill_md.read_bytes(),
             {p.name: p.read_bytes() for p in sorted(t.refs.iterdir())},
             sorted(p.name for p in t.skill.iterdir()),
             sorted(p.name for p in t.tmp.iterdir()))
@@ -382,17 +410,26 @@ with tempfile.TemporaryDirectory() as tmp:
 # ---------------------------------------------------------------- GOOD
 
 
-def check_updated(t, rc, out, err, label):
+def check_updated(t, rc, out, err, label, skill_before=SKILL_MD.encode(), plugin=True):
     check(rc == 0, f'{label}: should exit 0: {rc} {show(err)}')
-    try:
-        version = json.loads(t.plugin_json.read_text(encoding='utf-8')).get('version')
-    except ValueError:
-        version = None
-    check(version == PUBLISHED, f'{label}: plugin.json should be re-pinned to {PUBLISHED}: {version!r}')
+    if plugin:
+        try:
+            version = json.loads(t.plugin_json.read_text(encoding='utf-8')).get('version')
+        except ValueError:
+            version = None
+        check(version == PUBLISHED, f'{label}: plugin.json should be re-pinned to {PUBLISHED}: {version!r}')
+    else:
+        check(not t.plugin_json.exists() and not t.plugin_json.is_symlink(),
+              f'{label}: a skill-only install should get no plugin.json')
+    want_skill = skill_before.replace(f'version: "{INSTALLED}"'.encode(),
+                                      f'version: "{PUBLISHED}"'.encode(), 1)
+    check(t.skill_md.read_bytes() == want_skill,
+          f'{label}: SKILL.md should be re-pinned to {PUBLISHED}, every other byte unchanged: '
+          f'{show(t.skill_md.read_bytes(), 400)}')
     want = dict(NEW_GUIDES, **{'MANIFEST.sha256': manifest_for(NEW_GUIDES)})
     got = {p.name: p.read_bytes() for p in t.refs.iterdir()}
     check(got == want, f'{label}: references should be the published set: {sorted(got)!r}')
-    check(sorted(p.name for p in t.skill.iterdir()) == ['references', 'scripts'],
+    check(sorted(p.name for p in t.skill.iterdir()) == ['SKILL.md', 'references', 'scripts'],
           f'{label}: no references.new or other leftover: {sorted(p.name for p in t.skill.iterdir())!r}')
     check(f'installed {INSTALLED}, published {PUBLISHED}'.encode() in out
           and f'updated {len(NEW_GUIDES)} guides and re-pinned to {PUBLISHED}'.encode() in out,
@@ -419,6 +456,122 @@ def check_good(desc, version=PUBLISHED.encode() + b'\n', locale='C'):
 check_good('GOOD')
 check_good('GOOD: no trailing newline', version=PUBLISHED.encode())
 check_good('GOOD: a CR LF line end', version=PUBLISHED.encode() + b'\r\n')
+
+# ---------------------------------------------------------------- SKILL ONLY
+
+# A chat skill upload holds only the skill folder, so there is no ../../plugin.json: the version
+# is read from, and re-pinned in, SKILL.md's metadata.version alone.
+with tempfile.TemporaryDirectory() as tmp:
+    t = build(Path(tmp), plugin_text=None)
+    t.skill_md.chmod(0o640)
+    rc, out, err = run(t)
+    check_updated(t, rc, out, err, 'SKILL ONLY: GOOD', plugin=False)
+    check(oct(t.skill_md.stat().st_mode & 0o777) == oct(0o640),
+          f'SKILL ONLY: SKILL.md should keep its mode: {oct(t.skill_md.stat().st_mode)}')
+
+with tempfile.TemporaryDirectory() as tmp:
+    t = build(Path(tmp), plugin_text=None, version=INSTALLED.encode() + b'\n', tag='v' + INSTALLED)
+    before = state(t)
+    rc, out, err = run(t)
+    check(rc == 0 and f'already at {INSTALLED}; nothing to do'.encode() in out,
+          f'SKILL ONLY: SAME should exit 0 and say nothing to do: {rc} {show(out)} {show(err)}')
+    check(state(t) == before, 'SKILL ONLY: SAME: nothing should change')
+
+with tempfile.TemporaryDirectory() as tmp:
+    t = build(Path(tmp), plugin_text=None, version=b'1.0.3\n', tag='v1.0.3')
+    before = state(t)
+    rc, out, err = run(t)
+    check(rc == 0 and f'installed {INSTALLED} is newer than the latest release 1.0.3; '
+          'nothing to do'.encode() in out and not err,
+          f'SKILL ONLY: OLDER should exit 0 and not downgrade: {rc} {show(out)} {show(err)}')
+    check(state(t) == before, 'SKILL ONLY: OLDER: nothing should change')
+    check(fetched(t) == [API], f'SKILL ONLY: OLDER: only the API answer should be fetched: {fetched(t)!r}')
+
+# A digest failure in a skill-only install leaves SKILL.md and the guides exactly as they were.
+with tempfile.TemporaryDirectory() as tmp:
+    t = build(Path(tmp), plugin_text=None,
+              manifest=manifest_for(dict(NEW_GUIDES, **{'alpha.md': b'other'})))
+    before = state(t)
+    rc, out, err = run(t)
+    check(rc == 1 and b'did not match its published digest' in err,
+          f'SKILL ONLY: a digest mismatch should refuse: {rc} {show(err)}')
+    check(state(t) == before, 'SKILL ONLY: a digest mismatch should change nothing')
+
+# A plugin install keeps both pins: plugin.json and SKILL.md are re-pinned together (GOOD above).
+# Where they disagree, the script refuses before any fetch. They are kept equal at every release,
+# so a difference marks a damaged or hand-edited install, and neither value can be trusted as the
+# one to compare against the release or to keep; refusing changes nothing and names both.
+with tempfile.TemporaryDirectory() as tmp:
+    t = build(Path(tmp), skill_text=SKILL_MD.replace(INSTALLED, '1.0.3', 1))
+    before = state(t)
+    rc, out, err = run(t)
+    check(rc == 1 and DISAGREE_MESSAGE in err and not out,
+          f'PLUGIN: plugin.json and SKILL.md disagreeing should refuse: {rc} {show(out)} {show(err)}')
+    check(state(t) == before and fetched(t) == [],
+          f'PLUGIN: a disagreement should change and fetch nothing: {fetched(t)!r}')
+
+# A dangling plugin.json link still marks a plugin install, so it is refused, not read as skill-only.
+with tempfile.TemporaryDirectory() as tmp:
+    t = build(Path(tmp), plugin_text=None)
+    t.plugin_json.symlink_to(Path(tmp) / 'missing.json')
+    rc, out, err = run(t)
+    check(rc == 1 and BAD_LOCAL_MESSAGE in err and fetched(t) == [],
+          f'PLUGIN: a dangling plugin.json link should refuse: {rc} {show(err)}')
+
+
+def check_bad_skill(desc, skill_text, tokens, plugin_text):
+    """A SKILL.md metadata.version that is missing, malformed or ambiguous is refused before any
+    fetch, in either install: exit 1, BAD_SKILL_MESSAGE on stderr only, nothing echoed or changed."""
+    with tempfile.TemporaryDirectory() as tmp:
+        t = build(Path(tmp), plugin_text=plugin_text, skill_text=skill_text)
+        before = state(t)
+        rc, out, err = run(t)
+        both = out + b'\n' + err
+        label = f'BAD SKILL ({"plugin" if plugin_text else "skill-only"}): {desc}'
+        check(rc == 1 and BAD_SKILL_MESSAGE in err and not out,
+              f'{label}: should refuse with exit 1 on stderr only: {rc} {show(out)} {show(err)}')
+        check(not any(echoes(token, both) for token in tokens) and b'\x1b' not in both,
+              f'{label}: the local value should not be echoed: {show(err)}')
+        check(b'Traceback' not in err, f'{label}: no Python traceback should reach stderr: {show(err)}')
+        check(state(t) == before, f'{label}: nothing should be written')
+        check(fetched(t) == [], f'{label}: nothing should be fetched: {fetched(t)!r}')
+
+
+GOOD_LINE = '  version: "1.0.4"\n'
+for desc, skill_text, tokens in (
+        ('no metadata.version', SKILL_MD.replace(GOOD_LINE, ''), []),
+        ('unquoted', SKILL_MD.replace(GOOD_LINE, '  version: 1.0.4\n'), []),
+        ('single-quoted', SKILL_MD.replace(GOOD_LINE, "  version: '1.0.4'\n"), []),
+        ('two parts', SKILL_MD.replace(GOOD_LINE, '  version: "1.0"\n'), [b'1.0']),
+        ('"x"', SKILL_MD.replace(GOOD_LINE, '  version: "x"\n'), [b'x']),
+        ('an escape', SKILL_MD.replace(GOOD_LINE, '  version: "1.0.4\x1b[31m"\n'), [b'\x1b']),
+        ('Arabic-Indic digits', SKILL_MD.replace(GOOD_LINE, '  version: "١.٠.٤"\n'), []),
+        ('a trailing comment', SKILL_MD.replace(GOOD_LINE, '  version: "1.0.4" # x\n'), []),
+        ('two metadata.version lines', SKILL_MD.replace(GOOD_LINE, GOOD_LINE + GOOD_LINE), []),
+        ('a top-level version too', SKILL_MD.replace('license:', 'version: "1.0.4"\nlicense:'), []),
+        ('a nested version', SKILL_MD.replace(GOOD_LINE, '  extra:\n    version: "1.0.4"\n'), []),
+        ('deeper indentation', SKILL_MD.replace(GOOD_LINE, '    version: "1.0.4"\n'), []),
+        ('two metadata blocks', SKILL_MD.replace('license:', 'metadata:\n  a: b\nlicense:'), []),
+        ('flow-style metadata', SKILL_MD.replace(
+            'metadata:\n  source: https://github.com/jposluns/secureconfig\n' + GOOD_LINE,
+            'metadata: {version: "1.0.4"}\n'), []),
+        ('version only after the front matter', SKILL_MD.replace(GOOD_LINE, ''), []),
+        ('no front matter', SKILL_MD[4:], []),
+        ('an unclosed front matter', SKILL_MD.split('\n---\n')[0] + '\n', []),
+        ('a CR in the front matter', SKILL_MD.replace(GOOD_LINE, '  version: "1.0.4"\r\n'), []),
+        ('a tab in the front matter', SKILL_MD.replace(GOOD_LINE, '\tversion: "1.0.4"\n'), []),
+        ('not UTF-8', SKILL_MD.encode('utf-8').replace(b'A fixture', b'\xff'), []),
+        ('a NUL byte', SKILL_MD.replace('A fixture', 'A\0fixture'), []),
+        ('an empty file', '', [])):
+    for plugin_text in (PLUGIN_JSON, None):
+        check_bad_skill(desc, skill_text, tokens, plugin_text)
+
+with tempfile.TemporaryDirectory() as tmp:
+    t = build(Path(tmp), plugin_text=None)
+    t.skill_md.unlink()
+    rc, out, err = run(t)
+    check(rc == 1 and BAD_SKILL_MESSAGE in err and fetched(t) == [],
+          f'BAD SKILL: a skill-only install with no SKILL.md should refuse: {rc} {show(err)}')
 
 # ---------------------------------------------------------------- SAME
 
@@ -931,7 +1084,9 @@ if failures:
         print(f'  FAIL  {failure}')
     sys.exit(1)
 print(f'  ok    {cases} cases for update-guides.sh, offline on a curl shim: the shim itself, an '
-      'update from the latest release tag, nothing to do, an older release not installed, no '
+      'update from the latest release tag in a plugin and a skill-only install, plugin.json and '
+      'SKILL.md disagreeing, refused SKILL.md metadata.version lines, nothing to do, an older '
+      'release not installed, no '
       'release, refused tags, release objects and tag mismatch, refused published and local '
       'versions, non-ASCII digits refused '
       'and an update under ' + ' and '.join(UTF8_LOCALES) + ', python3 -I against a planted '

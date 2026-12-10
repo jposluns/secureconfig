@@ -146,16 +146,21 @@ render	.gitattributes	required
 render	plugin/plugin.json	required
 render	plugin/LICENSE	required
 render	plugin/NOTICE.md	required
+render	plugin/assets/secureconfig.svg	required
+render	plugin/assets/secureconfig.png	required
 render	plugin/skills/secureconfig/SKILL.md	required
 render	plugin/skills/secureconfig/LICENSE	required
 render	plugin/skills/secureconfig/NOTICE.md	required
+render	plugin/skills/secureconfig/assets/secureconfig.svg	required
+render	plugin/skills/secureconfig/assets/secureconfig.png	required
 render	plugin/skills/secureconfig/references/*.md	required
 render	plugin/skills/secureconfig/references/MANIFEST.sha256	required
 render	plugin/skills/secureconfig/scripts/check-updates.py	required
 render	plugin/skills/secureconfig/scripts/update-guides.sh	required
 
-# The plugin file kept by hand.
+# The plugin files kept by hand.
 copy	plugin/always-on.md	required
+copy	plugin/skills/secureconfig/agents/openai.yaml	required
 
 # The site pages and the bundle, generated from their sources.
 render	site/index.html	required

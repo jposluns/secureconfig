@@ -18,6 +18,12 @@ dest="plugin/skills/secureconfig/references"
 # read this one array, so the generated-file record cannot name other files than the copies use.
 notices=(LICENSE NOTICE.md)
 notice_dirs=(plugin plugin/skills/secureconfig)
+# The site's logo, from the pinned template copy in site/assets/baseline/logos/, copied byte for
+# byte to assets/ at the plugin's root (plugin.json's "icon") and at the skill's root
+# (agents/openai.yaml's icon_small and icon_large). Each entry is "source:name"; the touch icon is
+# renamed secureconfig.png there. The pinned files under site/assets/baseline/ are only read.
+logos=(site/assets/baseline/logos/secureconfig.svg:secureconfig.svg
+  site/assets/baseline/logos/secureconfig-touch.png:secureconfig.png)
 
 mapfile -t files < <(bash scripts/build-llms-full.sh --list-guides)
 if [ "${#files[@]}" -eq 0 ]; then
@@ -26,7 +32,8 @@ if [ "${#files[@]}" -eq 0 ]; then
 fi
 
 if [ "${1:-}" = "--list-inputs" ]; then
-  # The guide list, the script it came from, VERSION, LICENSE and NOTICE.md, the 9 files under
+  # The guide list, the script it came from, VERSION, LICENSE and NOTICE.md, the 2 logo files
+  # copied into the 2 assets/ folders below, the 9 files under
   # tools/ from tools/version_basis.py to tools/requirements-gates.txt, and CHANGELOG.md are all
   # inputs to this build, and the generated-file record has to say so. Changing
   # build-llms-full.sh changes what this bundle contains, VERSION sets plugin.json's version
@@ -35,7 +42,7 @@ if [ "${1:-}" = "--list-inputs" ]; then
   # tools/_reason.py because tools/_markdown.py imports reason_present() from it, and
   # tools/requirements-gates.txt because it loads the pinned parser through gate_parser() in
   # tools/check_verify_marking.py, which reads the pins from that file.
-  printf '%s\n' "${files[@]}" scripts/build-llms-full.sh VERSION "${notices[@]}" \
+  printf '%s\n' "${files[@]}" scripts/build-llms-full.sh VERSION "${notices[@]}" "${logos[@]%%:*}" \
     tools/version_basis.py tools/version_basis_guides.txt tools/version_basis_sources_baseline.txt tools/_markdown.py tools/_reason.py tools/check_guide_shape.py tools/check_verify_marking.py tools/_verify_sections.py tools/requirements-gates.txt CHANGELOG.md
   exit 0
 fi
@@ -81,6 +88,14 @@ for f in "${notices[@]}"; do
   for d in "${notice_dirs[@]}"; do
     rm -f "$d/$f"
     cp "$f" "$d/$f"
+  done
+done
+# The logo copies, made the same way: an existing file or symbolic link is removed first.
+for entry in "${logos[@]}"; do
+  for d in "${notice_dirs[@]}"; do
+    mkdir -p "$d/assets"
+    rm -f "$d/assets/${entry##*:}"
+    cp "${entry%%:*}" "$d/assets/${entry##*:}"
   done
 done
 

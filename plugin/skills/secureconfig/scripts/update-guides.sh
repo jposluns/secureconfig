@@ -2,8 +2,13 @@
 # Refresh the bundled guides to the latest published release, or report that none is available.
 #
 # The plugin bundles its guides so that it works with no network at all. That is the whole point
-# of bundling, and the cost is that the bundle freezes at the version recorded in plugin.json.
-# This script is the other half: run it when you DO have network, on whatever schedule suits you.
+# of bundling, and the cost is that the bundle freezes at the version it records. This script is
+# the other half: run it when you DO have network, on whatever schedule suits you.
+#
+# It works in both installs. In a plugin install, where ../../plugin.json exists, it reads the
+# installed version from plugin.json, refuses unless SKILL.md's metadata.version records the same
+# version, and re-pins both. In a skill-only install (the skill folder alone, as a chat upload
+# holds), there is no plugin.json, and it reads and re-pins only SKILL.md's metadata.version.
 #
 # It reads the latest published GitHub release, never the moving main branch: it asks the GitHub
 # API for that release's tag and then downloads the manifest and the guides from that tag. A
@@ -31,7 +36,8 @@ refs="$here/references"
 # the published version are both matched against it before either is compared, printed or written,
 # and a value that fails is refused without being shown, since it may carry a terminal escape or be
 # very long. [[ =~ ]] anchors ^ and $ to the whole value, not to a line, so a second line cannot
-# slip past. The installed version is the plugin.json string itself. Of the published VERSION file,
+# slip past. The installed version is the plugin.json string itself, or in a skill-only install the
+# quoted SKILL.md metadata.version string itself. Of the published VERSION file,
 # exactly one trailing line end (one CR LF, or else one LF) is dropped before the match, and
 # everything else, any other whitespace included, must match. A release tag is a "v" and then such
 # a version, matched the same way before it is used in a URL or compared.
@@ -40,8 +46,91 @@ tag_re='^v[0123456789]+(\.[0123456789]+){2}$'
 
 # Each python3 -I below runs in isolated mode: the current directory and the PYTHON* variables
 # stay out of the import path, so a json.py where this is run from is never imported.
+#
+# SKILL.md's metadata.version is read and rewritten by the one python3 -I program below, with the
+# standard library only and no YAML package. It reads SKILL.md as bytes (at most 1 MiB, no NUL,
+# strict UTF-8) and looks only at the first front matter block: a first line of exactly ---, up to
+# the next line of exactly ---, with no CR or tab in it. That block must hold exactly one top-level
+# metadata: line, with nothing after the colon, and exactly one line anywhere whose key is version.
+# That line must sit directly in the indented block under metadata:, at its indentation, and be
+# exactly the key, one space and a double-quoted N.N.N. Anything else is refused, as ambiguous,
+# and the value is never shown. "read" prints the version or nothing. "stage" writes a copy of
+# SKILL.md, with only that line's value changed and only if it still holds the expected version,
+# to a new file beside it, which the script renames over SKILL.md once the guides are replaced.
+skill_tool='
+import os, re, stat, sys
+
+MAX = 1 << 20
+TOP_META = re.compile(r"[\"\x27]?metadata[\"\x27]?[ ]*:")
+ANY_VERSION = re.compile(r"[ ]*[\"\x27]?version[\"\x27]?[ ]*:")
+VERSION_LINE = re.compile(r"([ ]+)version: \"([0123456789]+(?:\.[0123456789]+){2})\"")
+
+
+def parse(path):
+    """(lines, line index, indentation, version), or None when anything is off."""
+    try:
+        with open(path, "rb") as fh:
+            raw = fh.read(MAX + 1)
+        text = raw.decode("utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    if len(raw) > MAX or "\0" in text:
+        return None
+    lines = text.split("\n")
+    if lines[0] != "---" or "---" not in lines[1:]:
+        return None
+    close = lines.index("---", 1)
+    front = lines[1:close]
+    if any("\r" in line or "\t" in line for line in front):
+        return None
+    meta = [i for i, line in enumerate(front) if TOP_META.match(line)]
+    if len(meta) != 1 or front[meta[0]] != "metadata:":
+        return None
+    end = meta[0] + 1
+    while end < len(front) and front[end].startswith(" "):
+        end += 1
+    if end == meta[0] + 1:
+        return None
+    indent = front[meta[0] + 1][:len(front[meta[0] + 1]) - len(front[meta[0] + 1].lstrip(" "))]
+    found = [i for i, line in enumerate(front) if ANY_VERSION.match(line)]
+    if len(found) != 1 or not meta[0] < found[0] < end:
+        return None
+    match = VERSION_LINE.fullmatch(front[found[0]])
+    if match is None or match.group(1) != indent:
+        return None
+    return lines, found[0] + 1, indent, match.group(2)
+
+
+def stage(path, staged, old, new):
+    parsed = parse(path)
+    if parsed is None or parsed[3] != old:
+        sys.stderr.write("SKILL.md no longer records the installed version; refusing to update, "
+                         "nothing changed\n")
+        sys.exit(1)
+    lines, number, indent, _ = parsed
+    lines[number] = indent + "version: \"" + new + "\""
+    mode = stat.S_IMODE(os.stat(path).st_mode)
+    fd = os.open(staged, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode)
+    with os.fdopen(fd, "wb") as fh:
+        fh.write("\n".join(lines).encode("utf-8"))
+    os.chmod(staged, mode)
+
+
+if sys.argv[1] == "read":
+    parsed = parse(sys.argv[2])
+    print(parsed[3] if parsed else "")
+else:
+    stage(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5])
+'
+skill_md="$here/SKILL.md"
+skill_new="$here/.SKILL.md.new"
+skill_current=$(python3 -I -c "$skill_tool" read "$skill_md")
+
+# A plugin install has ../../plugin.json; a skill-only install has none. Anything at that path,
+# a dangling link included, makes it a plugin install, so a damaged one is refused, not skipped.
 plugin_json="$(cd "$here/../.." && pwd)/plugin.json"
-current=$(python3 -I -c '
+if [ -e "$plugin_json" ] || [ -L "$plugin_json" ]; then
+  current=$(python3 -I -c '
 import json, sys
 try:
     with open(sys.argv[1], encoding="utf-8") as fh:
@@ -51,13 +140,31 @@ except (OSError, ValueError, AttributeError, RecursionError, MemoryError):
 ok = isinstance(version, str) and version.isascii() and version.isprintable()
 print(version if ok else "")
 ' "$plugin_json")
-if ! [[ $current =~ $version_re ]]; then
-  echo "plugin.json records no version of the form N.N.N; refusing to update, nothing changed" >&2
-  exit 1
+  if ! [[ $current =~ $version_re ]]; then
+    echo "plugin.json records no version of the form N.N.N; refusing to update, nothing changed" >&2
+    exit 1
+  fi
+  if ! [[ $skill_current =~ $version_re ]]; then
+    echo "SKILL.md records no metadata.version of the form N.N.N; refusing to update, nothing changed" >&2
+    exit 1
+  fi
+  # The two are kept equal at every release, so a difference means a damaged or hand-edited
+  # install, and neither can be trusted as the version to compare against or to keep.
+  if [ "$skill_current" != "$current" ]; then
+    echo "plugin.json records $current but SKILL.md records $skill_current; refusing to update, nothing changed" >&2
+    exit 1
+  fi
+else
+  plugin_json=''
+  current=$skill_current
+  if ! [[ $current =~ $version_re ]]; then
+    echo "SKILL.md records no metadata.version of the form N.N.N; refusing to update, nothing changed" >&2
+    exit 1
+  fi
 fi
 
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+trap 'rm -rf "$work" "$skill_new"' EXIT
 
 # The latest published release, from the GitHub API. That endpoint never answers with a draft or a
 # pre-release, and answers 404 when there is no release, which curl -f turns into a failure. The
@@ -257,12 +364,19 @@ done < "$work/names"
 
 python3 -I -c "$manifest_tool" verify "$work/guides" "$work/digests"
 
+# SKILL.md's new copy is written beside it before the guides are touched, so a SKILL.md that has
+# changed since it was read, or cannot be rewritten, refuses with the bundle untouched.
+rm -f "$skill_new"
+python3 -I -c "$skill_tool" stage "$skill_md" "$skill_new" "$current" "$latest"
+
 rm -rf "$refs.new"
 mkdir -p "$refs.new"
 cp "$work/guides"/*.md "$work/MANIFEST.sha256" "$refs.new/"
 rm -rf "$refs"
 mv "$refs.new" "$refs"
+mv -f "$skill_new" "$skill_md"
 
+if [ -n "$plugin_json" ]; then
 python3 -I - "$plugin_json" "$latest" <<'PY'
 import json, sys
 path, version = sys.argv[1], sys.argv[2]
@@ -273,5 +387,6 @@ with open(path, "w") as fh:
     json.dump(data, fh, indent=2)
     fh.write("\n")
 PY
+fi
 
 echo "updated $count guides and re-pinned to $latest"

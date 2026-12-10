@@ -65,6 +65,7 @@ MAX_BYTES = 1 << 20
 HERE = Path(__file__).resolve().parent
 DEFAULT_REFERENCES = HERE.parent / 'references'
 PLUGIN_JSON = HERE.parent.parent.parent / 'plugin.json'
+SKILL_MD = HERE.parent / 'SKILL.md'
 
 DRIFT = 'Currency drift'
 MAJOR = 'Major available'
@@ -411,7 +412,62 @@ def check_online(checkable, opener, token):
 
 # ---------------------------------------------------------------- the report
 
-def bundle_version(path=PLUGIN_JSON):
+_TOP_META = re.compile(r'["\']?metadata["\']? *:')
+_ANY_VERSION = re.compile(r' *["\']?version["\']? *:')
+_VERSION_LINE = re.compile(r'( +)version: "([0123456789]+(?:\.[0123456789]+){2})"')
+
+
+def skill_version(path=SKILL_MD):
+    """SKILL.md's metadata.version, read strictly with no YAML package, or None.
+
+    Only the first front matter block is read: a first line of exactly ---, up to the next line
+    of exactly ---, with no CR or tab. It must hold exactly one top-level metadata: line and
+    exactly one line whose key is version, directly under metadata: at its indentation, written
+    as the key, one space and a double-quoted N.N.N. Anything else, ambiguous or not, gives None.
+    The same rules are applied by scripts/update-guides.sh.
+    """
+    try:
+        with open(path, 'rb') as fh:
+            raw = fh.read(MAX_BYTES + 1)
+        text = raw.decode('utf-8')
+    except (OSError, UnicodeDecodeError):
+        return None
+    if len(raw) > MAX_BYTES or '\0' in text:
+        return None
+    lines = text.split('\n')
+    if lines[0] != '---' or '---' not in lines[1:]:
+        return None
+    front = lines[1:lines.index('---', 1)]
+    if any('\r' in item or '\t' in item for item in front):
+        return None
+    meta = [i for i, item in enumerate(front) if _TOP_META.match(item)]
+    if len(meta) != 1 or front[meta[0]] != 'metadata:':
+        return None
+    end = meta[0] + 1
+    while end < len(front) and front[end].startswith(' '):
+        end += 1
+    if end == meta[0] + 1:
+        return None
+    first = front[meta[0] + 1]
+    indent = first[:len(first) - len(first.lstrip(' '))]
+    found = [i for i, item in enumerate(front) if _ANY_VERSION.match(item)]
+    if len(found) != 1 or not meta[0] < found[0] < end:
+        return None
+    match = _VERSION_LINE.fullmatch(front[found[0]])
+    if match is None or match.group(1) != indent:
+        return None
+    return match.group(2)
+
+
+def bundle_version(path=PLUGIN_JSON, skill=SKILL_MD):
+    """The bundled version: plugin.json's in a plugin install, else SKILL.md's metadata.version.
+
+    A skill-only install, such as a chat skill upload, holds the skill folder alone and has no
+    plugin.json, so the version is read from SKILL.md there. Anything at the plugin.json path, a
+    dangling link included, makes it a plugin install, read as before.
+    """
+    if not os.path.lexists(path):
+        return skill_version(skill) or 'unknown'
     try:
         version = json.loads(Path(path).read_text(encoding='utf-8')).get('version')
     except (OSError, ValueError, AttributeError):

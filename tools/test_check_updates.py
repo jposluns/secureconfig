@@ -34,7 +34,10 @@ so a request that slipped past a stub would fail, never be sent. Every online pa
     groups and an issue link per drift or major row, and exits 0 either way; usage errors exit 2;
     --file without authentication files nothing, and with a stub gh files only on yes; with
     standard input not a terminal (a stub isatty, or no standard input), --file asks nothing,
-    files nothing, even with a piped yes waiting, and says why.
+    files nothing, even with a piped yes waiting, and says why;
+  - VERSION: the bundled version is plugin.json's in a plugin install (still, when SKILL.md
+    differs) and SKILL.md's metadata.version in a skill-only install; a missing, malformed or
+    ambiguous metadata.version, a dangling plugin.json link, or no SKILL.md gives unknown.
 
 Exit 0 ok, 1 on a finding.
 """
@@ -508,6 +511,48 @@ check(not any(char in url for char in ' \n#') and url.count('&') == 1,
 checkable, skipped, unparsed = cu.collect(cu.DEFAULT_REFERENCES)
 check(checkable and not unparsed,
       f'BUNDLE: the bundled references should all parse and give checkable rows: {unparsed!r}')
+
+# ---------------------------------------------------------------- VERSION
+
+# The bundled version for an issue body: plugin.json's in a plugin install, and SKILL.md's
+# metadata.version in a skill-only install (a chat skill upload, which has no plugin.json).
+SKILL_MD = ('---\nname: secureconfig\ndescription: A fixture.\n'
+            'metadata:\n  source: https://github.com/jposluns/secureconfig\n'
+            '  version: "1.0.4"\n---\n\n# Body\n\n---\n\nversion: "9.9.9"\n')
+GOOD_LINE = '  version: "1.0.4"\n'
+with tempfile.TemporaryDirectory() as tmp:
+    base = Path(tmp)
+    skill, plugin = base / 'SKILL.md', base / 'plugin.json'
+    skill.write_text(SKILL_MD, encoding='utf-8')
+    check(cu.skill_version(skill) == '1.0.4', f'VERSION: SKILL.md metadata.version: {cu.skill_version(skill)!r}')
+    check(cu.bundle_version(plugin, skill) == '1.0.4',
+          'VERSION: a skill-only install should read SKILL.md metadata.version')
+    plugin.write_text('{"name": "secureconfig", "version": "1.0.4"}\n', encoding='utf-8')
+    check(cu.bundle_version(plugin, skill) == '1.0.4', 'VERSION: a plugin install reads plugin.json')
+    plugin.write_text('{"name": "secureconfig", "version": "1.0.7"}\n', encoding='utf-8')
+    check(cu.bundle_version(plugin, skill) == '1.0.7',
+          'VERSION: a plugin install keeps reading plugin.json, as before, when SKILL.md differs')
+    plugin.unlink()
+    plugin.symlink_to(base / 'missing.json')
+    check(cu.bundle_version(plugin, skill) == 'unknown',
+          'VERSION: a dangling plugin.json link is a damaged plugin install, not skill-only')
+    plugin.unlink()
+    for desc, text in (
+            ('missing', SKILL_MD.replace(GOOD_LINE, '')),
+            ('unquoted', SKILL_MD.replace(GOOD_LINE, '  version: 1.0.4\n')),
+            ('two parts', SKILL_MD.replace(GOOD_LINE, '  version: "1.0"\n')),
+            ('repeated', SKILL_MD.replace(GOOD_LINE, GOOD_LINE + GOOD_LINE)),
+            ('nested', SKILL_MD.replace(GOOD_LINE, '  extra:\n    version: "1.0.4"\n')),
+            ('also top level', SKILL_MD.replace('description:', 'version: "1.0.4"\ndescription:')),
+            ('two metadata blocks', SKILL_MD.replace('description:', 'metadata:\n  a: b\ndescription:')),
+            ('non-ASCII digits', SKILL_MD.replace(GOOD_LINE, '  version: "١.0.4"\n')),
+            ('no front matter', SKILL_MD[4:]),
+            ('a CR', SKILL_MD.replace(GOOD_LINE, '  version: "1.0.4"\r\n'))):
+        skill.write_text(text, encoding='utf-8')
+        check(cu.skill_version(skill) is None and cu.bundle_version(plugin, skill) == 'unknown',
+              f'VERSION: a SKILL.md metadata.version that is {desc} should give unknown')
+    skill.unlink()
+    check(cu.bundle_version(plugin, skill) == 'unknown', 'VERSION: no plugin.json and no SKILL.md')
 
 if failures:
     for failure in failures:

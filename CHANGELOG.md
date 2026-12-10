@@ -25,6 +25,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-10
 
+- The skill zip now holds the skill in a top-level `secureconfig/` folder, as Anthropic's custom-skill instructions describe. The plugin and the skill carry the SecureConfig icon, through `icon` in `plugin.json` and an `agents/openai.yaml` interface block for ChatGPT. `scripts/update-guides.sh` now works in a skill-only install, reading and updating the version in `SKILL.md` when there is no `plugin.json` (#1602)
 - On the quality page, each guide name in the matrix's GUIDE column now stays on one line, and the wider matrix scrolls inside its frame (#1601)
 - The site's new pages go live at the root, replacing the old Guides and For humans pages, which now redirect to Details and Use (#1600)
 - The link-preview card uses the centred layout, so LinkedIn and Teams no longer clip its left edge (#1599)

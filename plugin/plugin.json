@@ -1,11 +1,12 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "secureconfig",
-  "version": "1.0.1601",
+  "version": "1.0.1602",
   "description": "Vendor-sourced guides for setting the services, tools and platforms AI-assisted projects run to the most appropriate secure settings, including but not limited to network exposure, TLS, logins and MFA, secrets, limits, audit logging and outbound controls, each line traced to a vendor page.",
   "author": { "name": "Jeff Posluns", "url": "https://secureconfig.ai" },
   "homepage": "https://secureconfig.ai",
   "repository": "https://github.com/jposluns/secureconfig",
   "license": "Apache-2.0",
+  "icon": "./assets/secureconfig.png",
   "keywords": ["tls", "https", "authentication", "mfa", "secrets", "deployment", "exposure", "security"]
 }

@@ -1,0 +1,7 @@
+interface:
+  display_name: "SecureConfig"
+  short_description: "Set the security configuration of the services, tools and platforms in your project to the most appropriate secure settings, from a vendor-sourced guide per tool."
+  icon_small: "./assets/secureconfig.svg"
+  icon_large: "./assets/secureconfig.png"
+  brand_color: "#bc3732"
+  default_prompt: "Check this service's secure settings."
