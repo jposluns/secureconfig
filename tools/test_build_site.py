@@ -48,6 +48,10 @@ Install pages and the second route (SECOND_ROUTE) sits in a native <details> ele
 <summary>, collapsed by default (a start tag with no attribute, so no open): 1 element holding
 both second-route blocks on the For AI assistants page, and 1 per form on the Install page, each
 summary the second_summary line of site-src/content.json and no default-route block inside one.
+By the maintainer's request of 2026-12-10 each route's one-line blocks stay in view and its
+older-version blocks (OLDER_STEPS) sit together in 1 more details element, closed by default,
+whose summary names the minimum version of the page's own one-line caption ("For Claude Code
+older than v2.1.292"), holding no one-line block and no other route's block.
 README.md may hold no raw HTML outside a whole HTML comment (the README reader gate), so its
 install section holds no <details> or <summary>: the second route follows the default route as
 plain Markdown, introduced by the same summary line and a colon as a paragraph of its own.
@@ -1105,16 +1109,23 @@ def main():
     # default route's session block. The sentence is written out here, so a content.json edit
     # cannot change the expectation too.
     soon = "Tooling for other AI assistants is coming soon."
-    for name, note, default_key in (
-            ("for-ai/index.html", install.get("soon", {}).get("text"), "shared_shell_steps"),
+    for name, note, default_key, second_line in (
+            ("for-ai/index.html", install.get("soon", {}).get("text"), "shared_shell_steps",
+             install.get("second_summary", {}).get("text", "")),
             ("install/index.html", builder.c["install"].get("soon", {}).get("text"),
-             "shared_session_get")):
+             "shared_session_get",
+             builder.c["install"].get("second_summary", {}).get("text", ""))):
         page = pages[name]
         para = f"<p>{builder.inline(soon)}</p>"
         default = install_block(builder, default_key, builder.install[default_key])
         at, end = page.find(para), page.find(default) + len(default)
+        # The default route's last block now sits in its collapsed older-version element
+        # (maintainer request of 2026-12-10), so the note follows that element's end tag.
+        closed = page.find("</details>", end)
+        second_at = page.find(f"<details><summary>{builder.inline(second_line)}</summary>")
         if (note != soon or page.count(soon) != 1 or page.count(para) != 1
-                or page.count(default) != 1 or not end <= at < page.find("<details")):
+                or page.count(default) != 1 or closed < 0 or second_at < 0
+                or not end <= closed < at < second_at):
             failures.append(f"{name} does not carry the coming-soon note once, as a paragraph "
                             f"after the default route's {default_key} block and before the "
                             f"collapsed second route")
@@ -1150,6 +1161,27 @@ def main():
     if tuple(second_route) != order[5:]:
         failures.append(f"SECOND_ROUTE is {second_route!r}, not this repository's 5 blocks")
     shared_keys = [key for key in keys if key not in second_route]
+
+    def details_elements(page):
+        # Every <details> element on the page as (attributes, summary, content), the content
+        # running to its own end tag, so an element nested in another (each route's older-version
+        # element inside the second route's) is read whole. None when the tags do not balance.
+        found, stack = [], []
+        for tag in re.finditer(r"<details\b([^>]*)>|</details>", page):
+            if tag[0].startswith("</"):
+                if not stack:
+                    return None
+                attrs, start = stack.pop()
+                inner = page[start:tag.start()]
+                head = re.match(r"\s*<summary>(.*?)</summary>", inner, re.S)
+                found.append((attrs, head[1] if head else None, inner))
+            else:
+                stack.append((tag[1], tag.end()))
+        return None if stack else found
+
+    older_steps = tuple(getattr(build_site, "OLDER_STEPS", ()))
+    if older_steps != tuple(key for key in order if key.endswith(("_add", "_get", "_steps"))):
+        failures.append(f"OLDER_STEPS is {older_steps!r}, not each route's two-step blocks")
     for name, summary, groups in (
             ("for-ai/index.html", install.get("second_summary", {}).get("text"), (order[5:],)),
             ("install/index.html",
@@ -1157,10 +1189,11 @@ def main():
              (("project_session", "project_session_add", "project_session_get"),
               ("project_shell", "project_shell_steps")))):
         page = pages[name]
-        found = re.findall(r"<details\b([^>]*)>\s*<summary>(.*?)</summary>(.*?)</details>", page,
-                           re.S)
-        if (summary is None or len(found) != len(groups)
-                or page.count("<details") != len(groups) or page.count("</details>") != len(groups)):
+        elements = details_elements(page) or []
+        found = [(attrs, shown, inner) for attrs, shown, inner in elements
+                 if summary is not None and shown == builder.inline(summary)]
+        found.sort(key=lambda element: page.find(element[2]))
+        if summary is None or len(found) != len(groups) or not elements:
             failures.append(f"{name} does not carry {len(groups)} details element(s), each with a "
                             f"summary, for the second route")
             continue
@@ -1179,6 +1212,73 @@ def main():
                 if f'<pre id="{pids[key]}"' in inner or f'id="{pids[key]}-label"' in inner:
                     failures.append(f"{name}: the default route's {key} block is inside a details "
                                     f"element; the default route stays in view")
+    # The maintainer's request of 2026-12-10: in each route on both pages the one-line command
+    # stays in view and the route's older-version blocks (with their captions) sit together in 1
+    # details element that is closed by default (no open attribute, nor any other), under a
+    # summary naming the minimum version the page's own one-line caption gives ("For Claude Code
+    # older than v2.1.292"; on the For AI assistants page, whose element holds both forms, each
+    # version with its form). That element holds no one-line block and no other route's block.
+    def version(text):
+        found = re.findall(r"\bv(\d+(?:\.\d+)+) or later\b", text)
+        return found[0] if len(found) == 1 else None
+
+    def expected_summary(content, ones):
+        forms = [("in a session" if key.endswith("_session") else "in a shell",
+                  version(content[key]["text"])) for key in ones]
+        if not forms or any(v is None for _, v in forms):
+            return None
+        if len({v for _, v in forms}) == 1:
+            return f"For Claude Code older than v{forms[0][1]}"
+        return "For Claude Code older than " + " or ".join(f"v{v} {f}" for f, v in forms)
+
+    one_line = [key for key in order if key.endswith(("_session", "_shell"))]
+    for name, content, routes in (
+            ("for-ai/index.html", install,
+             tuple(((f"{r}_session", f"{r}_shell"),
+                    (f"{r}_session_add", f"{r}_session_get", f"{r}_shell_steps"))
+                   for r in ("shared", "project"))),
+            ("install/index.html", builder.c["install"],
+             tuple(((f"{r}_session",), (f"{r}_session_add", f"{r}_session_get"))
+                   for r in ("shared", "project")) + tuple(
+                 ((f"{r}_shell",), (f"{r}_shell_steps",)) for r in ("shared", "project")))):
+        page = pages[name]
+        elements = details_elements(page)
+        second_line = builder.inline(content.get("second_summary", {}).get("text", ""))
+        if elements is None or len(elements) != len(routes) + sum(
+                1 for _, shown, _ in elements if shown == second_line):
+            failures.append(f"{name} does not carry 1 balanced details element per route for its "
+                            f"older-version blocks, beside the second route's")
+            continue
+        older_elements = [e for e in elements if e[1] != second_line]
+        for ones, steps in routes:
+            want = expected_summary(content, ones)
+            blocks = [install_block(builder, key, builder.install[key]) for key in steps]
+            holding = [e for e in older_elements if all(e[2].count(b) == 1 for b in blocks)]
+            if want is None or len(holding) != 1:
+                failures.append(f"{name}: the older-version blocks {steps!r} are not together in "
+                                f"exactly 1 details element of their own")
+                continue
+            attrs, shown, inner = holding[0]
+            if attrs.strip():
+                failures.append(f"{name}: the details element holding {steps!r} carries "
+                                f"{attrs.strip()!r}; it is closed by default, with no open "
+                                f"attribute")
+            if shown != builder.inline(want):
+                failures.append(f"{name}: the older-version summary for {steps!r} reads {shown!r}, "
+                                f"not {want!r}")
+            for key in one_line:
+                if f'<pre id="{pids[key]}"' in inner or f'id="{pids[key]}-label"' in inner:
+                    failures.append(f"{name}: the one-line {key} block is inside an older-version "
+                                    f"details element; the one-line command stays in view")
+            for key in older_steps:
+                if key not in steps and f'<pre id="{pids[key]}"' in inner:
+                    failures.append(f"{name}: the {key} block shares the details element of "
+                                    f"{steps!r}; each route has its own")
+        for key in one_line:
+            if f'<pre id="{pids[key]}"' not in page or any(
+                    f'<pre id="{pids[key]}"' in inner for _, _, inner in older_elements):
+                failures.append(f"{name}: the one-line {key} block is missing or collapsed with "
+                                f"the older-version blocks")
     # The name the build expects this repository's install line to end with, and the plugin it
     # installs, are those of .claude-plugin/marketplace.json.
     catalogue = json.loads((ROOT / ".claude-plugin" / "marketplace.json")
