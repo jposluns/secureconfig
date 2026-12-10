@@ -316,7 +316,7 @@ CONTENT_SCHEMA = {
     "install": {**{key: TEXT for key in ("description", "h1", "lifecycle", "meta", "routes",
                                          "shell", "copy",
                                          *(fence[0] for fence in INSTALL_FENCES),
-                                         "soon", "second_summary")},
+                                         "session_steps", "soon", "second_summary")},
                 "next": NEXT},
     "checklist": {"description": TEXT, "meta": TEXT, "record?": TEXT, "scope": TEXT, "rule": TEXT,
                   "rows": [Either("code", {"quote": str, "check": str, "code": str},
@@ -1081,8 +1081,9 @@ class Builder:
 
         def blocks(keys, note=()):
             # `note` is any paragraph to show between the default route and the collapsed second
-            # route: the session form carries the coming-soon note (owner request of 2026-12-05),
-            # so the page shows it once.
+            # route: the session form carries the fleet wording for the older-version two-step
+            # commands (session_steps, directly after them) and then the coming-soon note (owner
+            # request of 2026-12-05), each as a paragraph of its own, so the page shows each once.
             out, second = [], []
             for key in keys:
                 (second if key in SECOND_ROUTE else out).extend(
@@ -1098,7 +1099,8 @@ class Builder:
                 f'<p class="meta">{self.inline(p["meta"]["text"])}</p>',
                 '<p class="lbl sec">In a session</p>', '<h2 id="session">In a Claude Code session</h2>',
                 f'<p>{self.inline(p["routes"]["text"])}</p>',
-                *blocks(session, [f'<p>{self.inline(p["soon"]["text"])}</p>']),
+                *blocks(session, [f'<p>{self.inline(p["session_steps"]["text"])}</p>',
+                                  f'<p>{self.inline(p["soon"]["text"])}</p>']),
                 '<p class="lbl sec">In a shell</p>', '<h2 id="shell">From a shell</h2>',
                 f'<p>{self.inline(p["shell"]["text"])}</p>', *blocks(shell),
                 '<p class="lbl sec">No marketplace</p>', '<h2 id="copy">Without a marketplace</h2>',
