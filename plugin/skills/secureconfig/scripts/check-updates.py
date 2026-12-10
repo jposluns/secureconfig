@@ -422,7 +422,7 @@ def check_online(checkable, opener, token):
 # scripts/update-guides.sh; tools/test_check_updates.py checks that the two copies are the same.
 # It accepts only the front matter shape this project ships and refuses anything else; the
 # comment above skill_tool states the rule.
-BAD = r"\x00-\x1f\x7f-\x9f  ﻿"
+BAD = r"\x00-\x1f\x7f-\x9f￾￿  ﻿"
 VALUE = (r"\x22[^\x22\\" + BAD + r"]*\x22"
          r"|[^ \x22\x27\[\]{}|>&*!%@`#?,:\-" + BAD + r"][^" + BAD + r"]*")
 LINE = re.compile(r"(  )?([a-z][a-z0123456789_-]*): (" + VALUE + r")")
@@ -447,7 +447,8 @@ def front_matter_version(text):
         if match is None:
             return None
         nested, key, value = match.groups()
-        if value[0] != "\x22" and (": " in value or " #" in value or value[-1] in ": "):
+        if value[0] != "\x22" and (": " in value or " #" in value or value[-1] in ": "
+                                   or value in ("=", "<<")):
             return None
         if nested is None:
             if key in top:

@@ -796,15 +796,22 @@ with tempfile.TemporaryDirectory() as tmp:
     (base / 'elsewhere').write_bytes(b'kept\n')
     (base / 'link').symlink_to(base / 'elsewhere')
     for desc, args, label in (
-            ('a missing staged file', ['stage', 'SKILL.md', 'missing', INSTALLED, PUBLISHED], b'SKILL.md'),
-            ('a staged link', ['stage', 'SKILL.md', 'link', INSTALLED, PUBLISHED], b'SKILL.md'),
+            ('a missing staged file', ['stage', 'SKILL.md', 'missing', INSTALLED, PUBLISHED,
+                                       'new copy of SKILL.md'], b'new copy of SKILL.md'),
+            ('a staged link', ['stage', 'SKILL.md', 'link', INSTALLED, PUBLISHED, 'new copy of SKILL.md'],
+             b'new copy of SKILL.md'),
+            # L4 of the #1602 round 4 review (claude): the backup copy is named as the backup copy.
+            ('a missing backup copy', ['stage', 'SKILL.md', 'missing', INSTALLED, INSTALLED,
+                                       'backup copy of SKILL.md'], b'backup copy of SKILL.md'),
+            ('a backup copy link', ['stage', 'SKILL.md', 'link', INSTALLED, INSTALLED,
+                                    'backup copy of SKILL.md'], b'backup copy of SKILL.md'),
             ('a missing staged plugin.json', ['stage-plugin', 'plugin.json', 'missing', INSTALLED, PUBLISHED],
-             b'plugin.json'),
+             b'new copy of plugin.json'),
             ('a staged plugin.json link', ['stage-plugin', 'plugin.json', 'link', INSTALLED, PUBLISHED],
-             b'plugin.json')):
+             b'new copy of plugin.json')):
         done = subprocess.run([sys.executable, '-I', '-c', SKILL_TOOL] + args, cwd=base,
                               capture_output=True, timeout=60)
-        check(done.returncode == 1 and done.stderr == b'could not write the new copy of ' + label
+        check(done.returncode == 1 and done.stderr == b'could not write the ' + label
               + b' beside it; refusing to update, nothing changed\n',
               f'STAGING: write_staged with {desc} should refuse in one line: {done.returncode} {show(done.stderr)}')
         check((base / 'elsewhere').read_bytes() == b'kept\n' and not (base / 'missing').exists(),
@@ -865,7 +872,8 @@ with tempfile.TemporaryDirectory() as tmp:
     stub = failing_mv(t, 'both')
     rc, out, err = run(t)
     check(rc == 1 and f'set SKILL.md\'s metadata.version to "{INSTALLED}" by hand'.encode() in err
-          and b'the old SKILL.md is kept at ' + str(t.skill).encode() + b'/.SKILL.md.' in err,
+          and b'its backup copy is kept at ' + str(t.skill).encode() + b'/.SKILL.md.' in err
+          and err.count(b'\n') == 1,
           f'RENAME: plugin.json and the put-back both failing should say what to set: {rc} {show(err)}')
     kept = [p for p in t.skill.iterdir() if p.name.startswith('.SKILL.md.')]
     # L2 of the #1602 round 3 review (claude): the exact old SKILL.md is kept, not removed.
@@ -912,6 +920,62 @@ for signal_name, want_rc in (('TERM', 143), ('INT', 130), ('HUP', 129)):
         t.outs.write_bytes(b'')
         rc, out, err = run(t)
         check_updated(t, rc, out, err, f'{label}: the next run')
+
+# L3 of the #1602 round 4 review (claude): plugin.json cannot be replaced, and a signal arrives
+# while SKILL.md is being put back. The put-back finishes first, so the trap must say SKILL.md was
+# put back, not that it could not be and that a copy that is gone is kept.
+for signal_name, want_rc in (('TERM', 143), ('INT', 130), ('HUP', 129)):
+    with tempfile.TemporaryDirectory() as tmp:
+        t = build(Path(tmp))
+        skill_before, plugin_before = t.skill_md.read_bytes(), t.plugin_json.read_bytes()
+        count = t.fixtures / '_mv_count'
+        stub = t.shim.parent / 'mv'
+        stub.write_text('#!/usr/bin/env bash\nfor last; do :; done\ncase "$last" in\n'
+                        '  */plugin.json) : > %s; exit 1 ;;\n'
+                        '  */SKILL.md) if [ -e %s ]; then %s "$@" || exit 1; kill -%s "$PPID"; exit 0; fi ;;\n'
+                        'esac\nexec %s "$@"\n'
+                        % (shlex.quote(str(count)), shlex.quote(str(count)), shlex.quote(REAL_MV),
+                           signal_name, shlex.quote(REAL_MV)), encoding='utf-8')
+        stub.chmod(0o755)
+        rc, out, err = run(t)
+        label = f'RENAME: SIG{signal_name} during the put-back of SKILL.md'
+        check(rc == want_rc and b'SKILL.md was put back from its backup copy' in err
+              and b'could not' not in err.replace(b'could not be replaced', b'')
+              and b'kept at' not in err and b'Traceback' not in err,
+              f'{label}: should say only that SKILL.md was put back: {rc} {show(err)}')
+        check(t.skill_md.read_bytes() == skill_before and t.plugin_json.read_bytes() == plugin_before
+              and sorted(p.name for p in t.skill.iterdir()) == ['SKILL.md', 'references', 'scripts']
+              and sorted(p.name for p in t.plugin_json.parent.iterdir()) == ['plugin.json', 'skills'],
+              f'{label}: both pins should record {INSTALLED}, with no staged copy left')
+        stub.unlink()
+        t.log.write_bytes(b'')
+        t.outs.write_bytes(b'')
+        rc, out, err = run(t)
+        check_updated(t, rc, out, err, f'{label}: the next run')
+
+# L4 of the #1602 round 4 review (claude): when mktemp cannot create the backup copy of SKILL.md
+# (the second .SKILL.md.* it is asked for), the message names the backup copy, and nothing changes.
+REAL_MKTEMP = shutil.which('mktemp', path=BASE_PATH)
+with tempfile.TemporaryDirectory() as tmp:
+    t = build(Path(tmp))
+    skill_before, plugin_before = t.skill_md.read_bytes(), t.plugin_json.read_bytes()
+    count = t.fixtures / '_mktemp_count'
+    stub = t.shim.parent / 'mktemp'
+    stub.write_text('#!/usr/bin/env bash\ncase "$1" in\n'
+                    '  */.SKILL.md.*) if [ -e %s ]; then exit 1; fi; : > %s ;;\n'
+                    'esac\nexec %s "$@"\n'
+                    % (shlex.quote(str(count)), shlex.quote(str(count)), shlex.quote(REAL_MKTEMP)),
+                    encoding='utf-8')
+    stub.chmod(0o755)
+    rc, out, err = run(t)
+    label = 'STAGING: mktemp failing for the backup copy of SKILL.md'
+    check(rc == 1 and err == b'could not create the backup copy of SKILL.md beside it; refusing to '
+          b'update, nothing changed\n', f'{label}: should name the backup copy: {rc} {show(err)}')
+    check(t.skill_md.read_bytes() == skill_before and t.plugin_json.read_bytes() == plugin_before
+          and sorted(p.name for p in t.skill.iterdir()) == ['SKILL.md', 'references', 'scripts']
+          and sorted(p.name for p in t.plugin_json.parent.iterdir()) == ['plugin.json', 'skills'],
+          f'{label}: nothing should be replaced or left')
+    stub.unlink()
 
 # The LOW of the #1602 round 3 review (neon): an inherited CDPATH neither redirects the cd that
 # finds the skill folder nor adds its output to the path, for a script run by a relative path.

@@ -767,6 +767,23 @@ PARITY_CASES = (
     ('a version of four parts', SKILL_MD.replace(GOOD_LINE, '  version: "1.0.4.5"\n')),
     ('a version with a space inside the quotes', SKILL_MD.replace(GOOD_LINE, '  version: " 1.0.4"\n')),
     ('an empty metadata block', SKILL_MD.replace(SOURCE_LINE + GOOD_LINE, '')),
+    # M1 of the #1602 round 4 review (claude): the non-characters U+FFFE and U+FFFF, which YAML
+    # does not allow, are refused anywhere in a line.
+    ('a U+FFFE inside a plain value', SKILL_MD.replace('A fixture.', 'A￾fixture.')),
+    ('a U+FFFF inside a plain value', SKILL_MD.replace('A fixture.', 'A￿ fixture.')),
+    ('a U+FFFE inside a double-quoted value', SKILL_MD.replace('A fixture.', '"A￾fixture"')),
+    ('a U+FFFF inside a double-quoted value', SKILL_MD.replace('A fixture.', '"A￿fixture"')),
+    ('a U+FFFE ending a metadata value', SKILL_MD.replace(SOURCE_LINE, '  source: x￾\n')),
+    ('a U+FFFF starting a value', SKILL_MD.replace('A fixture.', '￿A fixture.')),
+    # L1 of the #1602 round 4 review (claude): the plain values = and <<, which YAML 1.1 gives a
+    # special type, are refused; quoted, or with more after them, they are text and are read.
+    ('a plain value of exactly =', SKILL_MD.replace('A fixture.', '=')),
+    ('a plain value of exactly <<', SKILL_MD.replace('A fixture.', '<<')),
+    ('a metadata plain value of exactly <<', SKILL_MD.replace(SOURCE_LINE, '  source: <<\n')),
+    ('a double-quoted =', SKILL_MD.replace('A fixture.', '"="')),
+    ('a double-quoted <<', SKILL_MD.replace('A fixture.', '"<<"')),
+    ('a plain value starting with = and going on', SKILL_MD.replace('A fixture.', '=x')),
+    ('a plain value starting with << and going on', SKILL_MD.replace('A fixture.', '<< x')),
     ('the repository SKILL.md', (SCRIPT.parent.parent / 'SKILL.md').read_text(encoding='utf-8')),
 )
 # The #1602 round 4 whitelist grammar: these cases are read, with these versions, and every other
@@ -780,6 +797,10 @@ PARITY_READ = {
     'a top-level version too': '1.0.4',
     'a # in a URL': '1.0.4',
     'C# in a description': '1.0.4',
+    'a double-quoted =': '1.0.4',
+    'a double-quoted <<': '1.0.4',
+    'a plain value starting with = and going on': '1.0.4',
+    'a plain value starting with << and going on': '1.0.4',
     'the repository SKILL.md': _repo_version,
 }
 check(set(PARITY_READ) <= {desc for desc, _ in PARITY_CASES}

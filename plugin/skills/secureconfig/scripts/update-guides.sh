@@ -23,6 +23,13 @@
 # failure. The same program then checks each fetched guide's SHA-256, computed with hashlib,
 # against the digest from that one read, and refuses a missing or an extra file. No sha256sum runs.
 # It never replaces the bundle with an older release than the one installed.
+#
+# One limit is accepted, not handled: SKILL.md and plugin.json are replaced by two renames, and no
+# trap can run for a signal that cannot be caught, such as SIGKILL, or for a power loss. If one
+# of those stops the script between the two renames, SKILL.md records the new version and
+# plugin.json the old one, every later run refuses because the two disagree, and a .SKILL.md.*
+# file beside SKILL.md may hold the old copy. Set SKILL.md's metadata.version back to the version
+# plugin.json records, by hand, and run this again.
 set -euo pipefail
 
 REPO="https://raw.githubusercontent.com/jposluns/secureconfig"
@@ -63,8 +70,9 @@ tag_re='^v[0123456789]+(\.[0123456789]+){2}$'
 # and a value, which may follow only metadata: or another metadata line. A key is [a-z][a-z0-9_-]*
 # and appears once at its level. A value is a double-quoted value on one line with no backslash or
 # double quote inside, or a plain value on one line that does not start with a space or an
-# indicator character, holds no ": " and no " #", and does not end in a colon or a space. No
-# control character, tab, CR, NEL, line or paragraph separator or BOM is accepted anywhere in a
+# indicator character, holds no ": " and no " #", does not end in a colon or a space, and is not
+# exactly = or << (YAML 1.1 gives those two a special type). No control character, tab, CR, NEL,
+# line or paragraph separator, BOM or non-character U+FFFE or U+FFFF is accepted anywhere in a
 # line. So a blank or comment line, a list, a block scalar, a flow collection, a single-quoted
 # value, an anchor, alias or tag, a tab, a repeated key, a ... marker and any other indentation are
 # each refused. metadata.version must be a double-quoted N.N.N of ASCII digits. "read" prints the
@@ -79,7 +87,7 @@ import os, re, stat, sys
 
 MAX = 1 << 20
 # The front matter grammar, the same character for character in check-updates.py.
-BAD = r"\x00-\x1f\x7f-\x9f  ﻿"
+BAD = r"\x00-\x1f\x7f-\x9f￾￿  ﻿"
 VALUE = (r"\x22[^\x22\\" + BAD + r"]*\x22"
          r"|[^ \x22\x27\[\]{}|>&*!%@`#?,:\-" + BAD + r"][^" + BAD + r"]*")
 LINE = re.compile(r"(  )?([a-z][a-z0123456789_-]*): (" + VALUE + r")")
@@ -104,7 +112,8 @@ def front_matter_version(text):
         if match is None:
             return None
         nested, key, value = match.groups()
-        if value[0] != "\x22" and (": " in value or " #" in value or value[-1] in ": "):
+        if value[0] != "\x22" and (": " in value or " #" in value or value[-1] in ": "
+                                   or value in ("=", "<<")):
             return None
         if nested is None:
             if key in top:
@@ -139,7 +148,7 @@ def parse(path):
     return text.split("\n"), found[0], found[1]
 
 
-def stage(path, staged, old, new):
+def stage(path, staged, old, new, label):
     parsed = parse(path)
     if parsed is None or parsed[2] != old or os.path.islink(path):
         sys.stderr.write("SKILL.md no longer records the installed version; refusing to update, "
@@ -147,7 +156,7 @@ def stage(path, staged, old, new):
         sys.exit(1)
     lines, number, _ = parsed
     lines[number] = "  version: \"" + new + "\""
-    write_staged(staged, path, "\n".join(lines).encode("utf-8"), "SKILL.md")
+    write_staged(staged, path, "\n".join(lines).encode("utf-8"), label)
 
 
 def write_staged(staged, path, body, label):
@@ -163,7 +172,7 @@ def write_staged(staged, path, body, label):
             fh.write(body)
             os.fchmod(fh.fileno(), mode)
     except (OSError, ValueError):
-        sys.stderr.write("could not write the new copy of " + label + " beside it; refusing to "
+        sys.stderr.write("could not write the " + label + " beside it; refusing to "
                          "update, nothing changed\n")
         sys.exit(1)
 
@@ -182,7 +191,8 @@ def stage_plugin(path, staged, old, new):
                          "update, nothing changed\n")
         sys.exit(1)
     data["version"] = new
-    write_staged(staged, path, (json.dumps(data, indent=2) + "\n").encode("utf-8"), "plugin.json")
+    write_staged(staged, path, (json.dumps(data, indent=2) + "\n").encode("utf-8"),
+                 "new copy of plugin.json")
 
 
 if sys.argv[1] == "read":
@@ -191,7 +201,7 @@ if sys.argv[1] == "read":
 elif sys.argv[1] == "stage-plugin":
     stage_plugin(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5])
 else:
-    stage(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5])
+    stage(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6])
 '
 skill_md="$here/SKILL.md"
 # The new copies of SKILL.md and plugin.json are created by mktemp, with O_EXCL and a name only
@@ -267,10 +277,13 @@ work=$(mktemp -d)
 cleanup() {
   if [ -n "$skill_old" ] && [ -n "$plugin_new" ] && [ -e "$plugin_new" ] \
       && { [ -z "$skill_new" ] || ! [ -e "$skill_new" ]; }; then
-    if mv -f -- "$skill_old" "$skill_md"; then
-      echo "stopped after SKILL.md was replaced; SKILL.md was put back, so both still record $current and the next run repeats the update" >&2
+    if ! [ -e "$skill_old" ] && ! [ -L "$skill_old" ]; then
+      # The put-back rename below had already finished when the signal was acted on.
+      echo "stopped after plugin.json could not be replaced; SKILL.md was put back from its backup copy, so both still record $current and the next run repeats the update" >&2
+    elif mv -f -- "$skill_old" "$skill_md"; then
+      echo "stopped after SKILL.md was replaced; SKILL.md was put back from its backup copy, so both still record $current and the next run repeats the update" >&2
     else
-      echo "stopped after SKILL.md was replaced and could not put it back; the old SKILL.md is kept at $skill_old: move it over SKILL.md, then run this again" >&2
+      echo "stopped after SKILL.md was replaced and could not put it back; its backup copy is kept at $skill_old: move it over SKILL.md, then run this again" >&2
     fi
     skill_old=''
   fi
@@ -493,7 +506,7 @@ if ! skill_new=$(mktemp "$here/.SKILL.md.XXXXXXXXXX" 2>/dev/null); then
   echo "could not create the new copy of SKILL.md beside it; refusing to update, nothing changed" >&2
   exit 1
 fi
-python3 -I -c "$skill_tool" stage "$skill_md" "$skill_new" "$current" "$latest"
+python3 -I -c "$skill_tool" stage "$skill_md" "$skill_new" "$current" "$latest" "new copy of SKILL.md"
 if [ -n "$plugin_json" ]; then
   if ! plugin_new=$(mktemp "$(dirname "$plugin_json")/.plugin.json.XXXXXXXXXX" 2>/dev/null); then
     plugin_new=''
@@ -505,10 +518,10 @@ if [ -n "$plugin_json" ]; then
   # replaced after SKILL.md has been.
   if ! skill_old=$(mktemp "$here/.SKILL.md.XXXXXXXXXX" 2>/dev/null); then
     skill_old=''
-    echo "could not create the new copy of SKILL.md beside it; refusing to update, nothing changed" >&2
+    echo "could not create the backup copy of SKILL.md beside it; refusing to update, nothing changed" >&2
     exit 1
   fi
-  python3 -I -c "$skill_tool" stage "$skill_md" "$skill_old" "$current" "$current"
+  python3 -I -c "$skill_tool" stage "$skill_md" "$skill_old" "$current" "$current" "backup copy of SKILL.md"
 fi
 
 # The order keeps every failure recoverable by the next run. The guides go first: guides that are
@@ -533,9 +546,11 @@ if [ -n "$plugin_json" ]; then
       skill_old=''
       echo "could not replace plugin.json; SKILL.md was put back, so both still record $current and the next run repeats the update" >&2
     else
-      # The exact old SKILL.md is kept, not removed by the trap, and the message names it.
-      echo "could not replace plugin.json or put SKILL.md back; the old SKILL.md is kept at $skill_old: move it over SKILL.md (or set SKILL.md's metadata.version to \"$current\" by hand), then run this again" >&2
+      # The exact old SKILL.md is kept, not removed by the trap, and the message names it. The
+      # trap forgets it before the message, so a signal during the message cannot retry the move.
+      kept=$skill_old
       skill_old=''
+      echo "could not replace plugin.json or put SKILL.md back; its backup copy is kept at $kept: move it over SKILL.md (or set SKILL.md's metadata.version to \"$current\" by hand), then run this again" >&2
     fi
     exit 1
   fi
