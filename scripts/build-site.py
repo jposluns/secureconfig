@@ -1465,7 +1465,9 @@ def main(argv=None):
     # directory draft/ under the output folder, which the staged --check --base /draft/ holds
     # instead. It is refused unless tools/check_draft.py BASE (the shared switch) is not "/", and
     # it is refused with any other --base or without --check, so main's root check is unchanged.
-    ap.add_argument("--staged-draft", action="store_true")
+    ap.add_argument("--staged-draft", action="store_true",
+                    help="draft branch only, with --check at --base /: skip the real lower-case "
+                         "draft/ directory, which the staged --check --base /draft/ holds")
     args = ap.parse_args(argv)
     if args.staged_draft:
         if not args.check or args.base != "/":
