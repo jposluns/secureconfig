@@ -2928,9 +2928,11 @@ run_gate test_build_site.py python3 -I -B tools/test_build_site.py
 # On the `draft` branch tools/check_draft.py sets BASE to "/draft/" (the one switch): then, as
 # scripts/pages-build.sh does, the root check skips exactly the lower-case draft/ subtree
 # (--staged-draft) and the staged tree is checked against a fresh build at BASE. At promotion BASE
-# goes back to "/" and the root check runs as before.
-site_build_base=$(python3 -I -B -c 'import sys; sys.path.insert(0, "tools"); import check_draft; print(check_draft.BASE)')
-if [ "$site_build_base" = "/" ]; then
+# goes back to "/" and the root check runs as before. A failed or empty read of BASE fails closed
+# (as set -e stops scripts/pages-build.sh): it is reported and neither branch runs.
+if ! site_build_base=$(python3 -I -B -c 'import sys; sys.path.insert(0, "tools"); import check_draft; print(check_draft.BASE)') || [ -z "$site_build_base" ]; then
+  bad "the read of check_draft.BASE from tools/check_draft.py failed or printed nothing; the site-build gates did not run"
+elif [ "$site_build_base" = "/" ]; then
   run_gate "build-site.py --check" python3 -I -B scripts/build-site.py --check
 else
   run_gate "build-site.py --check --staged-draft" python3 -I -B scripts/build-site.py --check --staged-draft

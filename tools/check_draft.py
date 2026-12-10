@@ -416,19 +416,30 @@ def draft_redirect_lines(root):
     """The lines of tools/draft_redirects.txt that site/_redirects admits while STAGED is on:
     each exactly `source target 301` with single spaces, both fields in the canonical form
     /draft/<path> (DRAFT_REDIRECT_PATH: lower-case letter, digit and hyphen segments, an optional
-    trailing slash, so no `//`, dot, percent, upper-case or empty segment), and a source other
-    than its target. Any other line is not admitted, so site/_redirects carrying it is refused."""
+    trailing slash, so no `//`, dot, percent, upper-case or empty segment), a source other
+    than its target, the source naming no file under site/ in any spelling source_forms() reads,
+    and the target resolving to a file inside the staged tree site/draft/ (staged_url()). Any
+    other line is not admitted, so site/_redirects carrying it is refused."""
     path = root / DRAFT_REDIRECTS
     if not STAGED or not path.is_file():
         return set()
+    staged = set()
+    if (root / SITE).is_dir():
+        staged = {p.relative_to(root / SITE).as_posix().casefold()
+                  for p in (root / SITE).rglob("*") if p.is_file()}
     lines = set()
     for line in path.read_text(encoding="utf-8").split("\n"):
         if not line or line.startswith("#"):
             continue
         parts = line.split(" ")
-        if (len(parts) == 3 and parts[2] == "301" and parts[0] != parts[1]
+        if not (len(parts) == 3 and parts[2] == "301" and parts[0] != parts[1]
                 and all(DRAFT_REDIRECT_PATH.fullmatch(p) for p in parts[:2])):
-            lines.add(line)
+            continue
+        if any(form in staged for form in source_forms(parts[0])):
+            continue
+        if not staged_tree(root, Path(DRAFT_NAME)) or staged_url(root, parts[1]) is not None:
+            continue
+        lines.add(line)
     return lines
 
 

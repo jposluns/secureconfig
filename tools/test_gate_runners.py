@@ -697,6 +697,48 @@ def base_forms(text):
             STAGED_BASE: [g.replace('"$base"', STAGED_BASE) for g in gates if g not in root_only]}
 
 
+# The suite's site-build block that reads BASE and branches on it, and its cases: (what the
+# stand-in read of BASE does, its exit, the gates run, whether a FAIL line is printed). A failed
+# or empty read fails closed: a FAIL line and no gate, as set -e stops pages-build.sh.
+SUITE_BASE_BLOCK = re.compile(r"^if ! site_build_base=\$\(.*?^fi$", re.M | re.S)
+SUITE_BASE_CASES = (
+    ("/", 0, ["build-site.py --check"], False),
+    (STAGED_BASE, 0, ["build-site.py --check --staged-draft",
+                      f"build-site.py --check --base {STAGED_BASE} --out site/draft"], False),
+    ("/", 1, [], True),
+    ("", 0, [], True),
+)
+
+
+def suite_base_failures():
+    """Run the suite's site-build BASE block with stand-in python3 and run_gate for each case."""
+    text = SUITE.read_text(encoding="utf-8")
+    blocks = SUITE_BASE_BLOCK.findall(text)
+    helpers = HELPER.findall(text)
+    if len(blocks) != 1 or len(helpers) != 2:
+        return [f"run_all_checks.sh: {len(blocks)} site-build BASE blocks and {len(helpers)} "
+                f"helpers, not 1 and 2"], 0
+    script = ("fail=0\n" + "\n".join(helpers) + "\n"
+              'python3() { [ -n "$STANDIN_OUT" ] && printf "%s\\n" "$STANDIN_OUT"; '
+              'return "$STANDIN_RC"; }\n'
+              'run_gate() { printf "GATE %s\\n" "$1"; }\n'
+              + blocks[0] + '\nprintf "fail=%s\\n" "$fail"\n')
+    failures = []
+    for out, rc, gates, want_fail in SUITE_BASE_CASES:
+        r = subprocess.run(["bash", "-uo", "pipefail", "-c", script], capture_output=True,
+                           text=True, timeout=60,
+                           env=dict(os.environ, STANDIN_OUT=out, STANDIN_RC=str(rc)))
+        lines = r.stdout.rstrip("\n").split("\n")
+        got = [line[5:] for line in lines if line.startswith("GATE ")]
+        has_fail = any(line.startswith("  FAIL  ") for line in lines)
+        if (r.returncode or got != gates or has_fail is not want_fail
+                or lines[-1] != f"fail={int(want_fail)}"):
+            failures.append(f"run_all_checks.sh site-build, BASE read printing {out!r} with exit "
+                            f"{rc}: want gates {gates!r} and fail={int(want_fail)}; got exit "
+                            f"{r.returncode}, {r.stdout!r}, {r.stderr!r}")
+    return failures, len(SUITE_BASE_CASES)
+
+
 def pages_build_failures():
     failures, count = [], 0
     committed = BUILD.read_text(encoding="utf-8")
@@ -1509,6 +1551,11 @@ def main():
     failures = run_gate_failures()
     build_failures, build_cases, forms = pages_build_failures()
     failures += build_failures
+    suite_base_cases_failures, suite_base_cases = suite_base_failures()
+    failures += suite_base_cases_failures
+    if not suite_base_cases_failures:
+        print(f"  ok    {suite_base_cases} cases of run_all_checks.sh's site-build BASE read (a "
+              f"failed or empty read a FAIL line and no gate; / and /draft/ each their gates)")
     failures += palette_gate_failures()
     failures += palette_block_failures()
     overflow_cases_failures, overflow_cases = overflow_failures()

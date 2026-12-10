@@ -730,6 +730,9 @@ def check_draft_redirects(failures):
         ("a draft rule to itself", "/draft/use/ /draft/use/ 301\n"),
         ("a repeated draft source", DRAFT_RULES + "/draft/guides /draft/use/ 301\n"),
         ("a draft source an allowlist entry carries", "/draft/old /draft/use/ 301\n"),
+        # The generator reads the draft path form the gate admits: /draft/ then segments.
+        ("a bare /draft source", "/draft /draft/use/ 301\n"),
+        ("a bare /draft target", "/draft/guides/ /draft 301\n"),
     )
     try:
         d = Path(tempfile.mkdtemp())

@@ -310,12 +310,14 @@ def redirects(text, allow=None, zips=(SKILL_ZIP, PLUGIN_ZIP)):
     return mutate
 
 
-def staged_redirects(listed, served):
-    """tools/draft_redirects.txt holding listed, and site/_redirects holding the generator's
-    header, served and the 2 latest links."""
+def staged_redirects(listed, served, pages=()):
+    """tools/draft_redirects.txt holding listed, site/_redirects holding the generator's
+    header, served and the 2 latest links, and a noindex staged page at each path in pages."""
     def mutate(d):
         write("tools/draft_redirects.txt", listed)(d)
         redirects(served + LATEST)(d)
+        for page in pages:
+            write(page, PLAIN.replace("<title>x</title>", f"<title>x</title>\n{META}"))(d)
     return mutate
 
 
@@ -653,7 +655,8 @@ CASES = [
      STAGED_OK, 0),
     ("a staged 301 from tools/draft_redirects.txt",
      staged_redirects("/draft/guides/ /draft/details/ 301\n",
-                      "/draft/guides/ /draft/details/ 301\n"), OK_LINE, 0),
+                      "/draft/guides/ /draft/details/ 301\n",
+                      ("site/draft/details/index.html",)), STAGED_OK, 0),
     ("a draft redirect that tools/draft_redirects.txt does not list",
      staged_redirects("/draft/guides/ /draft/details/ 301\n",
                       "/draft/for-humans/ /draft/use/ 301\n"), "names /draft/", 1),
@@ -662,6 +665,16 @@ CASES = [
                       "/draft/guides/ /draft/details/ 302\n"), "names /draft/", 1),
     ("a draft redirect whose target leaves the staged tree",
      staged_redirects("/draft/guides/ /guides/ 301\n", "/draft/guides/ /guides/ 301\n"),
+     "names /draft/", 1),
+    # A listed draft 301 gets the moved lines' source and target checks: its source names no
+    # staged file, and its target resolves to a staged page under site/draft/.
+    ("a listed draft redirect whose source is a staged page",
+     staged_redirects("/draft/use/ /draft/details/ 301\n", "/draft/use/ /draft/details/ 301\n",
+                      ("site/draft/use/index.html", "site/draft/details/index.html")),
+     "names /draft/", 1),
+    ("a listed draft redirect whose target names no staged page",
+     staged_redirects("/draft/x/ /draft/nowhere/ 301\n", "/draft/x/ /draft/nowhere/ 301\n",
+                      ("site/draft/details/index.html",)),
      "names /draft/", 1),
     # Only lines whose source and target are exactly /draft/<path> in canonical form are
     # admitted, each listed in tools/draft_redirects.txt and served as listed.

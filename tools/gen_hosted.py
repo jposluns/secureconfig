@@ -99,10 +99,11 @@ ALLOWLIST = Path("tools") / "redirects_allowlist.txt"
 ENTRY = re.compile(r"[!-~]+ [!-~]+ 302")
 # The draft branch's moved-page redirects, read only when check_draft.BASE is not "/".
 DRAFT_REDIRECTS = Path("tools") / "draft_redirects.txt"
-# A draft rule: source and target each the exact lower-case `/draft` segment, then lower-case
+# A draft rule: source and target each the exact lower-case `/draft/` prefix, then lower-case
 # letter, digit and hyphen segments, an optional trailing slash, and the literal 301. No dot, no
 # percent sign and no other case, so no dot-segment or encoded spelling leaves the draft tree.
-DRAFT_PATH = r"/draft(?:/[a-z0-9-]+)*/?"
+# This is the one form tools/check_draft.py DRAFT_REDIRECT_PATH admits, so no bare `/draft`.
+DRAFT_PATH = r"/draft/(?:[a-z0-9-]+(?:/[a-z0-9-]+)*/?)?"
 DRAFT_ENTRY = re.compile(rf"({DRAFT_PATH}) ({DRAFT_PATH}) 301")
 # The root 301s of moved root pages, read at any BASE (they outlive the draft branch): a source
 # of lower-case letter, digit and hyphen segments with an optional trailing slash, a folder
