@@ -12,9 +12,9 @@ https://draft.secureconfig.pages.dev/draft/; the production branch (`main`) carr
 page, and no live page or published index refers to one (item 2). Nothing else in the suite
 checks any of that. On the `draft` branch this gate meets the staged tree under site/draft/ and
 refuses it, so that branch, as item 3 requires, either covers the draft under the template's
-rules or excludes /draft/ explicitly, and removes the exclusion at promotion. The sitemap gates
-import BASE and DRAFT below, and BASE = "/" switches their staged-draft rules off;
-tools/check_sitemap.py refuses a /draft/ `loc` by its first segment at any base.
+rules or excludes /draft/ explicitly, and removes the exclusion at promotion. No gate imports
+BASE or DRAFT from here any more; tools/check_sitemap.py refuses a /draft/ `loc` by its first
+segment, with no base switch.
 
 A PAGE is any file under site/ named .html or .htm in any case, read by the CSP gate's own suffix
 rule (check_csp_hashes.name_suffix), so a page the CSP gate checks is a page this gate checks too.
@@ -215,9 +215,9 @@ from check_csp_hashes import name_suffix  # noqa: E402  (the CSP gate's page-nam
 from _reason import reason_present  # noqa: E402  (the one rule for a present reason)
 
 SITE = Path("site")
-# The published base path and the draft tree the `draft` branch stages, imported by
-# tools/check_sitemap.py and tools/check_sitemap_lastmod.py. At "/" their staged-draft rules
-# switch off. This gate refuses any site/ entry named DRAFT_NAME, in any case (PART 1).
+# The published base path and the draft tree the `draft` branch stages. No gate reads BASE to
+# switch a rule; tools/run_all_checks.sh reads it only to fail when it is not "/". This gate
+# refuses any site/ entry named DRAFT_NAME, in any case (PART 1).
 BASE = "/"
 DRAFT = Path("site") / "draft"
 DRAFT_NAME = "draft"

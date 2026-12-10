@@ -2,19 +2,17 @@
 """Cases for check_sitemap_lastmod.py: a current lastmod passes; a stale one or no history fails.
 
 Each case builds a throwaway git repository whose commits carry fixed committer dates, with folder
-pages, site/robots.txt and site/sitemap.xml under site/. It copies the shipped gate and the
-modules it imports (check_sitemap.py, check_draft.py, check_csp_hashes.py, _reason.py) into the
-fixture's tools/, untracked, and runs the gate as a subprocess under `python3 -I -B`, so what is
-under test is the shipped entry point against real history. Git runs with no system or global
-configuration, and discovery stops at each case's own temporary directory. A must-fail case names
+pages, site/robots.txt and site/sitemap.xml under site/. It copies the shipped gate and the one
+module it imports (check_sitemap.py) into the fixture's tools/, untracked, and runs the gate as a
+subprocess under `python3 -I -B`, so what is under test is the shipped entry point against real
+history. Git runs with no system or global configuration, and discovery stops at each case's own temporary directory. A must-fail case names
 the exit status and the substrings its finding must carry; a pass must print one ok line and no
 FAIL line.
 
-Each run sets the BASE line of the fixture's copy of check_draft.py to the case's base, so the
-cases hold whichever base the shipped file names. The base-path cases take their pages from
-scripts/build-site.py. At base /draft/ the staged build sits under site/draft/, unlisted and
-undated, beside a live root page. At base /, the shipped value since promotion, the promoted
-build (`--base / --out <fixture>/site`) puts the template pages at the root, and writes no page
+The gate has no base switch since promotion, so every case runs the same shipped gate. The
+staged-draft and promoted cases take their pages from scripts/build-site.py. In the staged
+fixture the `--base /draft/` build sits under site/draft/, unlisted and undated, beside a live
+root page. In the promoted fixtures the promoted build (`--base / --out <fixture>/site`) puts the template pages at the root, and writes no page
 under draft/ (the live site carries no /draft/ page, baseline SPECIFICATION section 4.1 item 0),
 where the sitemap lists the 9 indexable folder pages (INDEXABLE in check_draft.py), each dated by
 its own file. One case adds a /draft/ loc with a stale lastmod, and a committed page at
@@ -26,7 +24,6 @@ by this gate; it accepts the promoted one, so that sitemap is one the site could
 refuses the one listing /draft/.
 """
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -39,10 +36,9 @@ sys.path.insert(0, str(TOOLS))
 from check_draft import INDEXABLE, QUALITY  # noqa: E402  (the pages a shipped sitemap lists; the noindex quality page is not one)
 
 BUILD = TOOLS.parent / "scripts" / "build-site.py"
-GATES = ("check_sitemap_lastmod.py", "check_sitemap.py", "check_draft.py", "check_csp_hashes.py",
-         "_reason.py")
-# The line of check_draft.py that sets the base path, which each run sets to its own base.
-BASE_LINE = re.compile(r'^BASE = "[^"\n]*"$', re.M)
+# The gate and the one module it imports. Neither imports tools/check_draft.py or reads its BASE,
+# so the fixture holds no copy of it: a gate that came to import it again fails every case.
+GATES = ("check_sitemap_lastmod.py", "check_sitemap.py")
 ROBOTS = "User-agent: *\nAllow: /\n\nSitemap: https://secureconfig.ai/sitemap.xml\n"
 # Twelve lines, so edits to the first and the last line merge without a conflict.
 LINES = [f"<p>line {n}</p>\n" for n in range(12)]
@@ -108,19 +104,15 @@ def start(tmp, lastmod="2026-10-01", when="2026-10-01T12:00:00+00:00"):
     return repo
 
 
-def install(root, base):
-    """Copy the shipped gates into root/tools and set the copied check_draft.py's BASE to base."""
+def install(root):
+    """Copy the shipped gate and the module it imports into root/tools."""
     (root / "tools").mkdir(exist_ok=True)
     for gate in GATES:
         shutil.copy(TOOLS / gate, root / "tools" / gate)
-    draft = root / "tools" / "check_draft.py"
-    text, count = BASE_LINE.subn(f'BASE = "{base}"', draft.read_text(encoding="utf-8"))
-    assert count == 1, f"check_draft.py holds {count} BASE lines; this test sets exactly 1"
-    draft.write_text(text, encoding="utf-8")
 
 
-def run(root, ceiling, base="/draft/", gate="check_sitemap_lastmod.py"):
-    install(root, base)
+def run(root, ceiling, gate="check_sitemap_lastmod.py"):
+    install(root)
     r = subprocess.run([sys.executable, "-I", "-B", f"tools/{gate}"], cwd=root,
                        env=environment(ceiling), capture_output=True, text=True, timeout=60)
     return r.returncode, (r.stdout + r.stderr).strip()
@@ -366,69 +358,69 @@ def promoted_draft_loc(tmp):
     return repo.root
 
 
-# (description, fixture, base, expected exit, substrings a refusal's output must carry)
+# (description, fixture, expected exit, substrings a refusal's output must carry)
 CASES = [
-    ("a current lastmod", current, "/draft/", 0, ()),
-    ("a stale lastmod after a later page edit", stale, "/draft/", 1,
+    ("a current lastmod", current, 0, ()),
+    ("a stale lastmod after a later page edit", stale, 1,
      ("site/index.html last changed in commit", "on 2026-10-05", "its lastmod is '2026-10-01'",
       "set the lastmod of https://secureconfig.ai/ to 2026-10-05")),
-    ("a later commit to the sitemap alone that sets the named date", fixed_later, "/draft/", 0,
+    ("a later commit to the sitemap alone that sets the named date", fixed_later, 0,
      ()),
-    ("the page edit and its lastmod in one commit", one_commit, "/draft/", 0, ()),
-    ("a committer west of UTC, dated in its own offset", west_of_utc("2026-10-01"), "/draft/", 0,
+    ("the page edit and its lastmod in one commit", one_commit, 0, ()),
+    ("a committer west of UTC, dated in its own offset", west_of_utc("2026-10-01"), 0,
      ()),
-    ("a committer west of UTC, dated by the UTC day", west_of_utc("2026-10-02"), "/draft/", 1,
+    ("a committer west of UTC, dated by the UTC day", west_of_utc("2026-10-02"), 1,
      ("on 2026-10-01", "its lastmod is '2026-10-02'")),
-    ("a pull request merged on a later day keeps its own commit's date", merged_later, "/draft/",
+    ("a pull request merged on a later day keeps its own commit's date", merged_later,
      0, ()),
-    ("a merge whose page differs from both parents is dated by the merge", merged_both_sides,
-     "/draft/", 1, ("on 2026-10-07", "its lastmod is '2026-10-03'")),
-    ("missing history: a tree without .git", tarball, "/draft/", 2,
+    ("a merge whose page differs from both parents is dated by the merge", merged_both_sides, 1,
+     ("on 2026-10-07", "its lastmod is '2026-10-03'")),
+    ("missing history: a tree without .git", tarball, 2,
      ("git history is unavailable", "not a git repository")),
-    ("missing history: a shallow clone", shallow, "/draft/", 2,
+    ("missing history: a shallow clone", shallow, 2,
      ("git history is unavailable", "shallow clone")),
-    ("missing history: a copy inside another work tree", nested, "/draft/", 2,
+    ("missing history: a copy inside another work tree", nested, 2,
      ("git history is unavailable", "has no history of its own")),
-    ("a listed page with an uncommitted edit", uncommitted, "/draft/", 1,
+    ("a listed page with an uncommitted edit", uncommitted, 1,
      ("site/index.html has a change that is not committed", "must be today's UTC date")),
-    ("a listed page that was never committed", untracked, "/draft/", 1,
+    ("a listed page that was never committed", untracked, 1,
      ("site/details/index.html has a change that is not committed", "must be today's UTC date")),
-    ("a staged page edit dated today in UTC, before its commit", staged_edit(True), "/draft/", 0,
+    ("a staged page edit dated today in UTC, before its commit", staged_edit(True), 0,
      ()),
-    ("a staged page edit dated another day", staged_edit(False), "/draft/", 1,
+    ("a staged page edit dated another day", staged_edit(False), 1,
      ("site/index.html has a change that is not committed", "must be today's UTC date",
       "its lastmod is '2026-10-01'", "after committing, CI fails if the recorded committer date differs from the lastmod")),
-    ("a sitemap with no url", empty_sitemap, "/draft/", 1, ("lists no <url>",)),
-    ("a loc this gate cannot map to a page", unmapped, "/draft/", 1,
+    ("a sitemap with no url", empty_sitemap, 1, ("lists no <url>",)),
+    ("a loc this gate cannot map to a page", unmapped, 1,
      ("the only URL form this gate maps to a page", "cannot be dated")),
-    ("a listed page that does not exist", missing_page, "/draft/", 1,
+    ("a listed page that does not exist", missing_page, 1,
      ("site/details/index.html is missing",)),
-    ("base /draft/: the draft build, unlisted, beside a current root page", staged, "/draft/", 0,
+    ("the staged draft tree: the draft build, unlisted, beside a current root page", staged, 0,
      ()),
-    ("base /draft/: a listed draft page", staged_draft_listed, "/draft/", 1,
+    ("the staged draft tree: a listed draft page", staged_draft_listed, 1,
      ("is a /draft/ page", "cannot be dated")),
-    ("base /: the 9 indexable promoted pages, each dated by the promotion", promoted, "/", 0, ()),
-    ("base /: a promoted page dated by its draft copy", promoted_by_draft_date, "/", 1,
+    ("promoted: the 9 indexable promoted pages, each dated by the promotion", promoted, 0, ()),
+    ("promoted: a promoted page dated by its draft copy", promoted_by_draft_date, 1,
      ("site/details/index.html last changed", "on 2026-10-08", "its lastmod is '2026-10-06'")),
-    ("base /: a promoted subpage edited later, its lastmod left", promoted_subpage_stale, "/", 1,
+    ("promoted: a promoted subpage edited later, its lastmod left", promoted_subpage_stale, 1,
      ("site/details/index.html last changed", "on 2026-10-10",
       "set the lastmod of https://secureconfig.ai/details/ to 2026-10-10")),
-    ("base /: a promoted subpage edited later, with its lastmod", promoted_subpage_current, "/",
+    ("promoted: a promoted subpage edited later, with its lastmod", promoted_subpage_current,
      0, ()),
-    ("base /: a live page listed after its own commit, stale, is dated by the page",
-     promoted_listed_later, "/", 1,
+    ("promoted: a live page listed after its own commit, stale, is dated by the page",
+     promoted_listed_later, 1,
      ("site/details/index.html last changed", "on 2026-10-08", "its lastmod is '2026-10-06'",
       "set the lastmod of https://secureconfig.ai/details/ to 2026-10-08")),
-    ("base /: a /draft/ loc is refused, not dated, even with a page under site/draft/",
-     promoted_draft_loc, "/", 1,
+    ("promoted: a /draft/ loc is refused, not dated, even with a page under site/draft/",
+     promoted_draft_loc, 1,
      ("is a /draft/ page; the live site carries no /draft/ page", "cannot be dated")),
 ]
 # check_sitemap.py, which reads no history, on 3 of the fixtures above (same columns as CASES).
 FORM_CASES = [
-    ("check_sitemap.py on the stale lastmod, which only this gate catches", stale, "/draft/", 0,
+    ("check_sitemap.py on the stale lastmod, which only this gate catches", stale, 0,
      ()),
-    ("check_sitemap.py on the promoted sitemap, one the site could ship", promoted, "/", 0, ()),
-    ("check_sitemap.py on a promoted sitemap listing /draft/", promoted_draft_loc, "/", 1,
+    ("check_sitemap.py on the promoted sitemap, one the site could ship", promoted, 0, ()),
+    ("check_sitemap.py on a promoted sitemap listing /draft/", promoted_draft_loc, 1,
      ("is a /draft/ page; the live site carries no /draft/ page",)),
 ]
 
@@ -452,21 +444,21 @@ def verdict(desc, rc, out, expected, wanted):
 
 def main() -> int:
     failures = []
-    for desc, fixture, base, expected, wanted in CASES:
+    for desc, fixture, expected, wanted in CASES:
         tmp = Path(tempfile.mkdtemp())
         try:
             root = fixture(tmp)
-            rc, out = run(root, tmp, base)
+            rc, out = run(root, tmp)
             failures += verdict(desc, rc, out, expected, wanted)
         except AssertionError as exc:
             failures.append(f"{desc}: the fixture could not be built: {exc}")
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
-    for desc, fixture, base, expected, wanted in FORM_CASES:
+    for desc, fixture, expected, wanted in FORM_CASES:
         tmp = Path(tempfile.mkdtemp())
         try:
             root = fixture(tmp)
-            rc, out = run(root, tmp, base, gate="check_sitemap.py")
+            rc, out = run(root, tmp, gate="check_sitemap.py")
             failures += verdict(desc, rc, out, expected, wanted)
         except AssertionError as exc:
             failures.append(f"{desc}: the fixture could not be built: {exc}")

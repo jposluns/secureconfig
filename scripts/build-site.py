@@ -75,11 +75,10 @@ other file except, at base `/` only, the published files the root holds beside t
 (PUBLISHED: llms.txt, llms-full.txt, secureconfig-instructions.md, robots.txt, sitemap.xml,
 _headers, .well-known/security.txt, favicon.svg, favicon.ico, apple-touch-icon.png and
 images/secureconfig-card.png). A new published file is added to PUBLISHED before it ships. At
-the staged base `/draft/` only, the folder may also hold the 2 staged card files (STAGED_CARD:
-images/secureconfig-card.png and images/secureconfig-card-teams.png, the new card and its Teams
-crop view for the owner's review), each a regular file, and no other file under images/; the live
-card at the root is unchanged. At base `/` only, the folder may also hold release
-archives, which the build never writes (download_problems()): regular files directly in downloads/
+any other base, the staging form `/draft/` included, every file outside the pages, the plain-text
+copies, assets/baseline/ and the optional assets/site.css is refused, with no exception for a
+card image. At base `/` only, the folder may also hold release archives, which the build never
+writes (download_problems()): regular files directly in downloads/
 named secureconfig-1.0.<N>.zip or secureconfig-plugin-1.0.<N>.zip, with <N> in the form `VERSION`
 uses (ASCII digits, no leading zero, no `v`). Each file may be at most DOWNLOAD_MAX bytes, and
 every regular file with a valid name, an oversized one included, counts towards the total cap of
@@ -1278,8 +1277,11 @@ class Builder:
         head = ("<th>Guide</th><th>Type</th>"
                 + "".join(f"<th>{g}</th>" for g in groups) + "<th>Verdict</th>")
         trs = []
+        # Each guide name stays on 1 line at every viewport: the baseline's td.nowrap rule
+        # (white-space: nowrap on the cell and its code), so the wider matrix scrolls inside its
+        # .tablewrap and the page itself never scrolls sideways. The other columns are unchanged.
         for guide, gtype, cells, verdict in rows:
-            tds = (f'<td><code>{esc(guide)}</code></td><td>{esc(gtype)}</td>'
+            tds = (f'<td class="nowrap"><code>{esc(guide)}</code></td><td>{esc(gtype)}</td>'
                    + "".join(f"<td>{esc(quality_cell(c))}</td>" for c in cells)
                    + f"<td>{esc(verdict)}</td>")
             trs.append(f"<tr>{tds}</tr>")
@@ -1511,16 +1513,6 @@ def hosted_problems(out):
     return problems
 
 
-STAGED_DIR = "draft"  # the staged tree's folder under the site root (--base /draft/)
-# The staged base, and the only 2 files besides the pages, the copied template files and the
-# optional site.css that a staged --check admits: the new link-preview card (built from
-# .baseline-draft/site-card.toml) and its Teams-crop view, for the owner's review. Each must be a
-# regular file, never a symbolic link; any other file under images/ is refused. The live card
-# images/secureconfig-card.png at the root (PUBLISHED) is not touched by this.
-STAGED_BASE = f"/{STAGED_DIR}/"
-STAGED_CARD = ("images/secureconfig-card.png", "images/secureconfig-card-teams.png")
-
-
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--base", default="/")
@@ -1577,9 +1569,6 @@ def main(argv=None):
                     continue
                 if name_suffix(path.name) in (".html", ".htm"):
                     problems.append((rel, " is not a page this build writes"))
-                elif (args.base == STAGED_BASE and rel in STAGED_CARD
-                        and stat.S_ISREG(os.lstat(path).st_mode)):
-                    continue  # the staged card and its crop view, for the owner's review
                 elif args.base != "/":
                     problems.append((rel, f" is neither a page this build writes nor a copied "
                                           f"template file under {COPIED}"))

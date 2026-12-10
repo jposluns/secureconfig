@@ -58,9 +58,9 @@ to catch, with its cases in tools/test_install_blocks.py.
 --check must report a one-byte change, an extra page (.html or .htm in any case) and a missing
 page at any base; a stray file outside assets/baseline/ other than assets/site.css is refused at
 both bases, except at the root a published file (PUBLISHED, such as llms.txt) beside the pages.
-A staged build admits the 2 staged card files (STAGED_CARD) as regular files and refuses any other
-file under images/ (another name, another case, a nested copy) and a card file that is a link; the
-root refuses the crop view, which is not a published file. At the root it refuses a staged build written under draft/ beside the pages (SPECIFICATION
+A staged build refuses every file under images/ (the card, its Teams-crop view, another name,
+another case, a nested copy, a card file that is a link); the root refuses the crop view, which
+is not a published file. At the root it refuses a staged build written under draft/ beside the pages (SPECIFICATION
 section 4.1 item 3: `main` never carries the draft).
 The unlisted advisory is written at advisories/n8n-2026-11-07-jposluns.html only, with its
 one-line summary as the first paragraph under the Title heading and the maintainer's reporter
@@ -223,6 +223,32 @@ def template_cases(builder, pages):
     for s in sections:
         if f'<h2 id="{s["id"]}">{s["title"]}</h2>' not in pages["about/index.html"]:
             failures.append(f"about/index.html lacks the section {s['id']!r}")
+    return failures
+
+
+def quality_matrix_cases(pages):
+    """Every guide name in the quality matrix's GUIDE column stays on 1 line: each guide cell is a
+    td.nowrap, which the baseline stylesheet sets to white-space: nowrap (cell and code), and no
+    other column's cells carry the class (#1601)."""
+    failures = []
+    rule = "td.nowrap, td.nowrap code { white-space: nowrap; }"
+    css = (ROOT / "site" / "assets" / "baseline" / "baseline.css").read_text(encoding="utf-8")
+    if rule not in css:
+        failures.append(f"the baseline stylesheet no longer holds the no-wrap rule {rule!r}")
+    page = pages.get("quality/index.html", "")
+    body = page.partition('<div class="tablewrap" tabindex="0"><table>')[2].partition("</table>")[0]
+    head = body.partition("<thead>")[2].partition("</thead>")[0]
+    if not head.startswith("<tr><th>Guide</th>"):
+        failures.append(f"the quality matrix's first column is not GUIDE: {head[:40]!r}")
+    rows = re.findall(r"<tr>(.*?)</tr>", body.partition("<tbody>")[2])
+    if not rows:
+        failures.append("the quality matrix has no guide rows")
+    for row in rows:
+        cells = re.findall(r"<td[^>]*>", row)
+        if not re.match(r'<td class="nowrap"><code>[^<]+</code></td>', row):
+            failures.append(f"a quality matrix guide cell lacks the no-wrap rule: {row[:80]!r}")
+        if any("nowrap" in c for c in cells[1:]):
+            failures.append(f"a quality matrix cell outside GUIDE carries nowrap: {row[:80]!r}")
     return failures
 
 
@@ -1680,29 +1706,24 @@ def main():
         if rc != 1 or f"{named(staged, 'assets/other.css')} is neither" not in text:
             failures.append(f"staged --check accepted assets/other.css beside site.css: {text!r}")
         (staged / "assets" / "other.css").unlink()
-        # The 2 staged card files (STAGED_CARD) are admitted at /draft/ only, as regular files;
-        # any other file under images/ is refused, and so is a card file that is a link.
+        # A staged --check admits no file under images/: the former staged card exception is
+        # gone, so the card, its Teams-crop view, any other image and a card that is a link are
+        # each refused at /draft/.
         (staged / "images").mkdir()
-        for name in build_site.STAGED_CARD:
-            (staged / name).write_bytes(b"\x89PNG\r\n\x1a\n")
-        rc, text = run("--check", "--base", "/draft/", "--out", str(staged))
-        if rc != 0:
-            failures.append(f"staged --check refused the staged card files {build_site.STAGED_CARD}, "
-                            f"which are allowed: {text!r}")
-        for stray in ("images/other.png", "images/secureconfig-card.PNG",
+        for stray in ("images/secureconfig-card.png", "images/secureconfig-card-teams.png",
+                      "images/other.png", "images/secureconfig-card.PNG",
                       "images/secureconfig-card-linkedin.png", "images/sub/secureconfig-card.png"):
             (staged / stray).parent.mkdir(parents=True, exist_ok=True)
             (staged / stray).write_bytes(b"\x89PNG\r\n\x1a\n")
             rc, text = run("--check", "--base", "/draft/", "--out", str(staged))
             if rc != 1 or f"{named(staged, stray)} is neither a page this" not in text:
-                failures.append(f"staged --check accepted a stray {stray} beside the card: {text!r}")
+                failures.append(f"staged --check accepted a stray {stray}: {text!r}")
             (staged / stray).unlink()
-        teams = staged / build_site.STAGED_CARD[1]
-        teams.unlink()
+        teams = staged / "images" / "secureconfig-card-teams.png"
         os.symlink("secureconfig-card.png", teams)
         rc, text = run("--check", "--base", "/draft/", "--out", str(staged))
-        if rc != 1 or f"{named(staged, build_site.STAGED_CARD[1])} is neither" not in text:
-            failures.append(f"staged --check accepted a staged card file that is a link: {text!r}")
+        if rc != 1 or f"{named(staged, 'images/secureconfig-card-teams.png')} is neither" not in text:
+            failures.append(f"staged --check accepted a card file that is a link: {text!r}")
         teams.unlink()
         # At the root the crop view is not a published file, so it is refused there.
         root_out = d / "root-card"
@@ -1710,9 +1731,9 @@ def main():
         if rc != 0:
             failures.append(f"a root build into a scratch folder failed: {text!r}")
         (root_out / "images").mkdir(exist_ok=True)
-        (root_out / build_site.STAGED_CARD[1]).write_bytes(b"\x89PNG\r\n\x1a\n")
+        (root_out / "images" / "secureconfig-card-teams.png").write_bytes(b"\x89PNG\r\n\x1a\n")
         rc, text = run("--check", "--out", str(root_out))
-        if rc != 1 or f"{named(root_out, build_site.STAGED_CARD[1])} is neither" not in text:
+        if rc != 1 or f"{named(root_out, 'images/secureconfig-card-teams.png')} is neither" not in text:
             failures.append(f"--check at the root accepted the staged crop view: {text!r}")
     finally:
         shutil.rmtree(d, ignore_errors=True)
@@ -1729,6 +1750,7 @@ def main():
     more, out_count = out_cases()
     failures += more
     failures += template_cases(builder, pages)
+    failures += quality_matrix_cases(pages)
     failures += staged_tree_cases()
 
     if failures:
@@ -1748,8 +1770,8 @@ def main():
           f"and more), and "
           f"--check on a changed, an extra "
           f".html and .HTM page, a missing page, a root-base published file and strays, a staged "
-          f"tree under the root's draft/, and the staged strays, the 2 staged card files admitted "
-          f"and 4 other files under images/ and a linked card refused; the advisory at its dated name "
+          f"tree under the root's draft/, and the staged strays, the 2 former staged card files, "
+          f"4 other files under images/ and a linked card refused; the advisory at its dated name "
           f"with its summary and reporter details, and its plain-text copy (no markup, the "
           f"page's labels in order, every entry, 6 planted refusals, and --check on its change, "
           f"its absence and a stray .txt beside it); release archives in downloads/ (--check on "
