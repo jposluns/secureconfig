@@ -610,6 +610,8 @@ with tempfile.TemporaryDirectory() as tmp:
 # The LOW of the #1602 round 2 review: when ../.. of the skill folder cannot be searched, the cd
 # that looks for plugin.json no longer aborts under set -e; it falls through to the skill-only
 # branch, which here refuses on SKILL.md, since the absolute path to it cannot be searched either.
+# This shows only that the cd does not abort. A successful update after that fall-through is not
+# reachable, since SKILL.md sits under the same unsearchable folder (round 3 review, LOW).
 with tempfile.TemporaryDirectory() as tmp:
     t = build(Path(tmp))
     top = t.plugin_json.parent
@@ -723,9 +725,16 @@ for kind in ('file', 'folder'):
             else:
                 own.mkdir()
                 (own / 'keep').write_bytes(b'mine\n')
+            # The LOW of the #1602 round 3 review (neon): a user's .plugin.json.new survives too.
+            own_plugin = t.plugin_json.parent / '.plugin.json.new'
+            own_plugin.write_bytes(b'mine\n')
             rc, out, err = run(t)
             kept = (own.is_file() and own.read_bytes() == b'mine\n' if kind == 'file'
                     else (own / 'keep').is_file() and (own / 'keep').read_bytes() == b'mine\n')
+            check(own_plugin.read_bytes() == b'mine\n'
+                  and sorted(p.name for p in t.plugin_json.parent.iterdir())
+                  == ['.plugin.json.new', 'plugin.json', 'skills'],
+                  f'STAGING: a .plugin.json.new should survive {desc}, with no other leftover')
             check(rc == want_rc and kept,
                   f'STAGING: a .SKILL.md.new {kind} should survive {desc}: {rc} {show(err)}')
             check(sorted(p.name for p in t.skill.iterdir())
@@ -753,6 +762,185 @@ for desc, plugin_text, target, message in (
               f'STAGING: {desc}: should refuse before any fetch: {rc} {show(err)}')
         check(path.is_symlink() and (real.read_bytes(), state(t)) == before,
               f'STAGING: {desc}: nothing should change')
+
+# The LOW of the #1602 round 3 review (neon): a link put at SKILL.md or plugin.json while the
+# guides are fetched is refused by the stage step, in one line, nothing replaced.
+for desc, target, message in (
+        ('SKILL.md replaced by a link during the fetch', 'skill',
+         b'SKILL.md no longer records the installed version; refusing to update, nothing changed'),
+        ('plugin.json replaced by a link during the fetch', 'plugin',
+         b'plugin.json no longer records the installed version; refusing to update, nothing changed')):
+    with tempfile.TemporaryDirectory() as tmp:
+        t = build(Path(tmp))
+        path = t.skill_md if target == 'skill' else t.plugin_json
+        real = Path(tmp) / ('real-' + path.name)
+        real.write_bytes(path.read_bytes())
+        hook = t.fixtures / '_hook'
+        hook.write_text('#!/usr/bin/env bash\ncase "$1" in */beta.md) ln -sf -- %s %s ;; esac\n'
+                        % (shlex.quote(str(real)), shlex.quote(str(path))), encoding='utf-8')
+        hook.chmod(0o755)
+        rc, out, err = run(t)
+        check(rc == 1 and message in err and len(err.strip().splitlines()) == 1,
+              f'STAGING: {desc}: should refuse with one line: {rc} {show(err)}')
+        check(path.is_symlink() and {p.name for p in t.refs.iterdir()}
+              == set(OLD_GUIDES) | {'MANIFEST.sha256'}
+              and sorted(p.name for p in t.skill.iterdir()) == ['SKILL.md', 'references', 'scripts'],
+              f'STAGING: {desc}: nothing should be replaced or left')
+
+# The LOW of the #1602 round 3 review (neon): write_staged refuses in one line when the file it
+# is given is not the empty regular file this run created (missing, or a link).
+SKILL_TOOL = SCRIPT.read_text(encoding='utf-8').split("\nskill_tool='\n", 1)[1].split("\n'\nskill_md=", 1)[0]
+with tempfile.TemporaryDirectory() as tmp:
+    base = Path(tmp)
+    (base / 'SKILL.md').write_text(SKILL_MD, encoding='utf-8')
+    (base / 'plugin.json').write_text(PLUGIN_JSON, encoding='utf-8')
+    (base / 'elsewhere').write_bytes(b'kept\n')
+    (base / 'link').symlink_to(base / 'elsewhere')
+    for desc, args, label in (
+            ('a missing staged file', ['stage', 'SKILL.md', 'missing', INSTALLED, PUBLISHED], b'SKILL.md'),
+            ('a staged link', ['stage', 'SKILL.md', 'link', INSTALLED, PUBLISHED], b'SKILL.md'),
+            ('a missing staged plugin.json', ['stage-plugin', 'plugin.json', 'missing', INSTALLED, PUBLISHED],
+             b'plugin.json'),
+            ('a staged plugin.json link', ['stage-plugin', 'plugin.json', 'link', INSTALLED, PUBLISHED],
+             b'plugin.json')):
+        done = subprocess.run([sys.executable, '-I', '-c', SKILL_TOOL] + args, cwd=base,
+                              capture_output=True, timeout=60)
+        check(done.returncode == 1 and done.stderr == b'could not write the new copy of ' + label
+              + b' beside it; refusing to update, nothing changed\n',
+              f'STAGING: write_staged with {desc} should refuse in one line: {done.returncode} {show(done.stderr)}')
+        check((base / 'elsewhere').read_bytes() == b'kept\n' and not (base / 'missing').exists(),
+              f'STAGING: write_staged with {desc} should write nothing')
+
+# The LOW of the #1602 round 3 review (claude): a failed final rename leaves an install the next
+# run repairs. A stand-in mv, first on PATH, refuses a rename onto the named target.
+REAL_MV = shutil.which('mv', path=BASE_PATH)
+
+
+def failing_mv(t, plan):
+    """plan: 'skill' fails every rename onto SKILL.md; 'plugin' fails the one onto plugin.json;
+    'both' fails that and the put-back of SKILL.md after it."""
+    count = t.fixtures / '_mv_count'
+    body = {'skill': '*/SKILL.md) exit 1 ;;',
+            'plugin': '*/plugin.json) exit 1 ;;',
+            'both': '*/plugin.json) : > %s; exit 1 ;;\n  */SKILL.md) if [ -e %s ]; then exit 1; fi ;;'
+                    % (shlex.quote(str(count)), shlex.quote(str(count)))}[plan]
+    stub = t.shim.parent / 'mv'
+    stub.write_text('#!/usr/bin/env bash\nfor last; do :; done\ncase "$last" in\n  %s\nesac\nexec %s "$@"\n'
+                    % (body, shlex.quote(REAL_MV)), encoding='utf-8')
+    stub.chmod(0o755)
+    return stub
+
+
+for plan, plugin_text, message in (
+        ('skill', PLUGIN_JSON, b'could not replace SKILL.md; the guides were replaced'),
+        ('skill', None, b'could not replace SKILL.md; the guides were replaced'),
+        ('plugin', PLUGIN_JSON, b'could not replace plugin.json; SKILL.md was put back')):
+    with tempfile.TemporaryDirectory() as tmp:
+        t = build(Path(tmp), plugin_text=plugin_text)
+        skill_before = t.skill_md.read_bytes()
+        plugin_before = t.plugin_json.read_bytes() if plugin_text else None
+        stub = failing_mv(t, plan)
+        rc, out, err = run(t)
+        label = f'RENAME: a failed rename onto {plan} ({"plugin" if plugin_text else "skill-only"})'
+        check(rc == 1 and message in err and b'Traceback' not in err,
+              f'{label}: should refuse: {rc} {show(err)}')
+        check(t.skill_md.read_bytes() == skill_before
+              and (t.plugin_json.read_bytes() if plugin_text else None) == plugin_before,
+              f'{label}: both pins should still record {INSTALLED}')
+        check(sorted(p.name for p in t.skill.iterdir()) == ['SKILL.md', 'references', 'scripts']
+              and sorted(p.name for p in t.plugin_json.parent.iterdir())
+              == (['plugin.json', 'skills'] if plugin_text else ['skills']),
+              f'{label}: no staged copy should be left: {sorted(p.name for p in t.skill.iterdir())!r}')
+        stub.unlink()
+        t.log.write_bytes(b'')
+        t.outs.write_bytes(b'')
+        rc, out, err = run(t)
+        check_updated(t, rc, out, err, f'{label}: the next run', plugin=plugin_text is not None)
+
+# When plugin.json cannot be replaced and SKILL.md cannot be put back either, the two disagree,
+# which no ordering of two renames in two folders can rule out; the message says what to set by
+# hand, and the next run refuses until it is set.
+with tempfile.TemporaryDirectory() as tmp:
+    t = build(Path(tmp))
+    plugin_before = t.plugin_json.read_bytes()
+    stub = failing_mv(t, 'both')
+    rc, out, err = run(t)
+    check(rc == 1 and f'set SKILL.md\'s metadata.version to "{INSTALLED}" by hand'.encode() in err,
+          f'RENAME: plugin.json and the put-back both failing should say what to set: {rc} {show(err)}')
+    check(t.plugin_json.read_bytes() == plugin_before
+          and f'version: "{PUBLISHED}"'.encode() in t.skill_md.read_bytes()
+          and sorted(p.name for p in t.skill.iterdir()) == ['SKILL.md', 'references', 'scripts'],
+          'RENAME: plugin.json and the put-back both failing should leave the stated state, no leftover')
+    stub.unlink()
+    rc, out, err = run(t)
+    check(rc == 1 and f'plugin.json records {INSTALLED} but SKILL.md records {PUBLISHED}'.encode() in err,
+          f'RENAME: the next run should refuse until it is set by hand: {rc} {show(err)}')
+    t.skill_md.write_bytes(t.skill_md.read_bytes().replace(PUBLISHED.encode(), INSTALLED.encode(), 1))
+    t.log.write_bytes(b'')
+    t.outs.write_bytes(b'')
+    rc, out, err = run(t)
+    check_updated(t, rc, out, err, 'RENAME: after the hand fix, the next run')
+
+# ---------------------------------------------------------------- PHYSICAL PATH
+
+# The MEDIUM of the #1602 round 3 review: a skill folder reached through a symbolic link is the
+# plugin install it belongs to, so plugin.json is compared and re-pinned, never skipped.
+for desc, plugin_text, want_rc in (('agreeing pins', PLUGIN_JSON, 0),
+                                   ('disagreeing pins', PLUGIN_JSON.replace(INSTALLED, '9.9.9'), 1)):
+    with tempfile.TemporaryDirectory() as tmp:
+        t = build(Path(tmp), plugin_text=plugin_text, skill_text=SKILL_MD)
+        link = Path(tmp) / 'home' / '.claude' / 'skills' / 'secureconfig'
+        link.parent.mkdir(parents=True)
+        link.symlink_to(t.skill)
+        before = state(t)
+        try:
+            done = subprocess.run([BASH, str(link / 'scripts' / 'update-guides.sh')], cwd=t.cwd,
+                                  env=t.env, stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+            rc, out, err = done.returncode, done.stdout, done.stderr
+        except subprocess.TimeoutExpired:
+            rc, out, err = None, b'', b'(timed out)'
+        label = f'PHYSICAL PATH: a linked skill folder with {desc}'
+        if want_rc == 0:
+            check_updated(t, rc, out, err, label)
+        else:
+            check(rc == 1 and b'plugin.json records 9.9.9 but SKILL.md records 1.0.4' in err,
+                  f'{label}: should refuse as a plugin install: {rc} {show(err)}')
+            check(state(t) == before and fetched(t) == [], f'{label}: nothing should change or be fetched')
+
+# ---------------------------------------------------------------- PARSER
+
+# The round 3 reviews: front matter the parser reads, and front matter it refuses.
+SOURCE_LINE = '  source: https://github.com/jposluns/secureconfig\n'
+for desc, skill_text in (
+        ('a # in a URL', SKILL_MD.replace(SOURCE_LINE, '  source: https://github.com/x/y#readme\n')),
+        ('C# in a description', SKILL_MD.replace('A fixture.', 'Use C# here.')),
+        ('a comment after a plain value', SKILL_MD.replace('A fixture.', 'secureconfig # comment')),
+        ('a comment line before the version line', SKILL_MD.replace(SOURCE_LINE, '    # c\n' + SOURCE_LINE)),
+        ('a block scalar under metadata', SKILL_MD.replace(SOURCE_LINE, '  notes: |\n    text\n'))):
+    with tempfile.TemporaryDirectory() as tmp:
+        t = build(Path(tmp), skill_text=skill_text)
+        rc, out, err = run(t)
+        check_updated(t, rc, out, err, f'PARSER: {desc}', skill_before=skill_text.encode())
+for desc, skill_text in (
+        ('a comment line, then a block scalar holding version', SKILL_MD.replace(
+            SOURCE_LINE + GOOD_LINE, '    # comment\n  notes: |\n    version: "1.0.4"\n')),
+        ('a spaces-only line, then a nested version', SKILL_MD.replace(
+            SOURCE_LINE + GOOD_LINE, '    \n  nested:\n    version: "1.0.4"\n')),
+        ('a version key in block scalar text as well', SKILL_MD.replace(
+            GOOD_LINE, GOOD_LINE + '  notes: |\n    version: "9.9.9"\n')),
+        ('a list item at the metadata indentation', SKILL_MD.replace(SOURCE_LINE, '  - x\n')),
+        ('a plain value wrapped onto a further line', SKILL_MD.replace('A fixture.', 'A long\n  fixture.'))):
+    for plugin_text in (PLUGIN_JSON, None):
+        check_bad_skill(desc, skill_text, [], plugin_text)
+
+# The repository's own SKILL.md is read, as the version its plugin.json records.
+_repo_skill = SCRIPT.parent.parent / 'SKILL.md'
+_repo_version = json.loads((SCRIPT.parent.parent.parent.parent / 'plugin.json').read_text(
+    encoding='utf-8')).get('version')
+done = subprocess.run([sys.executable, '-I', '-c', SKILL_TOOL, 'read', str(_repo_skill)],
+                      capture_output=True, timeout=60)
+check(done.returncode == 0 and done.stdout == f'{_repo_version}\n'.encode(),
+      f'PARSER: the repository SKILL.md should read as {_repo_version!r}: {show(done.stdout)}')
 
 # ---------------------------------------------------------------- SAME
 

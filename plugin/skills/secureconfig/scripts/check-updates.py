@@ -62,7 +62,10 @@ START = '<!-- version-basis:start -->'
 END = '<!-- version-basis:end -->'
 TIMEOUT = 20
 MAX_BYTES = 1 << 20
-HERE = Path(__file__).resolve().parent
+# The physical scripts folder, every symbolic link in the folder path resolved, as update-guides.sh
+# finds it with cd -P and pwd -P, so that a skill folder reached through a link is still read as
+# the plugin install it belongs to.
+HERE = Path(os.path.realpath(os.path.dirname(os.path.abspath(__file__))))
 DEFAULT_REFERENCES = HERE.parent / 'references'
 PLUGIN_JSON = HERE.parent.parent.parent / 'plugin.json'
 SKILL_MD = HERE.parent / 'SKILL.md'
@@ -428,7 +431,8 @@ _DOUBLE = re.compile(r'"(?:[^"\\]|\\.)*"' + _COMMENT)
 _SINGLE = re.compile(r"'(?:[^']|'')*'" + _COMMENT)
 _FLOW = re.compile(r'(?:\[[^\[\]{}"\'#]*\]|\{[^\[\]{}"\'#]*\})' + _COMMENT)
 _BLOCK = re.compile(r'[|>][0123456789+-]{0,2}' + _COMMENT)
-_PLAIN = re.compile(r'[^"\'\[\]{}|>&*!%@`#?,: -][^#]*|[^"\'\[\]{}|>&*!%@`#?,: -]')
+# A plain value: a # that follows a space starts a comment, and any other # is text.
+_PLAIN = re.compile(r'([^"\'\[\]{}|>&*!%@`#?,: -](?:[^ ]| +[^ #])*)' + _COMMENT)
 
 
 def _value_ok(value):
@@ -444,16 +448,20 @@ def _value_ok(value):
         return bool(_SINGLE.fullmatch(value))
     if value[0] in '[{':
         return bool(_FLOW.fullmatch(value))
-    return bool(_PLAIN.fullmatch(value)) and ': ' not in value
+    plain = _PLAIN.fullmatch(value)
+    return bool(plain) and ': ' not in plain.group(1) and not plain.group(1).endswith(':')
 
 
 def _understood(front):
-    """True when every front matter line is of a form read in full, as in update-guides.sh."""
+    """The set of block scalar body line numbers when every front matter line is of a form read
+    in full, as in update-guides.sh, else None."""
     block = None
-    for line in front:
+    body = set()
+    for number, line in enumerate(front):
         depth = len(line) - len(line.lstrip(' '))
         if block is not None:
             if line.strip() == '' or depth > block:
+                body.add(number)
                 continue
             block = None
         if line.strip() == '' or line.lstrip(' ').startswith('#'):
@@ -461,13 +469,13 @@ def _understood(front):
         key = _KEY_LINE.fullmatch(line)
         item = None if key else _ITEM_LINE.fullmatch(line)
         if key is None and item is None:
-            return False
+            return None
         result = _value_ok(key.group(2) if key else item.group(2))
         if result is False:
-            return False
+            return None
         if result == 'block':
             block = depth
-    return True
+    return body
 
 
 def skill_version(path=SKILL_MD):
@@ -496,7 +504,8 @@ def skill_version(path=SKILL_MD):
     front = lines[1:lines.index('---', 1)]
     if any('\r' in item or '\t' in item or item.startswith('...') for item in front):
         return None
-    if not _understood(front):
+    body = _understood(front)
+    if body is None:
         return None
     meta = [i for i, item in enumerate(front) if _TOP_META.match(item)]
     if len(meta) != 1 or front[meta[0]] != 'metadata:':
@@ -504,12 +513,18 @@ def skill_version(path=SKILL_MD):
     end = meta[0] + 1
     while end < len(front) and front[end].startswith(' '):
         end += 1
-    if end == meta[0] + 1:
+    content = [i for i in range(meta[0] + 1, end) if front[i].strip()
+               and not front[i].lstrip(' ').startswith('#') and i not in body]
+    if not content:
         return None
-    first = front[meta[0] + 1]
+    first = front[content[0]]
     indent = first[:len(first) - len(first.lstrip(' '))]
+    for i in content:
+        depth = len(front[i]) - len(front[i].lstrip(' '))
+        if depth < len(indent) or (depth == len(indent) and front[i].lstrip(' ').startswith('-')):
+            return None
     found = [i for i, item in enumerate(front) if _ANY_VERSION.match(item)]
-    if len(found) != 1 or not meta[0] < found[0] < end:
+    if len(found) != 1 or found[0] not in content:
         return None
     match = _VERSION_LINE.fullmatch(front[found[0]])
     if match is None or match.group(1) != indent:
@@ -528,7 +543,7 @@ def bundle_version(path=PLUGIN_JSON, skill=SKILL_MD):
         return skill_version(skill) or 'unknown'
     try:
         version = json.loads(Path(path).read_text(encoding='utf-8')).get('version')
-    except (OSError, ValueError, AttributeError):
+    except (OSError, ValueError, AttributeError, RecursionError, MemoryError):
         return 'unknown'
     return version if isinstance(version, str) and version else 'unknown'
 

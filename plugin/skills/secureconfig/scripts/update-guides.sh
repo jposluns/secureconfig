@@ -27,7 +27,10 @@ set -euo pipefail
 
 REPO="https://raw.githubusercontent.com/jposluns/secureconfig"
 API="https://api.github.com/repos/jposluns/secureconfig/releases/latest"
-here="$(cd "$(dirname "$0")/.." && pwd)"
+# The skill folder is the physical one, every symbolic link resolved (cd -P, pwd -P), as
+# check-updates.py finds it with os.path.realpath, so a skill folder reached through a link is
+# still the plugin install it belongs to, not a skill-only install.
+here="$(cd -P "$(dirname "$0")/.." && pwd -P)"
 refs="$here/references"
 
 # A version is three dot-separated runs of the ASCII digits 0123456789, N.N.N, and nothing else.
@@ -57,7 +60,11 @@ tag_re='^v[0123456789]+(\.[0123456789]+){2}$'
 # the program fully understands: blank, a comment, an unquoted plain key (letters, digits, "_",
 # "-" and ".") with a colon and then nothing, a plain value, a quoted value closed on that line,
 # a one-line flow collection or a block scalar indicator, or a "- " list item of such a value; the
-# body lines of a block scalar are taken as text. A quoted or escaped key, an explicit "?" key, an
+# body lines of a block scalar are taken as text, and a version key among them is refused. In a
+# plain value a # after a space starts a comment and any other # is text; a plain value that
+# wraps onto a further line is refused. The indentation under metadata: is taken from its first
+# line that is not blank, a comment or block scalar text, and a list item at that indentation
+# or a line indented less is refused. A quoted or escaped key, an explicit "?" key, an
 # unclosed quoted value and any other line are refused. Anything else is refused, as ambiguous,
 # and the value is never shown. "read" prints the version or nothing. "stage" writes a copy of
 # SKILL.md, with only that line's value changed and only if it still holds the expected version,
@@ -80,7 +87,7 @@ DOUBLE = re.compile(r"\"(?:[^\"\\]|\\.)*\"" + COMMENT)
 SINGLE = re.compile(r"\x27(?:[^\x27]|\x27\x27)*\x27" + COMMENT)
 FLOW = re.compile(r"(?:\[[^\[\]{}\"\x27#]*\]|\{[^\[\]{}\"\x27#]*\})" + COMMENT)
 BLOCK = re.compile(r"[|>][0123456789+-]{0,2}" + COMMENT)
-PLAIN = re.compile(r"[^\"\x27\[\]{}|>&*!%@`#?,: -][^#]*|[^\"\x27\[\]{}|>&*!%@`#?,: -]")
+PLAIN = re.compile(r"([^\"\x27\[\]{}|>&*!%@`#?,: -](?:[^ ]| +[^ #])*)" + COMMENT)
 
 
 def value_ok(value):
@@ -96,16 +103,20 @@ def value_ok(value):
         return bool(SINGLE.fullmatch(value))
     if value[0] in "[{":
         return bool(FLOW.fullmatch(value))
-    return bool(PLAIN.fullmatch(value)) and ": " not in value
+    plain = PLAIN.fullmatch(value)
+    return bool(plain) and ": " not in plain.group(1) and not plain.group(1).endswith(":")
 
 
 def understood(front):
-    """True when every front matter line is of a form this program reads in full."""
+    """The set of block scalar body line numbers when every front matter line is of a form this
+    program reads in full, else None."""
     block = None
-    for line in front:
+    body = set()
+    for number, line in enumerate(front):
         depth = len(line) - len(line.lstrip(" "))
         if block is not None:
             if line.strip() == "" or depth > block:
+                body.add(number)
                 continue
             block = None
         if line.strip() == "" or line.lstrip(" ").startswith("#"):
@@ -113,13 +124,13 @@ def understood(front):
         key = KEY_LINE.fullmatch(line)
         item = None if key else ITEM_LINE.fullmatch(line)
         if key is None and item is None:
-            return False
+            return None
         result = value_ok(key.group(2) if key else item.group(2))
         if result is False:
-            return False
+            return None
         if result == "block":
             block = depth
-    return True
+    return body
 
 
 def parse(path):
@@ -139,7 +150,8 @@ def parse(path):
     front = lines[1:close]
     if any("\r" in line or "\t" in line or line.startswith("...") for line in front):
         return None
-    if not understood(front):
+    body = understood(front)
+    if body is None:
         return None
     meta = [i for i, line in enumerate(front) if TOP_META.match(line)]
     if len(meta) != 1 or front[meta[0]] != "metadata:":
@@ -147,11 +159,18 @@ def parse(path):
     end = meta[0] + 1
     while end < len(front) and front[end].startswith(" "):
         end += 1
-    if end == meta[0] + 1:
+    content = [i for i in range(meta[0] + 1, end) if front[i].strip()
+               and not front[i].lstrip(" ").startswith("#") and i not in body]
+    if not content:
         return None
-    indent = front[meta[0] + 1][:len(front[meta[0] + 1]) - len(front[meta[0] + 1].lstrip(" "))]
+    first = front[content[0]]
+    indent = first[:len(first) - len(first.lstrip(" "))]
+    for i in content:
+        depth = len(front[i]) - len(front[i].lstrip(" "))
+        if depth < len(indent) or (depth == len(indent) and front[i].lstrip(" ").startswith("-")):
+            return None
     found = [i for i, line in enumerate(front) if ANY_VERSION.match(line)]
-    if len(found) != 1 or not meta[0] < found[0] < end:
+    if len(found) != 1 or found[0] not in content:
         return None
     match = VERSION_LINE.fullmatch(front[found[0]])
     if match is None or match.group(1) != indent:
@@ -219,13 +238,14 @@ skill_md="$here/SKILL.md"
 # removes only what this run created.
 skill_new=''
 plugin_new=''
+skill_old=''
 skill_current=$(python3 -I -c "$skill_tool" read "$skill_md")
 
 # A plugin install has ../../plugin.json; a skill-only install has none. Anything at that path,
 # a dangling link included, makes it a plugin install, so a damaged one is refused, not skipped.
 # A ../.. that cannot be entered, as in a container that hides it, holds no readable plugin.json,
 # so it is the skill-only branch, as in check-updates.py, rather than an abort under set -e.
-if plugin_dir=$(cd "$here/../.." 2>/dev/null && pwd); then
+if plugin_dir=$(cd -P "$here/../.." 2>/dev/null && pwd -P); then
   plugin_json="$plugin_dir/plugin.json"
 else
   plugin_json=''
@@ -246,7 +266,7 @@ print(version if ok else "")
     exit 1
   fi
   if ! [[ $skill_current =~ $version_re ]]; then
-    echo "SKILL.md records no metadata.version of the form N.N.N; refusing to update, nothing changed" >&2
+    echo "SKILL.md records no metadata.version of the form N.N.N, or its front matter has a line this script does not read; refusing to update, nothing changed" >&2
     exit 1
   fi
   # The two are kept equal at every release, so a difference means a damaged or hand-edited
@@ -259,7 +279,7 @@ else
   plugin_json=''
   current=$skill_current
   if ! [[ $current =~ $version_re ]]; then
-    echo "SKILL.md records no metadata.version of the form N.N.N; refusing to update, nothing changed" >&2
+    echo "SKILL.md records no metadata.version of the form N.N.N, or its front matter has a line this script does not read; refusing to update, nothing changed" >&2
     exit 1
   fi
 fi
@@ -281,6 +301,7 @@ cleanup() {
   rm -rf "$work"
   if [ -n "$skill_new" ]; then rm -f -- "$skill_new"; fi
   if [ -n "$plugin_new" ]; then rm -f -- "$plugin_new"; fi
+  if [ -n "$skill_old" ]; then rm -f -- "$skill_old"; fi
 }
 trap cleanup EXIT
 
@@ -486,8 +507,8 @@ python3 -I -c "$manifest_tool" verify "$work/guides" "$work/digests"
 # before anything is replaced, so a SKILL.md or plugin.json that has changed since it was read, or
 # a folder where no new copy can be created or written, refuses with the bundle untouched. Each
 # copy goes into a file mktemp has just created for this run (O_EXCL, mode 0600, a random name),
-# which then takes the target's mode. Only after both are staged are the guides, plugin.json and
-# SKILL.md replaced, in that order and in a row, each by a rename within its own folder.
+# which then takes the target's mode. Only after both are staged are the guides, SKILL.md and
+# plugin.json replaced, in that order and in a row, each by a rename within its own folder.
 if ! skill_new=$(mktemp "$here/.SKILL.md.XXXXXXXXXX" 2>/dev/null); then
   skill_new=''
   echo "could not create the new copy of SKILL.md beside it; refusing to update, nothing changed" >&2
@@ -501,18 +522,44 @@ if [ -n "$plugin_json" ]; then
     exit 1
   fi
   python3 -I -c "$skill_tool" stage-plugin "$plugin_json" "$plugin_new" "$current" "$latest"
+  # An exact copy of the current SKILL.md, so that it can be put back if plugin.json cannot be
+  # replaced after SKILL.md has been.
+  if ! skill_old=$(mktemp "$here/.SKILL.md.XXXXXXXXXX" 2>/dev/null); then
+    skill_old=''
+    echo "could not create the new copy of SKILL.md beside it; refusing to update, nothing changed" >&2
+    exit 1
+  fi
+  python3 -I -c "$skill_tool" stage "$skill_md" "$skill_old" "$current" "$current"
 fi
 
+# The order keeps every failure recoverable by the next run. The guides go first: guides that are
+# new under pins that still record the old version make the next run repeat the update. SKILL.md
+# goes next, and plugin.json last; if plugin.json cannot be replaced, SKILL.md is put back from
+# its copy, so both pins again record the old version. Only if that put-back fails too do the
+# two disagree, and the message says what to set by hand.
 rm -rf "$refs.new"
 mkdir -p "$refs.new"
 cp "$work/guides"/*.md "$work/MANIFEST.sha256" "$refs.new/"
 rm -rf "$refs"
 mv "$refs.new" "$refs"
-if [ -n "$plugin_json" ]; then
-  mv -f -- "$plugin_new" "$plugin_json"
-  plugin_new=''
+if ! mv -f -- "$skill_new" "$skill_md"; then
+  echo "could not replace SKILL.md; the guides were replaced but SKILL.md and plugin.json (if any) still record $current, so the next run repeats the update" >&2
+  exit 1
 fi
-mv -f -- "$skill_new" "$skill_md"
 skill_new=''
+if [ -n "$plugin_json" ]; then
+  if ! mv -f -- "$plugin_new" "$plugin_json"; then
+    if mv -f -- "$skill_old" "$skill_md"; then
+      skill_old=''
+      echo "could not replace plugin.json; SKILL.md was put back, so both still record $current and the next run repeats the update" >&2
+    else
+      echo "could not replace plugin.json or put SKILL.md back; set SKILL.md's metadata.version to \"$current\" by hand, then run this again" >&2
+    fi
+    exit 1
+  fi
+  plugin_new=''
+  rm -f -- "$skill_old"
+  skill_old=''
+fi
 
 echo "updated $count guides and re-pinned to $latest"

@@ -681,7 +681,60 @@ PARITY_CASES = (
     ('a ... document-end marker after metadata', SKILL_MD.replace(GOOD_LINE, GOOD_LINE + '...\n')),
     ('a block scalar holding ... and quotes', SKILL_MD.replace(
         'A fixture.', "|\n  it's\n  ...\n  'open")),
+    # The MEDIUM of the #1602 round 3 review: the indentation under metadata: is taken from its
+    # first line that is not blank or a comment, and a version key in block scalar text is refused.
+    ('a comment line, then a block scalar holding version', SKILL_MD.replace(
+        SOURCE_LINE + GOOD_LINE, '    # comment\n  notes: |\n    version: "1.0.4"\n')),
+    ('a spaces-only line, then a block scalar holding version', SKILL_MD.replace(
+        SOURCE_LINE + GOOD_LINE, '    \n  notes: |\n    version: "1.0.4"\n')),
+    ('a comment line, then a nested version', SKILL_MD.replace(
+        SOURCE_LINE + GOOD_LINE, '    # comment\n  nested:\n    version: "1.0.4"\n')),
+    ('a spaces-only line, then a nested version', SKILL_MD.replace(
+        SOURCE_LINE + GOOD_LINE, '    \n  nested:\n    version: "1.0.4"\n')),
+    ('a comment line before the version line', SKILL_MD.replace(
+        SOURCE_LINE, '    # comment\n' + SOURCE_LINE)),
+    ('a block scalar under metadata, then the version line', SKILL_MD.replace(
+        SOURCE_LINE, '  notes: |\n    text\n')),
+    ('a version key in block scalar text as well', SKILL_MD.replace(
+        GOOD_LINE, GOOD_LINE + '  notes: |\n    version: "9.9.9"\n')),
+    ('a top-level block scalar holding version', SKILL_MD.replace(
+        'A fixture.', '|\n  version: "9.9.9"')),
+    ('a list item at the metadata indentation', SKILL_MD.replace(SOURCE_LINE, '  - x\n')),
+    ('a line indented less than the first under metadata', SKILL_MD.replace(
+        SOURCE_LINE + GOOD_LINE, '    source: x\n  version: "1.0.4"\n')),
+    # The LOWs of the #1602 round 3 reviews: a # that does not follow a space is text, and a
+    # comment after a plain value is a comment; a plain value wrapped onto a further line is still
+    # refused, as is a plain value ending in a colon.
+    ('a # in a URL', SKILL_MD.replace(SOURCE_LINE, '  source: https://github.com/x/y#readme\n')),
+    ('C# in a description', SKILL_MD.replace('A fixture.', 'Use C# here.')),
+    ('a comment after a plain value', SKILL_MD.replace('A fixture.', 'secureconfig # comment')),
+    ('a comment holding a colon', SKILL_MD.replace('A fixture.', 'a # note: x')),
+    ('a plain value wrapped onto a further line', SKILL_MD.replace(
+        'A fixture.', 'A long\n  fixture.')),
+    ('a plain value ending in a colon', SKILL_MD.replace('A fixture.', 'a:')),
+    ('a key and value after a #', SKILL_MD.replace('A fixture.', 'a#b: c')),
+    ('the repository SKILL.md', (SCRIPT.parent.parent / 'SKILL.md').read_text(encoding='utf-8')),
 )
+# The answer each round 3 case must give, beyond the two parsers agreeing.
+PARITY_WANT = {
+    'a comment line, then a block scalar holding version': None,
+    'a spaces-only line, then a block scalar holding version': None,
+    'a comment line, then a nested version': None,
+    'a spaces-only line, then a nested version': None,
+    'a comment line before the version line': '1.0.4',
+    'a block scalar under metadata, then the version line': '1.0.4',
+    'a version key in block scalar text as well': None,
+    'a top-level block scalar holding version': None,
+    'a list item at the metadata indentation': None,
+    'a line indented less than the first under metadata': None,
+    'a # in a URL': '1.0.4',
+    'C# in a description': '1.0.4',
+    'a comment after a plain value': '1.0.4',
+    'a comment holding a colon': '1.0.4',
+    'a plain value wrapped onto a further line': None,
+    'a plain value ending in a colon': None,
+    'a key and value after a #': None,
+}
 with tempfile.TemporaryDirectory() as tmp:
     skill = Path(tmp) / 'SKILL.md'
     for desc, text in PARITY_CASES:
@@ -693,6 +746,50 @@ with tempfile.TemporaryDirectory() as tmp:
         check(result.returncode == 0 and shell == mine,
               f'PARITY: {desc}: update-guides.sh read {shell!r} (exit {result.returncode}), '
               f'check-updates.py read {mine!r}')
+        want = PARITY_WANT.get(desc, 'any')
+        if want != 'any':
+            check(mine == want, f'PARITY: {desc}: should read {want!r}, not {mine!r}')
+
+# The repository's own SKILL.md must be read, as the version plugin.json records.
+_repo_skill = SCRIPT.parent.parent / 'SKILL.md'
+_repo_plugin = SCRIPT.parent.parent.parent.parent / 'plugin.json'
+_repo_version = json.loads(_repo_plugin.read_text(encoding='utf-8')).get('version')
+check(cu.skill_version(_repo_skill) == _repo_version and _repo_version,
+      f'REPO: the repository SKILL.md should read as {_repo_version!r}: {cu.skill_version(_repo_skill)!r}')
+
+# ---------------------------------------------------------------- PHYSICAL PATH
+
+# The MEDIUM of the #1602 round 3 review: a skill folder reached through a symbolic link is read
+# as the plugin install it belongs to, from the physical path, as update-guides.sh does.
+with tempfile.TemporaryDirectory() as tmp:
+    base = Path(tmp)
+    skill_dir = base / 'plugin' / 'skills' / 'secureconfig'
+    (skill_dir / 'scripts').mkdir(parents=True)
+    (skill_dir / 'scripts' / 'check-updates.py').write_bytes(SCRIPT.read_bytes())
+    (skill_dir / 'SKILL.md').write_text(SKILL_MD, encoding='utf-8')
+    (base / 'plugin' / 'plugin.json').write_text('{"version": "9.9.9"}\n', encoding='utf-8')
+    link = base / 'home' / '.claude' / 'skills' / 'secureconfig'
+    link.parent.mkdir(parents=True)
+    link.symlink_to(skill_dir)
+    linked = importlib.util.spec_from_file_location('check_updates_linked',
+                                                    link / 'scripts' / 'check-updates.py')
+    lcu = importlib.util.module_from_spec(linked)
+    linked.loader.exec_module(lcu)
+    check(lcu.PLUGIN_JSON == (base / 'plugin' / 'plugin.json').resolve()
+          and lcu.bundle_version() == '9.9.9',
+          f'PHYSICAL PATH: a linked skill folder should read the real plugin.json: '
+          f'{lcu.PLUGIN_JSON} {lcu.bundle_version()!r}')
+
+# The pre-existing gap of the #1602 round 3 review: a deeply nested plugin.json is unknown, not a
+# traceback.
+with tempfile.TemporaryDirectory() as tmp:
+    deep = Path(tmp) / 'plugin.json'
+    deep.write_text('[' * 200000 + ']' * 200000, encoding='utf-8')
+    try:
+        got = cu.bundle_version(deep, Path(tmp) / 'SKILL.md')
+    except RecursionError:
+        got = 'RecursionError'
+    check(got == 'unknown', f'VERSION: a deeply nested plugin.json should give unknown: {got!r}')
 
 if failures:
     for failure in failures:
