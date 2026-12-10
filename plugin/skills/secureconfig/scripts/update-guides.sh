@@ -70,10 +70,12 @@ tag_re='^v[0123456789]+(\.[0123456789]+){2}$'
 # and a value, which may follow only metadata: or another metadata line. A key is [a-z][a-z0-9_-]*
 # and appears once at its level. A value is a double-quoted value on one line with no backslash or
 # double quote inside, or a plain value on one line that does not start with a space or an
-# indicator character, holds no ": " and no " #", does not end in a colon or a space, and is not
-# exactly = or << (YAML 1.1 gives those two a special type). No control character, tab, CR, NEL,
-# line or paragraph separator, BOM or non-character U+FFFE or U+FFFF is accepted anywhere in a
-# line. So a blank or comment line, a list, a block scalar, a flow collection, a single-quoted
+# indicator character, holds no ": " and no " #", does not end in a colon or a space, is not
+# exactly = or << (YAML 1.1 gives those two a special type), and does not start with a digit, + or
+# a dot. YAML 1.1 may read a plain value that starts so as a number or a date that PyYAML cannot
+# build, such as 0b_ or 2001-02-30, so each is refused; quote it to keep it. No control character,
+# tab, CR, NEL, line or paragraph separator, BOM or non-character U+FFFE or U+FFFF is accepted
+# anywhere in a line. So a blank or comment line, a list, a block scalar, a flow collection, a single-quoted
 # value, an anchor, alias or tag, a tab, a repeated key, a ... marker and any other indentation are
 # each refused. metadata.version must be a double-quoted N.N.N of ASCII digits. "read" prints the
 # version or nothing, and the value is never shown otherwise. "stage" writes a copy of SKILL.md,
@@ -113,7 +115,7 @@ def front_matter_version(text):
             return None
         nested, key, value = match.groups()
         if value[0] != "\x22" and (": " in value or " #" in value or value[-1] in ": "
-                                   or value in ("=", "<<")):
+                                   or value in ("=", "<<") or value[0] in "0123456789+."):
             return None
         if nested is None:
             if key in top:
@@ -242,8 +244,11 @@ print(version if ok else "")
   fi
   # The two are kept equal at every release, so a difference means a damaged or hand-edited
   # install, and neither can be trusted as the version to compare against or to keep.
+  # A run stopped between its two renames by a signal no trap can catch leaves exactly this state
+  # (the limit stated in the header), so the second line says how to recover from it.
   if [ "$skill_current" != "$current" ]; then
     echo "plugin.json records $current but SKILL.md records $skill_current; refusing to update, nothing changed" >&2
+    echo "to recover, set SKILL.md's metadata.version to \"$current\" by hand, then run this again" >&2
     exit 1
   fi
 else

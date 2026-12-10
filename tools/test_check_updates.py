@@ -784,6 +784,19 @@ PARITY_CASES = (
     ('a double-quoted <<', SKILL_MD.replace('A fixture.', '"<<"')),
     ('a plain value starting with = and going on', SKILL_MD.replace('A fixture.', '=x')),
     ('a plain value starting with << and going on', SKILL_MD.replace('A fixture.', '<< x')),
+    # N1 of the #1602 round 5 review: a plain value that starts with a digit, + or . is refused,
+    # since YAML 1.1 may resolve it as an int, float or timestamp that PyYAML cannot construct.
+    ('a plain value of 0b_', SKILL_MD.replace('A fixture.', '0b_')),
+    ('a plain value of 0x_', SKILL_MD.replace('A fixture.', '0x_')),
+    ('a plain value of 2001-02-30', SKILL_MD.replace('A fixture.', '2001-02-30')),
+    ('a plain value of 2001-13-01', SKILL_MD.replace('A fixture.', '2001-13-01')),
+    ('a plain value of ._', SKILL_MD.replace('A fixture.', '._')),
+    ('a plain value of +0b_', SKILL_MD.replace('A fixture.', '+0b_')),
+    ('a metadata plain value of 0x_', SKILL_MD.replace(SOURCE_LINE, '  source: 0x_\n')),
+    ('a plain value starting with a digit', SKILL_MD.replace('A fixture.', '1 fixture')),
+    ('a double-quoted 0b_', SKILL_MD.replace('A fixture.', '"0b_"')),
+    ('a double-quoted 2001-02-30', SKILL_MD.replace('A fixture.', '"2001-02-30"')),
+    ('a plain value with a digit after the start', SKILL_MD.replace('A fixture.', 'A 2001-02-30')),
     ('the repository SKILL.md', (SCRIPT.parent.parent / 'SKILL.md').read_text(encoding='utf-8')),
 )
 # The #1602 round 4 whitelist grammar: these cases are read, with these versions, and every other
@@ -801,6 +814,9 @@ PARITY_READ = {
     'a double-quoted <<': '1.0.4',
     'a plain value starting with = and going on': '1.0.4',
     'a plain value starting with << and going on': '1.0.4',
+    'a double-quoted 0b_': '1.0.4',
+    'a double-quoted 2001-02-30': '1.0.4',
+    'a plain value with a digit after the start': '1.0.4',
     'the repository SKILL.md': _repo_version,
 }
 check(set(PARITY_READ) <= {desc for desc, _ in PARITY_CASES}

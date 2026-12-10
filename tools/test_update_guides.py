@@ -520,6 +520,12 @@ with tempfile.TemporaryDirectory() as tmp:
           f'PLUGIN: plugin.json and SKILL.md disagreeing should refuse: {rc} {show(out)} {show(err)}')
     check(state(t) == before and fetched(t) == [],
           f'PLUGIN: a disagreement should change and fetch nothing: {fetched(t)!r}')
+    # N3 of the #1602 round 5 review: the state the header's accepted limit describes (a stop
+    # between the two renames) is a disagreement, so the refusal also says how to recover from it.
+    recover = (f'to recover, set SKILL.md\'s metadata.version to "{INSTALLED}" by hand, then run '
+               'this again\n').encode()
+    check(err == DISAGREE_MESSAGE + b'; refusing to update, nothing changed\n' + recover,
+          f'PLUGIN: a disagreement should say how to recover, in one more line: {show(err)}')
 
 # A dangling plugin.json link still marks a plugin install, so it is refused, not read as skill-only.
 with tempfile.TemporaryDirectory() as tmp:
@@ -889,6 +895,11 @@ with tempfile.TemporaryDirectory() as tmp:
     rc, out, err = run(t)
     check(rc == 1 and f'plugin.json records {INSTALLED} but SKILL.md records {PUBLISHED}'.encode() in err,
           f'RENAME: the next run should refuse until it is set by hand: {rc} {show(err)}')
+    # N3 of the #1602 round 5 review: this is the state the header's limit describes, and the
+    # refusal says how to recover; the hand fix below follows that line and the run then updates.
+    check(f'to recover, set SKILL.md\'s metadata.version to "{INSTALLED}" by hand, then run this '
+          'again\n'.encode() in err and err.count(b'\n') == 2,
+          f'RENAME: the next run should say how to recover: {show(err)}')
     t.skill_md.write_bytes(t.skill_md.read_bytes().replace(PUBLISHED.encode(), INSTALLED.encode(), 1))
     t.log.write_bytes(b'')
     t.outs.write_bytes(b'')
@@ -975,6 +986,33 @@ with tempfile.TemporaryDirectory() as tmp:
           and sorted(p.name for p in t.skill.iterdir()) == ['SKILL.md', 'references', 'scripts']
           and sorted(p.name for p in t.plugin_json.parent.iterdir()) == ['plugin.json', 'skills'],
           f'{label}: nothing should be replaced or left')
+    stub.unlink()
+
+# N2 of the #1602 round 5 review: the whole script runs with its own backup write failing. The
+# stand-in mktemp makes the second .SKILL.md.* it creates a dangling link, so the O_NOFOLLOW open of
+# the backup copy fails; the message must name the backup copy (not the new copy), and neither
+# version record may change.
+with tempfile.TemporaryDirectory() as tmp:
+    t = build(Path(tmp))
+    skill_before, plugin_before = t.skill_md.read_bytes(), t.plugin_json.read_bytes()
+    count = t.fixtures / '_mktemp_count'
+    stub = t.shim.parent / 'mktemp'
+    stub.write_text('#!/usr/bin/env bash\ncase "$1" in\n'
+                    '  */.SKILL.md.*) if [ -e ' + shlex.quote(str(count)) + ' ]; then\n'
+                    '    made=$(' + shlex.quote(REAL_MKTEMP) + ' "$@") || exit 1\n'
+                    '    rm -f -- "$made"; ln -s -- "$made.gone" "$made"; printf "%s\\n" "$made"; exit 0\n'
+                    '  fi; : > ' + shlex.quote(str(count)) + ' ;;\n'
+                    'esac\nexec ' + shlex.quote(REAL_MKTEMP) + ' "$@"\n', encoding='utf-8')
+    stub.chmod(0o755)
+    rc, out, err = run(t)
+    label = 'STAGING: the backup copy of SKILL.md failing to be written'
+    check(rc == 1 and err == b'could not write the backup copy of SKILL.md beside it; refusing to '
+          b'update, nothing changed\n', f'{label}: should name the backup copy: {rc} {show(err)}')
+    check(t.skill_md.read_bytes() == skill_before and t.plugin_json.read_bytes() == plugin_before,
+          f'{label}: SKILL.md and plugin.json should both still record {INSTALLED}')
+    check(sorted(p.name for p in t.skill.iterdir()) == ['SKILL.md', 'references', 'scripts']
+          and sorted(p.name for p in t.plugin_json.parent.iterdir()) == ['plugin.json', 'skills'],
+          f'{label}: no staged copy should be left: {sorted(p.name for p in t.skill.iterdir())!r}')
     stub.unlink()
 
 # The LOW of the #1602 round 3 review (neon): an inherited CDPATH neither redirects the cd that

@@ -448,7 +448,7 @@ def front_matter_version(text):
             return None
         nested, key, value = match.groups()
         if value[0] != "\x22" and (": " in value or " #" in value or value[-1] in ": "
-                                   or value in ("=", "<<")):
+                                   or value in ("=", "<<") or value[0] in "0123456789+."):
             return None
         if nested is None:
             if key in top:
