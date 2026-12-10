@@ -427,6 +427,20 @@ VALUE = (r"\x22[^\x22\\" + BAD + r"]*\x22"
          r"|[^ \x22\x27\[\]{}|>&*!%@`#?,:\-" + BAD + r"][^" + BAD + r"]*")
 LINE = re.compile(r"(  )?([a-z][a-z0123456789_-]*): (" + VALUE + r")")
 VERSION = re.compile(r"\x22([0123456789]+(?:\.[0123456789]+){2})\x22")
+# The plain values YAML 1.1, as PyYAML 6 resolves it, reads as an int, a float or a timestamp, some
+# of which (0b_, 2001-02-30) it cannot build; D lists the ASCII digits. A plain value that
+# merely starts with a digit, + or a dot, such as 0BSD, 3d-printing or 1.0.1603, is a string.
+D = "[0123456789]"
+U = "[0123456789_]"
+IMPLICIT = re.compile(
+    r"[-+]?" + D + U + r"*\." + U + r"*(?:[eE][-+]" + D + r"+)?|\." + D + U + r"*(?:[eE][-+]"
+    + D + r"+)?|[-+]?" + D + U + r"*(?::[012345]?" + D + r")+\." + U + r"*"
+    r"|[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN)|[-+]?0b[01_]+|[-+]?0[01234567_]+"
+    r"|[-+]?(?:0|[123456789]" + U + r"*)|[-+]?0x[0123456789abcdefABCDEF_]+"
+    r"|[-+]?[123456789]" + U + r"*(?::[012345]?" + D + r")+|" + D + r"{4}-" + D + r"{2}-" + D
+    + r"{2}|" + D + r"{4}-" + D + r"{1,2}-" + D + r"{1,2}(?:[Tt]|[ \t]+)" + D + r"{1,2}:" + D
+    + r"{2}:" + D + r"{2}(?:\." + D + r"*)?(?:[ \t]*(?:Z|[-+]" + D + r"{1,2}(?::" + D
+    + r"{2})?))?")
 
 
 def front_matter_version(text):
@@ -448,7 +462,7 @@ def front_matter_version(text):
             return None
         nested, key, value = match.groups()
         if value[0] != "\x22" and (": " in value or " #" in value or value[-1] in ": "
-                                   or value in ("=", "<<") or value[0] in "0123456789+."):
+                                   or value in ("=", "<<") or IMPLICIT.fullmatch(value)):
             return None
         if nested is None:
             if key in top:

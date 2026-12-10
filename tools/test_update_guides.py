@@ -520,12 +520,25 @@ with tempfile.TemporaryDirectory() as tmp:
           f'PLUGIN: plugin.json and SKILL.md disagreeing should refuse: {rc} {show(out)} {show(err)}')
     check(state(t) == before and fetched(t) == [],
           f'PLUGIN: a disagreement should change and fetch nothing: {fetched(t)!r}')
-    # N3 of the #1602 round 5 review: the state the header's accepted limit describes (a stop
-    # between the two renames) is a disagreement, so the refusal also says how to recover from it.
-    recover = (f'to recover, set SKILL.md\'s metadata.version to "{INSTALLED}" by hand, then run '
-               'this again\n').encode()
-    check(err == DISAGREE_MESSAGE + b'; refusing to update, nothing changed\n' + recover,
-          f'PLUGIN: a disagreement should say how to recover, in one more line: {show(err)}')
+
+# M1 of the #1602 round 6 review: the recovery line names both versions and gives the one recovery
+# that is safe in either order (reinstalling the skill), never a version to set by hand, since a
+# hand-set version can pin guides older than it. Both orders: plugin.json newer, SKILL.md newer.
+for label, skill_version in (('plugin.json newer', '1.0.3'), ('SKILL.md newer', PUBLISHED)):
+    with tempfile.TemporaryDirectory() as tmp:
+        t = build(Path(tmp), skill_text=SKILL_MD.replace(INSTALLED, skill_version, 1))
+        before = state(t)
+        rc, out, err = run(t)
+        expected = (f'plugin.json records {INSTALLED} but SKILL.md records {skill_version}; refusing '
+                    'to update, nothing changed\nto recover, reinstall the skill from its latest '
+                    f'release (neither {INSTALLED} nor {skill_version} can be trusted to match the '
+                    'installed guides), then run this again\n').encode()
+        check(rc == 1 and not out and err == expected,
+              f'PLUGIN, {label}: the refusal should name both and say how to recover: {rc} {show(err)}')
+        check(b'by hand' not in err and b'metadata.version to' not in err,
+              f'PLUGIN, {label}: the refusal should not say to set a version: {show(err)}')
+        check(state(t) == before and fetched(t) == [],
+              f'PLUGIN, {label}: a disagreement should change and fetch nothing: {fetched(t)!r}')
 
 # A dangling plugin.json link still marks a plugin install, so it is refused, not read as skill-only.
 with tempfile.TemporaryDirectory() as tmp:
@@ -895,10 +908,12 @@ with tempfile.TemporaryDirectory() as tmp:
     rc, out, err = run(t)
     check(rc == 1 and f'plugin.json records {INSTALLED} but SKILL.md records {PUBLISHED}'.encode() in err,
           f'RENAME: the next run should refuse until it is set by hand: {rc} {show(err)}')
-    # N3 of the #1602 round 5 review: this is the state the header's limit describes, and the
-    # refusal says how to recover; the hand fix below follows that line and the run then updates.
-    check(f'to recover, set SKILL.md\'s metadata.version to "{INSTALLED}" by hand, then run this '
-          'again\n'.encode() in err and err.count(b'\n') == 2,
+    # N3 of the #1602 round 5 review and M1 of round 6: this is the state the header's limit
+    # describes, and the refusal names both versions and says to reinstall, not to set one by hand.
+    # The edit below only shows that once the two agree again the run proceeds.
+    check(f'to recover, reinstall the skill from its latest release (neither {INSTALLED} nor '
+          f'{PUBLISHED} can be trusted to match the installed guides), then run this '
+          'again\n'.encode() in err and err.count(b'\n') == 2 and b'by hand' not in err,
           f'RENAME: the next run should say how to recover: {show(err)}')
     t.skill_md.write_bytes(t.skill_md.read_bytes().replace(PUBLISHED.encode(), INSTALLED.encode(), 1))
     t.log.write_bytes(b'')
@@ -995,6 +1010,7 @@ with tempfile.TemporaryDirectory() as tmp:
 with tempfile.TemporaryDirectory() as tmp:
     t = build(Path(tmp))
     skill_before, plugin_before = t.skill_md.read_bytes(), t.plugin_json.read_bytes()
+    guides_before = state(t)
     count = t.fixtures / '_mktemp_count'
     stub = t.shim.parent / 'mktemp'
     stub.write_text('#!/usr/bin/env bash\ncase "$1" in\n'
@@ -1013,6 +1029,8 @@ with tempfile.TemporaryDirectory() as tmp:
     check(sorted(p.name for p in t.skill.iterdir()) == ['SKILL.md', 'references', 'scripts']
           and sorted(p.name for p in t.plugin_json.parent.iterdir()) == ['plugin.json', 'skills'],
           f'{label}: no staged copy should be left: {sorted(p.name for p in t.skill.iterdir())!r}')
+    # L2 of the #1602 round 6 review: "nothing changed" covers the guides too.
+    check(state(t) == guides_before, f'{label}: the guides should be unchanged')
     stub.unlink()
 
 # The LOW of the #1602 round 3 review (neon): an inherited CDPATH neither redirects the cd that

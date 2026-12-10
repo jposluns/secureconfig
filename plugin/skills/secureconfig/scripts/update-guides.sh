@@ -28,8 +28,8 @@
 # trap can run for a signal that cannot be caught, such as SIGKILL, or for a power loss. If one
 # of those stops the script between the two renames, SKILL.md records the new version and
 # plugin.json the old one, every later run refuses because the two disagree, and a .SKILL.md.*
-# file beside SKILL.md may hold the old copy. Set SKILL.md's metadata.version back to the version
-# plugin.json records, by hand, and run this again.
+# file beside SKILL.md may hold the old copy. Reinstall the skill from its latest release, as the
+# refusal says; setting a version by hand could pin guides older than the version it records.
 set -euo pipefail
 
 REPO="https://raw.githubusercontent.com/jposluns/secureconfig"
@@ -71,9 +71,10 @@ tag_re='^v[0123456789]+(\.[0123456789]+){2}$'
 # and appears once at its level. A value is a double-quoted value on one line with no backslash or
 # double quote inside, or a plain value on one line that does not start with a space or an
 # indicator character, holds no ": " and no " #", does not end in a colon or a space, is not
-# exactly = or << (YAML 1.1 gives those two a special type), and does not start with a digit, + or
-# a dot. YAML 1.1 may read a plain value that starts so as a number or a date that PyYAML cannot
-# build, such as 0b_ or 2001-02-30, so each is refused; quote it to keep it. No control character,
+# exactly = or << (YAML 1.1 gives those two a special type), and is not a whole value that PyYAML 6
+# resolves as an int, a float or a timestamp (IMPLICIT below). Some of those, such as 0b_ or
+# 2001-02-30, it cannot build, so each is refused; quote it to keep it. A plain value that only
+# starts with a digit, + or a dot, such as 0BSD or 1.0.1603, is a string and accepted. No control character,
 # tab, CR, NEL, line or paragraph separator, BOM or non-character U+FFFE or U+FFFF is accepted
 # anywhere in a line. So a blank or comment line, a list, a block scalar, a flow collection, a single-quoted
 # value, an anchor, alias or tag, a tab, a repeated key, a ... marker and any other indentation are
@@ -94,6 +95,20 @@ VALUE = (r"\x22[^\x22\\" + BAD + r"]*\x22"
          r"|[^ \x22\x27\[\]{}|>&*!%@`#?,:\-" + BAD + r"][^" + BAD + r"]*")
 LINE = re.compile(r"(  )?([a-z][a-z0123456789_-]*): (" + VALUE + r")")
 VERSION = re.compile(r"\x22([0123456789]+(?:\.[0123456789]+){2})\x22")
+# The plain values YAML 1.1, as PyYAML 6 resolves it, reads as an int, a float or a timestamp, some
+# of which (0b_, 2001-02-30) it cannot build; D lists the ASCII digits. A plain value that
+# merely starts with a digit, + or a dot, such as 0BSD, 3d-printing or 1.0.1603, is a string.
+D = "[0123456789]"
+U = "[0123456789_]"
+IMPLICIT = re.compile(
+    r"[-+]?" + D + U + r"*\." + U + r"*(?:[eE][-+]" + D + r"+)?|\." + D + U + r"*(?:[eE][-+]"
+    + D + r"+)?|[-+]?" + D + U + r"*(?::[012345]?" + D + r")+\." + U + r"*"
+    r"|[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN)|[-+]?0b[01_]+|[-+]?0[01234567_]+"
+    r"|[-+]?(?:0|[123456789]" + U + r"*)|[-+]?0x[0123456789abcdefABCDEF_]+"
+    r"|[-+]?[123456789]" + U + r"*(?::[012345]?" + D + r")+|" + D + r"{4}-" + D + r"{2}-" + D
+    + r"{2}|" + D + r"{4}-" + D + r"{1,2}-" + D + r"{1,2}(?:[Tt]|[ \t]+)" + D + r"{1,2}:" + D
+    + r"{2}:" + D + r"{2}(?:\." + D + r"*)?(?:[ \t]*(?:Z|[-+]" + D + r"{1,2}(?::" + D
+    + r"{2})?))?")
 
 
 def front_matter_version(text):
@@ -115,7 +130,7 @@ def front_matter_version(text):
             return None
         nested, key, value = match.groups()
         if value[0] != "\x22" and (": " in value or " #" in value or value[-1] in ": "
-                                   or value in ("=", "<<") or value[0] in "0123456789+."):
+                                   or value in ("=", "<<") or IMPLICIT.fullmatch(value)):
             return None
         if nested is None:
             if key in top:
@@ -245,10 +260,12 @@ print(version if ok else "")
   # The two are kept equal at every release, so a difference means a damaged or hand-edited
   # install, and neither can be trusted as the version to compare against or to keep.
   # A run stopped between its two renames by a signal no trap can catch leaves exactly this state
-  # (the limit stated in the header), so the second line says how to recover from it.
+  # (the limit stated in the header), but so does a hand edit of either file, in either direction.
+  # Setting either version by hand could make a later run skip guides that are older than the
+  # version kept, so the second line names both and gives the one recovery that is safe either way.
   if [ "$skill_current" != "$current" ]; then
     echo "plugin.json records $current but SKILL.md records $skill_current; refusing to update, nothing changed" >&2
-    echo "to recover, set SKILL.md's metadata.version to \"$current\" by hand, then run this again" >&2
+    echo "to recover, reinstall the skill from its latest release (neither $current nor $skill_current can be trusted to match the installed guides), then run this again" >&2
     exit 1
   fi
 else
