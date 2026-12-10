@@ -559,7 +559,6 @@ for desc, skill_text, tokens in (
         ('Arabic-Indic digits', SKILL_MD.replace(GOOD_LINE, '  version: "١.٠.٤"\n'), []),
         ('a trailing comment', SKILL_MD.replace(GOOD_LINE, '  version: "1.0.4" # x\n'), []),
         ('two metadata.version lines', SKILL_MD.replace(GOOD_LINE, GOOD_LINE + GOOD_LINE), []),
-        ('a top-level version too', SKILL_MD.replace('license:', 'version: "1.0.4"\nlicense:'), []),
         ('a nested version', SKILL_MD.replace(GOOD_LINE, '  extra:\n    version: "1.0.4"\n'), []),
         ('deeper indentation', SKILL_MD.replace(GOOD_LINE, '    version: "1.0.4"\n'), []),
         ('two metadata blocks', SKILL_MD.replace('license:', 'metadata:\n  a: b\nlicense:'), []),
@@ -865,12 +864,19 @@ with tempfile.TemporaryDirectory() as tmp:
     plugin_before = t.plugin_json.read_bytes()
     stub = failing_mv(t, 'both')
     rc, out, err = run(t)
-    check(rc == 1 and f'set SKILL.md\'s metadata.version to "{INSTALLED}" by hand'.encode() in err,
+    check(rc == 1 and f'set SKILL.md\'s metadata.version to "{INSTALLED}" by hand'.encode() in err
+          and b'the old SKILL.md is kept at ' + str(t.skill).encode() + b'/.SKILL.md.' in err,
           f'RENAME: plugin.json and the put-back both failing should say what to set: {rc} {show(err)}')
+    kept = [p for p in t.skill.iterdir() if p.name.startswith('.SKILL.md.')]
+    # L2 of the #1602 round 3 review (claude): the exact old SKILL.md is kept, not removed.
     check(t.plugin_json.read_bytes() == plugin_before
           and f'version: "{PUBLISHED}"'.encode() in t.skill_md.read_bytes()
-          and sorted(p.name for p in t.skill.iterdir()) == ['SKILL.md', 'references', 'scripts'],
-          'RENAME: plugin.json and the put-back both failing should leave the stated state, no leftover')
+          and len(kept) == 1 and kept[0].read_bytes() == SKILL_MD.encode()
+          and sorted(p.name for p in t.skill.iterdir() if p not in kept)
+          == ['SKILL.md', 'references', 'scripts'],
+          'RENAME: plugin.json and the put-back both failing should leave the stated state and the '
+          f'one exact old copy: {sorted(p.name for p in t.skill.iterdir())!r}')
+    kept[0].unlink()
     stub.unlink()
     rc, out, err = run(t)
     check(rc == 1 and f'plugin.json records {INSTALLED} but SKILL.md records {PUBLISHED}'.encode() in err,
@@ -880,6 +886,45 @@ with tempfile.TemporaryDirectory() as tmp:
     t.outs.write_bytes(b'')
     rc, out, err = run(t)
     check_updated(t, rc, out, err, 'RENAME: after the hand fix, the next run')
+
+# L1 of the #1602 round 3 review (claude): a signal between the SKILL.md rename and the plugin.json
+# rename. The stand-in mv sends each signal to the script, before the rename onto plugin.json, and
+# the trap puts SKILL.md back, so both pins record the old version and the next run updates.
+for signal_name, want_rc in (('TERM', 143), ('INT', 130), ('HUP', 129)):
+    with tempfile.TemporaryDirectory() as tmp:
+        t = build(Path(tmp))
+        skill_before, plugin_before = t.skill_md.read_bytes(), t.plugin_json.read_bytes()
+        stub = t.shim.parent / 'mv'
+        stub.write_text('#!/usr/bin/env bash\nfor last; do :; done\ncase "$last" in\n'
+                        '  */plugin.json) kill -%s "$PPID"; exit 1 ;;\nesac\nexec %s "$@"\n'
+                        % (signal_name, shlex.quote(REAL_MV)), encoding='utf-8')
+        stub.chmod(0o755)
+        rc, out, err = run(t)
+        label = f'RENAME: SIG{signal_name} between the two renames'
+        check(rc == want_rc and b'stopped after SKILL.md was replaced; SKILL.md was put back' in err
+              and b'Traceback' not in err, f'{label}: should put SKILL.md back: {rc} {show(err)}')
+        check(t.skill_md.read_bytes() == skill_before and t.plugin_json.read_bytes() == plugin_before
+              and sorted(p.name for p in t.skill.iterdir()) == ['SKILL.md', 'references', 'scripts']
+              and sorted(p.name for p in t.plugin_json.parent.iterdir()) == ['plugin.json', 'skills'],
+              f'{label}: both pins should record {INSTALLED}, with no staged copy left')
+        stub.unlink()
+        t.log.write_bytes(b'')
+        t.outs.write_bytes(b'')
+        rc, out, err = run(t)
+        check_updated(t, rc, out, err, f'{label}: the next run')
+
+# The LOW of the #1602 round 3 review (neon): an inherited CDPATH neither redirects the cd that
+# finds the skill folder nor adds its output to the path, for a script run by a relative path.
+with tempfile.TemporaryDirectory() as tmp:
+    t = build(Path(tmp))
+    try:
+        done = subprocess.run([BASH, 'scripts/update-guides.sh'], cwd=t.skill,
+                              env=dict(t.env, CDPATH='.'), stdin=subprocess.DEVNULL,
+                              capture_output=True, timeout=60)
+        rc, out, err = done.returncode, done.stdout, done.stderr
+    except subprocess.TimeoutExpired:
+        rc, out, err = None, b'', b'(timed out)'
+    check_updated(t, rc, out, err, 'CDPATH: a relative run with CDPATH=.')
 
 # ---------------------------------------------------------------- PHYSICAL PATH
 
@@ -911,17 +956,28 @@ for desc, plugin_text, want_rc in (('agreeing pins', PLUGIN_JSON, 0),
 
 # The round 3 reviews: front matter the parser reads, and front matter it refuses.
 SOURCE_LINE = '  source: https://github.com/jposluns/secureconfig\n'
+# The #1602 round 4 whitelist grammar reads only the shipped shape; tools/test_check_updates.py
+# runs the full set of cases through both parsers, and these run the whole script.
 for desc, skill_text in (
         ('a # in a URL', SKILL_MD.replace(SOURCE_LINE, '  source: https://github.com/x/y#readme\n')),
         ('C# in a description', SKILL_MD.replace('A fixture.', 'Use C# here.')),
-        ('a comment after a plain value', SKILL_MD.replace('A fixture.', 'secureconfig # comment')),
-        ('a comment line before the version line', SKILL_MD.replace(SOURCE_LINE, '    # c\n' + SOURCE_LINE)),
-        ('a block scalar under metadata', SKILL_MD.replace(SOURCE_LINE, '  notes: |\n    text\n'))):
+        ('an apostrophe in a plain value', SKILL_MD.replace('A fixture.', "It's a fixture.")),
+        # Unambiguous in the shipped shape: metadata.version is read and re-pinned, the other kept.
+        ('a top-level version too', SKILL_MD.replace('---\n\n# Secure', 'version: "1.0.4"\n---\n\n# Secure'))):
     with tempfile.TemporaryDirectory() as tmp:
         t = build(Path(tmp), skill_text=skill_text)
         rc, out, err = run(t)
         check_updated(t, rc, out, err, f'PARSER: {desc}', skill_before=skill_text.encode())
 for desc, skill_text in (
+        ('a comment after a plain value', SKILL_MD.replace('A fixture.', 'secureconfig # comment')),
+        ('a comment line before the version line', SKILL_MD.replace(SOURCE_LINE, '    # c\n' + SOURCE_LINE)),
+        ('a block scalar under metadata', SKILL_MD.replace(SOURCE_LINE, '  notes: |\n    text\n')),
+        ('a block scalar on a list item hiding an open quote', SKILL_MD.replace(
+            SOURCE_LINE + GOOD_LINE, "  items:\n    - notes: |\n      x: 'open\n  version: \"1.0.4\"\n"
+            "      y: close'\n")),
+        ('a single-quoted value', SKILL_MD.replace('A fixture.', "'A fixture.'")),
+        ('a blank line', SKILL_MD.replace('metadata:\n', '\nmetadata:\n')),
+        ('four-space indentation', SKILL_MD.replace(GOOD_LINE, '    version: "1.0.4"\n')),
         ('a comment line, then a block scalar holding version', SKILL_MD.replace(
             SOURCE_LINE + GOOD_LINE, '    # comment\n  notes: |\n    version: "1.0.4"\n')),
         ('a spaces-only line, then a nested version', SKILL_MD.replace(

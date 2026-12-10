@@ -29,8 +29,11 @@ REPO="https://raw.githubusercontent.com/jposluns/secureconfig"
 API="https://api.github.com/repos/jposluns/secureconfig/releases/latest"
 # The skill folder is the physical one, every symbolic link resolved (cd -P, pwd -P), as
 # check-updates.py finds it with os.path.realpath, so a skill folder reached through a link is
-# still the plugin install it belongs to, not a skill-only install.
-here="$(cd -P "$(dirname "$0")/.." && pwd -P)"
+# still the plugin install it belongs to, not a skill-only install. CDPATH is cleared for each cd
+# and its output discarded, so an inherited CDPATH can neither redirect the cd nor add a line to
+# the path. A link at the script file itself is not followed: dirname "$0" is the folder of the
+# path as invoked, and check-updates.py takes the folder of its own path the same way.
+here="$(CDPATH='' cd -P -- "$(dirname -- "$0")/.." >/dev/null && pwd -P)"
 refs="$here/references"
 
 # A version is three dot-separated runs of the ASCII digits 0123456789, N.N.N, and nothing else.
@@ -51,90 +54,77 @@ tag_re='^v[0123456789]+(\.[0123456789]+){2}$'
 # stay out of the import path, so a json.py where this is run from is never imported.
 #
 # SKILL.md's metadata.version is read and rewritten by the one python3 -I program below, with the
-# standard library only and no YAML package. It reads SKILL.md as bytes (at most 1 MiB, no NUL,
-# strict UTF-8) and looks only at the first front matter block: a first line of exactly ---, up to
-# the next line of exactly ---, with no CR or tab in it. That block must hold exactly one top-level
-# metadata: line, with nothing after the colon, and exactly one line anywhere whose key is version.
-# That line must sit directly in the indented block under metadata:, at its indentation, and be
-# exactly the key, one space and a double-quoted N.N.N. Every other front matter line must be one
-# the program fully understands: blank, a comment, an unquoted plain key (letters, digits, "_",
-# "-" and ".") with a colon and then nothing, a plain value, a quoted value closed on that line,
-# a one-line flow collection or a block scalar indicator, or a "- " list item of such a value; the
-# body lines of a block scalar are taken as text, and a version key among them is refused. In a
-# plain value a # after a space starts a comment and any other # is text; a plain value that
-# wraps onto a further line is refused. The indentation under metadata: is taken from its first
-# line that is not blank, a comment or block scalar text, and a list item at that indentation
-# or a line indented less is refused. A quoted or escaped key, an explicit "?" key, an
-# unclosed quoted value and any other line are refused. Anything else is refused, as ambiguous,
-# and the value is never shown. "read" prints the version or nothing. "stage" writes a copy of
-# SKILL.md, with only that line's value changed and only if it still holds the expected version,
-# into a file the script has just created beside it with mktemp, which the script renames over
-# SKILL.md once the guides are replaced. Any failure there is a one-line refusal.
-# A quoted value that does not close on its own line could run on over the lines below it, and a
-# line starting with ... could end the YAML document, so each is refused rather than modelled.
+# standard library only and no YAML package. It does not model YAML. It accepts only the one front
+# matter shape this project ships and refuses any other front matter, in one line, as ambiguous.
+# SKILL.md is read as bytes (at most 1 MiB, no NUL, strict UTF-8). Its first line must be exactly
+# ---, and the front matter runs to the next line of exactly ---. Each line between is one of three:
+# a top-level line, exactly a key, a colon, one space and a value; the one metadata: line, with
+# nothing after the colon; or a metadata line, exactly two spaces and then a key, a colon, one space
+# and a value, which may follow only metadata: or another metadata line. A key is [a-z][a-z0-9_-]*
+# and appears once at its level. A value is a double-quoted value on one line with no backslash or
+# double quote inside, or a plain value on one line that does not start with a space or an
+# indicator character, holds no ": " and no " #", and does not end in a colon or a space. No
+# control character, tab, CR, NEL, line or paragraph separator or BOM is accepted anywhere in a
+# line. So a blank or comment line, a list, a block scalar, a flow collection, a single-quoted
+# value, an anchor, alias or tag, a tab, a repeated key, a ... marker and any other indentation are
+# each refused. metadata.version must be a double-quoted N.N.N of ASCII digits. "read" prints the
+# version or nothing, and the value is never shown otherwise. "stage" writes a copy of SKILL.md,
+# with only that line's value changed and only if it still holds the expected version, into a file
+# the script has just created beside it with mktemp, which the script renames over SKILL.md once
+# the guides are replaced. Any failure there is a one-line refusal. check-updates.py holds the same
+# grammar, character for character, and tools/test_check_updates.py runs both over the same cases.
 # shellcheck disable=SC2016  # the single quotes hold Python source, which bash must not expand
 skill_tool='
 import os, re, stat, sys
 
 MAX = 1 << 20
-TOP_META = re.compile(r"[\"\x27]?metadata[\"\x27]?[ ]*:")
-ANY_VERSION = re.compile(r"[ ]*[\"\x27]?version[\"\x27]?[ ]*:")
-VERSION_LINE = re.compile(r"([ ]+)version: \"([0123456789]+(?:\.[0123456789]+){2})\"")
-KEY_LINE = re.compile(r"( *)(?:- +)?[A-Za-z0123456789_][A-Za-z0123456789_.-]*:(?: +(.*))?")
-ITEM_LINE = re.compile(r"( *)- +(.*)")
-COMMENT = r"(?: +#.*)?"
-DOUBLE = re.compile(r"\"(?:[^\"\\]|\\.)*\"" + COMMENT)
-SINGLE = re.compile(r"\x27(?:[^\x27]|\x27\x27)*\x27" + COMMENT)
-FLOW = re.compile(r"(?:\[[^\[\]{}\"\x27#]*\]|\{[^\[\]{}\"\x27#]*\})" + COMMENT)
-BLOCK = re.compile(r"[|>][0123456789+-]{0,2}" + COMMENT)
-PLAIN = re.compile(r"([^\"\x27\[\]{}|>&*!%@`#?,: -](?:[^ ]| +[^ #])*)" + COMMENT)
+# The front matter grammar, the same character for character in check-updates.py.
+BAD = r"\x00-\x1f\x7f-\x9f  ﻿"
+VALUE = (r"\x22[^\x22\\" + BAD + r"]*\x22"
+         r"|[^ \x22\x27\[\]{}|>&*!%@`#?,:\-" + BAD + r"][^" + BAD + r"]*")
+LINE = re.compile(r"(  )?([a-z][a-z0123456789_-]*): (" + VALUE + r")")
+VERSION = re.compile(r"\x22([0123456789]+(?:\.[0123456789]+){2})\x22")
 
 
-def value_ok(value):
-    """"block" for a block scalar indicator, True for a value understood whole, else False."""
-    if value is None or value.strip() == "" or value.lstrip().startswith("#"):
-        return True
-    value = value.rstrip(" ")
-    if BLOCK.fullmatch(value):
-        return "block"
-    if value[0] == "\"":
-        return bool(DOUBLE.fullmatch(value))
-    if value[0] == "\x27":
-        return bool(SINGLE.fullmatch(value))
-    if value[0] in "[{":
-        return bool(FLOW.fullmatch(value))
-    plain = PLAIN.fullmatch(value)
-    return bool(plain) and ": " not in plain.group(1) and not plain.group(1).endswith(":")
-
-
-def understood(front):
-    """The set of block scalar body line numbers when every front matter line is of a form this
-    program reads in full, else None."""
-    block = None
-    body = set()
-    for number, line in enumerate(front):
-        depth = len(line) - len(line.lstrip(" "))
-        if block is not None:
-            if line.strip() == "" or depth > block:
-                body.add(number)
-                continue
-            block = None
-        if line.strip() == "" or line.lstrip(" ").startswith("#"):
+def front_matter_version(text):
+    """(line index, version) when text opens with the shipped front matter shape, else None."""
+    lines = text.split("\n")
+    if lines[0] != "---" or "---" not in lines[1:]:
+        return None
+    top, meta, found, in_meta = set(), set(), None, False
+    for number in range(1, lines.index("---", 1)):
+        line = lines[number]
+        if line == "metadata:":
+            if "metadata" in top:
+                return None
+            top.add("metadata")
+            in_meta = True
             continue
-        key = KEY_LINE.fullmatch(line)
-        item = None if key else ITEM_LINE.fullmatch(line)
-        if key is None and item is None:
+        match = LINE.fullmatch(line)
+        if match is None:
             return None
-        result = value_ok(key.group(2) if key else item.group(2))
-        if result is False:
+        nested, key, value = match.groups()
+        if value[0] != "\x22" and (": " in value or " #" in value or value[-1] in ": "):
             return None
-        if result == "block":
-            block = depth
-    return body
+        if nested is None:
+            if key in top:
+                return None
+            top.add(key)
+            in_meta = False
+            continue
+        if not in_meta or key in meta:
+            return None
+        meta.add(key)
+        if key == "version":
+            version = VERSION.fullmatch(value)
+            if version is None:
+                return None
+            found = (number, version.group(1))
+    return found
 
 
 def parse(path):
-    """(lines, line index, indentation, version), or None when anything is off."""
+    """(lines, line index, version), or None when anything is off."""
     try:
         with open(path, "rb") as fh:
             raw = fh.read(MAX + 1)
@@ -143,49 +133,20 @@ def parse(path):
         return None
     if len(raw) > MAX or "\0" in text:
         return None
-    lines = text.split("\n")
-    if lines[0] != "---" or "---" not in lines[1:]:
+    found = front_matter_version(text)
+    if found is None:
         return None
-    close = lines.index("---", 1)
-    front = lines[1:close]
-    if any("\r" in line or "\t" in line or line.startswith("...") for line in front):
-        return None
-    body = understood(front)
-    if body is None:
-        return None
-    meta = [i for i, line in enumerate(front) if TOP_META.match(line)]
-    if len(meta) != 1 or front[meta[0]] != "metadata:":
-        return None
-    end = meta[0] + 1
-    while end < len(front) and front[end].startswith(" "):
-        end += 1
-    content = [i for i in range(meta[0] + 1, end) if front[i].strip()
-               and not front[i].lstrip(" ").startswith("#") and i not in body]
-    if not content:
-        return None
-    first = front[content[0]]
-    indent = first[:len(first) - len(first.lstrip(" "))]
-    for i in content:
-        depth = len(front[i]) - len(front[i].lstrip(" "))
-        if depth < len(indent) or (depth == len(indent) and front[i].lstrip(" ").startswith("-")):
-            return None
-    found = [i for i, line in enumerate(front) if ANY_VERSION.match(line)]
-    if len(found) != 1 or found[0] not in content:
-        return None
-    match = VERSION_LINE.fullmatch(front[found[0]])
-    if match is None or match.group(1) != indent:
-        return None
-    return lines, found[0] + 1, indent, match.group(2)
+    return text.split("\n"), found[0], found[1]
 
 
 def stage(path, staged, old, new):
     parsed = parse(path)
-    if parsed is None or parsed[3] != old or os.path.islink(path):
+    if parsed is None or parsed[2] != old or os.path.islink(path):
         sys.stderr.write("SKILL.md no longer records the installed version; refusing to update, "
                          "nothing changed\n")
         sys.exit(1)
-    lines, number, indent, _ = parsed
-    lines[number] = indent + "version: \"" + new + "\""
+    lines, number, _ = parsed
+    lines[number] = "  version: \"" + new + "\""
     write_staged(staged, path, "\n".join(lines).encode("utf-8"), "SKILL.md")
 
 
@@ -226,7 +187,7 @@ def stage_plugin(path, staged, old, new):
 
 if sys.argv[1] == "read":
     parsed = parse(sys.argv[2])
-    print(parsed[3] if parsed else "")
+    print(parsed[2] if parsed else "")
 elif sys.argv[1] == "stage-plugin":
     stage_plugin(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5])
 else:
@@ -245,7 +206,7 @@ skill_current=$(python3 -I -c "$skill_tool" read "$skill_md")
 # a dangling link included, makes it a plugin install, so a damaged one is refused, not skipped.
 # A ../.. that cannot be entered, as in a container that hides it, holds no readable plugin.json,
 # so it is the skill-only branch, as in check-updates.py, rather than an abort under set -e.
-if plugin_dir=$(cd -P "$here/../.." 2>/dev/null && pwd -P); then
+if plugin_dir=$(CDPATH='' cd -P -- "$here/../.." >/dev/null 2>&1 && pwd -P); then
   plugin_json="$plugin_dir/plugin.json"
 else
   plugin_json=''
@@ -297,13 +258,31 @@ if [ -n "$plugin_json" ] && [ -L "$plugin_json" ]; then
 fi
 
 work=$(mktemp -d)
+# An exit between the SKILL.md rename and the plugin.json rename, a signal included, puts SKILL.md
+# back from its exact copy, so both pins again record the old version and the next run repeats the
+# update. That state is told apart by the files, not by the variables alone: the new SKILL.md is
+# gone (renamed) while the new plugin.json is still there (not renamed). HUP, INT and TERM exit
+# through this trap; bash runs a trap only after the command it is waiting on ends, so a signal
+# that arrives during a rename takes effect after that rename, never inside it.
 cleanup() {
+  if [ -n "$skill_old" ] && [ -n "$plugin_new" ] && [ -e "$plugin_new" ] \
+      && { [ -z "$skill_new" ] || ! [ -e "$skill_new" ]; }; then
+    if mv -f -- "$skill_old" "$skill_md"; then
+      echo "stopped after SKILL.md was replaced; SKILL.md was put back, so both still record $current and the next run repeats the update" >&2
+    else
+      echo "stopped after SKILL.md was replaced and could not put it back; the old SKILL.md is kept at $skill_old: move it over SKILL.md, then run this again" >&2
+    fi
+    skill_old=''
+  fi
   rm -rf "$work"
   if [ -n "$skill_new" ]; then rm -f -- "$skill_new"; fi
   if [ -n "$plugin_new" ]; then rm -f -- "$plugin_new"; fi
   if [ -n "$skill_old" ]; then rm -f -- "$skill_old"; fi
 }
 trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # The latest published release, from the GitHub API. That endpoint never answers with a draft or a
 # pre-release, and answers 404 when there is no release, which curl -f turns into a failure. The
@@ -536,7 +515,8 @@ fi
 # new under pins that still record the old version make the next run repeat the update. SKILL.md
 # goes next, and plugin.json last; if plugin.json cannot be replaced, SKILL.md is put back from
 # its copy, so both pins again record the old version. Only if that put-back fails too do the
-# two disagree, and the message says what to set by hand.
+# two disagree; the copy is then kept, and the message names it. A stop between the two renames
+# puts SKILL.md back in the trap above.
 rm -rf "$refs.new"
 mkdir -p "$refs.new"
 cp "$work/guides"/*.md "$work/MANIFEST.sha256" "$refs.new/"
@@ -553,7 +533,9 @@ if [ -n "$plugin_json" ]; then
       skill_old=''
       echo "could not replace plugin.json; SKILL.md was put back, so both still record $current and the next run repeats the update" >&2
     else
-      echo "could not replace plugin.json or put SKILL.md back; set SKILL.md's metadata.version to \"$current\" by hand, then run this again" >&2
+      # The exact old SKILL.md is kept, not removed by the trap, and the message names it.
+      echo "could not replace plugin.json or put SKILL.md back; the old SKILL.md is kept at $skill_old: move it over SKILL.md (or set SKILL.md's metadata.version to \"$current\" by hand), then run this again" >&2
+      skill_old=''
     fi
     exit 1
   fi

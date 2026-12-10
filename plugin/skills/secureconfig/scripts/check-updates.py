@@ -64,8 +64,11 @@ TIMEOUT = 20
 MAX_BYTES = 1 << 20
 # The physical scripts folder, every symbolic link in the folder path resolved, as update-guides.sh
 # finds it with cd -P and pwd -P, so that a skill folder reached through a link is still read as
-# the plugin install it belongs to.
-HERE = Path(os.path.realpath(os.path.dirname(os.path.abspath(__file__))))
+# the plugin install it belongs to. realpath resolves each link before the .. after it, as cd -P
+# does; os.path.abspath first would drop a link/.. pair by text. A link at the script file itself
+# is not followed, since update-guides.sh starts from dirname "$0" as invoked and cannot follow
+# one without readlink -f, which not every supported system has; both scripts agree instead.
+HERE = Path(os.path.realpath(os.path.dirname(__file__) or os.curdir))
 DEFAULT_REFERENCES = HERE.parent / 'references'
 PLUGIN_JSON = HERE.parent.parent.parent / 'plugin.json'
 SKILL_MD = HERE.parent / 'SKILL.md'
@@ -415,80 +418,59 @@ def check_online(checkable, opener, token):
 
 # ---------------------------------------------------------------- the report
 
-_TOP_META = re.compile(r'["\']?metadata["\']? *:')
-_ANY_VERSION = re.compile(r' *["\']?version["\']? *:')
-_VERSION_LINE = re.compile(r'( +)version: "([0123456789]+(?:\.[0123456789]+){2})"')
+# SKILL.md's front matter grammar, copied character for character from the skill_tool program in
+# scripts/update-guides.sh; tools/test_check_updates.py checks that the two copies are the same.
+# It accepts only the front matter shape this project ships and refuses anything else; the
+# comment above skill_tool states the rule.
+BAD = r"\x00-\x1f\x7f-\x9f  ﻿"
+VALUE = (r"\x22[^\x22\\" + BAD + r"]*\x22"
+         r"|[^ \x22\x27\[\]{}|>&*!%@`#?,:\-" + BAD + r"][^" + BAD + r"]*")
+LINE = re.compile(r"(  )?([a-z][a-z0123456789_-]*): (" + VALUE + r")")
+VERSION = re.compile(r"\x22([0123456789]+(?:\.[0123456789]+){2})\x22")
 
 
-# The line forms that scripts/update-guides.sh reads in full, copied from its skill_tool. A quoted
-# or escaped key can spell version, an explicit ? key can be version on its own line, and a quoted
-# value left open on its line, bare or inside a flow collection or behind a tag, runs on into the
-# next lines and can swallow or fake the version line, so each is refused rather than modelled.
-_KEY_LINE = re.compile(r'( *)(?:- +)?[A-Za-z0123456789_][A-Za-z0123456789_.-]*:(?: +(.*))?')
-_ITEM_LINE = re.compile(r'( *)- +(.*)')
-_COMMENT = r'(?: +#.*)?'
-_DOUBLE = re.compile(r'"(?:[^"\\]|\\.)*"' + _COMMENT)
-_SINGLE = re.compile(r"'(?:[^']|'')*'" + _COMMENT)
-_FLOW = re.compile(r'(?:\[[^\[\]{}"\'#]*\]|\{[^\[\]{}"\'#]*\})' + _COMMENT)
-_BLOCK = re.compile(r'[|>][0123456789+-]{0,2}' + _COMMENT)
-# A plain value: a # that follows a space starts a comment, and any other # is text.
-_PLAIN = re.compile(r'([^"\'\[\]{}|>&*!%@`#?,: -](?:[^ ]| +[^ #])*)' + _COMMENT)
-
-
-def _value_ok(value):
-    """'block' for a block scalar indicator, True for a value understood whole, else False."""
-    if value is None or value.strip() == '' or value.lstrip().startswith('#'):
-        return True
-    value = value.rstrip(' ')
-    if _BLOCK.fullmatch(value):
-        return 'block'
-    if value[0] == '"':
-        return bool(_DOUBLE.fullmatch(value))
-    if value[0] == "'":
-        return bool(_SINGLE.fullmatch(value))
-    if value[0] in '[{':
-        return bool(_FLOW.fullmatch(value))
-    plain = _PLAIN.fullmatch(value)
-    return bool(plain) and ': ' not in plain.group(1) and not plain.group(1).endswith(':')
-
-
-def _understood(front):
-    """The set of block scalar body line numbers when every front matter line is of a form read
-    in full, as in update-guides.sh, else None."""
-    block = None
-    body = set()
-    for number, line in enumerate(front):
-        depth = len(line) - len(line.lstrip(' '))
-        if block is not None:
-            if line.strip() == '' or depth > block:
-                body.add(number)
-                continue
-            block = None
-        if line.strip() == '' or line.lstrip(' ').startswith('#'):
+def front_matter_version(text):
+    """(line index, version) when text opens with the shipped front matter shape, else None."""
+    lines = text.split("\n")
+    if lines[0] != "---" or "---" not in lines[1:]:
+        return None
+    top, meta, found, in_meta = set(), set(), None, False
+    for number in range(1, lines.index("---", 1)):
+        line = lines[number]
+        if line == "metadata:":
+            if "metadata" in top:
+                return None
+            top.add("metadata")
+            in_meta = True
             continue
-        key = _KEY_LINE.fullmatch(line)
-        item = None if key else _ITEM_LINE.fullmatch(line)
-        if key is None and item is None:
+        match = LINE.fullmatch(line)
+        if match is None:
             return None
-        result = _value_ok(key.group(2) if key else item.group(2))
-        if result is False:
+        nested, key, value = match.groups()
+        if value[0] != "\x22" and (": " in value or " #" in value or value[-1] in ": "):
             return None
-        if result == 'block':
-            block = depth
-    return body
+        if nested is None:
+            if key in top:
+                return None
+            top.add(key)
+            in_meta = False
+            continue
+        if not in_meta or key in meta:
+            return None
+        meta.add(key)
+        if key == "version":
+            version = VERSION.fullmatch(value)
+            if version is None:
+                return None
+            found = (number, version.group(1))
+    return found
 
 
 def skill_version(path=SKILL_MD):
-    """SKILL.md's metadata.version, read strictly with no YAML package, or None.
+    """SKILL.md's metadata.version, read with the grammar above and no YAML package, or None.
 
-    Only the first front matter block is read: a first line of exactly ---, up to the next line
-    of exactly ---, with no CR or tab. It must hold exactly one top-level metadata: line and
-    exactly one line whose key is version, directly under metadata: at its indentation, written
-    as the key, one space and a double-quoted N.N.N. A line whose key is quoted or explicit (?),
-    or whose quoted value does not close on that line, is refused, as is a line starting with
-    the ... document-end marker and any line of a form update-guides.sh does not read in full.
-    Anything else, ambiguous or not, gives None.
-    The same rules are applied by scripts/update-guides.sh.
+    The file is read as bytes, at most 1 MiB, strict UTF-8 and with no NUL, as in
+    scripts/update-guides.sh.
     """
     try:
         with open(path, 'rb') as fh:
@@ -498,38 +480,8 @@ def skill_version(path=SKILL_MD):
         return None
     if len(raw) > MAX_BYTES or '\0' in text:
         return None
-    lines = text.split('\n')
-    if lines[0] != '---' or '---' not in lines[1:]:
-        return None
-    front = lines[1:lines.index('---', 1)]
-    if any('\r' in item or '\t' in item or item.startswith('...') for item in front):
-        return None
-    body = _understood(front)
-    if body is None:
-        return None
-    meta = [i for i, item in enumerate(front) if _TOP_META.match(item)]
-    if len(meta) != 1 or front[meta[0]] != 'metadata:':
-        return None
-    end = meta[0] + 1
-    while end < len(front) and front[end].startswith(' '):
-        end += 1
-    content = [i for i in range(meta[0] + 1, end) if front[i].strip()
-               and not front[i].lstrip(' ').startswith('#') and i not in body]
-    if not content:
-        return None
-    first = front[content[0]]
-    indent = first[:len(first) - len(first.lstrip(' '))]
-    for i in content:
-        depth = len(front[i]) - len(front[i].lstrip(' '))
-        if depth < len(indent) or (depth == len(indent) and front[i].lstrip(' ').startswith('-')):
-            return None
-    found = [i for i, item in enumerate(front) if _ANY_VERSION.match(item)]
-    if len(found) != 1 or found[0] not in content:
-        return None
-    match = _VERSION_LINE.fullmatch(front[found[0]])
-    if match is None or match.group(1) != indent:
-        return None
-    return match.group(2)
+    found = front_matter_version(text)
+    return found[1] if found else None
 
 
 def bundle_version(path=PLUGIN_JSON, skill=SKILL_MD):

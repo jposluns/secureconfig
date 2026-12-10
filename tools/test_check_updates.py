@@ -39,8 +39,11 @@ so a request that slipped past a stub would fail, never be sent. Every online pa
     differs) and SKILL.md's metadata.version in a skill-only install; a missing, malformed or
     ambiguous metadata.version, a dangling plugin.json link, or no SKILL.md gives unknown, and a
     quoted, escaped or explicit (?) version key or an unclosed quoted value gives None;
-  - PARITY: the SKILL.md parser in scripts/update-guides.sh, run as python3 -I, and
-    skill_version() give the same answer for each of a set of valid and invalid SKILL.md inputs.
+  - PARITY: the front matter grammar is the same text in both scripts, and the SKILL.md parser in
+    scripts/update-guides.sh, run as python3 -I, and skill_version() give the same answer for each
+    of a set of SKILL.md inputs: every case is refused unless it is listed as read, with its version;
+  - PHYSICAL PATH: a linked skill folder, a link/.. path to the script and a link at the script
+    file itself each give the folder update-guides.sh would use.
 
 Exit 0 ok, 1 on a finding.
 """
@@ -548,7 +551,6 @@ with tempfile.TemporaryDirectory() as tmp:
             ('two parts', SKILL_MD.replace(GOOD_LINE, '  version: "1.0"\n')),
             ('repeated', SKILL_MD.replace(GOOD_LINE, GOOD_LINE + GOOD_LINE)),
             ('nested', SKILL_MD.replace(GOOD_LINE, '  extra:\n    version: "1.0.4"\n')),
-            ('also top level', SKILL_MD.replace('description:', 'version: "1.0.4"\ndescription:')),
             ('two metadata blocks', SKILL_MD.replace('description:', 'metadata:\n  a: b\ndescription:')),
             ('non-ASCII digits', SKILL_MD.replace(GOOD_LINE, '  version: "١.0.4"\n')),
             ('no front matter', SKILL_MD[4:]),
@@ -593,9 +595,15 @@ with tempfile.TemporaryDirectory() as tmp:
         skill.write_text(text, encoding='utf-8')
         check(cu.skill_version(skill) is None,
               f'VERSION: a SKILL.md with {desc} should give None: {cu.skill_version(skill)!r}')
-    skill.write_text(SKILL_MD.replace('A fixture.', "|\n  it's\n  ...\n  'open"), encoding='utf-8')
+    # The whitelist grammar of the #1602 round 4 fix: a top-level version beside metadata.version
+    # is unambiguous in the shipped shape and is read as metadata.version; a block scalar is not
+    # in that shape and is refused.
+    skill.write_text(SKILL_MD.replace('description:', 'version: "1.0.4"\ndescription:'), encoding='utf-8')
     check(cu.skill_version(skill) == '1.0.4',
-          f'VERSION: ... and quotes inside a block scalar body are text: {cu.skill_version(skill)!r}')
+          f'VERSION: a top-level version key does not hide metadata.version: {cu.skill_version(skill)!r}')
+    skill.write_text(SKILL_MD.replace('A fixture.', "|\n  it's\n  ...\n  'open"), encoding='utf-8')
+    check(cu.skill_version(skill) is None,
+          f'VERSION: a block scalar is refused: {cu.skill_version(skill)!r}')
     # The LOW of the #1602 round 2 review: a plugin.json folder that cannot be searched is the
     # skill-only branch, read from SKILL.md, as update-guides.sh now does too.
     skill.write_text(SKILL_MD, encoding='utf-8')
@@ -713,28 +721,76 @@ PARITY_CASES = (
         'A fixture.', 'A long\n  fixture.')),
     ('a plain value ending in a colon', SKILL_MD.replace('A fixture.', 'a:')),
     ('a key and value after a #', SKILL_MD.replace('A fixture.', 'a#b: c')),
+    # The MEDIUM of the #1602 round 3 review (claude): a block scalar on a list item line.
+    ('a block scalar on a list item hiding an open quote', SKILL_MD.replace(
+        SOURCE_LINE + GOOD_LINE, "  items:\n    - notes: |\n      x: 'open\n  version: \"1.0.4\"\n"
+        "      y: close'\n")),
+    # The LOW of the #1602 round 3 review (neon): an invalid block indicator.
+    ('a |0 block indicator', SKILL_MD.replace('A fixture.', '|0\n  text')),
+    # The #1602 round 4 whitelist: each form outside the shipped shape is refused.
+    ('a blank line', SKILL_MD.replace('metadata:\n', '\nmetadata:\n')),
+    ('a comment line', SKILL_MD.replace('metadata:\n', '# c\nmetadata:\n')),
+    ('a list under a top-level key', SKILL_MD.replace('description: A fixture.\n',
+                                                      'tags:\n  - a\ndescription: A fixture.\n')),
+    ('a flow sequence value', SKILL_MD.replace('A fixture.', '[a, b]')),
+    ('a flow mapping value', SKILL_MD.replace('A fixture.', '{a: b}')),
+    ('a single-quoted value', SKILL_MD.replace('A fixture.', "'A fixture.'")),
+    ('a folded block scalar', SKILL_MD.replace('A fixture.', '>\n  text')),
+    ('an anchor', SKILL_MD.replace('A fixture.', '&a A fixture.')),
+    ('an alias', SKILL_MD.replace('A fixture.', '*a')),
+    ('a tag on the version', SKILL_MD.replace(GOOD_LINE, '  version: !!str "1.0.4"\n')),
+    ('a tag on a value', SKILL_MD.replace('A fixture.', '!!str A fixture.')),
+    ('a tab inside a value', SKILL_MD.replace('A fixture.', 'A\tfixture.')),
+    ('a key twice at the top level', SKILL_MD.replace('description:', 'name: other\ndescription:')),
+    ('a key twice under metadata', SKILL_MD.replace(GOOD_LINE, GOOD_LINE + '  source: other\n')),
+    ('three-space indentation', SKILL_MD.replace(GOOD_LINE, '   version: "1.0.4"\n')),
+    ('one-space indentation', SKILL_MD.replace(GOOD_LINE, ' version: "1.0.4"\n')),
+    ('an indented line under a top-level key', SKILL_MD.replace(
+        'description: A fixture.\n', 'description: A fixture.\n  more: x\n')),
+    ('an indented line before metadata', SKILL_MD.replace('metadata:\n', '  version: "1.0.4"\nmetadata:\n')),
+    ('metadata: with a trailing space', SKILL_MD.replace('metadata:\n', 'metadata: \n')),
+    ('metadata: with a value as well', SKILL_MD.replace('description:', 'metadata: x\ndescription:')),
+    ('an empty value', SKILL_MD.replace('A fixture.', '')),
+    ('a key with nothing after the colon', SKILL_MD.replace('description: A fixture.', 'description:')),
+    ('a key with two spaces after the colon', SKILL_MD.replace('description: A', 'description:  A')),
+    ('a trailing space after a value', SKILL_MD.replace('A fixture.', 'A fixture. ')),
+    ('an uppercase key', SKILL_MD.replace('description:', 'Description:')),
+    ('a key with a dot', SKILL_MD.replace('description:', 'desc.ription:')),
+    ('a backslash in the version', SKILL_MD.replace(GOOD_LINE, '  version: "1.0.\\x34"\n')),
+    ('a backslash in a double-quoted value', SKILL_MD.replace('A fixture.', '"A \\\\ fixture"')),
+    ('a NEL inside a value', SKILL_MD.replace('A fixture.', 'A\x85fixture.')),
+    ('a line separator inside a value', SKILL_MD.replace('A fixture.', 'A fixture.')),
+    ('a BOM', '﻿' + SKILL_MD),
+    ('a list item value starting with -', SKILL_MD.replace('A fixture.', '- a')),
+    ('a ? key line', SKILL_MD.replace('metadata:\n', '? x\nmetadata:\n')),
+    ('a %YAML directive', '%YAML 1.2\n' + SKILL_MD),
+    ('a version of four parts', SKILL_MD.replace(GOOD_LINE, '  version: "1.0.4.5"\n')),
+    ('a version with a space inside the quotes', SKILL_MD.replace(GOOD_LINE, '  version: " 1.0.4"\n')),
+    ('an empty metadata block', SKILL_MD.replace(SOURCE_LINE + GOOD_LINE, '')),
     ('the repository SKILL.md', (SCRIPT.parent.parent / 'SKILL.md').read_text(encoding='utf-8')),
 )
-# The answer each round 3 case must give, beyond the two parsers agreeing.
-PARITY_WANT = {
-    'a comment line, then a block scalar holding version': None,
-    'a spaces-only line, then a block scalar holding version': None,
-    'a comment line, then a nested version': None,
-    'a spaces-only line, then a nested version': None,
-    'a comment line before the version line': '1.0.4',
-    'a block scalar under metadata, then the version line': '1.0.4',
-    'a version key in block scalar text as well': None,
-    'a top-level block scalar holding version': None,
-    'a list item at the metadata indentation': None,
-    'a line indented less than the first under metadata': None,
+# The #1602 round 4 whitelist grammar: these cases are read, with these versions, and every other
+# case must be refused by both parsers.
+_repo_version = json.loads((SCRIPT.parent.parent.parent.parent / 'plugin.json').read_text(
+    encoding='utf-8')).get('version')
+PARITY_READ = {
+    'the fixture': '1.0.4',
+    'version first under metadata': '1.0.4',
+    'an apostrophe in a plain value': '1.0.4',
+    'a top-level version too': '1.0.4',
     'a # in a URL': '1.0.4',
     'C# in a description': '1.0.4',
-    'a comment after a plain value': '1.0.4',
-    'a comment holding a colon': '1.0.4',
-    'a plain value wrapped onto a further line': None,
-    'a plain value ending in a colon': None,
-    'a key and value after a #': None,
+    'the repository SKILL.md': _repo_version,
 }
+check(set(PARITY_READ) <= {desc for desc, _ in PARITY_CASES}
+      and len({desc for desc, _ in PARITY_CASES}) == len(PARITY_CASES),
+      'PARITY: every read case is a case, and no case name repeats')
+# The grammar text, from BAD = to the parse function, is the same in both scripts.
+_grammar = _shell.split('\nBAD = ', 1)[-1].split('\n\n\ndef parse(path):', 1)[0]
+_mine = SCRIPT.read_text(encoding='utf-8')
+_mine = _mine.split('\nBAD = ', 1)[-1].split('\n\n\ndef skill_version(', 1)[0]
+check('\nBAD = ' in _shell and 'def front_matter_version(text):' in _grammar and _grammar == _mine,
+      'PARITY: the front matter grammar should be the same text in update-guides.sh and check-updates.py')
 with tempfile.TemporaryDirectory() as tmp:
     skill = Path(tmp) / 'SKILL.md'
     for desc, text in PARITY_CASES:
@@ -746,14 +802,11 @@ with tempfile.TemporaryDirectory() as tmp:
         check(result.returncode == 0 and shell == mine,
               f'PARITY: {desc}: update-guides.sh read {shell!r} (exit {result.returncode}), '
               f'check-updates.py read {mine!r}')
-        want = PARITY_WANT.get(desc, 'any')
-        if want != 'any':
-            check(mine == want, f'PARITY: {desc}: should read {want!r}, not {mine!r}')
+        want = PARITY_READ.get(desc)
+        check(mine == want, f'PARITY: {desc}: should read {want!r}, not {mine!r}')
 
 # The repository's own SKILL.md must be read, as the version plugin.json records.
 _repo_skill = SCRIPT.parent.parent / 'SKILL.md'
-_repo_plugin = SCRIPT.parent.parent.parent.parent / 'plugin.json'
-_repo_version = json.loads(_repo_plugin.read_text(encoding='utf-8')).get('version')
 check(cu.skill_version(_repo_skill) == _repo_version and _repo_version,
       f'REPO: the repository SKILL.md should read as {_repo_version!r}: {cu.skill_version(_repo_skill)!r}')
 
@@ -779,6 +832,24 @@ with tempfile.TemporaryDirectory() as tmp:
           and lcu.bundle_version() == '9.9.9',
           f'PHYSICAL PATH: a linked skill folder should read the real plugin.json: '
           f'{lcu.PLUGIN_JSON} {lcu.bundle_version()!r}')
+    # L3 of the #1602 round 3 review (claude): a link/.. path is resolved link first, as cd -P
+    # does, and a link at the script file itself is not followed, as dirname "$0" does not.
+    (base / 'lnk').symlink_to(skill_dir / 'scripts')
+    for desc, path, want in (
+            ('a link/.. path to the script', base / 'lnk' / '..' / 'scripts' / 'check-updates.py',
+             skill_dir / 'scripts'),
+            ('a link at the script file itself', base / 'bin' / 'check-updates.py', base / 'bin')):
+        if desc.startswith('a link at'):
+            (base / 'bin').mkdir()
+            path.symlink_to(skill_dir / 'scripts' / 'check-updates.py')
+        loaded = importlib.util.spec_from_file_location('check_updates_path', str(path))
+        pcu = importlib.util.module_from_spec(loaded)
+        loaded.loader.exec_module(pcu)
+        bash_dir = subprocess.run(
+            ['bash', '-c', 'CDPATH= cd -P -- "$(dirname -- "$1")" >/dev/null && pwd -P', 'x', str(path)],
+            capture_output=True, text=True, timeout=60).stdout.strip()
+        check(pcu.HERE == Path(os.path.realpath(want)) and str(pcu.HERE) == bash_dir,
+              f'PHYSICAL PATH: {desc}: {pcu.HERE} should be {want}, as bash finds it: {bash_dir}')
 
 # The pre-existing gap of the #1602 round 3 review: a deeply nested plugin.json is unknown, not a
 # traceback.
