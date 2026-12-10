@@ -37,7 +37,10 @@ so a request that slipped past a stub would fail, never be sent. Every online pa
     files nothing, even with a piped yes waiting, and says why;
   - VERSION: the bundled version is plugin.json's in a plugin install (still, when SKILL.md
     differs) and SKILL.md's metadata.version in a skill-only install; a missing, malformed or
-    ambiguous metadata.version, a dangling plugin.json link, or no SKILL.md gives unknown.
+    ambiguous metadata.version, a dangling plugin.json link, or no SKILL.md gives unknown, and a
+    quoted, escaped or explicit (?) version key or an unclosed quoted value gives None;
+  - PARITY: the SKILL.md parser in scripts/update-guides.sh, run as python3 -I, and
+    skill_version() give the same answer for each of a set of valid and invalid SKILL.md inputs.
 
 Exit 0 ok, 1 on a finding.
 """
@@ -45,6 +48,7 @@ import importlib.util
 import io
 import json
 import socket
+import subprocess
 import sys
 import tempfile
 import urllib.error
@@ -551,8 +555,88 @@ with tempfile.TemporaryDirectory() as tmp:
         skill.write_text(text, encoding='utf-8')
         check(cu.skill_version(skill) is None and cu.bundle_version(plugin, skill) == 'unknown',
               f'VERSION: a SKILL.md metadata.version that is {desc} should give unknown')
+    for desc, text in (
+            ('an escaped quoted key that is version', SKILL_MD.replace(
+                GOOD_LINE, GOOD_LINE + '  "ver\\u0073ion": "9.9.9"\n')),
+            ('a hex-escaped quoted key that is version', SKILL_MD.replace(
+                GOOD_LINE, GOOD_LINE + '  "\\x76ersion": "9.9.9"\n')),
+            ('an explicit ? key that is version', SKILL_MD.replace(
+                GOOD_LINE, GOOD_LINE + '  ? version\n  : "9.9.9"\n')),
+            ('an unclosed single-quoted value', SKILL_MD.replace(
+                '  source: https://github.com/jposluns/secureconfig\n',
+                "  source: 'https://github.com/jposluns/secureconfig\n").replace(
+                GOOD_LINE, GOOD_LINE + "  more'\n")),
+            ('an unclosed double-quoted value', SKILL_MD.replace(
+                '  source: https://github.com/jposluns/secureconfig\n',
+                '  source: "https://github.com/jposluns/secureconfig\n'))):
+        skill.write_text(text, encoding='utf-8')
+        check(cu.skill_version(skill) is None,
+              f'VERSION: a SKILL.md with {desc} should give None: {cu.skill_version(skill)!r}')
     skill.unlink()
     check(cu.bundle_version(plugin, skill) == 'unknown', 'VERSION: no plugin.json and no SKILL.md')
+
+# ---------------------------------------------------------------- PARITY
+
+# skill_version() is a hand copy of the "read" parser in scripts/update-guides.sh, so both are run
+# over the same SKILL.md inputs, valid and invalid, and must give the same answer for each.
+UPDATER = SCRIPT.parent / 'update-guides.sh'
+_shell = UPDATER.read_text(encoding='utf-8')
+check("\nskill_tool='\n" in _shell and "\n'\nskill_md=" in _shell,
+      'PARITY: update-guides.sh should hold its SKILL.md parser as skill_tool')
+SKILL_TOOL = _shell.split("\nskill_tool='\n", 1)[-1].split("\n'\nskill_md=", 1)[0]
+SOURCE_LINE = '  source: https://github.com/jposluns/secureconfig\n'
+PARITY_CASES = (
+    ('the fixture', SKILL_MD),
+    ('version first under metadata', SKILL_MD.replace(SOURCE_LINE + GOOD_LINE, GOOD_LINE + SOURCE_LINE)),
+    ('four-space indentation', SKILL_MD.replace(SOURCE_LINE + GOOD_LINE,
+                                                '    source: x\n    version: "1.0.4"\n')),
+    ('closed quoted values', SKILL_MD.replace('A fixture.', '"A \\"quoted\\" fixture"').replace(
+        SOURCE_LINE, "  source: 'it''s here'\n")),
+    ('an apostrophe in a plain value', SKILL_MD.replace('A fixture.', "It's a fixture.")),
+    ('a closed quoted list item', SKILL_MD.replace(SOURCE_LINE, '  tags:\n    - "a"\n    - b\n')),
+    ('no metadata.version', SKILL_MD.replace(GOOD_LINE, '')),
+    ('unquoted', SKILL_MD.replace(GOOD_LINE, '  version: 1.0.4\n')),
+    ('single-quoted', SKILL_MD.replace(GOOD_LINE, "  version: '1.0.4'\n")),
+    ('two parts', SKILL_MD.replace(GOOD_LINE, '  version: "1.0"\n')),
+    ('a trailing comment', SKILL_MD.replace(GOOD_LINE, '  version: "1.0.4" # x\n')),
+    ('two metadata.version lines', SKILL_MD.replace(GOOD_LINE, GOOD_LINE + GOOD_LINE)),
+    ('a top-level version too', SKILL_MD.replace('description:', 'version: "1.0.4"\ndescription:')),
+    ('a nested version', SKILL_MD.replace(GOOD_LINE, '  extra:\n    version: "1.0.4"\n')),
+    ('deeper indentation', SKILL_MD.replace(GOOD_LINE, '    version: "1.0.4"\n')),
+    ('two metadata blocks', SKILL_MD.replace('description:', 'metadata:\n  a: b\ndescription:')),
+    ('a quoted duplicate metadata key', SKILL_MD.replace('description:', '"metadata":\n  a: b\ndescription:')),
+    ('flow-style metadata', SKILL_MD.replace('metadata:\n' + SOURCE_LINE + GOOD_LINE,
+                                             'metadata: {version: "1.0.4"}\n')),
+    ('Arabic-Indic digits', SKILL_MD.replace(GOOD_LINE, '  version: "١.٠.٤"\n')),
+    ('no front matter', SKILL_MD[4:]),
+    ('an unclosed front matter', SKILL_MD.split('\n---\n')[0] + '\n'),
+    ('a CR', SKILL_MD.replace(GOOD_LINE, '  version: "1.0.4"\r\n')),
+    ('a tab', SKILL_MD.replace(GOOD_LINE, '\tversion: "1.0.4"\n')),
+    ('a NUL byte', SKILL_MD.replace('A fixture', 'A\0fixture')),
+    ('an empty file', ''),
+    # Finding 4 of the #1602 fix-b review: both parsers must refuse these.
+    ('an escaped quoted key that is version', SKILL_MD.replace(
+        GOOD_LINE, GOOD_LINE + '  "ver\\u0073ion": "9.9.9"\n')),
+    ('a quoted key that is version', SKILL_MD.replace(GOOD_LINE, GOOD_LINE + "  'version': \"9.9.9\"\n")),
+    ('an explicit ? key that is version', SKILL_MD.replace(
+        GOOD_LINE, GOOD_LINE + '  ? version\n  : "9.9.9"\n')),
+    ('an unclosed single-quoted value', SKILL_MD.replace(
+        SOURCE_LINE, "  source: 'https://github.com/jposluns/secureconfig\n").replace(
+        GOOD_LINE, GOOD_LINE + "  more'\n")),
+    ('an unclosed double-quoted value', SKILL_MD.replace(
+        SOURCE_LINE, '  source: "https://github.com/jposluns/secureconfig\n')),
+)
+with tempfile.TemporaryDirectory() as tmp:
+    skill = Path(tmp) / 'SKILL.md'
+    for desc, text in PARITY_CASES:
+        skill.write_text(text, encoding='utf-8')
+        result = subprocess.run([sys.executable, '-I', '-c', SKILL_TOOL, 'read', str(skill)],
+                                capture_output=True, timeout=60)
+        shell = result.stdout.decode('utf-8', 'replace').strip() or None
+        mine = cu.skill_version(skill)
+        check(result.returncode == 0 and shell == mine,
+              f'PARITY: {desc}: update-guides.sh read {shell!r} (exit {result.returncode}), '
+              f'check-updates.py read {mine!r}')
 
 if failures:
     for failure in failures:

@@ -52,8 +52,14 @@ cases.
     parts, a word, an escape, non-ASCII digits, followed by a comment, repeated, also present at
     top level or nested, indented deeper, under a second or a flow-style metadata, outside the
     first front matter block, with no or an unclosed front matter, a CR, a tab, invalid UTF-8, a
-    NUL byte or an empty file, is refused before any fetch with nothing echoed or written; a
-    skill-only install with no SKILL.md is refused too;
+    NUL byte or an empty file, a quoted or escaped version key, an explicit ? key, an unclosed
+    quoted value or any other line the parser does not understand, is refused before any fetch
+    with nothing echoed or written; a skill-only install with no SKILL.md is refused too;
+  - STAGING: a read-only plugin.json is updated through a staged copy and keeps its mode, as
+    SKILL.md does; an unwritable plugin or skill folder refuses in one line with nothing changed,
+    and the next run updates; SKILL.md or plugin.json changed during the fetch refuses in one
+    line; a user's .SKILL.md.new file or folder is never touched; a symlinked SKILL.md or
+    plugin.json is refused before any fetch;
   - LOCALE: up to two UTF-8 locales from a fixed list, each used only if a bash probe run under it
     shows [0-9] matching an Arabic-Indic digit (no usable locale is a PREREQ failure, and the
     probe under LC_ALL=C is its negative control); under each, Arabic-Indic, superscript and
@@ -186,6 +192,11 @@ if [ -n "$out" ]; then
   fi
 else
   cat -- "$file"
+fi
+# A case can run a hook after a fetch is served (_hook, given the served path), to change the
+# install while the script runs.
+if [ -x "$fixtures/_hook" ]; then
+  "$fixtures/_hook" "$path"
 fi
 '''
 
@@ -555,7 +566,16 @@ for desc, skill_text, tokens in (
         ('flow-style metadata', SKILL_MD.replace(
             'metadata:\n  source: https://github.com/jposluns/secureconfig\n' + GOOD_LINE,
             'metadata: {version: "1.0.4"}\n'), []),
-        ('version only after the front matter', SKILL_MD.replace(GOOD_LINE, ''), []),
+        ('an escaped quoted version key', SKILL_MD.replace(
+            GOOD_LINE, GOOD_LINE + '  "ver\\u0073ion": "9.9.9"\n'), [b'9.9.9']),
+        ('a quoted version key', SKILL_MD.replace(
+            GOOD_LINE, GOOD_LINE + "  'version': \"9.9.9\"\n"), [b'9.9.9']),
+        ('an explicit ? version key', SKILL_MD.replace(
+            GOOD_LINE, GOOD_LINE + '  ? version\n  : "9.9.9"\n'), [b'9.9.9']),
+        ('an unclosed multi-line quoted value', SKILL_MD.replace(
+            '  source: https://github.com/jposluns/secureconfig\n',
+            '  source: "https://github.com/jposluns/secureconfig\n'), []),
+        ('a line it does not understand', SKILL_MD.replace('license:', '%x\nlicense:'), []),
         ('no front matter', SKILL_MD[4:], []),
         ('an unclosed front matter', SKILL_MD.split('\n---\n')[0] + '\n', []),
         ('a CR in the front matter', SKILL_MD.replace(GOOD_LINE, '  version: "1.0.4"\r\n'), []),
@@ -572,6 +592,128 @@ with tempfile.TemporaryDirectory() as tmp:
     rc, out, err = run(t)
     check(rc == 1 and BAD_SKILL_MESSAGE in err and fetched(t) == [],
           f'BAD SKILL: a skill-only install with no SKILL.md should refuse: {rc} {show(err)}')
+
+# ---------------------------------------------------------------- STAGING
+
+# A read-only plugin.json no longer blocks the update: its new copy is staged beside it and renamed
+# over it, so both pins move together and plugin.json keeps its mode, as SKILL.md does.
+with tempfile.TemporaryDirectory() as tmp:
+    t = build(Path(tmp))
+    t.plugin_json.chmod(0o444)
+    t.skill_md.chmod(0o640)
+    rc, out, err = run(t)
+    check_updated(t, rc, out, err, 'STAGING: a read-only plugin.json')
+    check(t.plugin_json.stat().st_mode & 0o777 == 0o444 and t.skill_md.stat().st_mode & 0o777 == 0o640,
+          f'STAGING: plugin.json and SKILL.md should keep their modes: '
+          f'{oct(t.plugin_json.stat().st_mode)} {oct(t.skill_md.stat().st_mode)}')
+    check(sorted(p.name for p in t.plugin_json.parent.iterdir()) == ['plugin.json', 'skills'],
+          f'STAGING: no staged plugin.json copy should be left: {sorted(p.name for p in t.plugin_json.parent.iterdir())!r}')
+
+
+def unwritable_folder(desc, plugin_text, folder_of):
+    """A folder where no new copy can be created refuses after the fetch, before any guide is
+    replaced, with one line and nothing changed; once it is writable again the next run updates."""
+    with tempfile.TemporaryDirectory() as tmp:
+        t = build(Path(tmp), plugin_text=plugin_text)
+        folder = folder_of(t)
+        before = state(t)
+        folder.chmod(0o555)
+        try:
+            if os.access(folder, os.W_OK):
+                check(False, f'STAGING: {desc}: the folder is still writable (running as root?)')
+                return
+            rc, out, err = run(t)
+        finally:
+            folder.chmod(0o755)
+        check(rc == 1 and b'refusing to update, nothing changed' in err and b'Traceback' not in err
+              and len(err.strip().splitlines()) == 1,
+              f'STAGING: {desc}: should refuse with one line: {rc} {show(err)}')
+        check(state(t) == before, f'STAGING: {desc}: nothing should change')
+        t.log.write_bytes(b'')
+        t.outs.write_bytes(b'')
+        rc, out, err = run(t)
+        check_updated(t, rc, out, err, f'STAGING: {desc}: the next run', plugin=plugin_text is not None)
+
+
+unwritable_folder('an unwritable plugin folder', PLUGIN_JSON, lambda t: t.plugin_json.parent)
+unwritable_folder('an unwritable skill folder (plugin)', PLUGIN_JSON, lambda t: t.skill)
+unwritable_folder('an unwritable skill folder (skill-only)', None, lambda t: t.skill)
+
+# SKILL.md, or plugin.json, changed while the guides were fetched: the stage step refuses with one
+# line, and nothing is replaced.
+for desc, plugin_text, target, message in (
+        ('SKILL.md changed during the fetch', PLUGIN_JSON, 'skill',
+         b'SKILL.md no longer records the installed version; refusing to update, nothing changed'),
+        ('SKILL.md changed during the fetch (skill-only)', None, 'skill',
+         b'SKILL.md no longer records the installed version; refusing to update, nothing changed'),
+        ('plugin.json changed during the fetch', PLUGIN_JSON, 'plugin',
+         b'plugin.json no longer records the installed version; refusing to update, nothing changed')):
+    with tempfile.TemporaryDirectory() as tmp:
+        t = build(Path(tmp), plugin_text=plugin_text)
+        path = t.skill_md if target == 'skill' else t.plugin_json
+        changed = path.read_bytes().replace(INSTALLED.encode(), b'1.0.3', 1)
+        changed_file = t.fixtures / '_changed'
+        changed_file.write_bytes(changed)
+        hook = t.fixtures / '_hook'
+        hook.write_text('#!/usr/bin/env bash\ncase "$1" in */beta.md) cat -- %s > %s ;; esac\n'
+                        % (shlex.quote(str(changed_file)), shlex.quote(str(path))), encoding='utf-8')
+        hook.chmod(0o755)
+        rc, out, err = run(t)
+        check(rc == 1 and message in err and b'Traceback' not in err
+              and len(err.strip().splitlines()) == 1,
+              f'STAGING: {desc}: should refuse with one line: {rc} {show(err)}')
+        check(path.read_bytes() == changed and {p.name for p in t.refs.iterdir()}
+              == set(OLD_GUIDES) | {'MANIFEST.sha256'},
+              f'STAGING: {desc}: nothing should be replaced')
+        check(sorted(p.name for p in t.skill.iterdir()) == ['SKILL.md', 'references', 'scripts']
+              and not list(t.tmp.iterdir()),
+              f'STAGING: {desc}: no staged copy should be left: {sorted(p.name for p in t.skill.iterdir())!r}')
+
+# A .SKILL.md.new that the user owns, a file or a folder, is never touched: not on a refusal, not
+# on "nothing to do" and not on an update.
+for kind in ('file', 'folder'):
+    for desc, kwargs, want_rc in (
+            ('an update', {}, 0),
+            ('nothing to do', {'version': INSTALLED.encode() + b'\n', 'tag': 'v' + INSTALLED}, 0),
+            ('a digest refusal', {'manifest': manifest_for(dict(NEW_GUIDES, **{'alpha.md': b'x'}))}, 1)):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = build(Path(tmp), **kwargs)
+            own = t.skill / '.SKILL.md.new'
+            if kind == 'file':
+                own.write_bytes(b'mine\n')
+            else:
+                own.mkdir()
+                (own / 'keep').write_bytes(b'mine\n')
+            rc, out, err = run(t)
+            kept = (own.is_file() and own.read_bytes() == b'mine\n' if kind == 'file'
+                    else (own / 'keep').is_file() and (own / 'keep').read_bytes() == b'mine\n')
+            check(rc == want_rc and kept,
+                  f'STAGING: a .SKILL.md.new {kind} should survive {desc}: {rc} {show(err)}')
+            check(sorted(p.name for p in t.skill.iterdir())
+                  == ['.SKILL.md.new', 'SKILL.md', 'references', 'scripts'],
+                  f'STAGING: {desc} with a .SKILL.md.new {kind}: no other leftover: '
+                  f'{sorted(p.name for p in t.skill.iterdir())!r}')
+
+# A symbolic link at SKILL.md or plugin.json is refused before any fetch, in one line, nothing
+# changed, so neither the link nor the file it points to is left at a different version.
+for desc, plugin_text, target, message in (
+        ('a symlinked SKILL.md', PLUGIN_JSON, 'skill', b'SKILL.md is a symbolic link'),
+        ('a symlinked SKILL.md (skill-only)', None, 'skill', b'SKILL.md is a symbolic link'),
+        ('a symlinked plugin.json', PLUGIN_JSON, 'plugin', b'plugin.json is a symbolic link')):
+    with tempfile.TemporaryDirectory() as tmp:
+        t = build(Path(tmp), plugin_text=plugin_text)
+        path = t.skill_md if target == 'skill' else t.plugin_json
+        real = Path(tmp) / ('real-' + path.name)
+        real.write_bytes(path.read_bytes())
+        path.unlink()
+        path.symlink_to(real)
+        before = (real.read_bytes(), state(t))
+        rc, out, err = run(t)
+        check(rc == 1 and message in err and b'refusing to update, nothing changed' in err
+              and len(err.strip().splitlines()) == 1 and fetched(t) == [],
+              f'STAGING: {desc}: should refuse before any fetch: {rc} {show(err)}')
+        check(path.is_symlink() and (real.read_bytes(), state(t)) == before,
+              f'STAGING: {desc}: nothing should change')
 
 # ---------------------------------------------------------------- SAME
 

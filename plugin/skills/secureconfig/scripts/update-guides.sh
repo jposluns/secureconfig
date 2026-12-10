@@ -53,10 +53,16 @@ tag_re='^v[0123456789]+(\.[0123456789]+){2}$'
 # the next line of exactly ---, with no CR or tab in it. That block must hold exactly one top-level
 # metadata: line, with nothing after the colon, and exactly one line anywhere whose key is version.
 # That line must sit directly in the indented block under metadata:, at its indentation, and be
-# exactly the key, one space and a double-quoted N.N.N. Anything else is refused, as ambiguous,
+# exactly the key, one space and a double-quoted N.N.N. Every other front matter line must be one
+# the program fully understands: blank, a comment, an unquoted plain key (letters, digits, "_",
+# "-" and ".") with a colon and then nothing, a plain value, a quoted value closed on that line,
+# a one-line flow collection or a block scalar indicator, or a "- " list item of such a value; the
+# body lines of a block scalar are taken as text. A quoted or escaped key, an explicit "?" key, an
+# unclosed quoted value and any other line are refused. Anything else is refused, as ambiguous,
 # and the value is never shown. "read" prints the version or nothing. "stage" writes a copy of
 # SKILL.md, with only that line's value changed and only if it still holds the expected version,
-# to a new file beside it, which the script renames over SKILL.md once the guides are replaced.
+# into a file the script has just created beside it with mktemp, which the script renames over
+# SKILL.md once the guides are replaced. Any failure there is a one-line refusal.
 skill_tool='
 import os, re, stat, sys
 
@@ -64,6 +70,53 @@ MAX = 1 << 20
 TOP_META = re.compile(r"[\"\x27]?metadata[\"\x27]?[ ]*:")
 ANY_VERSION = re.compile(r"[ ]*[\"\x27]?version[\"\x27]?[ ]*:")
 VERSION_LINE = re.compile(r"([ ]+)version: \"([0123456789]+(?:\.[0123456789]+){2})\"")
+KEY_LINE = re.compile(r"( *)(?:- +)?[A-Za-z0123456789_][A-Za-z0123456789_.-]*:(?: +(.*))?")
+ITEM_LINE = re.compile(r"( *)- +(.*)")
+COMMENT = r"(?: +#.*)?"
+DOUBLE = re.compile(r"\"(?:[^\"\\]|\\.)*\"" + COMMENT)
+SINGLE = re.compile(r"\x27(?:[^\x27]|\x27\x27)*\x27" + COMMENT)
+FLOW = re.compile(r"(?:\[[^\[\]{}\"\x27#]*\]|\{[^\[\]{}\"\x27#]*\})" + COMMENT)
+BLOCK = re.compile(r"[|>][0123456789+-]{0,2}" + COMMENT)
+PLAIN = re.compile(r"[^\"\x27\[\]{}|>&*!%@`#?,: -][^#]*|[^\"\x27\[\]{}|>&*!%@`#?,: -]")
+
+
+def value_ok(value):
+    """"block" for a block scalar indicator, True for a value understood whole, else False."""
+    if value is None or value.strip() == "" or value.lstrip().startswith("#"):
+        return True
+    value = value.rstrip(" ")
+    if BLOCK.fullmatch(value):
+        return "block"
+    if value[0] == "\"":
+        return bool(DOUBLE.fullmatch(value))
+    if value[0] == "\x27":
+        return bool(SINGLE.fullmatch(value))
+    if value[0] in "[{":
+        return bool(FLOW.fullmatch(value))
+    return bool(PLAIN.fullmatch(value)) and ": " not in value
+
+
+def understood(front):
+    """True when every front matter line is of a form this program reads in full."""
+    block = None
+    for line in front:
+        depth = len(line) - len(line.lstrip(" "))
+        if block is not None:
+            if line.strip() == "" or depth > block:
+                continue
+            block = None
+        if line.strip() == "" or line.lstrip(" ").startswith("#"):
+            continue
+        key = KEY_LINE.fullmatch(line)
+        item = None if key else ITEM_LINE.fullmatch(line)
+        if key is None and item is None:
+            return False
+        result = value_ok(key.group(2) if key else item.group(2))
+        if result is False:
+            return False
+        if result == "block":
+            block = depth
+    return True
 
 
 def parse(path):
@@ -82,6 +135,8 @@ def parse(path):
     close = lines.index("---", 1)
     front = lines[1:close]
     if any("\r" in line or "\t" in line for line in front):
+        return None
+    if not understood(front):
         return None
     meta = [i for i, line in enumerate(front) if TOP_META.match(line)]
     if len(meta) != 1 or front[meta[0]] != "metadata:":
@@ -103,27 +158,64 @@ def parse(path):
 
 def stage(path, staged, old, new):
     parsed = parse(path)
-    if parsed is None or parsed[3] != old:
+    if parsed is None or parsed[3] != old or os.path.islink(path):
         sys.stderr.write("SKILL.md no longer records the installed version; refusing to update, "
                          "nothing changed\n")
         sys.exit(1)
     lines, number, indent, _ = parsed
     lines[number] = indent + "version: \"" + new + "\""
-    mode = stat.S_IMODE(os.stat(path).st_mode)
-    fd = os.open(staged, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode)
-    with os.fdopen(fd, "wb") as fh:
-        fh.write("\n".join(lines).encode("utf-8"))
-    os.chmod(staged, mode)
+    write_staged(staged, path, "\n".join(lines).encode("utf-8"), "SKILL.md")
+
+
+def write_staged(staged, path, body, label):
+    """Fill the empty file mktemp created for this run, never following a link, with the mode of
+    path; any failure is one line on stderr and exit 1, with nothing replaced."""
+    try:
+        mode = stat.S_IMODE(os.lstat(path).st_mode)
+        fd = os.open(staged, os.O_WRONLY | os.O_TRUNC | os.O_NOFOLLOW)
+        with os.fdopen(fd, "wb") as fh:
+            info = os.fstat(fh.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid():
+                raise OSError("not the file this run created")
+            fh.write(body)
+            os.fchmod(fh.fileno(), mode)
+    except (OSError, ValueError):
+        sys.stderr.write("could not write the new copy of " + label + " beside it; refusing to "
+                         "update, nothing changed\n")
+        sys.exit(1)
+
+
+def stage_plugin(path, staged, old, new):
+    import json
+    try:
+        if os.path.islink(path):
+            raise ValueError
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        if not isinstance(data, dict) or data.get("version") != old:
+            raise ValueError
+    except (OSError, ValueError, RecursionError, MemoryError):
+        sys.stderr.write("plugin.json no longer records the installed version; refusing to "
+                         "update, nothing changed\n")
+        sys.exit(1)
+    data["version"] = new
+    write_staged(staged, path, (json.dumps(data, indent=2) + "\n").encode("utf-8"), "plugin.json")
 
 
 if sys.argv[1] == "read":
     parsed = parse(sys.argv[2])
     print(parsed[3] if parsed else "")
+elif sys.argv[1] == "stage-plugin":
+    stage_plugin(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5])
 else:
     stage(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5])
 '
 skill_md="$here/SKILL.md"
-skill_new="$here/.SKILL.md.new"
+# The new copies of SKILL.md and plugin.json are created by mktemp, with O_EXCL and a name only
+# this run owns, just before the guides are replaced; until then these are empty, and the trap
+# removes only what this run created.
+skill_new=''
+plugin_new=''
 skill_current=$(python3 -I -c "$skill_tool" read "$skill_md")
 
 # A plugin install has ../../plugin.json; a skill-only install has none. Anything at that path,
@@ -163,8 +255,25 @@ else
   fi
 fi
 
+# A symbolic link at SKILL.md or plugin.json is refused, the same way for both: renaming the new
+# copy over it would replace the link and leave the file it points to at the old version, and
+# writing through it would change a file outside this install that the script does not own.
+if [ -L "$skill_md" ]; then
+  echo "SKILL.md is a symbolic link; refusing to update, nothing changed" >&2
+  exit 1
+fi
+if [ -n "$plugin_json" ] && [ -L "$plugin_json" ]; then
+  echo "plugin.json is a symbolic link; refusing to update, nothing changed" >&2
+  exit 1
+fi
+
 work=$(mktemp -d)
-trap 'rm -rf "$work" "$skill_new"' EXIT
+cleanup() {
+  rm -rf "$work"
+  if [ -n "$skill_new" ]; then rm -f -- "$skill_new"; fi
+  if [ -n "$plugin_new" ]; then rm -f -- "$plugin_new"; fi
+}
+trap cleanup EXIT
 
 # The latest published release, from the GitHub API. That endpoint never answers with a draft or a
 # pre-release, and answers 404 when there is no release, which curl -f turns into a failure. The
@@ -364,29 +473,37 @@ done < "$work/names"
 
 python3 -I -c "$manifest_tool" verify "$work/guides" "$work/digests"
 
-# SKILL.md's new copy is written beside it before the guides are touched, so a SKILL.md that has
-# changed since it was read, or cannot be rewritten, refuses with the bundle untouched.
-rm -f "$skill_new"
+# Every new copy, SKILL.md's and in a plugin install plugin.json's, is written beside its target
+# before anything is replaced, so a SKILL.md or plugin.json that has changed since it was read, or
+# a folder where no new copy can be created or written, refuses with the bundle untouched. Each
+# copy goes into a file mktemp has just created for this run (O_EXCL, mode 0600, a random name),
+# which then takes the target's mode. Only after both are staged are the guides, plugin.json and
+# SKILL.md replaced, in that order and in a row, each by a rename within its own folder.
+if ! skill_new=$(mktemp "$here/.SKILL.md.XXXXXXXXXX" 2>/dev/null); then
+  skill_new=''
+  echo "could not create the new copy of SKILL.md beside it; refusing to update, nothing changed" >&2
+  exit 1
+fi
 python3 -I -c "$skill_tool" stage "$skill_md" "$skill_new" "$current" "$latest"
+if [ -n "$plugin_json" ]; then
+  if ! plugin_new=$(mktemp "$(dirname "$plugin_json")/.plugin.json.XXXXXXXXXX" 2>/dev/null); then
+    plugin_new=''
+    echo "could not create the new copy of plugin.json beside it; refusing to update, nothing changed" >&2
+    exit 1
+  fi
+  python3 -I -c "$skill_tool" stage-plugin "$plugin_json" "$plugin_new" "$current" "$latest"
+fi
 
 rm -rf "$refs.new"
 mkdir -p "$refs.new"
 cp "$work/guides"/*.md "$work/MANIFEST.sha256" "$refs.new/"
 rm -rf "$refs"
 mv "$refs.new" "$refs"
-mv -f "$skill_new" "$skill_md"
-
 if [ -n "$plugin_json" ]; then
-python3 -I - "$plugin_json" "$latest" <<'PY'
-import json, sys
-path, version = sys.argv[1], sys.argv[2]
-with open(path) as fh:
-    data = json.load(fh)
-data["version"] = version
-with open(path, "w") as fh:
-    json.dump(data, fh, indent=2)
-    fh.write("\n")
-PY
+  mv -f -- "$plugin_new" "$plugin_json"
+  plugin_new=''
 fi
+mv -f -- "$skill_new" "$skill_md"
+skill_new=''
 
 echo "updated $count guides and re-pinned to $latest"
