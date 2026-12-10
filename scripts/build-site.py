@@ -72,7 +72,11 @@ an extra page (a .html or .htm file in any case, as the CSP gate names one) at a
 other file except, at base `/` only, the published files the root holds beside the pages
 (PUBLISHED: llms.txt, llms-full.txt, secureconfig-instructions.md, robots.txt, sitemap.xml,
 _headers, .well-known/security.txt, favicon.svg, favicon.ico, apple-touch-icon.png and
-images/secureconfig-card.png). A new published file is added to PUBLISHED before it ships. At base `/` only, the folder may also hold release
+images/secureconfig-card.png). A new published file is added to PUBLISHED before it ships. At
+the staged base `/draft/` only, the folder may also hold the 2 staged card files (STAGED_CARD:
+images/secureconfig-card.png and images/secureconfig-card-teams.png, the new card and its Teams
+crop view for the owner's review), each a regular file, and no other file under images/; the live
+card at the root is unchanged. At base `/` only, the folder may also hold release
 archives, which the build never writes (download_problems()): regular files directly in downloads/
 named secureconfig-1.0.<N>.zip or secureconfig-plugin-1.0.<N>.zip, with <N> in the form `VERSION`
 uses (ASCII digits, no leading zero, no `v`). Each file may be at most DOWNLOAD_MAX bytes, and
@@ -1446,6 +1450,13 @@ def hosted_problems(out):
 
 
 STAGED_DIR = "draft"  # the staged tree's folder under the site root, the only one --staged-draft skips
+# The staged base, and the only 2 files besides the pages, the copied template files and the
+# optional site.css that a staged --check admits: the new link-preview card (built from
+# .baseline-draft/site-card.toml) and its Teams-crop view, for the owner's review. Each must be a
+# regular file, never a symbolic link; any other file under images/ is refused. The live card
+# images/secureconfig-card.png at the root (PUBLISHED) is not touched by this.
+STAGED_BASE = f"/{STAGED_DIR}/"
+STAGED_CARD = ("images/secureconfig-card.png", "images/secureconfig-card-teams.png")
 
 
 def staged_base():
@@ -1532,6 +1543,9 @@ def main(argv=None):
                     continue  # the staged tree, held by the staged --check --base /draft/
                 if name_suffix(path.name) in (".html", ".htm"):
                     problems.append((rel, " is not a page this build writes"))
+                elif (args.base == STAGED_BASE and rel in STAGED_CARD
+                        and stat.S_ISREG(os.lstat(path).st_mode)):
+                    continue  # the staged card and its crop view, for the owner's review
                 elif args.base != "/":
                     problems.append((rel, f" is neither a page this build writes nor a copied "
                                           f"template file under {COPIED}"))

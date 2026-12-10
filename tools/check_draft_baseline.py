@@ -6,8 +6,10 @@ removed at promotion with scripts/copy-draft-baseline.py.
 
 WHAT IT CHECKS, offline, with the standard library only:
 
-  - .baseline-draft/ is a real directory, never a symbolic link, and holds exactly pin.toml and
-    check_palette.py, each a regular file;
+  - .baseline-draft/ is a real directory, never a symbolic link, and holds pin.toml and
+    check_palette.py and, optionally, site-card.toml (CARD_DATA: the card data file that built the
+    staged card under site/draft/images/, for the owner's review), each a regular file, and nothing
+    else;
   - the pin parses as TOML, and its version, archive_sha256, source_commit and note equal the copy
     script's DRAFT_VERSION, DRAFT_ARCHIVE_SHA256, SOURCE_COMMIT and NOTE, and its sha256sums_sha256
     is 64 lowercase hex digits;
@@ -38,6 +40,9 @@ from pathlib import Path
 DEFAULT_ROOT = Path(__file__).resolve().parents[1]
 PIN_DIR = Path(".baseline-draft")
 PIN = PIN_DIR / "pin.toml"
+# The staged card's data file (build_card.js, baseline 1.17.3), the one optional file in PIN_DIR
+# besides the pin and the pinned palette gate. It is not a template file, so it is not pinned.
+CARD_DATA = "site-card.toml"
 DEST = Path("site") / "draft" / "assets" / "baseline"
 KEY_PREFIX = "assets/baseline/"
 HEX64 = re.compile(r"[0-9a-f]{64}")
@@ -75,12 +80,13 @@ def check(root):
     pin_dir = root / PIN_DIR
     if not is_dir_not_link(pin_dir):
         return 2, [f"{PIN_DIR} is missing, is not a directory or is a symbolic link"]
-    allowed = {"pin.toml", *(Path(p).name for p in copy.PALETTE_GATE.values())}
+    allowed = {"pin.toml", CARD_DATA, *(Path(p).name for p in copy.PALETTE_GATE.values())}
     findings = []
     for entry in sorted(os.listdir(pin_dir)):
         path = pin_dir / entry
         if entry not in allowed:
-            findings.append(f"{PIN_DIR / entry} is not pin.toml or the pinned palette gate")
+            findings.append(f"{PIN_DIR / entry} is not pin.toml, the pinned palette gate or "
+                            f"the staged card's {CARD_DATA}")
         elif not is_file_not_link(path):
             findings.append(f"{PIN_DIR / entry} is not a regular file")
     if not is_file_not_link(root / PIN):

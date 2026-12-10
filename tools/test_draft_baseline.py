@@ -219,6 +219,16 @@ def main():
                 1, "differs from its pin")
     copied_then("extra file in the pin folder", lambda r: (r / PIN_DIR / "notes.txt").write_text("x\n"),
                 1, "is not pin.toml")
+    copied_then("staged card data file in the pin folder",
+                lambda r: (r / PIN_DIR / "site-card.toml").write_text('site = "x"\n'), 0, "matches")
+    copied_then("another card data file in the pin folder",
+                lambda r: (r / PIN_DIR / "site-card-old.toml").write_text('site = "x"\n'),
+                1, "is not pin.toml")
+
+    def card_data_link(r):
+        (r / "elsewhere.toml").write_text('site = "x"\n')
+        os.symlink(r / "elsewhere.toml", r / PIN_DIR / "site-card.toml")
+    copied_then("card data file is a link", card_data_link, 1, "is not a regular file")
 
     def edit_pin(old, new):
         def mutate(r):

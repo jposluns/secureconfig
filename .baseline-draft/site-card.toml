@@ -1,0 +1,21 @@
+# secureconfig's card data file for build_card.js (baseline 1.17.3), written from the template's
+# tools/site-card.example.toml, which is not copied. Draft for the owner's review: layout = "centre"
+# (posluns, 2026-12-10: the side-layout card is clipped on the left by the LinkedIn and Teams crop).
+# Paths are relative to this file, which sits at the top level of the folder.
+# site and favicon are unchanged from repo/.baseline/site-card.toml.
+site = "secureconfig"
+layout = "centre"
+name = "SecureConfig"
+tld = ".ai"
+line1 = "Deployment exposure guides."
+line2 = "TLS, identity, MFA, secrets, network."
+sub = "Each carries checks your assistant runs and reports on, including what it could not verify."
+art = "archive/1.17.3/logos/secureconfig-card.svg"
+favicon = "../site/assets/baseline/logos/secureconfig-favicon.svg"
+word_colour = "#4fb08c"
+background = "radial-gradient(900px 620px at 1040px 560px,rgba(14,165,233,.42),rgba(14,165,233,0) 60%),radial-gradient(760px 540px at 120px 60px,rgba(10,42,74,.95),rgba(10,42,74,0) 62%),#061426"
+site_name = "SecureConfig.ai"
+domain = "secureconfig.ai"
+title = "SecureConfig.ai - Deployment exposure guides"
+description = "The guides cover deployment exposure: TLS, human and machine authentication, MFA, access restrictions, secrets, and inbound and outbound network access, from first deployment through teardown."
+alt = "SecureConfig.ai: Deployment exposure guides. TLS, identity, MFA, secrets, network."

@@ -58,7 +58,9 @@ to catch, with its cases in tools/test_install_blocks.py.
 --check must report a one-byte change, an extra page (.html or .htm in any case) and a missing
 page at any base; a stray file outside assets/baseline/ other than assets/site.css is refused at
 both bases, except at the root a published file (PUBLISHED, such as llms.txt) beside the pages.
-At the root it refuses a staged build written under draft/ beside the pages (SPECIFICATION
+A staged build admits the 2 staged card files (STAGED_CARD) as regular files and refuses any other
+file under images/ (another name, another case, a nested copy) and a card file that is a link; the
+root refuses the crop view, which is not a published file. At the root it refuses a staged build written under draft/ beside the pages (SPECIFICATION
 section 4.1 item 3: `main` never carries the draft).
 The unlisted advisory is written at advisories/n8n-2026-11-07-jposluns.html only, with its
 one-line summary as the first paragraph under the Title heading and the maintainer's reporter
@@ -1650,6 +1652,41 @@ def main():
         rc, text = run("--check", "--base", "/draft/", "--out", str(staged))
         if rc != 1 or f"{named(staged, 'assets/other.css')} is neither" not in text:
             failures.append(f"staged --check accepted assets/other.css beside site.css: {text!r}")
+        (staged / "assets" / "other.css").unlink()
+        # The 2 staged card files (STAGED_CARD) are admitted at /draft/ only, as regular files;
+        # any other file under images/ is refused, and so is a card file that is a link.
+        (staged / "images").mkdir()
+        for name in build_site.STAGED_CARD:
+            (staged / name).write_bytes(b"\x89PNG\r\n\x1a\n")
+        rc, text = run("--check", "--base", "/draft/", "--out", str(staged))
+        if rc != 0:
+            failures.append(f"staged --check refused the staged card files {build_site.STAGED_CARD}, "
+                            f"which are allowed: {text!r}")
+        for stray in ("images/other.png", "images/secureconfig-card.PNG",
+                      "images/secureconfig-card-linkedin.png", "images/sub/secureconfig-card.png"):
+            (staged / stray).parent.mkdir(parents=True, exist_ok=True)
+            (staged / stray).write_bytes(b"\x89PNG\r\n\x1a\n")
+            rc, text = run("--check", "--base", "/draft/", "--out", str(staged))
+            if rc != 1 or f"{named(staged, stray)} is neither a page this" not in text:
+                failures.append(f"staged --check accepted a stray {stray} beside the card: {text!r}")
+            (staged / stray).unlink()
+        teams = staged / build_site.STAGED_CARD[1]
+        teams.unlink()
+        os.symlink("secureconfig-card.png", teams)
+        rc, text = run("--check", "--base", "/draft/", "--out", str(staged))
+        if rc != 1 or f"{named(staged, build_site.STAGED_CARD[1])} is neither" not in text:
+            failures.append(f"staged --check accepted a staged card file that is a link: {text!r}")
+        teams.unlink()
+        # At the root the crop view is not a published file, so it is refused there.
+        root_out = d / "root-card"
+        rc, text = run("--out", str(root_out))
+        if rc != 0:
+            failures.append(f"a root build into a scratch folder failed: {text!r}")
+        (root_out / "images").mkdir(exist_ok=True)
+        (root_out / build_site.STAGED_CARD[1]).write_bytes(b"\x89PNG\r\n\x1a\n")
+        rc, text = run("--check", "--out", str(root_out))
+        if rc != 1 or f"{named(root_out, build_site.STAGED_CARD[1])} is neither" not in text:
+            failures.append(f"--check at the root accepted the staged crop view: {text!r}")
     finally:
         shutil.rmtree(d, ignore_errors=True)
 
@@ -1683,7 +1720,8 @@ def main():
           f"and more), and "
           f"--check on a changed, an extra "
           f".html and .HTM page, a missing page, a root-base published file and strays, a staged "
-          f"tree under the root's draft/, and the staged strays; the advisory at its dated name "
+          f"tree under the root's draft/, and the staged strays, the 2 staged card files admitted "
+          f"and 4 other files under images/ and a linked card refused; the advisory at its dated name "
           f"with its summary and reporter details, and its plain-text copy (no markup, the "
           f"page's labels in order, every entry, 6 planted refusals, and --check on its change, "
           f"its absence and a stray .txt beside it); release archives in downloads/ (--check on "
