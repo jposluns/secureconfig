@@ -160,14 +160,15 @@ copy	plugin/always-on.md	required
 # The site pages and the bundle, generated from their sources.
 render	site/index.html	required
 render	site/404.html	required
+render	site/about/index.html	required
 render	site/checklist/index.html	required
+render	site/details/index.html	required
 render	site/disclosure/index.html	required
 render	site/for-ai/index.html	required
-render	site/for-humans/index.html	required
-render	site/guides/index.html	required
 render	site/install/index.html	required
 render	site/license/index.html	required
 render	site/quality/index.html	required
+render	site/use/index.html	required
 render	site/advisories/*.html	required
 render	site/advisories/*.txt	required
 render	site/llms-full.txt	required

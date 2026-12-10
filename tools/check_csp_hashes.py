@@ -124,12 +124,16 @@ the indented lines under it; `#` is a comment; `! Name` DETACHES a header. This 
     out of search besides the page's own robots meta; every OTHER X-Robots-Tag is refused, by rule, value, or a detach, so a header-level
     noindex cannot silently deindex anything else. The 404 page carries its own robots meta, and the
     live site carries no /draft/ page for a `/draft/*` noindex rule to cover (baseline SPECIFICATION
-    section 4.1 items 0 and 2: that rule belongs on the `draft` branch);
+    section 4.1 items 0 and 2), so a `/draft/*` rule is refused like any other;
   - section 9's other headers (PINNED_HEADERS): X-Frame-Options, Permissions-Policy and
     Cross-Origin-Opener-Policy are each set exactly once across the whole file, under the bare
     `/*` rule, to exactly section 9's value, and no rule detaches one;
   - no rule sets or detaches a header Cloudflare sends itself (CLOUDFLARE_HEADERS):
     X-Content-Type-Options, Referrer-Policy or Strict-Transport-Security.
+
+NO STAGED DRAFT. Since promotion this gate has no draft exception and does not read
+tools/check_draft.py's BASE: a page under site/draft/ is held to the live page model, so its
+`/draft/assets/baseline/` scripts are refused, and a `/draft/*` X-Robots-Tag rule is refused.
 
 WHAT IT HASHES: nothing, since promotion. Pages are still read as a browser's tokenizer sees them
 (bytes decoded as UTF-8 with CRLF and lone CR normalized to LF), so the text every rule reads is
@@ -707,13 +711,14 @@ def as_url(text):
         text = out
 
 
-def scheme_script(path, html):
-    """(html with the accepted HEAD_SCRIPT line emptied, findings): rule 1 of the page's scripts,
-    read on the page as written. See the docstring.
+def scheme_script(path, html, head_script=HEAD_SCRIPT):
+    """(html with the accepted head line emptied, findings): rule 1 of the page's scripts, read on
+    the page as written. See the docstring. `head_script` is HEAD_SCRIPT.
 
     The line is emptied only when there is no finding; otherwise it stays, and the 0-<script>
     shape refuses it again.
     """
+    HEAD_SCRIPT = head_script  # noqa: N806  (the form this page is held to)
     lines = html.split("\n")
     at = [i for i, line in enumerate(lines) if line == HEAD_SCRIPT]
     copies = {i + 1 for i in at}
@@ -774,7 +779,7 @@ def page_findings(path, html):
     no `<style>` and no `<script>` at all, under every rule simple_enough() applies and the
     template element allowlist.
     """
-    rest, out = scheme_script(path, html)
+    rest, out = scheme_script(path, html, HEAD_SCRIPT)
     out += svg_contents(path, html)
     rest = BASELINE_SCRIPT.sub("", rest)
     page = parse_page(rest)

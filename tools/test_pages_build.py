@@ -31,7 +31,9 @@ literal that is a file name, such as "copy-baseline.py"):
 
 It also requires the build to reach each module in REQUIRED_MODULES, tools/_reason.py, which
 holds reason_present() for both parsers of tools/redirects_allowlist.txt, so a third-party import
-added to that module fails here.
+added to that module fails here. The site is promoted to the root, so it requires the build to
+carry none of the draft-only steps (DRAFT_ONLY): no staged-draft flag, no staged build under
+site/draft, no draft baseline gate and no draft palette gate.
 
 Before the files, it runs its own cases (SELF_CASES): each of those 4 forms is refused, the
 backslash both in a string and as a line continuation (the continuation also after a line
@@ -77,6 +79,11 @@ PALETTE_GATE = ROOT / ".baseline" / "check_palette.py"
 # tools/check_draft.py and tools/gen_hosted.py import reason_present() from tools/_reason.py, so a
 # third-party import added to it fails here; this test also fails when the build stops reaching it.
 REQUIRED_MODULES = (ROOT / "tools" / "_reason.py",)
+# The draft-only steps the promotion removed, none of which the build may name anywhere in its
+# text: the root check's staged-draft flag, the staged build under site/draft, the read of the
+# staged-draft switch, the draft baseline gate and the draft palette gate.
+DRAFT_ONLY = ("--staged-draft", "--out site/draft", "check_draft.BASE", "check_draft_baseline.py",
+              ".baseline-draft")
 
 
 def local(name, root=ROOT):
@@ -338,7 +345,12 @@ def scan(pending, root=ROOT):
 
 def main():
     failures = self_test()
-    pending = [ROOT / rel for rel in RUN.findall(BUILD.read_text(encoding="utf-8"))]
+    script = BUILD.read_text(encoding="utf-8")
+    pending = [ROOT / rel for rel in RUN.findall(script)]
+    for step in DRAFT_ONLY:
+        if step in script:
+            failures.append(f"{BUILD.relative_to(ROOT)} still names {step!r}, a draft-only step "
+                            f"that the promotion removed")
     if len(pending) < 6:
         failures.append(f"{BUILD.relative_to(ROOT)} runs {len(pending)} Python files; this test "
                         f"expects at least the 6 gates it documents")

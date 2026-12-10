@@ -14,6 +14,8 @@
 #     release record (tools/check_hosted.py), read from the committed files only, offline;
 #   - every page fits the template page model and site/_headers carries exactly the shared policy;
 #   - site/.well-known/security.txt carries the owner's fields.
+# The site is promoted to the root, so the build runs only the root checks; it carries no staged
+# draft build and no draft baseline gate.
 # It needs bash and Python 3.11 or later (tomllib), and no network.
 set -euo pipefail
 cd "$(dirname "$0")/.."

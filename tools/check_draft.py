@@ -80,6 +80,10 @@ PART 1, INDEXABILITY AND NO DRAFT TREE:
     merely starts with `draft`, case folded and percent-decoded, such as /draft.html or /drafts,
     is refused too, so no gated source even resembles the draft tree. No file under site/ has a
     `-latest.zip` name, since a latest link is a 302 redirect with no bytes of its own.
+    At any BASE the file also admits each 301 line of tools/moved_redirects.txt that
+    moved_redirect_lines() accepts: a canonical root source naming no file under site/ and a
+    target that is one of the INDEXABLE pages, neither opening with `draft`, so a moved root page
+    such as /guides/ answers 301 to its new page.
     tools/check_hosted.py holds the file to the generator's output; tools/check_csp_hashes.py
     holds site/_headers, X-Robots-Tag included.
 
@@ -99,8 +103,8 @@ PART 2, SELF-CONTAINED:
     forms IDNA maps onto ASCII); a `pages.dev` host (the Pages project's own aliases); a
     scheme-relative URL; and a relative path, since the pages use root-relative paths;
   - a `<link rel="canonical">` href, which is required to be absolute, has its own rule instead:
-    each of the 8 indexable pages (INDEXABLE below) carries exactly 1, equal byte for byte to
-    `https://secureconfig.ai` plus that page's own root path (`/`, `/guides/`, ...,
+    each of the 9 indexable pages (INDEXABLE below) carries exactly 1, equal byte for byte to
+    `https://secureconfig.ai` plus that page's own root path (`/`, `/details/`, ...,
     `/license/`); the 404 page and the unlisted site/advisories/n8n-2026-11-07-jposluns.html
     (NO_CANONICAL_PAGES, by exact path) carry none, not even their own; any other page carries at
     most its own;
@@ -217,6 +221,11 @@ SITE = Path("site")
 BASE = "/"
 DRAFT = Path("site") / "draft"
 DRAFT_NAME = "draft"
+# The root 301s of moved root pages (/for-humans/ to /use/, /guides/ to /details/), written into
+# site/_redirects by tools/gen_hosted.py at any BASE, so they outlive the draft branch.
+MOVED_REDIRECTS = Path("tools") / "moved_redirects.txt"
+MOVED_SOURCE = re.compile(r"/[a-z0-9-]+(?:/[a-z0-9-]+)*/?")
+MOVED_TARGET = re.compile(r"/(?:[a-z0-9-]+/)+")
 SITE_HOST = "secureconfig.ai"
 # site/_redirects (PART 1): the generator's header, the gated allowlist and the two latest links.
 # tools/gen_hosted.py writes the file whole; tools/test_hosted.py holds REDIRECTS_HEADER to the
@@ -254,10 +263,10 @@ URL_FN = re.compile(r"url\(\s*(['\"]?)([^'\")]*)\1\s*\)", re.I)
 ABOUT_PAGES = {"index.html", "disclosure/index.html", "license/index.html"}
 # The files those 2 rules protect, compared after resolution (see resolved()).
 ABOUT_TARGETS = ("disclosure/index.html", "license/index.html")
-# The 8 indexable pages, each carrying exactly 1 canonical: the origin plus its own root path.
-INDEXABLE = ("index.html", "guides/index.html", "for-ai/index.html", "for-humans/index.html",
-             "install/index.html", "checklist/index.html", "disclosure/index.html",
-             "license/index.html")
+# The 9 indexable pages, each carrying exactly 1 canonical: the origin plus its own root path.
+INDEXABLE = ("index.html", "details/index.html", "for-ai/index.html", "use/index.html",
+             "install/index.html", "checklist/index.html", "about/index.html",
+             "disclosure/index.html", "license/index.html")
 NOTFOUND = "404.html"
 # The one unlisted advisory page (the maintainer's instruction of 2026-11-07 gave it this dated
 # name), as scripts/build-site.py ADVISORY_PAGE writes it.
@@ -354,6 +363,40 @@ def in_draft(rel):
     """True when a path relative to site/ lies in the draft tree: its first segment, in any case,
     is DRAFT_NAME."""
     return bool(rel.parts) and rel.parts[0].casefold() == DRAFT_NAME
+
+
+def moved_redirect_lines(root):
+    """The lines of tools/moved_redirects.txt that site/_redirects admits at any BASE: the root
+    301s of moved root pages, each exactly `source target 301` with single spaces, both fields
+    canonical root paths (MOVED_SOURCE, MOVED_TARGET), neither field's first segment starting
+    with DRAFT_NAME, the source naming no file under site/ in any spelling source_forms() reads,
+    and the target one of the INDEXABLE pages. Any other line is not admitted."""
+    path = root / MOVED_REDIRECTS
+    if not path.is_file():
+        return set()
+    staged = set()
+    if (root / SITE).is_dir():
+        staged = {p.relative_to(root / SITE).as_posix().casefold()
+                  for p in (root / SITE).rglob("*") if p.is_file()}
+    site = (root / SITE).resolve()
+    lines = set()
+    for line in path.read_text(encoding="utf-8").split("\n"):
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split(" ")
+        if not (len(parts) == 3 and parts[2] == "301" and MOVED_SOURCE.fullmatch(parts[0])
+                and MOVED_TARGET.fullmatch(parts[1])):
+            continue
+        source, target = parts[0], parts[1]
+        if draft_source(source) or draft_source(target):
+            continue
+        if any(form in staged for form in source_forms(source)):
+            continue
+        file = resolved(root, target)
+        if file is None or not file.is_file() or file.relative_to(site).as_posix() not in INDEXABLE:
+            continue
+        lines.add(line)
+    return lines
 
 
 def site_host(host):
@@ -1082,8 +1125,9 @@ def redirect_findings(root):
         if len(versions) == 2 and versions[0] != versions[1]:
             findings.append(f"{REDIRECTS}: the 2 latest links name 2 versions ({versions[0]} "
                             f"and {versions[1]}); both point at the current versioned archive")
+    moved_lines = moved_redirect_lines(root)
     for n, line in rest:
-        if line in rules:
+        if line in rules or line in moved_lines:
             continue
         if any(draft_path(field) for field in line.split(" ")):
             findings.append(f"{REDIRECTS}:{n}: {line!a} names /draft/; the live site carries no "
@@ -1235,7 +1279,7 @@ def main(argv=None):
           f"site/, external links leave by http(s) on another host with the new-tab hint), only "
           f"the 404 page and the unlisted {ADVISORY} carry a robots noindex and no "
           f"canonical, each other canonical is its page's own URL, site/ holds no draft tree or "
-          f"-latest file, no page or published index names /draft/, and site/_redirects, when "
+          f"-latest file, no live page or published index names /draft/, and site/_redirects, when "
           f"present, holds only the generator's header, allowlisted redirects and the 2 latest "
           f"links")
     return 0

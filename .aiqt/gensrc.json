@@ -274,7 +274,19 @@
     },
     {
       "kind": "file",
-      "target": "site/guides/index.html",
+      "target": "site/about/index.html",
+      "regenerate": "python3 scripts/build-site.py",
+      "sources": [
+        "scripts/build-site.py",
+        "site-src/content.json",
+        "README.md",
+        "tools/version_basis_guides.txt",
+        "tools/guide_quality.tsv"
+      ]
+    },
+    {
+      "kind": "file",
+      "target": "site/details/index.html",
       "regenerate": "python3 scripts/build-site.py",
       "sources": [
         "scripts/build-site.py",
@@ -298,7 +310,7 @@
     },
     {
       "kind": "file",
-      "target": "site/for-humans/index.html",
+      "target": "site/use/index.html",
       "regenerate": "python3 scripts/build-site.py",
       "sources": [
         "scripts/build-site.py",

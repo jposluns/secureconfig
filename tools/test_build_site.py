@@ -58,7 +58,9 @@ to catch, with its cases in tools/test_install_blocks.py.
 --check must report a one-byte change, an extra page (.html or .htm in any case) and a missing
 page at any base; a stray file outside assets/baseline/ other than assets/site.css is refused at
 both bases, except at the root a published file (PUBLISHED, such as llms.txt) beside the pages.
-At the root it refuses a staged build written under draft/ beside the pages (SPECIFICATION
+A staged build admits the 2 staged card files (STAGED_CARD) as regular files and refuses any other
+file under images/ (another name, another case, a nested copy) and a card file that is a link; the
+root refuses the crop view, which is not a published file. At the root it refuses a staged build written under draft/ beside the pages (SPECIFICATION
 section 4.1 item 3: `main` never carries the draft).
 The unlisted advisory is written at advisories/n8n-2026-11-07-jposluns.html only, with its
 one-line summary as the first paragraph under the Title heading and the maintainer's reporter
@@ -104,8 +106,10 @@ too. A null guides.next.line must build every page and the plain-text copy as wi
 removed, and the script on a tree whose content.json has no "home" exits 2 in 1 FAIL line
 naming it.
 """
+import contextlib
 import hashlib
 import html
+import io
 import importlib.util
 import json
 import os
@@ -149,9 +153,10 @@ ABOUT_LINE = (
     '</a></p>')
 # Each page with link previews at the root: its title and the site-src/content.json key of its
 # description.
-PREVIEWS = {"index.html": ("Home", "home"), "guides/index.html": ("Guides", "guides"),
+PREVIEWS = {"index.html": ("Home", "home"), "about/index.html": ("About", "about"),
+            "details/index.html": ("Details", "guides"),
             "for-ai/index.html": ("For AI assistants", "for_ai"),
-            "for-humans/index.html": ("For humans", "for_humans"),
+            "use/index.html": ("Use it", "for_humans"),
             "install/index.html": ("Install", "install"),
             "checklist/index.html": ("Checklist", "checklist"),
             "disclosure/index.html": ("Disclosure", "disclosure"),
@@ -172,6 +177,89 @@ def refused(text):
     except build_site.Refused as exc:
         return str(exc)
     return None
+
+
+def template_cases(builder, pages):
+    """Site template 1.1 for this draft: the page map, the top bar and its slot marks, the 4 Home
+    cards, the Next links, and the D-541 rule that only Details links /quality/."""
+    failures = []
+    for gone in ("guides/index.html", "for-humans/index.html"):
+        if gone in pages:
+            failures.append(f"the build still writes {gone}, which moved (D-535)")
+    for name in ("about/index.html", "use/index.html", "details/index.html"):
+        if name not in pages:
+            failures.append(f"the build does not write {name} (D-535)")
+    bar = ('<nav class="nav" aria-label="Site"><a href="/about/"{0}>About</a><a href="/install/"{1}>'
+           'Install</a><a href="/use/"{2}>Use it</a><a href="/details/"{3}>Details</a>'
+           '<a href="/for-ai/"{4}>For AI</a><a href="https://github.com/jposluns/secureconfig" '
+           'target="_blank" rel="noopener noreferrer">GitHub')
+    marks = {"index.html": None, "about/index.html": 0, "install/index.html": 1,
+             "use/index.html": 2, "checklist/index.html": 2, "details/index.html": 3,
+             "quality/index.html": 3, "for-ai/index.html": 4, "disclosure/index.html": None,
+             "license/index.html": None, "404.html": None}
+    for name, slot in marks.items():
+        cur = [' aria-current="page"' if i == slot else "" for i in range(5)]
+        if pages.get(name, "").count(bar.format(*cur)) != 1:
+            failures.append(f"{name} lacks the template 1.1 top bar with slot {slot} marked")
+    home = pages["index.html"].partition('<ol class="entries">')[2].partition("</ol>")[0]
+    cards = re.findall(r'<li><a href="([^"]+)">', home)
+    if cards != ["/about/", "/install/", "/use/", "/details/"]:
+        failures.append(f"the Home cards are not About, Install, Use it and Details: {cards!r}")
+    nexts = {"install/index.html": ("/use/", "Use it"),
+             "use/index.html": ("/checklist/", "The verification checklist"),
+             "about/index.html": ("/install/", "Install")}
+    for name, (href, text) in nexts.items():
+        if f'<a class="start" href="{href}">{text} <span class="arrow"' not in pages[name]:
+            failures.append(f"{name} does not end with Next: {text} to {href}")
+    for name, text in pages.items():
+        has = 'href="/quality/"' in text
+        if name == "details/index.html" and not has:
+            failures.append("details/index.html does not link /quality/ (D-541)")
+        if name in ("index.html", "about/index.html") and has:
+            failures.append(f"{name} links /quality/, which only Details links (D-541)")
+    if 'href="/checklist/"' not in pages["details/index.html"]:
+        failures.append("details/index.html does not link /checklist/ (D-536)")
+    sections = builder.c["about"]["sections"]
+    for s in sections:
+        if f'<h2 id="{s["id"]}">{s["title"]}</h2>' not in pages["about/index.html"]:
+            failures.append(f"about/index.html lacks the section {s['id']!r}")
+    return failures
+
+
+def staged_tree_cases():
+    """The root --check has no draft exception since promotion: the --staged-draft flag is gone
+    (an unknown option), and a staged tree built under draft/ is refused, as are Draft/, DRAFT/
+    and a file named draft."""
+    failures = []
+    rc, text = run("--check", "--staged-draft")
+    if rc != 2 or "--staged-draft" not in text:
+        failures.append(f"--staged-draft was not refused as an unknown option: {text!r}")
+    d = Path(tempfile.mkdtemp())
+    try:
+        out = d / "root"
+        rc, text = run("--out", str(out))
+        rc2, text2 = run("--base", "/draft/", "--out", str(out / "draft"))
+        if rc or rc2:
+            failures.append(f"the root and staged builds failed: {text!r} {text2!r}")
+        rc, text = run("--check", "--out", str(out))
+        if rc != 1 or "draft/index.html" not in text:
+            failures.append(f"the root --check admitted the staged tree under draft/: {text!r}")
+        shutil.rmtree(out / "draft")
+        for stray in ("Draft/x.txt", "DRAFT/index.html"):
+            path = out / stray
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("x", encoding="utf-8")
+            rc, text = run("--check", "--out", str(out))
+            if rc != 1 or stray not in text:
+                failures.append(f"the root --check admitted {stray}: {text!r}")
+            shutil.rmtree(path.parent)
+        (out / "draft").write_text("x", encoding="utf-8")
+        rc, text = run("--check", "--out", str(out))
+        if rc != 1 or "/draft'" not in text:
+            failures.append(f"the root --check admitted a file named draft: {text!r}")
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    return failures
 
 
 def run(*args):
@@ -823,9 +911,23 @@ def main():
         # The route's caption, whose id the Copy button's aria-labelledby names, then its block.
         return (f'<p class="lbl blk" id="{pids[key]}-label">{build_site.esc(copy_names[key])}:'
                 f'</p>\n' + built.copyblock(pids[key], text, copy_names[key]))
-    if tuple(builder.install) != ("shared_session", "shared_shell", "project_session",
-                                  "project_shell"):
+    order = tuple(f"{r}{s}" for r in ("shared", "project")
+                  for s in ("_session", "_shell", "_session_add", "_session_get", "_shell_steps"))
+    if tuple(builder.install) != order:
         failures.append(f"the build reads the install blocks in this order: {list(builder.install)!r}")
+    # Fleet decision Q-INSTALL1: each route in each form is 1 route, the one-line form names the
+    # bare plugin with --marketplace, only the two-step form names <plugin>@<marketplace>, and no
+    # in-session block holds 2 slash commands.
+    forms = {"one": " --marketplace ", "add": "marketplace add ", "get": "secureconfig@",
+             "steps": "marketplace add "}
+    for key in builder.install:
+        form = build_site.INSTALL_FORMS.get(key)
+        body = builder.install[key]
+        if (form not in forms or body.count(forms[form]) != 1
+                or ("@" in body) != (form in ("get", "steps"))
+                or (key.endswith(("_session", "_add", "_get")) and body.count("/plugin ") != 1)):
+            failures.append(f"for-ai/index.html: the copy block {build_site.install_id(key)} is "
+                            f"not 1 route in its {form!r} form")
     for key, pid in pids.items():
         if "commands" in install[key]:
             failures.append(f"site-src/content.json for_ai.install.{key} carries commands; they "
@@ -833,8 +935,6 @@ def main():
         if for_ai.count(install_block(builder, key, builder.install[key])) != 1:
             failures.append(f"for-ai/index.html does not carry the {key} install commands once "
                             f"in the copy block {pid}")
-        if builder.install[key].count("marketplace add ") != 1:
-            failures.append(f"for-ai/index.html: the copy block {pid} does not hold exactly 1 route")
     # Each Copy button's accessible name comes from aria-labelledby, so every id it names exists
     # exactly once on its page; the name then follows the Copied text copy.js shows.
     for name in ("for-ai/index.html", "install/index.html", "checklist/index.html"):
@@ -848,11 +948,10 @@ def main():
                     failures.append(f"{name}: aria-labelledby names the id {ident!r}, which the "
                                     f"page carries {found} times, not once")
     copies = for_ai.count('<pre id="install-')
-    if copies != 4:
-        failures.append(f"for-ai/index.html carries {copies} install copy blocks, not 4")
-    if re.findall(r'<pre id="install-([^"]+)"', for_ai) != [
-            "shared-session", "shared-shell", "project-session", "project-shell"]:
-        failures.append("for-ai/index.html does not show both forms of the default route first")
+    if copies != 10:
+        failures.append(f"for-ai/index.html carries {copies} install copy blocks, not 10")
+    if re.findall(r'<pre id="install-([^"]+)"', for_ai) != [k.replace("_", "-") for k in order]:
+        failures.append("for-ai/index.html does not show the 10 install blocks in order")
     if for_ai.count('<h2 id="install">Install in Claude Code</h2>') != 1:
         failures.append("for-ai/index.html does not carry the install heading once")
     for fragment in ('href="#fetch"', 'href="/install/">Install page</a>',
@@ -882,24 +981,36 @@ def main():
         failures.append("checklist/index.html does not place the recording paragraph after the lead")
     licence = pages["license/index.html"].partition('<main id="main-content">')[2]
     licence = licence.partition("</main>")[0]
-    callout = ("Jeff Posluns prefers to publish openly and releases each project under the "
-               "licence that best fits it.")
+    # The approved fleet callout of the owner's ruling of 17:34 on 2026-12-09, copied here by hand
+    # word for word, so a drift in content.json is caught.
+    callout = (
+        "Jeff Posluns and the project teams prefer to publish openly. Under their policy, a "
+        "project focused on tooling, skills, plugins or capabilities licenses its own work under "
+        "the Apache License 2.0 by default. A project focused on written content licenses its own "
+        "written content under Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0) and its "
+        "own tooling under the Apache License 2.0, again by default. For a particular project, "
+        "file or release, check its licence files and notices and the project's licence page "
+        "where there is one; this policy does not itself grant any permission. The exceptions are "
+        "separately stated terms, public-domain dedications, and rights the licences do not "
+        "grant, such as names and marks. A later licensing change does not revoke permissions "
+        "already granted under the Apache License 2.0 or CC BY-SA 4.0, and those grants keep "
+        "their conditions; other terms govern themselves.")
     terms = ("This project's licences and terms are the Apache License 2.0 and the "
              "SIL Open Font License 1.1; what each covers, its exceptions and the third-party "
              "components are set out below.")
     paragraphs = re.findall(r"<p(?:\s[^>]*)?>.*?</p>", licence, re.DOTALL)
     disclaimer = "<p>The licence texts govern. This page is a summary, not legal advice.</p>"
-    # Owner direction of 2026-12-06: the licence line opens the page as plain text, directly
-    # after the title (and the rail beside it), then the disclaimer; the owner's note, word for
-    # word, closes <main> as its only callout, after every licence section.
-    opening = f"<h1>Licences and terms</h1>\n{builder.rail()}\n<p>{terms}</p>\n{disclaimer}\n"
-    closing = f'<div class="callout"><p>{callout}</p></div>\n</div></div>\n'
-    if paragraphs[:2] != [f"<p>{terms}</p>", disclaimer] or opening not in licence:
-        failures.append("license/index.html does not open with the licence line, as plain text "
-                        "directly after the title, and the page-wide summary disclaimer")
-    if (licence.count(callout) != 1 or licence.count('class="callout"') != 1
-            or paragraphs[-1] != f"<p>{callout}</p>" or not licence.endswith(closing)):
-        failures.append("license/index.html does not close <main> with the owner's note as its "
+    # Owner ruling of 17:34 on 2026-12-09: the approved callout, word for word, opens the page as
+    # its only callout, directly after the title (and the rail beside it); then the site's own
+    # licence as before: the licence line as plain text, then the disclaimer.
+    opening = (f'<h1>Licences and terms</h1>\n{builder.rail()}\n<div class="callout"><p>{callout}'
+               f"</p></div>\n<p>{terms}</p>\n{disclaimer}\n")
+    if (paragraphs[:3] != [f"<p>{callout}</p>", f"<p>{terms}</p>", disclaimer]
+            or opening not in licence):
+        failures.append("license/index.html does not open with the approved callout, then the "
+                        "licence line as plain text and the page-wide summary disclaimer")
+    if licence.count(callout) != 1 or licence.count('class="callout"') != 1:
+        failures.append("license/index.html does not carry the approved callout once, as its "
                         "only callout")
     for fragment in ("guides, configuration samples, code and site are licensed under the "
                      "Apache License, Version 2.0, with the exceptions below",
@@ -940,9 +1051,11 @@ def main():
     # The Install page carries the same 4 README blocks, 1 copy block each, in the owner's order:
     # the shared catalogue first, then this repository's, in a session, then both in a shell.
     human = pages["install/index.html"]
-    human_keys = ("shared_session", "project_session", "shared_shell", "project_shell")
+    human_keys = tuple(f"{r}{s}" for r in ("shared", "project")
+                       for s in ("_session", "_session_add", "_session_get")) + tuple(
+        f"{r}{s}" for r in ("shared", "project") for s in ("_shell", "_shell_steps"))
     human_blocks = [install_block(builder, key, builder.install[key]) for key in human_keys]
-    if (human.count('<pre id="install-') != 4
+    if (human.count('<pre id="install-') != 10
             or any(human.count(blk) != 1 for blk in human_blocks)):
         failures.append("install/index.html does not carry each README install copy block "
                         "exactly once")
@@ -967,9 +1080,9 @@ def main():
     # cannot change the expectation too.
     soon = "Tooling for other AI assistants is coming soon."
     for name, note, default_key in (
-            ("for-ai/index.html", install.get("soon", {}).get("text"), "shared_shell"),
+            ("for-ai/index.html", install.get("soon", {}).get("text"), "shared_shell_steps"),
             ("install/index.html", builder.c["install"].get("soon", {}).get("text"),
-             "shared_session")):
+             "shared_session_get")):
         page = pages[name]
         para = f"<p>{builder.inline(soon)}</p>"
         default = install_block(builder, default_key, builder.install[default_key])
@@ -979,21 +1092,44 @@ def main():
             failures.append(f"{name} does not carry the coming-soon note once, as a paragraph "
                             f"after the default route's {default_key} block and before the "
                             f"collapsed second route")
+    # The fleet wording of 2026-12-10, item 2: the Install page, published (base /) and draft
+    # (base /draft/, written to site/draft/install/index.html), shows it exactly once, verbatim,
+    # as a paragraph of its own directly after the default route's older-version in-session
+    # two-step commands (the shared_session_get block), with only whitespace between them, and
+    # before the coming-soon note. The sentences are written out here, so a content.json edit
+    # cannot change the expectation too.
+    steps = ("In a session, run these 2 commands in turn. If the install command does not "
+             "install the plugin, update Claude Code and use the commands above.")
+    draft_builder = build_site.Builder("/draft/")
+    for base, built, page in (("/", builder, pages["install/index.html"]),
+                              ("/draft/", draft_builder,
+                               draft_builder.build()["install/index.html"])):
+        para = f"<p>{built.inline(steps)}</p>"
+        default = install_block(built, "shared_session_get", built.install["shared_session_get"])
+        end, at = page.find(default) + len(default), page.find(para)
+        soon_at = page.find(f"<p>{built.inline(soon)}</p>")
+        if (built.c["install"].get("session_steps", {}).get("text") != steps
+                or page.count(built.inline(steps)) != 1 or page.count(para) != 1
+                or page.count(default) != 1 or at < end or page[end:at].strip()
+                or not at < soon_at):
+            failures.append(f"base {base}: install/index.html does not carry the older-version "
+                            f"session wording once, as a paragraph directly after the default "
+                            f"route's shared_session_get block and before the coming-soon note")
     # The owner's ruling of 2026-12-05: on both pages the default route stays in view and the
     # second route (SECOND_ROUTE) sits in a native <details> element under its <summary> line,
     # collapsed by default, so its start tag carries no open attribute (nor any other). The For AI
     # assistants page holds both second-route blocks in 1 details element; the Install page holds
     # 1 in each form, after that form's default-route block. No default-route block is in one.
     second_route = getattr(build_site, "SECOND_ROUTE", ())
-    if tuple(second_route) != ("project_session", "project_shell"):
-        failures.append(f"SECOND_ROUTE is {second_route!r}, not this repository's 2 blocks")
+    if tuple(second_route) != order[5:]:
+        failures.append(f"SECOND_ROUTE is {second_route!r}, not this repository's 5 blocks")
     shared_keys = [key for key in keys if key not in second_route]
     for name, summary, groups in (
-            ("for-ai/index.html", install.get("second_summary", {}).get("text"),
-             (("project_session", "project_shell"),)),
+            ("for-ai/index.html", install.get("second_summary", {}).get("text"), (order[5:],)),
             ("install/index.html",
              builder.c["install"].get("second_summary", {}).get("text"),
-             (("project_session",), ("project_shell",)))):
+             (("project_session", "project_session_add", "project_session_get"),
+              ("project_shell", "project_shell_steps")))):
         page = pages[name]
         found = re.findall(r"<details\b([^>]*)>\s*<summary>(.*?)</summary>(.*?)</details>", page,
                            re.S)
@@ -1053,142 +1189,151 @@ def main():
         failures.append("README.md's install section does not introduce the second route, after "
                         "the default route, with the summary line both pages carry as a plain "
                         "paragraph of its own, or it holds a <details> or <summary> tag")
+    s1, s2, sa, sg, ss = (block[f"shared{s}"] for s in ("_session", "_shell", "_session_add",
+                                                         "_session_get", "_shell_steps"))
+    p1, p2, pa, pg, ps = (block[f"project{s}"] for s in ("_session", "_shell", "_session_add",
+                                                          "_session_get", "_shell_steps"))
     session, shell = text["project_session"], text["project_shell"]
-    session_block, shell_block = block["project_session"], block["project_shell"]
-    shared_session_block, shared_shell_block = block["shared_session"], block["shared_shell"]
     install_cases = 0
     if any(readme.count(b) != 1 for b in block.values()):
-        failures.append("README.md does not hold the 4 install blocks the build read, each once as "
-                        "a ```text or a ```bash block, so the install cases were not run")
+        failures.append("README.md does not hold the 10 install blocks the build read, each once "
+                        "as a ```text or a ```bash block, so the install cases were not run")
     else:
-        # An edit that keeps the block 1 route: its add line names the same marketplace by its
-        # GitHub URL. Each line takes exactly 1 argument, so an appended option is refused.
+        # An edit that keeps the block 1 route: its source names the same marketplace by its
+        # GitHub URL. Each line takes exactly its arguments, so an appended one is refused.
         def by_url(commands):
-            return commands.replace("marketplace add ", "marketplace add https://github.com/", 1)
+            return (commands.replace("marketplace add ", "marketplace add https://github.com/", 1)
+                    .replace("--marketplace ", "--marketplace https://github.com/", 1))
+
+        def swap(src, pairs):
+            """src with each (a, b) pair of blocks exchanged."""
+            for n, (a, b) in enumerate(pairs):
+                src = src.replace(a, f"\0{n}a", 1).replace(b, f"\0{n}b", 1)
+            for n, (a, b) in enumerate(pairs):
+                src = src.replace(f"\0{n}a", b, 1).replace(f"\0{n}b", a, 1)
+            return src
+
+        def as_project(src, edit=lambda b: b):
+            """src with each shared-catalogue block replaced by this repository's, edited."""
+            for a, b in zip((s1, s2, sa, sg, ss), (p1, p2, pa, pg, ps)):
+                src = src.replace(a, edit(b), 1)
+            return src
 
         edited_shell = by_url(shell)
         wrong = "/plugin install wrong@wrong"
-        shared_add = text["shared_session"].split("\n")[0].split()[-1]
-
-        def shared_as(source, plugin):
-            """README.md with both of the shared catalogue's blocks adding source and installing
-            plugin, so that the route's 2 forms still agree."""
-            out = readme
-            for key in ("shared_session", "shared_shell"):
-                prefix = "/plugin " if key == "shared_session" else "claude plugin "
-                out = out.replace(block[key], f"```{info[key]}\n{prefix}marketplace add {source}\n"
-                                  f"{prefix}install {plugin}\n```\n", 1)
-            return out
-        # The layout of the first draft of #1388: both routes in each of 2 blocks, so that 1 Copy
-        # copies both routes and pasting a block installs the plugin twice.
-        merged_session = f"```text\n{session}\n{text['shared_session']}\n```\n"
-        merged_shell = f"```bash\n{shell}\n{text['shared_shell']}\n```\n"
-        merged = (readme.replace(shared_session_block, "", 1).replace(shared_shell_block, "", 1)
-                  .replace(session_block, merged_session, 1).replace(shell_block, merged_shell, 1))
+        both = (s1, s2, sa, sg, ss), (p1, p2, pa, pg, ps)
         # (README text, the part of the refusal that names its reason)
         refused_cases = {
-            "3 blocks, the shared catalogue's shell block removed":
-                (readme.replace(shared_shell_block, "", 1), "holds 3 fenced blocks"),
-            "5 blocks, a fifth block added":
-                (readme.replace(shared_shell_block, shared_shell_block + "\n```bash\nclaude plugin "
-                                "install other@other\n```\n", 1), "holds 5 fenced blocks"),
-            "the merged layout, both routes in each of 2 blocks":
-                (merged, "holds 2 fenced blocks"),
-            "4 blocks, the first holding both routes":
-                (readme.replace(shared_session_block, merged_session, 1), "is not 1 route"),
-            "a route's shell block adding the other route's marketplace":
-                (readme.replace(shell_block, shared_shell_block, 1), "1 route in 2 forms"),
+            "9 blocks, the shared one-line shell block removed":
+                (readme.replace(s2, "", 1), "holds 9 fenced blocks"),
+            "11 blocks, a block added":
+                (readme.replace(s2, s2 + "\n```bash\nclaude plugin install other@other\n```\n", 1),
+                 "holds 11 fenced blocks"),
+            # Fleet decision Q-INSTALL1: a block never holds 2 slash commands.
+            "2 slash commands in 1 in-session block":
+                (readme.replace(sa, f"```text\n{text['shared_session_add']}\n"
+                                    f"{text['shared_session_get']}\n```\n", 1),
+                 "is not 1 route in 1 form"),
+            "the one-line form with an @marketplace name":
+                (readme.replace(s1, s1.replace("install secureconfig ",
+                                               "install secureconfig@jposluns ", 1), 1),
+                 "takes the bare plugin name"),
+            "a one-line form naming another plugin":
+                (readme.replace(s2, s2.replace("install secureconfig ", "install other ", 1), 1),
+                 "takes the bare plugin name"),
+            "the one-line form without --marketplace":
+                (readme.replace(s1, s1.replace(" --marketplace ", " --source ", 1), 1),
+                 "takes exactly the plugin, '--marketplace'"),
+            "a space in an in-session source":
+                (readme.replace(p1, p1.replace("jposluns/secureconfig", "'./my plugins'", 1), 1),
+                 "with no space in it"),
+            "an extra argument after the one-line form":
+                (readme.replace(s2, s2.replace("plugins\n", "plugins extra\n", 1), 1),
+                 "takes exactly the plugin, '--marketplace'"),
+            "the two-step install line with the bare name":
+                (readme.replace(sg, sg.replace("secureconfig@jposluns", "secureconfig", 1), 1),
+                 "must install 'secureconfig@jposluns'"),
+            "the two-step in-session install from the other marketplace":
+                (readme.replace(sg, sg.replace("@jposluns", "@secureconfig", 1), 1),
+                 "must install 'secureconfig@jposluns'"),
+            "the shared two-step shell block holding both routes":
+                (readme.replace(ss, f"```bash\n{text['shared_shell_steps']}\n"
+                                    f"{text['project_shell_steps']}\n```\n", 1),
+                 "is not 1 route in 1 form"),
+            "the second route's step 2 installing @jposluns":
+                (readme.replace(pg, pg.replace("@secureconfig", "@jposluns", 1), 1),
+                 "must install 'secureconfig@secureconfig'"),
+            "the two-step shell block installing from the other marketplace":
+                (readme.replace(ss, ss.replace("@jposluns", "@secureconfig", 1), 1),
+                 "its add line registers 'jposluns/plugins', the marketplace named 'jposluns'"),
+            "an install line naming another plugin":
+                (readme.replace(sg, sg.replace("secureconfig@", "other@", 1), 1),
+                 "installs the entry 'other'"),
+            "a marketplace whose name the build does not know":
+                (readme.replace(s1, s1.replace("jposluns/plugins", "other/plugins", 1), 1),
+                 "whose name the build does not know"),
+            "a route's one-line shell block adding the other route's marketplace":
+                (readme.replace(p2, s2, 1), "add different marketplaces"),
             "both routes adding the same marketplace":
-                (readme.replace(shared_session_block, session_block, 1)
-                 .replace(shared_shell_block, shell_block, 1), "each route adds its own"),
+                (as_project(readme), "each route adds its own"),
+            "both routes adding this repository's marketplace, the first in another case":
+                (as_project(readme, lambda b: b.replace("jposluns/secureconfig",
+                                                        "JPosluns/SecureConfig")),
+                 "each route adds its own"),
+            "both routes adding this repository's marketplace, the first by its GitHub URL":
+                (as_project(readme, by_url), "each route adds its own"),
+            "an extra argument after the add line's argument":
+                (readme.replace(sa, sa.replace("plugins\n", "plugins extra\n", 1), 1),
+                 "has an extra argument"),
+            "an extra argument after the install line's argument":
+                (readme.replace(sg, sg.replace("@jposluns", "@jposluns extra", 1), 1),
+                 "has an extra argument"),
             "the in-session block commented out beside a visible replacement":
-                (readme.replace(session_block,
-                                f"<!--\n{session_block}-->\n\n```text\n{wrong}\n```\n", 1),
-                 "holds 5 fenced blocks"),
+                (readme.replace(p1, f"<!--\n{p1}-->\n\n```text\n{wrong}\n```\n", 1),
+                 "holds 11 fenced blocks"),
             "mismatched fence lengths on the in-session block":
-                (readme.replace(session_block, f"````text\n{session}\n```\n", 1),
-                 "is not closed"),
+                (readme.replace(p1, f"````text\n{session}\n```\n", 1), "is not closed"),
             "mismatched fence lengths on the shell block":
-                (readme.replace(shell_block, f"````bash\n{shell}\n```\n", 1), "is not closed"),
+                (readme.replace(p2, f"````bash\n{shell}\n```\n", 1), "is not closed"),
             "a closing fence longer than the opening one":
-                (readme.replace(session_block, f"```text\n{session}\n````\n", 1),
-                 "is not closed"),
+                (readme.replace(p1, f"```text\n{session}\n````\n", 1), "is not closed"),
             "an empty in-session block":
-                (readme.replace(session_block, "```text\n```\n", 1), "fenced block 3"),
-            "the in-session block holding 1 install line only":
-                (readme.replace(session_block, f"```text\n{wrong}\n```\n", 1), "is not 1 route"),
+                (readme.replace(p1, "```text\n```\n", 1), "fenced block 6"),
             "the shell block indented in a list item":
-                (readme.replace(shell_block, "- From a shell:\n\n  " + shell_block.replace(
+                (readme.replace(p2, "- From a shell:\n\n  " + p2.replace(
                     "\n", "\n  ").rstrip(" ") + "\n", 1), "is an indented fence"),
             "the blocks swapped":
-                (readme.replace(session_block, "\0", 1).replace(shell_block, session_block, 1)
-                 .replace("\0", shell_block, 1), "fenced block 3"),
+                (swap(readme, [(p1, p2)]), "fenced block 6"),
             "the shell block given the in-session commands":
-                (readme.replace(shell_block, f"```bash\n{session}\n```\n", 1), "fenced block 4"),
+                (readme.replace(p2, f"```bash\n{session}\n```\n", 1), "fenced block 7"),
             "no install section":
                 (readme.replace(build_site.INSTALL + "\n", "## Installing\n", 1), "has 0 lines"),
             "a second install section":
-                (readme + f"\n{build_site.INSTALL}\n\n{session_block}\n{shell_block}",
-                 "has 2 lines"),
-            # QA round 1 of #1388: each install line installs the plugin from the marketplace
-            # its own add line registers, each line takes 1 argument, and 2 routes naming 1
-            # marketplace in another case or by its GitHub URL add the same marketplace.
-            "the shared route installing from this repository's marketplace":
-                (shared_as(shared_add, "secureconfig@secureconfig"),
-                 "its add line registers 'jposluns/plugins', the marketplace named 'jposluns'"),
-            "this repository's route installing from the shared catalogue":
-                (readme.replace(session_block, session_block.replace(
-                    "@secureconfig", "@jposluns", 1), 1).replace(shell_block, shell_block.replace(
-                        "@secureconfig", "@jposluns", 1), 1),
-                 "the marketplace named 'secureconfig'"),
-            "an install line naming another plugin":
-                (shared_as(shared_add, "other@jposluns"), "installs the entry 'other'"),
-            "an install line with no marketplace":
-                (shared_as(shared_add, "secureconfig"), "its add line registers"),
-            "a marketplace whose name the build does not know":
-                (shared_as("other/plugins", "secureconfig@other"),
-                 "whose name the build does not know"),
-            "both routes adding this repository's marketplace, the first in another case":
-                (shared_as("JPosluns/SecureConfig", "secureconfig@secureconfig"),
-                 "each route adds its own"),
-            "both routes adding this repository's marketplace, the first by its GitHub URL":
-                (shared_as("https://github.com/jposluns/secureconfig.git",
-                           "secureconfig@secureconfig"), "each route adds its own"),
-            "an extra argument after the add line's argument":
-                (readme.replace(shared_shell_block, shared_shell_block.replace(
-                    f"add {shared_add}", f"add {shared_add} extra", 1), 1),
-                 "has an extra argument"),
-            "an extra argument after the install line's argument":
-                (readme.replace(shared_session_block, shared_session_block.replace(
-                    "@jposluns", "@jposluns extra", 1), 1), "has an extra argument"),
-            # QA round 2 of #1388: each route is tied to its positions, so the 2 routes swapped,
-            # each still consistent with itself, are refused rather than put under the other
-            # route's labels.
+                (readme + f"\n{build_site.INSTALL}\n\n{p1}\n{p2}", "has 2 lines"),
+            # Each route is tied to its positions, so the 2 routes swapped, each still consistent
+            # with itself, are refused rather than put under the other route's labels.
             "the 2 routes swapped":
-                (readme.replace(session_block, "\0", 1).replace(shell_block, "\1", 1)
-                 .replace(shared_session_block, session_block, 1)
-                 .replace(shared_shell_block, shell_block, 1)
-                 .replace("\0", shared_session_block, 1).replace("\1", shared_shell_block, 1),
-                 "must add 'jposluns/plugins'"),
+                (swap(readme, list(zip(*both))), "must add 'jposluns/plugins'"),
         }
         # (README text, key, the commands the page must then carry for that key)
         followed_cases = {
             "the shell block edited":
-                (readme.replace(shell_block, f"```bash\n{edited_shell}\n```\n", 1), "project_shell",
+                (readme.replace(p2, f"```bash\n{edited_shell}\n```\n", 1), "project_shell",
                  edited_shell),
             "the shell block edited and fenced with tildes":
-                (readme.replace(shell_block, f"~~~bash\n{edited_shell}\n~~~\n", 1), "project_shell",
+                (readme.replace(p2, f"~~~bash\n{edited_shell}\n~~~\n", 1), "project_shell",
                  edited_shell),
         }
-        for key in ("project_session", "shared_session", "shared_shell"):
+        for key in ("project_session", "shared_session", "shared_shell", "shared_session_add",
+                    "shared_shell_steps", "project_shell_steps"):
             edited = by_url(text[key])
             followed_cases[f"the {key.replace('_', ' ')} block edited"] = (
                 readme.replace(block[key], f"```{info[key]}\n{edited}\n```\n", 1), key, edited)
-        # Marketplaces are compared without case, so the 2 forms of a route still agree.
-        edited = text["shared_shell"].replace(f"add {shared_add}", f"add {shared_add.upper()}", 1)
-        followed_cases["the shared shell block adding its marketplace in upper case"] = (
-            readme.replace(block["shared_shell"], f"```bash\n{edited}\n```\n", 1), "shared_shell",
-            edited)
+        # Marketplaces are compared without case, so the forms of a route still agree.
+        edited = text["shared_shell_steps"].replace("add jposluns/plugins",
+                                                    "add JPOSLUNS/PLUGINS", 1)
+        followed_cases["the shared two-step shell block adding its marketplace in upper case"] = (
+            readme.replace(ss, f"```bash\n{edited}\n```\n", 1), "shared_shell_steps", edited)
         # The build reads README.md with universal newlines, so the reader itself is given each
         # line ending CommonMark knows: it must read the same blocks, at the same lines.
         for ending in ("\r\n", "\r"):
@@ -1228,7 +1373,7 @@ def main():
     staged_pages = build_site.Builder("/draft/").build()
     for base, built in (("/draft/", staged_pages), ("/", pages)):
         for name, text in built.items():
-            for needle in (f'href="{base}assets/baseline/baseline.css"', f'href="{base}guides/"',
+            for needle in (f'href="{base}assets/baseline/baseline.css"', f'href="{base}details/"',
                            f'src="{base}assets/baseline/logos/secureconfig.svg"'):
                 if needle not in text:
                     failures.append(f"base {base}: {name} lacks {needle}")
@@ -1327,12 +1472,12 @@ def main():
         rc, text = run("--check", "--out", str(out))
         if rc != 0 or "match a fresh build" not in text:
             failures.append(f"--check on a fresh build did not pass: {text!r}")
-        target = out / "guides" / "index.html"
+        target = out / "details" / "index.html"
         data = bytearray(target.read_bytes())
         data[100] ^= 1
         target.write_bytes(bytes(data))
         rc, text = run("--check", "--out", str(out))
-        if rc != 1 or f"{named(out, 'guides/index.html')} differs" not in text:
+        if rc != 1 or f"{named(out, 'details/index.html')} differs" not in text:
             failures.append(f"--check missed a one-byte change: {text!r}")
         run("--out", str(out))
         # The advisory's plain-text copy is written and verified like a page.
@@ -1534,6 +1679,41 @@ def main():
         rc, text = run("--check", "--base", "/draft/", "--out", str(staged))
         if rc != 1 or f"{named(staged, 'assets/other.css')} is neither" not in text:
             failures.append(f"staged --check accepted assets/other.css beside site.css: {text!r}")
+        (staged / "assets" / "other.css").unlink()
+        # The 2 staged card files (STAGED_CARD) are admitted at /draft/ only, as regular files;
+        # any other file under images/ is refused, and so is a card file that is a link.
+        (staged / "images").mkdir()
+        for name in build_site.STAGED_CARD:
+            (staged / name).write_bytes(b"\x89PNG\r\n\x1a\n")
+        rc, text = run("--check", "--base", "/draft/", "--out", str(staged))
+        if rc != 0:
+            failures.append(f"staged --check refused the staged card files {build_site.STAGED_CARD}, "
+                            f"which are allowed: {text!r}")
+        for stray in ("images/other.png", "images/secureconfig-card.PNG",
+                      "images/secureconfig-card-linkedin.png", "images/sub/secureconfig-card.png"):
+            (staged / stray).parent.mkdir(parents=True, exist_ok=True)
+            (staged / stray).write_bytes(b"\x89PNG\r\n\x1a\n")
+            rc, text = run("--check", "--base", "/draft/", "--out", str(staged))
+            if rc != 1 or f"{named(staged, stray)} is neither a page this" not in text:
+                failures.append(f"staged --check accepted a stray {stray} beside the card: {text!r}")
+            (staged / stray).unlink()
+        teams = staged / build_site.STAGED_CARD[1]
+        teams.unlink()
+        os.symlink("secureconfig-card.png", teams)
+        rc, text = run("--check", "--base", "/draft/", "--out", str(staged))
+        if rc != 1 or f"{named(staged, build_site.STAGED_CARD[1])} is neither" not in text:
+            failures.append(f"staged --check accepted a staged card file that is a link: {text!r}")
+        teams.unlink()
+        # At the root the crop view is not a published file, so it is refused there.
+        root_out = d / "root-card"
+        rc, text = run("--out", str(root_out))
+        if rc != 0:
+            failures.append(f"a root build into a scratch folder failed: {text!r}")
+        (root_out / "images").mkdir(exist_ok=True)
+        (root_out / build_site.STAGED_CARD[1]).write_bytes(b"\x89PNG\r\n\x1a\n")
+        rc, text = run("--check", "--out", str(root_out))
+        if rc != 1 or f"{named(root_out, build_site.STAGED_CARD[1])} is neither" not in text:
+            failures.append(f"--check at the root accepted the staged crop view: {text!r}")
     finally:
         shutil.rmtree(d, ignore_errors=True)
 
@@ -1548,6 +1728,8 @@ def main():
     failures += name_cases()
     more, out_count = out_cases()
     failures += more
+    failures += template_cases(builder, pages)
+    failures += staged_tree_cases()
 
     if failures:
         for f in failures:
@@ -1558,14 +1740,16 @@ def main():
           f"previews at their full values and canonicals, none on a staged build, the light and dark "
           f"switch and scheme.js on every page at both bases, the landing page's About line, the "
           f"install commands read from README.md only, with {install_cases} install-section cases "
-          f"(3 and 5 blocks, the merged layout, a block holding both routes, mismatched fence "
+          f"(9 and 11 blocks, 2 slash commands in 1 block, an @marketplace name in the one-line "
+          f"form, a space in an in-session source, mismatched fence "
           f"lengths, an indented fence, the blocks swapped, the shell block edited, an install "
           f"line naming another route's marketplace, an extra argument, the 2 routes swapped, CRLF "
           f"and CR line endings "
           f"and more), and "
           f"--check on a changed, an extra "
           f".html and .HTM page, a missing page, a root-base published file and strays, a staged "
-          f"tree under the root's draft/, and the staged strays; the advisory at its dated name "
+          f"tree under the root's draft/, and the staged strays, the 2 staged card files admitted "
+          f"and 4 other files under images/ and a linked card refused; the advisory at its dated name "
           f"with its summary and reporter details, and its plain-text copy (no markup, the "
           f"page's labels in order, every entry, 6 planted refusals, and --check on its change, "
           f"its absence and a stray .txt beside it); release archives in downloads/ (--check on "

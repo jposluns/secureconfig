@@ -1,0 +1,7 @@
+# The moved root pages' 301s, written into site/_redirects by tools/gen_hosted.py at any BASE, after the allowlist and before any /draft/ rule.
+# Each rule is SOURCE TARGET 301 with single spaces, lower-case root paths, a target that is a generated page, and each source in its trailing-slash and bare forms.
+# tools/check_draft.py admits a line only when its source names no file under site/ and its target is one of the indexable pages.
+/for-humans/ /use/ 301
+/for-humans /use/ 301
+/guides/ /details/ 301
+/guides /details/ 301
