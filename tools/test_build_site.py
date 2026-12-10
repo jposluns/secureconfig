@@ -64,9 +64,13 @@ to catch, with its cases in tools/test_install_blocks.py.
 page at any base; a stray file outside assets/baseline/ other than assets/site.css is refused at
 both bases, except at the root a published file (PUBLISHED, such as llms.txt) beside the pages.
 A staged build refuses every file under images/ (the card, its Teams-crop view, another name,
-another case, a nested copy, a card file that is a link); the root refuses the crop view, which
-is not a published file. At the root it refuses a staged build written under draft/ beside the pages (SPECIFICATION
+another case, a nested copy); a card file that is a symbolic link is refused like any other file
+there, not detected as a link, so that case shows only that a link is no exception. The root
+refuses the crop view, which is not a published file. At the root it refuses a staged build written under draft/ beside the pages (SPECIFICATION
 section 4.1 item 3: `main` never carries the draft).
+older_summary() must raise SourceError, carrying its own message, on each of 6 refusal cases
+(OLDER_SUMMARY_CASES): a caption with no minimum version, a caption with 2 minimum versions, a
+key in no one-line form, a key in no route, no captions, and keys from 2 routes.
 The unlisted advisory is written at advisories/n8n-2026-11-07-jposluns.html only, with its
 one-line summary as the first paragraph under the Title heading and the maintainer's reporter
 details. Its plain-text copy, advisories/n8n-2026-11-07-jposluns.txt, is the one text file the
