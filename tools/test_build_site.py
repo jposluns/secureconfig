@@ -969,7 +969,7 @@ def main():
     if copies != 10:
         failures.append(f"for-ai/index.html carries {copies} install copy blocks, not 10")
     if re.findall(r'<pre id="install-([^"]+)"', for_ai) != [k.replace("_", "-") for k in order]:
-        failures.append("for-ai/index.html does not show both forms of the default route first")
+        failures.append("for-ai/index.html does not show the 10 install blocks in order")
     if for_ai.count('<h2 id="install">Install in Claude Code</h2>') != 1:
         failures.append("for-ai/index.html does not carry the install heading once")
     for fragment in ('href="#fetch"', 'href="/install/">Install page</a>',
@@ -1251,6 +1251,13 @@ def main():
             "the two-step in-session install from the other marketplace":
                 (readme.replace(sg, sg.replace("@jposluns", "@secureconfig", 1), 1),
                  "must install 'secureconfig@jposluns'"),
+            "the shared two-step shell block holding both routes":
+                (readme.replace(ss, f"```bash\n{text['shared_shell_steps']}\n"
+                                    f"{text['project_shell_steps']}\n```\n", 1),
+                 "is not 1 route in 1 form"),
+            "the second route's step 2 installing @jposluns":
+                (readme.replace(pg, pg.replace("@secureconfig", "@jposluns", 1), 1),
+                 "must install 'secureconfig@secureconfig'"),
             "the two-step shell block installing from the other marketplace":
                 (readme.replace(ss, ss.replace("@jposluns", "@secureconfig", 1), 1),
                  "its add line registers 'jposluns/plugins', the marketplace named 'jposluns'"),

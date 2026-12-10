@@ -43,8 +43,9 @@ install <plugin> --marketplace <source>`, no space in the source) and in a shell
 `bash`, the same after `claude plugin `), then the two-step form for older versions: `/plugin
 marketplace add <source>` and `/plugin install <plugin>@<marketplace>` in 2 in-session blocks,
 and both lines in 1 shell block. The one-line form takes the bare plugin name; only the two-step
-form names `@` and the marketplace the route's source registers (INSTALL_MARKETPLACES). The 5
-blocks of a route add the same marketplace and install the same plugin, while the 2 routes add
+form names `@` and the marketplace the route's source registers (INSTALL_MARKETPLACES). Each
+block of a route that adds a marketplace adds the route's marketplace, and each block that
+installs installs INSTALL_PLUGIN from it, while the 2 routes add
 different marketplaces. The first 5 blocks must add
 jposluns/plugins and the last 5 jposluns/secureconfig (INSTALL_ROUTES), so 2 routes swapped are
 refused. On both pages the default route stays in view and the second route (SECOND_ROUTE) sits in
@@ -431,8 +432,8 @@ def install_blocks(text):
     <source>`, the bare name with no `@`, and its source holds no space. In the two-step form the
     install argument must be INSTALL_PLUGIN, `@`, and the name of the marketplace the route's add
     line registers (INSTALL_MARKETPLACES), and a source the build knows no name for is refused. The
-    5 blocks of each route in INSTALL_ROUTES must add the same marketplace and install the same
-    plugin, and the
+    blocks of each route in INSTALL_ROUTES that add a marketplace must add the route's
+    marketplace, each block that installs must install INSTALL_PLUGIN from it, and the
     2 routes must add different marketplaces, compared as install_marketplace() gives them. Each
     route must add the marketplace INSTALL_ROUTES gives for its positions, so 2 routes swapped
     are refused. It does not
@@ -539,7 +540,7 @@ def install_blocks(text):
         markets = {routes[p][1] for p in positions if routes[p][1] is not None}
         if len(markets) != 1:
             raise SourceError(f"{where}: fenced blocks {', '.join(str(p + 1) for p in positions)} "
-                              f"are 1 route in 4 forms, but they add different marketplaces: "
+                              f"are the 5 blocks of 1 route, but they add different marketplaces: "
                               f"{sorted(markets)}")
         name = INSTALL_MARKETPLACES[next(iter(markets))]
         for p in positions:

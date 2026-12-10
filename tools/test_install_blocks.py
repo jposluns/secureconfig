@@ -147,11 +147,11 @@ def main():
     # 4 of the 10 blocks by role: the default route's one-line blocks, this repository's one-line
     # in-session block, and the last block of the section (this repository's two-step shell block).
     session, shell = bodies["shared_session"], bodies["shared_shell"]
-    shared_session, shared_shell = bodies["project_session"], bodies["project_shell"]
+    project_session_body, project_shell_body = bodies["project_session"], bodies["project_shell"]
     session_block, shell_block = by_key["shared_session"], by_key["shared_shell"]
-    shared_session_block, shared_shell_block = by_key["project_session"], fenced[-1]
-    merged_session = f"```text\n{session}\n{shared_session}\n```\n"
-    merged_shell = f"```bash\n{shell}\n{shared_shell}\n```\n"
+    project_session_block, project_steps_block = by_key["project_session"], fenced[-1]
+    merged_session = f"```text\n{session}\n{project_session_body}\n```\n"
+    merged_shell = f"```bash\n{shell}\n{project_shell_body}\n```\n"
     # The first draft of #1388: both routes in each of 2 blocks, so that 1 Copy copies both; the
     # section then holds only those 2 blocks.
     merged = readme
@@ -224,8 +224,8 @@ def main():
     fifth = ("\n```bash\nclaude plugin marketplace add https://github.com/jposluns/plugins\n"
              "claude plugin install secureconfig@jposluns\n```\n")
     refused = {
-        "3 blocks": readme.replace(shared_shell_block, "", 1),
-        "a fifth block": readme.replace(shared_shell_block, shared_shell_block + fifth, 1),
+        "3 blocks": readme.replace(project_steps_block, "", 1),
+        "a fifth block": readme.replace(project_steps_block, project_steps_block + fifth, 1),
         "the 2 merged blocks that each hold both routes": merged,
         "4 blocks, the first holding both routes": readme.replace(session_block, merged_session, 1),
         "the in-session block commented out beside a visible replacement":
@@ -251,7 +251,7 @@ def main():
         "install"]["second_summary"]["text"]
     intro = f"\n\n{summary}:\n\n"
     wrapped = (readme.replace(intro, f"\n\n<details>\n<summary>{summary}</summary>\n\n", 1)
-               .replace(shared_shell_block, shared_shell_block + "\n</details>\n", 1))
+               .replace(project_steps_block, project_steps_block + "\n</details>\n", 1))
     plain = {
         "README.md as it is": (readme, None),
         "the second route wrapped in a <details> block": (wrapped, "holds raw HTML"),
@@ -317,7 +317,7 @@ def main():
             (fences[:5], routes[:1], reader, shared_only),
         "a build that accepts 11 blocks":
             (fences + (("extra_shell_steps", "bash", "claude plugin "),), routes, reader,
-             readme.replace(shared_shell_block, shared_shell_block + fifth, 1)),
+             readme.replace(project_steps_block, project_steps_block + fifth, 1)),
         "a build that reads the 2 merged blocks": (fences, routes, merged_reader, merged),
     }
     for desc, (lenient, pairs, read, text) in count.items():
