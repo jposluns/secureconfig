@@ -598,8 +598,10 @@ def older_summary(captions):
     route, as INSTALL_LABELS names it, so that each route's summary reads differently to a screen
     reader: 'For Claude Code older than v2.1.292 (default route)' when the captions give 1
     version, else each version with its form, as in 'For Claude Code older than v2.1.275 in a
-    session or v2.1.292 in a shell (second option)'. SourceError when a caption does not give
-    exactly 1 minimum version, so none is invented, or names no known form or route."""
+    session or v2.1.292 in a shell (second option)'. SourceError when a caption gives no minimum
+    version or more than 1, so none is invented; when a key ends in no ONE_LINE_FORM suffix or
+    starts with no ROUTE_NAME prefix; when captions is empty; or when the keys are in more than 1
+    route."""
     versions, routes = [], set()
     for key, text in captions:
         found = MIN_VERSION.findall(text)

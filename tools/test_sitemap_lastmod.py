@@ -15,14 +15,13 @@ fixture the `--base /draft/` build sits under site/draft/, unlisted and undated,
 root page. In the promoted fixtures the promoted build (`--base / --out <fixture>/site`) puts the
 template pages at the root, and writes no page under draft/ (the live site carries no /draft/
 page, baseline SPECIFICATION section 4.1 item 0), where the sitemap lists the 9 indexable folder
-pages (INDEXABLE in check_draft.py), each dated by
-its own file. One case adds a /draft/ loc with a stale lastmod, and a committed page at
-site/draft/index.html, to that sitemap: check_sitemap.page_of refuses the loc by its first segment
-at any base, so this gate does not date it. Another lists a live promoted page, with a stale
-lastmod, in a commit after the page's own: this gate dates it by the page's commit, not that one.
-check_sitemap.py also runs on 3 fixtures: it accepts the stale one, so the staleness is caught only
-by this gate; it accepts the promoted one, so that sitemap is one the site could ship; and it
-refuses the one listing /draft/.
+pages (INDEXABLE in check_draft.py), each dated by its own file. One case adds a /draft/ loc with
+a stale lastmod, and a committed page at site/draft/index.html, to that sitemap:
+check_sitemap.page_of refuses the loc by its first segment at any base, so this gate does not date
+it. Another lists a live promoted page, with a stale lastmod, in a commit after the page's own:
+this gate dates it by the page's commit, not that one. check_sitemap.py also runs on 3 fixtures:
+it accepts the stale one, so the staleness is caught only by this gate; it accepts the promoted
+one, so that sitemap is one the site could ship; and it refuses the one listing /draft/.
 """
 import os
 import shutil

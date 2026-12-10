@@ -746,6 +746,43 @@ def name_cases():
     return failures
 
 
+# Each SourceError branch of older_summary(): (label, captions, substring its message must carry).
+OLDER_SUMMARY_CASES = (
+    ("a caption with no minimum version", [("shared_session", "In any version")],
+     "does not give 1 minimum Claude Code version"),
+    ("a caption with 2 minimum versions",
+     [("shared_session", "v2.1.275 or later, or v2.1.292 or later")],
+     "does not give 1 minimum Claude Code version"),
+    ("a key in no one-line form", [("shared_session_add", "v2.1.275 or later")],
+     "'shared_session_add' ends in none of"),
+    ("a key in no route", [("other_session", "v2.1.275 or later")],
+     "'other_session' ends in none of"),
+    ("no captions", [], "older-version install blocks follow no one-line block"),
+    ("keys from 2 routes",
+     [("shared_session", "v2.1.275 or later"), ("project_shell", "v2.1.292 or later")],
+     "are not in 1 route"),
+)
+
+
+def older_summary_cases():
+    """The failures for older_summary() on each OLDER_SUMMARY_CASES entry: each must raise
+    SourceError carrying its substring, not return or raise any other exception."""
+    failures = []
+    for label, captions, want in OLDER_SUMMARY_CASES:
+        try:
+            got = build_site.older_summary(captions)
+        except build_site.SourceError as exc:
+            if want not in str(exc):
+                failures.append(f"older_summary() on {label}: SourceError {exc} lacks {want!r}")
+            continue
+        except Exception as exc:  # noqa: BLE001 - any other exception is the finding
+            failures.append(f"older_summary() on {label} raised {type(exc).__name__}: {exc}, "
+                            f"not SourceError")
+            continue
+        failures.append(f"older_summary() on {label} returned {got!r}, not SourceError")
+    return failures
+
+
 # An output folder name carrying a newline and a forged ok line, an ESC and a byte that is not
 # UTF-8: --check must print each path of its own that holds it whole with ascii(), so no quote
 # opens partway through the path and nothing in the folder's name reaches the terminal raw.
@@ -1224,12 +1261,18 @@ def main():
         found = re.findall(r"\bv(\d+(?:\.\d+)+) or later\b", text)
         return found[0] if len(found) == 1 else None
 
+    # The form and route of each key are decided as the builder decides them: a key in neither
+    # form or route, or keys in more than 1 route, give no expected summary.
     def expected_summary(content, ones):
-        forms = [("in a session" if key.endswith("_session") else "in a shell",
+        forms = [("in a session" if key.endswith("_session") else
+                  "in a shell" if key.endswith("_shell") else None,
                   version(content[key]["text"])) for key in ones]
-        if not forms or any(v is None for _, v in forms):
+        routes = {"default route" if key.startswith("shared_") else
+                  "second option" if key.startswith("project_") else None for key in ones}
+        if (not forms or any(f is None or v is None for f, v in forms) or len(routes) != 1
+                or None in routes):
             return None
-        route = " (default route)" if ones[0].startswith("shared_") else " (second option)"
+        route = f" ({routes.pop()})"
         if len({v for _, v in forms}) == 1:
             return f"For Claude Code older than v{forms[0][1]}{route}"
         return "For Claude Code older than " + " or ".join(f"v{v} {f}" for f, v in forms) + route
@@ -1845,15 +1888,17 @@ def main():
             if rc != 1 or f"{named(staged, stray)} is neither a page this" not in text:
                 failures.append(f"staged --check accepted a stray {stray}: {text!r}")
             (staged / stray).unlink()
-        # The link names a file that exists (the staged home page), so the case tests a card that
-        # is a link, not a dangling link: the loop above removed images/secureconfig-card.png.
+        # A card name that is a symbolic link to an existing file (the staged home page) is refused
+        # too. --check has no link detection under images/: it refuses any file there at /draft/,
+        # so this case shows only that a link is not admitted as an exception to that rule.
         teams = staged / "images" / "secureconfig-card-teams.png"
         os.symlink(os.path.join("..", "index.html"), teams)
         if not teams.is_file():
             failures.append(f"the card link case does not name an existing file: {teams}")
         rc, text = run("--check", "--base", "/draft/", "--out", str(staged))
         if rc != 1 or f"{named(staged, 'images/secureconfig-card-teams.png')} is neither" not in text:
-            failures.append(f"staged --check accepted a card file that is a link: {text!r}")
+            failures.append(f"staged --check accepted a file under images/ reached through a "
+                            f"symbolic link: {text!r}")
         teams.unlink()
         # At the root the crop view is not a published file, so it is refused there.
         root_out = d / "root-card"
@@ -1877,6 +1922,7 @@ def main():
     more, schema = schema_cases()
     failures += more
     failures += name_cases()
+    failures += older_summary_cases()
     more, out_count = out_cases()
     failures += more
     failures += template_cases(builder, pages)
@@ -1901,7 +1947,8 @@ def main():
           f"--check on a changed, an extra "
           f".html and .HTM page, a missing page, a root-base published file and strays, a staged "
           f"tree under the root's draft/, and the staged strays, the 2 former staged card files, "
-          f"4 other files under images/ and a linked card refused; the advisory at its dated name "
+          f"4 other files under images/ and a card name linked to a page refused like any file "
+          f"under images/; the advisory at its dated name "
           f"with its summary and reporter details, and its plain-text copy (no markup, the "
           f"page's labels in order, every entry, 6 planted refusals, and --check on its change, "
           f"its absence and a stray .txt beside it); release archives in downloads/ (--check on "
@@ -1926,6 +1973,9 @@ def main():
     print(f"  ok    {out_count} --check runs on an --out folder whose name carries a newline and a "
           f"forged ok line, an ESC and a byte that is not UTF-8, each printing the paths that "
           f"hold the folder escaped")
+    print(f"  ok    {len(OLDER_SUMMARY_CASES)} older_summary() refusals, each a SourceError: no "
+          f"minimum version, 2 versions, a key in no one-line form, a key in no route, no "
+          f"captions and keys from 2 routes")
     if os.geteuid() == 0:
         print("  note  run as root, so the 3 unlistable downloads/ cases were skipped")
     return 0
