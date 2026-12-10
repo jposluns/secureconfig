@@ -49,7 +49,10 @@ different marketplaces. The first 5 blocks must add
 jposluns/plugins and the last 5 jposluns/secureconfig (INSTALL_ROUTES), so 2 routes swapped are
 refused. On both pages the default route stays in view and the second route (SECOND_ROUTE) sits in
 a native <details> element with a <summary>, collapsed by default (no open attribute), by the
-owner's ruling of 2026-12-05. Marketplaces are compared without case,
+owner's ruling of 2026-12-05. In each route the one-line command stays in view and the two-step
+blocks for older versions (OLDER_STEPS) sit after it in 1 more such element, whose summary names
+the minimum version the one-line caption gives (older_summary(); maintainer request of
+2026-12-10). Marketplaces are compared without case,
 and an owner/repo and its GitHub URL are the same marketplace. Any other count, a block holding
 both routes and anything else is refused (exit 2), and so is a README with no such section or
 more than 1. The reader does not know HTML comments, indented code blocks, lists or block
@@ -152,6 +155,15 @@ INSTALL_ROUTES = (((0, 1, 2, 3, 4), "jposluns/plugins"), ((5, 6, 7, 8, 9), "jpos
 # under the summary line content.json gives as second_summary (owner ruling of 2026-12-05: the
 # default route stays in view, the second route is for readers who have an issue with it).
 SECOND_ROUTE = tuple(key for key, _, _ in INSTALL_FENCES if key.startswith("project_"))
+# The two-step blocks for older versions, which both pages put, for each route, in 1 details
+# element collapsed by default after that route's one-line block(s), under the summary line
+# older_summary() builds from the one-line captions (maintainer request of 2026-12-10: the
+# one-line command for current Claude Code stays in view).
+OLDER_STEPS = tuple(key for key, _, _ in INSTALL_FENCES if INSTALL_FORMS[key] != "one")
+# The minimum Claude Code version a one-line caption gives, as in "v2.1.292 or later".
+MIN_VERSION = re.compile(r"\bv(\d+(?:\.\d+)+) or later\b")
+# The form each one-line block is in, as older_summary() names it.
+ONE_LINE_FORM = {"_session": "in a session", "_shell": "in a shell"}
 # The plugin every route installs, and the name of the marketplace each `marketplace add` source
 # registers, keyed by its owner/repo in lower case (install_marketplace()): the install line's
 # argument must be that plugin, `@`, and that name. This repository's name is the `name` field of
@@ -578,6 +590,27 @@ def install_id(key):
     return "install-" + key.replace("_", "-")
 
 
+def older_summary(captions):
+    """The summary line of 1 route's collapsed older-version blocks, from the (key, caption text)
+    of each one-line block shown before it, so it names the version the page itself gives: 'For
+    Claude Code older than v2.1.292' when the captions give 1 version, else each version with its
+    form, as in 'For Claude Code older than v2.1.275 in a session or v2.1.292 in a shell'.
+    ValueError when a caption does not give exactly 1 minimum version, so none is invented."""
+    versions = []
+    for key, text in captions:
+        found = MIN_VERSION.findall(text)
+        if len(found) != 1:
+            raise ValueError(f"the install caption {text!r} does not give 1 minimum Claude Code "
+                             f"version as 'vX.Y.Z or later'")
+        form = next(name for suffix, name in ONE_LINE_FORM.items() if key.endswith(suffix))
+        versions.append((form, found[0]))
+    if not versions:
+        raise ValueError("older-version install blocks follow no one-line block")
+    if len({version for _, version in versions}) == 1:
+        return f"For Claude Code older than v{versions[0][1]}"
+    return "For Claude Code older than " + " or ".join(f"v{v} {form}" for form, v in versions)
+
+
 def esc(text):
     return html.escape(text, quote=False)
 
@@ -928,6 +961,23 @@ class Builder:
         return (f"<details><summary>{self.inline(summary)}</summary>\n" + "\n".join(parts)
                 + "\n</details>")
 
+    def install_steps(self, captions, keys, note=()):
+        # The caption and copy block of each install key in keys (1 route), in order: the one-line
+        # block(s) in view, then the older-version blocks (OLDER_STEPS) and any paragraph in note
+        # in 1 details element collapsed by default under older_summary() (maintainer request of
+        # 2026-12-10). Each block keeps its id, its caption's id and its aria-labelledby.
+        shown, older = [], []
+        for key in keys:
+            (older if key in OLDER_STEPS else shown).extend(
+                [f'<p class="lbl blk" id="{install_id(key)}-label">'
+                 f'{self.inline(captions[key]["text"])}</p>',
+                 self.copyblock(install_id(key), self.install[key], INSTALL_LABELS[key])])
+        if older:
+            summary = older_summary([(key, captions[key]["text"]) for key in keys
+                                     if key not in OLDER_STEPS])
+            shown.append(self.collapsed(summary, older + list(note)))
+        return shown
+
     # ---- pages ----
     def home(self):
         h = self.c["home"]
@@ -1027,17 +1077,16 @@ class Builder:
                  f'<h2 id="install">{esc(inst["h2"]["text"])}</h2>',
                  f'<p>{self.inline(inst["lead"]["text"])}</p>']
         # Show the default route first, with 1 copy block per command format, and the second route
-        # after it in 1 details element collapsed by default (owner ruling of 2026-12-05). The note
+        # after it in 1 details element collapsed by default (owner ruling of 2026-12-05). In each
+        # route the one-line blocks stay in view and the older-version blocks sit in 1 more
+        # collapsed details element (install_steps(); maintainer request of 2026-12-10). The note
         # that tooling for other AI assistants is coming soon (owner request of 2026-12-05) sits
-        # between them, once.
-        second = []
-        for key in self.install:
-            (second if key in SECOND_ROUTE else body).extend(
-                [f'<p class="lbl blk" id="{install_id(key)}-label">'
-                 f'{self.inline(inst[key]["text"])}</p>',
-                 self.copyblock(install_id(key), self.install[key], INSTALL_LABELS[key])])
-        body += [f'<p>{self.inline(inst["soon"]["text"])}</p>',
-                 self.collapsed(inst["second_summary"]["text"], second),
+        # between the routes, once.
+        default = [key for key in self.install if key not in SECOND_ROUTE]
+        second = [key for key in self.install if key in SECOND_ROUTE]
+        body += [*self.install_steps(inst, default),
+                 f'<p>{self.inline(inst["soon"]["text"])}</p>',
+                 self.collapsed(inst["second_summary"]["text"], self.install_steps(inst, second)),
                  f'<p>{self.inline(inst["copy"]["text"])}</p>',
                  f'<p>{self.inline(inst["always"]["text"])}</p>', self.next_block(a["next"])]
         return self.page("For AI assistants", "for-ai/",
@@ -1071,25 +1120,25 @@ class Builder:
         # each route in a session, the shared catalogue first, then the same 2 routes in a shell;
         # in each, the one-line command first and then the two-step form for older versions.
         # In each form the second route sits after the default route in a details element
-        # collapsed by default (owner ruling of 2026-12-05).
+        # collapsed by default (owner ruling of 2026-12-05). In each route the one-line command
+        # stays in view and the older-version blocks sit in 1 more collapsed details element
+        # (install_steps(); maintainer request of 2026-12-10).
         p = self.c["install"]
         session = tuple(f"{r}{s}" for r in ("shared", "project")
                         for s in ("_session", "_session_add", "_session_get"))
         shell = tuple(f"{r}{s}" for r in ("shared", "project") for s in ("_shell", "_shell_steps"))
 
-        def blocks(keys, note=()):
-            # `note` is any paragraph to show between the default route and the collapsed second
-            # route: the session form carries the fleet wording for the older-version two-step
-            # commands (session_steps, directly after them) and then the coming-soon note (owner
-            # request of 2026-12-05), each as a paragraph of its own, so the page shows each once.
-            out, second = [], []
-            for key in keys:
-                (second if key in SECOND_ROUTE else out).extend(
-                    [f'<p class="lbl blk" id="{install_id(key)}-label">'
-                     f'{self.inline(p[key]["text"])}</p>',
-                     self.copyblock(install_id(key), self.install[key], INSTALL_LABELS[key])])
-            return (out + list(note)
-                    + ([self.collapsed(p["second_summary"]["text"], second)] if second else []))
+        def blocks(keys, steps=(), note=()):
+            # `steps` is any paragraph to show inside the default route's collapsed older-version
+            # element, directly after its blocks: the session form carries the fleet wording for
+            # the older-version two-step commands (session_steps). `note` is any paragraph to show
+            # between the default route and the collapsed second route: the coming-soon note
+            # (owner request of 2026-12-05). Each is a paragraph of its own, shown once.
+            default = [key for key in keys if key not in SECOND_ROUTE]
+            second = [key for key in keys if key in SECOND_ROUTE]
+            return (self.install_steps(p, default, steps) + list(note)
+                    + ([self.collapsed(p["second_summary"]["text"], self.install_steps(p, second))]
+                       if second else []))
 
         # The owner's shared install-page sentence (ruling of 2026-12-05) is the first paragraph of
         # the page body, above the intro and the install steps.
@@ -1097,8 +1146,8 @@ class Builder:
                 f'<p class="meta">{self.inline(p["meta"]["text"])}</p>',
                 '<p class="lbl sec">In a session</p>', '<h2 id="session">In a Claude Code session</h2>',
                 f'<p>{self.inline(p["routes"]["text"])}</p>',
-                *blocks(session, [f'<p>{self.inline(p["session_steps"]["text"])}</p>',
-                                  f'<p>{self.inline(p["soon"]["text"])}</p>']),
+                *blocks(session, [f'<p>{self.inline(p["session_steps"]["text"])}</p>'],
+                        [f'<p>{self.inline(p["soon"]["text"])}</p>']),
                 '<p class="lbl sec">In a shell</p>', '<h2 id="shell">From a shell</h2>',
                 f'<p>{self.inline(p["shell"]["text"])}</p>', *blocks(shell),
                 '<p class="lbl sec">No marketplace</p>', '<h2 id="copy">Without a marketplace</h2>',
