@@ -35,16 +35,18 @@ and dark switch as the last child of the top bar, after its `nav`, and loads sch
 The install commands have 1 source, README.md's "Install in Claude Code" section, so
 site-src/content.json carries none of them. The build reads that section with install_blocks()
 below, a small standard-library fence reader, not a Markdown parser. The section must hold exactly
-4 fenced blocks, each opened at the start of a line and closed by a fence of the same character
-and length, and each holding 1 route, so that each block's Copy button copies 1 route: the shared
-catalogue's marketplace as an in-session block, info string `text`, every line starting
-`/plugin `, then as a shell block, info string `bash`, every line starting `claude plugin `; then
-this repository's marketplace in the same 2 forms. A route is 2 lines, `marketplace add`
-and then `install`, each with exactly 1 argument. The install line's argument is the plugin's
-name, `@`, and the name of the marketplace that the block's add line registers
-(INSTALL_MARKETPLACES), and the 2 blocks of a route add the same marketplace and install the same
-plugin, while the 2 routes add different marketplaces. The first 2 blocks must add
-jposluns/plugins and the last 2 jposluns/secureconfig (INSTALL_ROUTES), so 2 routes swapped are
+10 fenced blocks, each opened at the start of a line and closed by a fence of the same character
+and length, and each holding 1 route in 1 form, so that each block's Copy button copies 1 route
+and never 2 slash commands (fleet decision Q-INSTALL1). For the shared catalogue and then this
+repository, in INSTALL_FENCES order: the one-line form in a session (info string `text`, `/plugin
+install <plugin> --marketplace <source>`, no space in the source) and in a shell (info string
+`bash`, the same after `claude plugin `), then the two-step form for older versions: `/plugin
+marketplace add <source>` and `/plugin install <plugin>@<marketplace>` in 2 in-session blocks,
+and both lines in 1 shell block. The one-line form takes the bare plugin name; only the two-step
+form names `@` and the marketplace the route's source registers (INSTALL_MARKETPLACES). The 5
+blocks of a route add the same marketplace and install the same plugin, while the 2 routes add
+different marketplaces. The first 5 blocks must add
+jposluns/plugins and the last 5 jposluns/secureconfig (INSTALL_ROUTES), so 2 routes swapped are
 refused. On both pages the default route stays in view and the second route (SECOND_ROUTE) sits in
 a native <details> element with a <summary>, collapsed by default (no open attribute), by the
 owner's ruling of 2026-12-05. Marketplaces are compared without case,
@@ -52,7 +54,7 @@ and an owner/repo and its GitHub URL are the same marketplace. Any other count, 
 both routes and anything else is refused (exit 2), and so is a README with no such section or
 more than 1. The reader does not know HTML comments, indented code blocks, lists or block
 quotes, so tools/check_install_blocks.py, a CI gate, reads the same section with the pinned
-CommonMark parser and fails unless the parser finds exactly the 4 blocks this reader extracted,
+CommonMark parser and fails unless the parser finds exactly the 10 blocks this reader extracted,
 at the same lines, with the same content.
 
 The build refuses to write, and `--check` fails, when a page would contain a dash character
@@ -127,16 +129,30 @@ QUALITY_TSV = Path("tools") / "guide_quality.tsv"
 # 2 forms. The key identifies the caption in site-src/content.json and the copy
 # block ID.
 INSTALL = "## Install in Claude Code"
-INSTALL_FENCES = (("shared_session", "text", "/plugin "), ("shared_shell", "bash", "claude plugin "),
-                  ("project_session", "text", "/plugin "), ("project_shell", "bash", "claude plugin "))
-# The 2 routes, each as the positions in INSTALL_FENCES of its in-session and its shell block,
-# and the marketplace, as install_marketplace() gives it, that the route in those positions must
-# add. This binds each route's labels to its own commands and lets the build refuse swapped routes.
-INSTALL_ROUTES = ((0, 1, "jposluns/plugins"), (2, 3, "jposluns/secureconfig"))
+# Each route is 5 blocks (fleet decision Q-INSTALL1): the one-line form in a session and in a
+# shell, then the two-step form for older versions, with each slash command in its own block and
+# the 2 shell lines in 1 block.
+INSTALL_FENCES = tuple(
+    (f"{route}{suffix}", info, prefix)
+    for route in ("shared", "project")
+    for suffix, info, prefix in (("_session", "text", "/plugin "), ("_shell", "bash", "claude plugin "),
+                                 ("_session_add", "text", "/plugin "),
+                                 ("_session_get", "text", "/plugin "),
+                                 ("_shell_steps", "bash", "claude plugin ")))
+# The form of each block: "one" is `install <plugin> --marketplace <source>` on 1 line, "add" is
+# `marketplace add <source>`, "get" is `install <plugin>@<marketplace>`, and "steps" is the add
+# line then the install line in 1 block.
+INSTALL_FORMS = {key: ("one" if key.endswith(("_session", "_shell")) else
+                       "add" if key.endswith("_add") else "get" if key.endswith("_get") else "steps")
+                 for key, _, _ in INSTALL_FENCES}
+# The 2 routes, each as the positions in INSTALL_FENCES of its 5 blocks, and the marketplace, as
+# install_marketplace() gives it, that the route in those positions must add. This binds each
+# route's labels to its own commands and lets the build refuse swapped routes.
+INSTALL_ROUTES = (((0, 1, 2, 3, 4), "jposluns/plugins"), ((5, 6, 7, 8, 9), "jposluns/secureconfig"))
 # The second route's blocks, which both pages put in a <details> element collapsed by default,
 # under the summary line content.json gives as second_summary (owner ruling of 2026-12-05: the
 # default route stays in view, the second route is for readers who have an issue with it).
-SECOND_ROUTE = ("project_session", "project_shell")
+SECOND_ROUTE = tuple(key for key, _, _ in INSTALL_FENCES if key.startswith("project_"))
 # The plugin every route installs, and the name of the marketplace each `marketplace add` source
 # registers, keyed by its owner/repo in lower case (install_marketplace()): the install line's
 # argument must be that plugin, `@`, and that name. This repository's name is the `name` field of
@@ -149,11 +165,21 @@ GITHUB_REPO = re.compile(r"(?:https?://(?:www\.)?github\.com/)?([\w.-]+)/([\w.-]
                          re.ASCII | re.IGNORECASE)
 # A nonempty route name enables aria-labelledby in copyblock(). The rendered
 # caption comes from content.json. tools/test_build_site.py checks that it
-# equals the route name followed by a colon.
-INSTALL_LABELS = {"project_session": "Second option (this repository, jposluns/secureconfig), in a session",
-                  "project_shell": "Second option (this repository, jposluns/secureconfig), in a shell",
-                  "shared_session": "Default route (shared catalogue), in a session",
-                  "shared_shell": "Default route (shared catalogue), in a shell"}
+# equals the route name followed by a colon. A one-line label carries its minimum Claude Code
+# version (code.claude.com/docs/en/plugins/install.md, read 2026-12-09).
+INSTALL_LABELS = {
+    "shared_session": "Default route (shared catalogue), in a session, Claude Code v2.1.275 or later",
+    "shared_shell": "Default route (shared catalogue), in a shell, Claude Code v2.1.292 or later",
+    "shared_session_add": "Default route, older versions, in a session, step 1",
+    "shared_session_get": "Default route, older versions, in a session, step 2",
+    "shared_shell_steps": "Default route, older versions, in a shell",
+    "project_session": "Second option (this repository, jposluns/secureconfig), in a session, "
+                       "Claude Code v2.1.275 or later",
+    "project_shell": "Second option (this repository, jposluns/secureconfig), in a shell, "
+                     "Claude Code v2.1.292 or later",
+    "project_session_add": "Second option, older versions, in a session, step 1",
+    "project_session_get": "Second option, older versions, in a session, step 2",
+    "project_shell_steps": "Second option, older versions, in a shell"}
 COPIED = "assets/baseline/"  # the copied template files, which this build does not write
 SITE_CSS = "assets/site.css"  # the optional per-site constants file (baseline README), hand-written
 # The files the root holds beside the pages and the copied template files; a root --check refuses
@@ -400,11 +426,13 @@ def install_blocks(text):
     at the start of the line. A fence
     never closed, and a fence indented by spaces or tabs in the section, are refused. The section
     must hold exactly len(INSTALL_FENCES) blocks, each of the shape INSTALL_FENCES gives and each
-    exactly 1 route: a `marketplace add` line, then an `install` line, each with exactly 1
-    argument, so that a block holding both routes is refused. The install line's argument must be
-    INSTALL_PLUGIN, `@`, and the name of the marketplace the block's add line registers
-    (INSTALL_MARKETPLACES), and a source the build knows no name for is refused. The 2 blocks of
-    each pair in INSTALL_ROUTES must add the same marketplace and install the same plugin, and the
+    exactly 1 route in the form INSTALL_FORMS gives, so that a block holding both routes or 2
+    slash commands is refused. The one-line form is `install INSTALL_PLUGIN --marketplace
+    <source>`, the bare name with no `@`, and its source holds no space. In the two-step form the
+    install argument must be INSTALL_PLUGIN, `@`, and the name of the marketplace the route's add
+    line registers (INSTALL_MARKETPLACES), and a source the build knows no name for is refused. The
+    5 blocks of each route in INSTALL_ROUTES must add the same marketplace and install the same
+    plugin, and the
     2 routes must add different marketplaces, compared as install_marketplace() gives them. Each
     route must add the marketplace INSTALL_ROUTES gives for its positions, so 2 routes swapped
     are refused. It does not
@@ -451,60 +479,90 @@ def install_blocks(text):
             raise SourceError(f"{where}: fenced block {n} (line {line}) does not have info string "
                               f"{need!r} and every line starting {prefix!r}; the build needs {want}")
         blocks.append((key, line, body))
-    # Each block is 1 route, so that its Copy button never copies both: exactly a `marketplace
-    # add <source>` line, then an `install <plugin>@<marketplace>` line, each with its 1 argument,
-    # and the install line installs the plugin from the marketplace the add line registers.
+    # Each block is 1 route in 1 form, so that its Copy button never copies both routes or 2 slash
+    # commands. The one-line form installs the bare plugin name with `--marketplace <source>`; only
+    # the two-step form names `<plugin>@<marketplace>`, the marketplace its add line registers.
     routes = []
-    for n, ((key, line, body), (_, _, prefix)) in enumerate(zip(blocks, INSTALL_FENCES), 1):
+    for n, ((key, line, body), (_, info, prefix)) in enumerate(zip(blocks, INSTALL_FENCES), 1):
+        form = INSTALL_FORMS[key]
         add, get = prefix + "marketplace add ", prefix + "install "
         rows = body.split("\n")
-        if (len(rows) != 2 or not rows[0].startswith(add) or not rows[1].startswith(get)
-                or not rows[0][len(add):].split() or not rows[1][len(get):].split()):
-            raise SourceError(f"{where}: fenced block {n} (line {line}) is not 1 route, a "
-                              f"{add.strip()!r} line and then a {get.strip()!r} line; each block "
-                              f"holds 1 route, so that its Copy button copies 1, and the build "
-                              f"needs {want}")
-        args = rows[0][len(add):].split(), rows[1][len(get):].split()
-        if len(args[0]) != 1 or len(args[1]) != 1:
-            raise SourceError(f"{where}: fenced block {n} (line {line}) has an extra argument: "
-                              f"{args[0]!r} after {add.strip()!r} and {args[1]!r} after "
-                              f"{get.strip()!r}, where each line takes exactly 1")
-        source, plugin = args[0][0], args[1][0]
-        market = install_marketplace(source)
-        name = INSTALL_MARKETPLACES.get(market)
-        if name is None:
-            raise SourceError(f"{where}: fenced block {n} (line {line}) adds the marketplace "
-                              f"{source!r}, whose name the build does not know; it knows "
-                              f"{sorted(INSTALL_MARKETPLACES)} (INSTALL_MARKETPLACES)")
-        entry, _, target = plugin.partition("@")
-        if entry != INSTALL_PLUGIN:
-            raise SourceError(f"{where}: fenced block {n} (line {line}) installs the entry "
-                              f"{entry!r}, not the plugin {INSTALL_PLUGIN!r}")
-        if target != name:
-            raise SourceError(f"{where}: fenced block {n} (line {line}) installs {plugin!r}, but "
-                              f"its add line registers {source!r}, the marketplace named "
-                              f"{name!r}, so its install line must be "
-                              f"{get + INSTALL_PLUGIN + '@' + name!r}")
-        routes.append((line, market, plugin))
-    for first, second, _ in INSTALL_ROUTES:
-        if routes[first][1:] != routes[second][1:]:
-            raise SourceError(f"{where}: fenced blocks {first + 1} (line {routes[first][0]}) and "
-                              f"{second + 1} (line {routes[second][0]}) are 1 route in 2 forms, but "
-                              f"they add or install different things: {routes[first][1:]} and "
-                              f"{routes[second][1:]}")
-    sources = [routes[pair[0]][1] for pair in INSTALL_ROUTES]
+        shape = {"one": [get], "add": [add], "get": [get], "steps": [add, get]}[form]
+        if (len(rows) != len(shape) or not all(r.startswith(s) and r[len(s):].split()
+                                               for r, s in zip(rows, shape))):
+            raise SourceError(f"{where}: fenced block {n} (line {line}) is not 1 route in 1 form, "
+                              f"{' then '.join(repr(s.strip()) for s in shape)}; each block holds "
+                              f"1 route and at most 1 slash command, and the build needs {want}")
+        args = [r[len(s):].split() for r, s in zip(rows, shape)]
+        source = plugin = None
+        if form == "one":
+            if len(args[0]) != 3 or args[0][1] != "--marketplace":
+                raise SourceError(f"{where}: fenced block {n} (line {line}) has the arguments "
+                                  f"{args[0]!r} after {get.strip()!r}, where the one-line form "
+                                  f"takes exactly the plugin, '--marketplace' and 1 source"
+                                  + (" with no space in it" if info == "text" else ""))
+            plugin, source = args[0][0], args[0][2]
+            if plugin != INSTALL_PLUGIN:
+                raise SourceError(f"{where}: fenced block {n} (line {line}) installs {plugin!r}, "
+                                  f"where the one-line form takes the bare plugin name "
+                                  f"{INSTALL_PLUGIN!r}, with no @marketplace suffix")
+        else:
+            if any(len(a) != 1 for a in args):
+                raise SourceError(f"{where}: fenced block {n} (line {line}) has an extra argument: "
+                                  f"{args!r}, where each line takes exactly 1")
+            if form in ("add", "steps"):
+                source = args[0][0]
+            if form in ("get", "steps"):
+                plugin = args[-1][0]
+        market = name = None
+        if source is not None:
+            market = install_marketplace(source)
+            name = INSTALL_MARKETPLACES.get(market)
+            if name is None:
+                raise SourceError(f"{where}: fenced block {n} (line {line}) adds the marketplace "
+                                  f"{source!r}, whose name the build does not know; it knows "
+                                  f"{sorted(INSTALL_MARKETPLACES)} (INSTALL_MARKETPLACES)")
+        target = None
+        if form in ("get", "steps"):
+            entry, _, target = plugin.partition("@")
+            if entry != INSTALL_PLUGIN:
+                raise SourceError(f"{where}: fenced block {n} (line {line}) installs the entry "
+                                  f"{entry!r}, not the plugin {INSTALL_PLUGIN!r}")
+            if form == "steps" and target != name:
+                raise SourceError(f"{where}: fenced block {n} (line {line}) installs {plugin!r}, "
+                                  f"but its add line registers {source!r}, the marketplace named "
+                                  f"{name!r}, so its install line must be "
+                                  f"{get + INSTALL_PLUGIN + '@' + name!r}")
+        routes.append((line, market, target))
+    for positions, market in INSTALL_ROUTES:
+        first = positions[0]
+        markets = {routes[p][1] for p in positions if routes[p][1] is not None}
+        if len(markets) != 1:
+            raise SourceError(f"{where}: fenced blocks {', '.join(str(p + 1) for p in positions)} "
+                              f"are 1 route in 4 forms, but they add different marketplaces: "
+                              f"{sorted(markets)}")
+        name = INSTALL_MARKETPLACES[next(iter(markets))]
+        for p in positions:
+            if routes[p][2] is not None and routes[p][2] != name:
+                raise SourceError(f"{where}: fenced block {p + 1} (line {routes[p][0]}) installs "
+                                  f"from the marketplace {routes[p][2]!r}, but its route adds the "
+                                  f"marketplace named {name!r}, so it must install "
+                                  f"{INSTALL_PLUGIN + '@' + name!r}")
+        routes[first] = (routes[first][0], next(iter(markets)), routes[first][2])
+    sources = [routes[pair[0][0]][1] for pair in INSTALL_ROUTES]
     if len(set(sources)) != len(sources):
         raise SourceError(f"{where}: the {len(sources)} routes add the marketplaces {sources}; each "
                           f"route adds its own marketplace")
     # Each route is tied to its positions, so 2 routes swapped, each still consistent with itself,
     # are refused: the page's labels would otherwise sit over the other route's commands.
-    for first, second, market in INSTALL_ROUTES:
+    for positions, market in INSTALL_ROUTES:
+        first = positions[0]
         if routes[first][1] != market:
-            raise SourceError(f"{where}: fenced blocks {first + 1} (line {routes[first][0]}) and "
-                              f"{second + 1} (line {routes[second][0]}) add {routes[first][1]!r}, "
-                              f"but the route in those positions must add {market!r} "
-                              f"(INSTALL_ROUTES), so that each label on the page sits over its "
-                              f"own route")
+            raise SourceError(f"{where}: fenced blocks {positions[0] + 1} (line "
+                              f"{routes[first][0]}) to {positions[-1] + 1} add "
+                              f"{routes[first][1]!r}, but the route in those positions must add "
+                              f"{market!r} (INSTALL_ROUTES), so that each label on the page sits "
+                              f"over its own route")
     return blocks
 
 
@@ -1009,14 +1067,16 @@ class Builder:
 
     def install_page(self):
         # The human install page at /install/ (D-455: a page for a person, with the machine-facing
-        # detail left on the For AI assistants page and in README.md). It carries the same 4
+        # detail left on the For AI assistants page and in README.md). It carries the same 10
         # README blocks as the For AI assistants page, 1 copy block each, in this page's order:
-        # each route in a session, the shared catalogue first, then the same 2 routes in a shell.
+        # each route in a session, the shared catalogue first, then the same 2 routes in a shell;
+        # in each, the one-line command first and then the two-step form for older versions.
         # In each form the second route sits after the default route in a details element
         # collapsed by default (owner ruling of 2026-12-05).
         p = self.c["install"]
-        session = ("shared_session", "project_session")
-        shell = ("shared_shell", "project_shell")
+        session = tuple(f"{r}{s}" for r in ("shared", "project")
+                        for s in ("_session", "_session_add", "_session_get"))
+        shell = tuple(f"{r}{s}" for r in ("shared", "project") for s in ("_shell", "_shell_steps"))
 
         def blocks(keys, note=()):
             # `note` is any paragraph to show between the default route and the collapsed second

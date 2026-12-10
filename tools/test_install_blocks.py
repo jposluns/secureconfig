@@ -94,8 +94,8 @@ def run_copy(lock):
 
 def plain_layout(text, parser, summary):
     """The PLAIN check's findings on README text, as strings: to the pinned parser the line
-    `summary:` is 1 top-level paragraph of the install section, after the 2 default-route fences
-    and before the 2 second-route fences, and the section holds no HTML block and no inline HTML."""
+    `summary:` is 1 top-level paragraph of the install section, after the 5 default-route fences
+    and before the 5 second-route fences, and the section holds no HTML block and no inline HTML."""
     try:
         lines = [line for _, line, _ in build_site.install_blocks(text)]
     except build_site.SourceError as exc:
@@ -119,7 +119,7 @@ def plain_layout(text, parser, summary):
     if len(intros) != 1:
         found.append(f"the pinned parser finds {len(intros)} top-level paragraph(s) reading "
                      f"{summary + ':'!r} in the install section, where the second route needs 1")
-    elif not (len(lines) == 4 and lines[0] < lines[1] < intros[0] < lines[2] < lines[3]):
+    elif not (len(lines) == 10 and lines == sorted(lines) and lines[4] < intros[0] < lines[5]):
         found.append(f"the install fences open at lines {lines} and the line introducing the "
                      f"second route is at line {intros[0]}, so it does not stand between the 2 "
                      f"routes")
@@ -138,20 +138,29 @@ def main():
     blocks = build_site.install_blocks(readme)
     info = {key: fence for key, fence, _ in build_site.INSTALL_FENCES}
     fenced = [f"```{info[key]}\n{body}\n```\n" for key, _, body in blocks]
-    if len(blocks) != 4 or any(readme.count(b) != 1 for b in fenced):
-        print("  FAIL  README.md does not hold the 4 install blocks the build read, each once as a "
-              "```text or a ```bash block, so no case ran")
+    if len(blocks) != 10 or any(readme.count(b) != 1 for b in fenced):
+        print("  FAIL  README.md does not hold the 10 install blocks the build read, each once as "
+              "a ```text or a ```bash block, so no case ran")
         return 1
-    session, shell, shared_session, shared_shell = (body for _, _, body in blocks)
-    session_block, shell_block, shared_session_block, shared_shell_block = fenced
+    bodies = {key: body for key, _, body in blocks}
+    by_key = dict(zip(bodies, fenced))
+    # 4 of the 10 blocks by role: the default route's one-line blocks, this repository's one-line
+    # in-session block, and the last block of the section (this repository's two-step shell block).
+    session, shell = bodies["shared_session"], bodies["shared_shell"]
+    shared_session, shared_shell = bodies["project_session"], bodies["project_shell"]
+    session_block, shell_block = by_key["shared_session"], by_key["shared_shell"]
+    shared_session_block, shared_shell_block = by_key["project_session"], fenced[-1]
     merged_session = f"```text\n{session}\n{shared_session}\n```\n"
     merged_shell = f"```bash\n{shell}\n{shared_shell}\n```\n"
-    # The first draft of #1388: both routes in each of 2 blocks, so that 1 Copy copies both.
-    merged = (readme.replace(shared_session_block, "", 1).replace(shared_shell_block, "", 1)
-              .replace(session_block, merged_session, 1).replace(shell_block, merged_shell, 1))
+    # The first draft of #1388: both routes in each of 2 blocks, so that 1 Copy copies both; the
+    # section then holds only those 2 blocks.
+    merged = readme
+    for key, b in by_key.items():
+        merged = merged.replace(b, {"shared_session": merged_session,
+                                    "shared_shell": merged_shell}.get(key, ""), 1)
     # The edit keeps the block 1 route, its marketplace named by its GitHub URL: each line takes
-    # exactly 1 argument, so the build refuses an appended option.
-    edited = shell.replace("marketplace add ", "marketplace add https://github.com/", 1)
+    # exactly its arguments, so the build refuses an appended option.
+    edited = shell.replace("--marketplace ", "--marketplace https://github.com/", 1)
     agree = {
         "README.md as it is": readme,
         "the shell block edited": readme.replace(shell_block, f"```bash\n{edited}\n```\n", 1),
@@ -159,19 +168,25 @@ def main():
         "CRLF line endings": readme.replace("\n", "\r\n"),
     }
     indented = "\n    /plugin install other@other\n"
+    commented_all = readme
+    for b in fenced[:-1]:
+        commented_all = commented_all.replace(b, f"<!--\n{b}-->\n", 1)
+    commented_all = commented_all.replace(
+        fenced[-1], f"<!--\n{fenced[-1]}-->\n\n<div>\n## Elsewhere\n</div>\n\n" + "\n".join(fenced),
+        1)
     # (README text, the part of the gate's finding that names the difference)
     misread = {
         "the in-session block commented out":
             (readme.replace(session_block, f"<!--\n{session_block}-->\n", 1),
-             "finds 3 code blocks (first lines"),
+             "finds 9 code blocks (first lines"),
         "the in-session block inside an HTML block":
             (readme.replace(session_block, f"<div>\n{session_block}</div>\n", 1),
-             "finds 3 code blocks (first lines"),
+             "finds 9 code blocks (first lines"),
         "an indented code block in the section":
-            (readme.replace(shell_block, shell_block + indented, 1), "finds 5 code blocks"),
+            (readme.replace(shell_block, shell_block + indented, 1), "finds 11 code blocks"),
         "a fence in a block quote":
             (readme.replace(shell_block, shell_block + "\n> ```text\n> /plugin install "
-                            "other@other\n> ```\n", 1), "finds 5 code blocks"),
+                            "other@other\n> ```\n", 1), "finds 11 code blocks"),
         "a setext level-2 heading before the shell block":
             (readme.replace(shell_block, "Elsewhere\n---------\n\n" + shell_block, 1),
              "finds 1 code block (first line"),
@@ -190,15 +205,9 @@ def main():
                             f"install other@other\n> ```\n", 1),
              "code block 1 is, to the pinned parser, a fence at depth 1"),
         # The build's reader ends the section at the heading line inside the HTML block and reads
-        # the 4 commented-out blocks; the parser reads the copies after it. Only the lines differ.
-        "all 4 blocks commented out above an HTML block with a heading line, and copies after it":
-            (readme.replace(session_block, f"<!--\n{session_block}-->\n", 1)
-             .replace(shell_block, f"<!--\n{shell_block}-->\n", 1)
-             .replace(shared_session_block, f"<!--\n{shared_session_block}-->\n", 1)
-             .replace(shared_shell_block, f"<!--\n{shared_shell_block}-->\n\n<div>\n## Elsewhere\n"
-                      f"</div>\n\n{session_block}\n{shell_block}\n{shared_session_block}\n"
-                      f"{shared_shell_block}", 1),
-             "code block 1 is, to the pinned parser, a fence at depth 0"),
+        # the 10 commented-out blocks; the parser reads the copies after it. Only the lines differ.
+        "all 10 blocks commented out above an HTML block with a heading line, and copies after it":
+            (commented_all, "code block 1 is, to the pinned parser, a fence at depth 0"),
     }
     # (field, the change to the first block's token): compare() must report each on its own.
     first = next(t for t in parser.parse(readme) if t.type == "fence")
@@ -231,8 +240,8 @@ def main():
     for desc, text in agree.items():
         cases += 1
         found, got = gate.compare(text, parser)
-        if found or len(got) != 4:
-            failures.append(f"{desc}: the gate should pass with 4 blocks: {found!r}, {got!r}")
+        if found or len(got) != 10:
+            failures.append(f"{desc}: the gate should pass with 10 blocks: {found!r}, {got!r}")
     # PLAIN: README.md may hold no raw HTML outside a whole HTML comment (the README reader gate),
     # so the collapsed section of the owner's ruling of 2026-12-05 is on the site pages only and
     # README.md introduces the second route with the pages' summary line and a colon, a top-level
@@ -291,6 +300,10 @@ def main():
     # catches it; the same compare() with that count set to the build's passes, which shows it.
     fences, routes, reader = (build_site.INSTALL_FENCES, build_site.INSTALL_ROUTES,
                               build_site.install_blocks)
+    forms = build_site.INSTALL_FORMS
+    shared_only = readme
+    for key in build_site.SECOND_ROUTE:
+        shared_only = shared_only.replace(by_key[key], "", 1)
 
     def merged_reader(text):
         """The 2 merged blocks of `merged`, at their lines, as a build that reads them would."""
@@ -300,16 +313,17 @@ def main():
                 ("project_shell", lines.index("```bash", head) + 1, merged_shell[8:-5])]
 
     count = {
-        "a build that accepts 3 blocks":
-            (fences[:3], routes[:1], reader, readme.replace(shared_shell_block, "", 1)),
         "a build that accepts 5 blocks":
-            (fences + (("extra_shell", "bash", "claude plugin "),), routes, reader,
+            (fences[:5], routes[:1], reader, shared_only),
+        "a build that accepts 11 blocks":
+            (fences + (("extra_shell_steps", "bash", "claude plugin "),), routes, reader,
              readme.replace(shared_shell_block, shared_shell_block + fifth, 1)),
         "a build that reads the 2 merged blocks": (fences, routes, merged_reader, merged),
     }
     for desc, (lenient, pairs, read, text) in count.items():
         cases += 1
         build_site.INSTALL_FENCES, build_site.INSTALL_ROUTES = lenient, pairs
+        build_site.INSTALL_FORMS = {**forms, "extra_shell_steps": "steps"}
         build_site.install_blocks = read
         try:
             accepted = len(read(text))
@@ -321,12 +335,13 @@ def main():
             continue
         finally:
             build_site.INSTALL_FENCES, build_site.INSTALL_ROUTES = fences, routes
-            build_site.install_blocks, gate.BLOCKS = reader, 4
-        if accepted == 4 or unchecked:
+            build_site.INSTALL_FORMS = forms
+            build_site.install_blocks, gate.BLOCKS = reader, 10
+        if accepted == 10 or unchecked:
             failures.append(f"{desc}: the case does not give a build and a parser that agree on "
                             f"{accepted} blocks: {unchecked!r}")
-        if len(found) != 1 or "must hold exactly 4" not in found[0]:
-            failures.append(f"{desc}: the gate should require 4 blocks itself: {found!r}")
+        if len(found) != 1 or "must hold exactly 10" not in found[0]:
+            failures.append(f"{desc}: the gate should require 10 blocks itself: {found!r}")
 
     rc, out = run_copy((ROOT / "tools" / "requirements-gates.txt").read_text(encoding="utf-8"))
     cases += 1

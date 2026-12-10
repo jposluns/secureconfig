@@ -54,14 +54,33 @@ If raw.githubusercontent.com is unreachable, use https://secureconfig.ai/llms-fu
 
 The [lifecycle page](https://posluns.ca/lifecycle/) shows where SecureConfig fits among the phases a solution moves through. Projects with a plugin install from one place, jposluns/plugins, so one source gives you every project that can help you. The default route for installing SecureConfig is the shared catalogue `jposluns/plugins`, a marketplace named `jposluns`. This repository is a Claude Code plugin marketplace: [.claude-plugin/marketplace.json](.claude-plugin/marketplace.json) at its root lists one plugin, `secureconfig`, whose source is [plugin/](plugin/) ([plugin marketplaces](https://code.claude.com/docs/en/plugin-marketplaces)). The plugin has no Claude Code manifest of its own, so Claude Code loads its standard layout, the [secureconfig](plugin/skills/secureconfig/SKILL.md) skill under `plugin/skills/`, and takes the name from the marketplace entry ([plugin manifest](https://code.claude.com/docs/en/plugins/manifest-reference)). The shared catalogue's entry is updated separately from this repository, so the version it installs may not be the one this repository's marketplace serves. Each route below adds one of these two marketplaces and installs the plugin from it ([installing plugins](https://code.claude.com/docs/en/plugins/install)). Use one route, not both, so that the plugin is installed once.
 
-Default route (shared catalogue), in a session:
+Each route has a one-line command for recent Claude Code versions, with the minimum version beside it ([install one-line commands](https://code.claude.com/docs/en/plugins/install.md)). On older versions, use the two-step form after it.
+
+Default route (shared catalogue), in a session, Claude Code v2.1.275 or later:
+
+```text
+/plugin install secureconfig --marketplace jposluns/plugins
+```
+
+Default route (shared catalogue), in a shell, Claude Code v2.1.292 or later:
+
+```bash
+claude plugin install secureconfig --marketplace jposluns/plugins
+```
+
+Default route, older versions, in a session, step 1:
 
 ```text
 /plugin marketplace add jposluns/plugins
+```
+
+Default route, older versions, in a session, step 2:
+
+```text
 /plugin install secureconfig@jposluns
 ```
 
-Default route (shared catalogue), in a shell:
+Default route, older versions, in a shell:
 
 ```bash
 claude plugin marketplace add jposluns/plugins
@@ -70,14 +89,31 @@ claude plugin install secureconfig@jposluns
 
 If the shared catalogue does not work for you:
 
-Second option (this repository, jposluns/secureconfig), in a session:
+Second option (this repository, jposluns/secureconfig), in a session, Claude Code v2.1.275 or later:
+
+```text
+/plugin install secureconfig --marketplace jposluns/secureconfig
+```
+
+Second option (this repository, jposluns/secureconfig), in a shell, Claude Code v2.1.292 or later:
+
+```bash
+claude plugin install secureconfig --marketplace jposluns/secureconfig
+```
+
+Second option, older versions, in a session, step 1:
 
 ```text
 /plugin marketplace add jposluns/secureconfig
+```
+
+Second option, older versions, in a session, step 2:
+
+```text
 /plugin install secureconfig@secureconfig
 ```
 
-Second option (this repository, jposluns/secureconfig), in a shell:
+Second option, older versions, in a shell:
 
 ```bash
 claude plugin marketplace add jposluns/secureconfig
