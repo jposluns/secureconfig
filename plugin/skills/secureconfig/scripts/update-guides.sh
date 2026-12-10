@@ -29,10 +29,11 @@
 # of those stops the script between the two renames, SKILL.md records the new version and
 # plugin.json the old one, every later run refuses because the two disagree, and a .SKILL.md.*
 # file beside SKILL.md may hold the old copy. Reinstall the whole plugin from its latest release,
-# as the refusal says (an update can do nothing when plugin.json already records that release), not only the skill folder, which holds no plugin.json and so would
-# leave the two disagreeing. The refusal names no version to set by hand because the script cannot
-# tell this state, in which the guides already match SKILL.md, from a hand edit of either file, so
-# it cannot know which version, if either, the installed guides match.
+# as the refusal says (an update can do nothing when plugin.json already records that release),
+# not only the skill folder, which holds no plugin.json and so would leave the two disagreeing.
+# The refusal names no version to set by hand because the script cannot tell this state, in which
+# the guides already match SKILL.md, from a hand edit of either file, so it cannot know which
+# version, if either, the installed guides match.
 set -euo pipefail
 
 REPO="https://raw.githubusercontent.com/jposluns/secureconfig"
