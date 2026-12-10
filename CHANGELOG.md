@@ -23,6 +23,10 @@ Each new or changed bullet has at most 3 sentences of at most 25 words each, as
 `VERSION` holds. Older bullets are rewritten to that rule in batches. The detail a rewrite
 drops is not archived; it stays in git history and pull request bodies.
 
+## 2026-12-10
+
+- The link-preview card uses the centred layout, so LinkedIn and Teams no longer clip its left edge (#1599)
+
 ## 2026-12-06
 
 - Updated `open-webui.md` (#1596)
