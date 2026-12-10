@@ -230,6 +230,8 @@
         "VERSION",
         "LICENSE",
         "NOTICE.md",
+        "site/assets/baseline/logos/secureconfig.svg",
+        "site/assets/baseline/logos/secureconfig-touch.png",
         "search-engines.md",
         "secrets.md",
         "vault.md",

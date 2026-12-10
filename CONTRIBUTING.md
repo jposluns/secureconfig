@@ -576,16 +576,19 @@ on 2026-11-01, immutable releases were already enabled, and the existing "All Ta
 already blocked tag update, deletion and non-fast-forward, and also creation except for its
 bypass role, so no new ruleset was created; `DECISIONS.md` records that observation. A
 release has five assets: `site/llms-full.txt` as committed, the skill zip
-`secureconfig-1.0.<N>.zip` (the `plugin/skills/secureconfig/` folder, with `SKILL.md` at the
-zip's root), the plugin zip `secureconfig-plugin-1.0.<N>.zip` (the `plugin/` folder), the full
-release notes and `SHA256SUMS`, which lists the other four. `tools/_archives.py` builds both zips
-from `git archive` of the target, with sorted file entries, fixed dates and modes and no
-directory entries, so two builds give the same bytes. The skill zip is also what a claude.ai
-chat skill upload takes, so the build refuses it unless it holds exactly one `SKILL.md`, the one
-at its root, no `.claude-plugin/` entry and at most 200 files, the limits an upload test of
-2026-11-15 found. No asset has a `-latest` name: the latest
-links will be 302 redirects with no bytes of their own. Its body is short and generated, with the
-list of pull requests and a link to `CHANGELOG.md` at the tag.
+`secureconfig-1.0.<N>.zip` (the `plugin/skills/secureconfig/` folder as the zip's one top-level
+folder `secureconfig/`, with `SKILL.md` at `secureconfig/SKILL.md`, as the ruling of 2026-12-10
+in `DECISIONS.md` sets out, following Anthropic's "Creating custom skills" help page), the
+plugin zip `secureconfig-plugin-1.0.<N>.zip` (the `plugin/` folder), the full release notes and
+`SHA256SUMS`, which lists the other four. `tools/_archives.py` builds both zips from
+`git archive` of the target, with sorted file entries, fixed dates and modes and no directory
+entries, so two builds give the same bytes. The skill zip is also what a claude.ai chat skill
+upload takes, so the build refuses it unless it holds exactly one `SKILL.md`, the one at
+`secureconfig/SKILL.md`, no other top-level entry, no `.claude-plugin/` entry and at most 200
+files, the limits an upload test of 2026-11-15 found and the folder layout of that ruling. No
+asset has a `-latest` name: the latest links will be 302 redirects with no bytes of their own.
+Its body is short and generated, with the list of pull requests and a link to `CHANGELOG.md` at
+the tag.
 
 1. Fetch `main` and the release tags with `git fetch origin main 'refs/tags/v*:refs/tags/v*'`,
    and confirm that `git rev-parse main origin/main` prints one commit twice and that the

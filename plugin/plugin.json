@@ -7,5 +7,6 @@
   "homepage": "https://secureconfig.ai",
   "repository": "https://github.com/jposluns/secureconfig",
   "license": "Apache-2.0",
+  "icon": "./assets/secureconfig.png",
   "keywords": ["tls", "https", "authentication", "mfa", "secrets", "deployment", "exposure", "security"]
 }

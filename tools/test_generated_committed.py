@@ -163,6 +163,11 @@ VERSION_BASIS = "import sys\nsys.exit(0)\n"
 # The root files the real build copies into plugin/, as the fixture's own bytes. LICENSE ends
 # its first line with CR LF, so a copy that changed its line endings fails the byte comparison.
 NOTICES = {"LICENSE": b"fixture licence text\r\nsecond line\n", "NOTICE.md": b"fixture notice text\n"}
+# The logo files the real build copies into plugin/assets/ and plugin/skills/secureconfig/assets/,
+# as {source path: (name in assets/, the fixture's own bytes)}.
+LOGOS = {"site/assets/baseline/logos/secureconfig.svg": ("secureconfig.svg", b"<svg/>\n"),
+         "site/assets/baseline/logos/secureconfig-touch.png": ("secureconfig.png",
+                                                               b"\x89PNG\r\n\x1a\nfixture")}
 # What a plugin/LICENSE left as a symbolic link points to, which the build must leave unchanged.
 LINKED = b"the link's target\n"
 
@@ -549,7 +554,8 @@ def real_build(skill_md, expected, needle, parser=True, lock=None, extra=None, l
     SKILL.md must name VERSION 1.0.5 and, outside its body's HTML comment blocks, 1 guide, once,
     on one line as written, and the LICENSE and NOTICE.md copies in plugin/ and in
     plugin/skills/secureconfig/ must be regular files, not symbolic links, holding the same bytes
-    as the fixture's root LICENSE and NOTICE.md; with linked, linked.txt must still hold LINKED."""
+    as the fixture's root LICENSE and NOTICE.md, and so must the LOGOS copies in the assets/
+    folder of each; with linked, linked.txt must still hold LINKED."""
     if skipped(parser):
         return 0
     with tempfile.TemporaryDirectory() as directory:
@@ -579,6 +585,9 @@ def real_build(skill_md, expected, needle, parser=True, lock=None, extra=None, l
         write(root, "VERSION", "1.0.5\n")
         for name, data in NOTICES.items():
             (root / name).write_bytes(data)
+        for source, (_, data) in LOGOS.items():
+            (root / source).parent.mkdir(parents=True, exist_ok=True)
+            (root / source).write_bytes(data)
         write(root, "plugin/plugin.json", PLUGIN_JSON)
         write(root, SKILL, skill_md)
         if linked:
@@ -597,6 +606,12 @@ def real_build(skill_md, expected, needle, parser=True, lock=None, extra=None, l
                 for copied in (root / "plugin" / name,
                                root / "plugin" / "skills" / "secureconfig" / name):
                     # is_file() follows a symbolic link, so the link is refused first.
+                    assert not copied.is_symlink() and copied.is_file(), \
+                        (copied, "not a regular file")
+                    assert copied.read_bytes() == want, (copied, copied.read_bytes(), want)
+            for name, want in LOGOS.values():
+                for copied in (root / "plugin" / "assets" / name,
+                               root / "plugin" / "skills" / "secureconfig" / "assets" / name):
                     assert not copied.is_symlink() and copied.is_file(), \
                         (copied, "not a regular file")
                     assert copied.read_bytes() == want, (copied, copied.read_bytes(), want)

@@ -34,14 +34,25 @@ so a request that slipped past a stub would fail, never be sent. Every online pa
     groups and an issue link per drift or major row, and exits 0 either way; usage errors exit 2;
     --file without authentication files nothing, and with a stub gh files only on yes; with
     standard input not a terminal (a stub isatty, or no standard input), --file asks nothing,
-    files nothing, even with a piped yes waiting, and says why.
+    files nothing, even with a piped yes waiting, and says why;
+  - VERSION: the bundled version is plugin.json's in a plugin install (still, when SKILL.md
+    differs) and SKILL.md's metadata.version in a skill-only install; a missing, malformed or
+    ambiguous metadata.version, a dangling plugin.json link, or no SKILL.md gives unknown, and a
+    quoted, escaped or explicit (?) version key or an unclosed quoted value gives None;
+  - PARITY: the front matter grammar is the same text in both scripts, and the SKILL.md parser in
+    scripts/update-guides.sh, run as python3 -I, and skill_version() give the same answer for each
+    of a set of SKILL.md inputs: every case is refused unless it is listed as read, with its version;
+  - PHYSICAL PATH: a linked skill folder, a link/.. path to the script and a link at the script
+    file itself each give the folder update-guides.sh would use.
 
 Exit 0 ok, 1 on a finding.
 """
 import importlib.util
 import io
 import json
+import os
 import socket
+import subprocess
 import sys
 import tempfile
 import urllib.error
@@ -508,6 +519,548 @@ check(not any(char in url for char in ' \n#') and url.count('&') == 1,
 checkable, skipped, unparsed = cu.collect(cu.DEFAULT_REFERENCES)
 check(checkable and not unparsed,
       f'BUNDLE: the bundled references should all parse and give checkable rows: {unparsed!r}')
+
+# ---------------------------------------------------------------- VERSION
+
+# The bundled version for an issue body: plugin.json's in a plugin install, and SKILL.md's
+# metadata.version in a skill-only install (a chat skill upload, which has no plugin.json).
+SKILL_MD = ('---\nname: secureconfig\ndescription: A fixture.\n'
+            'metadata:\n  source: https://github.com/jposluns/secureconfig\n'
+            '  version: "1.0.4"\n---\n\n# Body\n\n---\n\nversion: "9.9.9"\n')
+GOOD_LINE = '  version: "1.0.4"\n'
+with tempfile.TemporaryDirectory() as tmp:
+    base = Path(tmp)
+    skill, plugin = base / 'SKILL.md', base / 'plugin.json'
+    skill.write_text(SKILL_MD, encoding='utf-8')
+    check(cu.skill_version(skill) == '1.0.4', f'VERSION: SKILL.md metadata.version: {cu.skill_version(skill)!r}')
+    check(cu.bundle_version(plugin, skill) == '1.0.4',
+          'VERSION: a skill-only install should read SKILL.md metadata.version')
+    plugin.write_text('{"name": "secureconfig", "version": "1.0.4"}\n', encoding='utf-8')
+    check(cu.bundle_version(plugin, skill) == '1.0.4', 'VERSION: a plugin install reads plugin.json')
+    plugin.write_text('{"name": "secureconfig", "version": "1.0.7"}\n', encoding='utf-8')
+    check(cu.bundle_version(plugin, skill) == '1.0.7',
+          'VERSION: a plugin install keeps reading plugin.json, as before, when SKILL.md differs')
+    plugin.unlink()
+    plugin.symlink_to(base / 'missing.json')
+    check(cu.bundle_version(plugin, skill) == 'unknown',
+          'VERSION: a dangling plugin.json link is a damaged plugin install, not skill-only')
+    plugin.unlink()
+    for desc, text in (
+            ('missing', SKILL_MD.replace(GOOD_LINE, '')),
+            ('unquoted', SKILL_MD.replace(GOOD_LINE, '  version: 1.0.4\n')),
+            ('two parts', SKILL_MD.replace(GOOD_LINE, '  version: "1.0"\n')),
+            ('repeated', SKILL_MD.replace(GOOD_LINE, GOOD_LINE + GOOD_LINE)),
+            ('nested', SKILL_MD.replace(GOOD_LINE, '  extra:\n    version: "1.0.4"\n')),
+            ('two metadata blocks', SKILL_MD.replace('description:', 'metadata:\n  a: b\ndescription:')),
+            ('non-ASCII digits', SKILL_MD.replace(GOOD_LINE, '  version: "١.0.4"\n')),
+            ('no front matter', SKILL_MD[4:]),
+            ('a CR', SKILL_MD.replace(GOOD_LINE, '  version: "1.0.4"\r\n'))):
+        skill.write_text(text, encoding='utf-8')
+        check(cu.skill_version(skill) is None and cu.bundle_version(plugin, skill) == 'unknown',
+              f'VERSION: a SKILL.md metadata.version that is {desc} should give unknown')
+    for desc, text in (
+            ('an escaped quoted key that is version', SKILL_MD.replace(
+                GOOD_LINE, GOOD_LINE + '  "ver\\u0073ion": "9.9.9"\n')),
+            ('a hex-escaped quoted key that is version', SKILL_MD.replace(
+                GOOD_LINE, GOOD_LINE + '  "\\x76ersion": "9.9.9"\n')),
+            ('an explicit ? key that is version', SKILL_MD.replace(
+                GOOD_LINE, GOOD_LINE + '  ? version\n  : "9.9.9"\n')),
+            ('an unclosed single-quoted value', SKILL_MD.replace(
+                '  source: https://github.com/jposluns/secureconfig\n',
+                "  source: 'https://github.com/jposluns/secureconfig\n").replace(
+                GOOD_LINE, GOOD_LINE + "  more'\n")),
+            ('an unclosed double-quoted value', SKILL_MD.replace(
+                '  source: https://github.com/jposluns/secureconfig\n',
+                '  source: "https://github.com/jposluns/secureconfig\n'))):
+        skill.write_text(text, encoding='utf-8')
+        check(cu.skill_version(skill) is None,
+              f'VERSION: a SKILL.md with {desc} should give None: {cu.skill_version(skill)!r}')
+    # The MEDIUM of the #1602 round 2 review: a quoted value that is closed only on a later line
+    # can hold a fake metadata: block, and a ... marker ends the YAML document; both are refused.
+    without_meta = SKILL_MD.replace('metadata:\n  source: https://github.com/jposluns/secureconfig\n'
+                                    + GOOD_LINE, '')
+    for desc, text in (
+            ('a multi-line single-quoted value holding metadata.version', without_meta.replace(
+                'A fixture.', "'intro\nmetadata:\n  version: \"1.0.4\"\n'")),
+            ('a multi-line double-quoted value holding metadata.version', without_meta.replace(
+                'A fixture.', '"intro\nmetadata:\n  version: \\"1.0.4\\"\n"')),
+            ('a multi-line quoted list item holding metadata.version', without_meta.replace(
+                'description: A fixture.', "tags:\n  - 'intro\nmetadata:\n  version: \"1.0.4\"\n'")),
+            ('a quoted value in a flow sequence run on over lines', without_meta.replace(
+                'A fixture.', "['intro\nmetadata:\n  version: \"1.0.4\"\n']")),
+            ('a tagged quoted value run on over lines', without_meta.replace(
+                'A fixture.', "!!str 'intro\nmetadata:\n  version: \"1.0.4\"\n'")),
+            ('a ... document-end marker', SKILL_MD.replace('metadata:\n', '...\nmetadata:\n')),
+            ('a ... document-end marker after metadata', SKILL_MD.replace(GOOD_LINE, GOOD_LINE + '...\n'))):
+        skill.write_text(text, encoding='utf-8')
+        check(cu.skill_version(skill) is None,
+              f'VERSION: a SKILL.md with {desc} should give None: {cu.skill_version(skill)!r}')
+    # The whitelist grammar of the #1602 round 4 fix: a top-level version beside metadata.version
+    # is unambiguous in the shipped shape and is read as metadata.version; a block scalar is not
+    # in that shape and is refused.
+    skill.write_text(SKILL_MD.replace('description:', 'version: "1.0.4"\ndescription:'), encoding='utf-8')
+    check(cu.skill_version(skill) == '1.0.4',
+          f'VERSION: a top-level version key does not hide metadata.version: {cu.skill_version(skill)!r}')
+    skill.write_text(SKILL_MD.replace('A fixture.', "|\n  it's\n  ...\n  'open"), encoding='utf-8')
+    check(cu.skill_version(skill) is None,
+          f'VERSION: a block scalar is refused: {cu.skill_version(skill)!r}')
+    # The LOW of the #1602 round 2 review: a plugin.json folder that cannot be searched is the
+    # skill-only branch, read from SKILL.md, as update-guides.sh now does too.
+    skill.write_text(SKILL_MD, encoding='utf-8')
+    hidden = base / 'hidden'
+    hidden.mkdir()
+    hidden.chmod(0o600)
+    try:
+        if os.access(hidden, os.X_OK):
+            check(False, 'VERSION: the hidden folder is still searchable (running as root?)')
+        else:
+            check(cu.bundle_version(hidden / 'plugin.json', skill) == '1.0.4',
+                  'VERSION: a plugin.json folder that cannot be searched should read SKILL.md')
+    finally:
+        hidden.chmod(0o700)
+    skill.unlink()
+    check(cu.bundle_version(plugin, skill) == 'unknown', 'VERSION: no plugin.json and no SKILL.md')
+
+# ---------------------------------------------------------------- PARITY
+
+# skill_version() is a hand copy of the "read" parser in scripts/update-guides.sh, so both are run
+# over the same SKILL.md inputs, valid and invalid, and must give the same answer for each.
+UPDATER = SCRIPT.parent / 'update-guides.sh'
+_shell = UPDATER.read_text(encoding='utf-8')
+check("\nskill_tool='\n" in _shell and "\n'\nskill_md=" in _shell,
+      'PARITY: update-guides.sh should hold its SKILL.md parser as skill_tool')
+SKILL_TOOL = _shell.split("\nskill_tool='\n", 1)[-1].split("\n'\nskill_md=", 1)[0]
+SOURCE_LINE = '  source: https://github.com/jposluns/secureconfig\n'
+PARITY_CASES = (
+    ('the fixture', SKILL_MD),
+    ('version first under metadata', SKILL_MD.replace(SOURCE_LINE + GOOD_LINE, GOOD_LINE + SOURCE_LINE)),
+    ('four-space indentation', SKILL_MD.replace(SOURCE_LINE + GOOD_LINE,
+                                                '    source: x\n    version: "1.0.4"\n')),
+    ('closed quoted values', SKILL_MD.replace('A fixture.', '"A \\"quoted\\" fixture"').replace(
+        SOURCE_LINE, "  source: 'it''s here'\n")),
+    ('an apostrophe in a plain value', SKILL_MD.replace('A fixture.', "It's a fixture.")),
+    ('a closed quoted list item', SKILL_MD.replace(SOURCE_LINE, '  tags:\n    - "a"\n    - b\n')),
+    ('no metadata.version', SKILL_MD.replace(GOOD_LINE, '')),
+    ('unquoted', SKILL_MD.replace(GOOD_LINE, '  version: 1.0.4\n')),
+    ('single-quoted', SKILL_MD.replace(GOOD_LINE, "  version: '1.0.4'\n")),
+    ('two parts', SKILL_MD.replace(GOOD_LINE, '  version: "1.0"\n')),
+    ('a trailing comment', SKILL_MD.replace(GOOD_LINE, '  version: "1.0.4" # x\n')),
+    ('two metadata.version lines', SKILL_MD.replace(GOOD_LINE, GOOD_LINE + GOOD_LINE)),
+    ('a top-level version too', SKILL_MD.replace('description:', 'version: "1.0.4"\ndescription:')),
+    ('a nested version', SKILL_MD.replace(GOOD_LINE, '  extra:\n    version: "1.0.4"\n')),
+    ('deeper indentation', SKILL_MD.replace(GOOD_LINE, '    version: "1.0.4"\n')),
+    ('two metadata blocks', SKILL_MD.replace('description:', 'metadata:\n  a: b\ndescription:')),
+    ('a quoted duplicate metadata key', SKILL_MD.replace('description:', '"metadata":\n  a: b\ndescription:')),
+    ('flow-style metadata', SKILL_MD.replace('metadata:\n' + SOURCE_LINE + GOOD_LINE,
+                                             'metadata: {version: "1.0.4"}\n')),
+    ('Arabic-Indic digits', SKILL_MD.replace(GOOD_LINE, '  version: "١.٠.٤"\n')),
+    ('no front matter', SKILL_MD[4:]),
+    ('an unclosed front matter', SKILL_MD.split('\n---\n')[0] + '\n'),
+    ('a CR', SKILL_MD.replace(GOOD_LINE, '  version: "1.0.4"\r\n')),
+    ('a tab', SKILL_MD.replace(GOOD_LINE, '\tversion: "1.0.4"\n')),
+    ('a NUL byte', SKILL_MD.replace('A fixture', 'A\0fixture')),
+    ('an empty file', ''),
+    # Finding 4 of the #1602 fix-b review: both parsers must refuse these.
+    ('an escaped quoted key that is version', SKILL_MD.replace(
+        GOOD_LINE, GOOD_LINE + '  "ver\\u0073ion": "9.9.9"\n')),
+    ('a quoted key that is version', SKILL_MD.replace(GOOD_LINE, GOOD_LINE + "  'version': \"9.9.9\"\n")),
+    ('an explicit ? key that is version', SKILL_MD.replace(
+        GOOD_LINE, GOOD_LINE + '  ? version\n  : "9.9.9"\n')),
+    ('an unclosed single-quoted value', SKILL_MD.replace(
+        SOURCE_LINE, "  source: 'https://github.com/jposluns/secureconfig\n").replace(
+        GOOD_LINE, GOOD_LINE + "  more'\n")),
+    ('an unclosed double-quoted value', SKILL_MD.replace(
+        SOURCE_LINE, '  source: "https://github.com/jposluns/secureconfig\n')),
+    # The MEDIUM of the #1602 round 2 review: a closed multi-line quoted value, or a ... marker.
+    ('a multi-line single-quoted value holding a fake metadata.version', SKILL_MD.replace(
+        'metadata:\n' + SOURCE_LINE + GOOD_LINE, '').replace(
+        'A fixture.', "'intro\nmetadata:\n  version: \"1.0.4\"\n'")),
+    ('a multi-line double-quoted value holding a fake metadata.version', SKILL_MD.replace(
+        'metadata:\n' + SOURCE_LINE + GOOD_LINE, '').replace(
+        'A fixture.', '"intro\nmetadata:\n  version: \\"1.0.4\\"\n"')),
+    ('a quoted value in a flow sequence run on over lines', SKILL_MD.replace(
+        'metadata:\n' + SOURCE_LINE + GOOD_LINE, '').replace(
+        'A fixture.', "['intro\nmetadata:\n  version: \"1.0.4\"\n']")),
+    ('a tagged quoted value run on over lines', SKILL_MD.replace(
+        'metadata:\n' + SOURCE_LINE + GOOD_LINE, '').replace(
+        'A fixture.', "!!str 'intro\nmetadata:\n  version: \"1.0.4\"\n'")),
+    ('a ... document-end marker before metadata', SKILL_MD.replace('metadata:\n', '...\nmetadata:\n')),
+    ('a ... document-end marker with a comment', SKILL_MD.replace('metadata:\n', '... # end\nmetadata:\n')),
+    ('a ... document-end marker after metadata', SKILL_MD.replace(GOOD_LINE, GOOD_LINE + '...\n')),
+    ('a block scalar holding ... and quotes', SKILL_MD.replace(
+        'A fixture.', "|\n  it's\n  ...\n  'open")),
+    # The MEDIUM of the #1602 round 3 review: the indentation under metadata: is taken from its
+    # first line that is not blank or a comment, and a version key in block scalar text is refused.
+    ('a comment line, then a block scalar holding version', SKILL_MD.replace(
+        SOURCE_LINE + GOOD_LINE, '    # comment\n  notes: |\n    version: "1.0.4"\n')),
+    ('a spaces-only line, then a block scalar holding version', SKILL_MD.replace(
+        SOURCE_LINE + GOOD_LINE, '    \n  notes: |\n    version: "1.0.4"\n')),
+    ('a comment line, then a nested version', SKILL_MD.replace(
+        SOURCE_LINE + GOOD_LINE, '    # comment\n  nested:\n    version: "1.0.4"\n')),
+    ('a spaces-only line, then a nested version', SKILL_MD.replace(
+        SOURCE_LINE + GOOD_LINE, '    \n  nested:\n    version: "1.0.4"\n')),
+    ('a comment line before the version line', SKILL_MD.replace(
+        SOURCE_LINE, '    # comment\n' + SOURCE_LINE)),
+    ('a block scalar under metadata, then the version line', SKILL_MD.replace(
+        SOURCE_LINE, '  notes: |\n    text\n')),
+    ('a version key in block scalar text as well', SKILL_MD.replace(
+        GOOD_LINE, GOOD_LINE + '  notes: |\n    version: "9.9.9"\n')),
+    ('a top-level block scalar holding version', SKILL_MD.replace(
+        'A fixture.', '|\n  version: "9.9.9"')),
+    ('a list item at the metadata indentation', SKILL_MD.replace(SOURCE_LINE, '  - x\n')),
+    ('a line indented less than the first under metadata', SKILL_MD.replace(
+        SOURCE_LINE + GOOD_LINE, '    source: x\n  version: "1.0.4"\n')),
+    # The LOWs of the #1602 round 3 reviews: a # that does not follow a space is text, and a
+    # comment after a plain value is a comment; a plain value wrapped onto a further line is still
+    # refused, as is a plain value ending in a colon.
+    ('a # in a URL', SKILL_MD.replace(SOURCE_LINE, '  source: https://github.com/x/y#readme\n')),
+    ('C# in a description', SKILL_MD.replace('A fixture.', 'Use C# here.')),
+    ('a comment after a plain value', SKILL_MD.replace('A fixture.', 'secureconfig # comment')),
+    ('a comment holding a colon', SKILL_MD.replace('A fixture.', 'a # note: x')),
+    ('a plain value wrapped onto a further line', SKILL_MD.replace(
+        'A fixture.', 'A long\n  fixture.')),
+    ('a plain value ending in a colon', SKILL_MD.replace('A fixture.', 'a:')),
+    ('a key and value after a #', SKILL_MD.replace('A fixture.', 'a#b: c')),
+    # The MEDIUM of the #1602 round 3 review (claude): a block scalar on a list item line.
+    ('a block scalar on a list item hiding an open quote', SKILL_MD.replace(
+        SOURCE_LINE + GOOD_LINE, "  items:\n    - notes: |\n      x: 'open\n  version: \"1.0.4\"\n"
+        "      y: close'\n")),
+    # The LOW of the #1602 round 3 review (neon): an invalid block indicator.
+    ('a |0 block indicator', SKILL_MD.replace('A fixture.', '|0\n  text')),
+    # The #1602 round 4 whitelist: each form outside the shipped shape is refused.
+    ('a blank line', SKILL_MD.replace('metadata:\n', '\nmetadata:\n')),
+    ('a comment line', SKILL_MD.replace('metadata:\n', '# c\nmetadata:\n')),
+    ('a list under a top-level key', SKILL_MD.replace('description: A fixture.\n',
+                                                      'tags:\n  - a\ndescription: A fixture.\n')),
+    ('a flow sequence value', SKILL_MD.replace('A fixture.', '[a, b]')),
+    ('a flow mapping value', SKILL_MD.replace('A fixture.', '{a: b}')),
+    ('a single-quoted value', SKILL_MD.replace('A fixture.', "'A fixture.'")),
+    ('a folded block scalar', SKILL_MD.replace('A fixture.', '>\n  text')),
+    ('an anchor', SKILL_MD.replace('A fixture.', '&a A fixture.')),
+    ('an alias', SKILL_MD.replace('A fixture.', '*a')),
+    ('a tag on the version', SKILL_MD.replace(GOOD_LINE, '  version: !!str "1.0.4"\n')),
+    ('a tag on a value', SKILL_MD.replace('A fixture.', '!!str A fixture.')),
+    ('a tab inside a value', SKILL_MD.replace('A fixture.', 'A\tfixture.')),
+    ('a key twice at the top level', SKILL_MD.replace('description:', 'name: other\ndescription:')),
+    ('a key twice under metadata', SKILL_MD.replace(GOOD_LINE, GOOD_LINE + '  source: other\n')),
+    ('three-space indentation', SKILL_MD.replace(GOOD_LINE, '   version: "1.0.4"\n')),
+    ('one-space indentation', SKILL_MD.replace(GOOD_LINE, ' version: "1.0.4"\n')),
+    ('an indented line under a top-level key', SKILL_MD.replace(
+        'description: A fixture.\n', 'description: A fixture.\n  more: x\n')),
+    ('an indented line before metadata', SKILL_MD.replace('metadata:\n', '  version: "1.0.4"\nmetadata:\n')),
+    ('metadata: with a trailing space', SKILL_MD.replace('metadata:\n', 'metadata: \n')),
+    ('metadata: with a value as well', SKILL_MD.replace('description:', 'metadata: x\ndescription:')),
+    ('an empty value', SKILL_MD.replace('A fixture.', '')),
+    ('a key with nothing after the colon', SKILL_MD.replace('description: A fixture.', 'description:')),
+    ('a key with two spaces after the colon', SKILL_MD.replace('description: A', 'description:  A')),
+    ('a trailing space after a value', SKILL_MD.replace('A fixture.', 'A fixture. ')),
+    ('an uppercase key', SKILL_MD.replace('description:', 'Description:')),
+    ('a key with a dot', SKILL_MD.replace('description:', 'desc.ription:')),
+    ('a backslash in the version', SKILL_MD.replace(GOOD_LINE, '  version: "1.0.\\x34"\n')),
+    ('a backslash in a double-quoted value', SKILL_MD.replace('A fixture.', '"A \\\\ fixture"')),
+    ('a NEL inside a value', SKILL_MD.replace('A fixture.', 'A\x85fixture.')),
+    ('a line separator inside a value', SKILL_MD.replace('A fixture.', 'A fixture.')),
+    ('a BOM', '﻿' + SKILL_MD),
+    ('a list item value starting with -', SKILL_MD.replace('A fixture.', '- a')),
+    ('a ? key line', SKILL_MD.replace('metadata:\n', '? x\nmetadata:\n')),
+    ('a %YAML directive', '%YAML 1.2\n' + SKILL_MD),
+    ('a version of four parts', SKILL_MD.replace(GOOD_LINE, '  version: "1.0.4.5"\n')),
+    ('a version with a space inside the quotes', SKILL_MD.replace(GOOD_LINE, '  version: " 1.0.4"\n')),
+    ('an empty metadata block', SKILL_MD.replace(SOURCE_LINE + GOOD_LINE, '')),
+    # M1 of the #1602 round 4 review (claude): the non-characters U+FFFE and U+FFFF, which YAML
+    # does not allow, are refused anywhere in a line.
+    ('a U+FFFE inside a plain value', SKILL_MD.replace('A fixture.', 'A￾fixture.')),
+    ('a U+FFFF inside a plain value', SKILL_MD.replace('A fixture.', 'A￿ fixture.')),
+    ('a U+FFFE inside a double-quoted value', SKILL_MD.replace('A fixture.', '"A￾fixture"')),
+    ('a U+FFFF inside a double-quoted value', SKILL_MD.replace('A fixture.', '"A￿fixture"')),
+    ('a U+FFFE ending a metadata value', SKILL_MD.replace(SOURCE_LINE, '  source: x￾\n')),
+    ('a U+FFFF starting a value', SKILL_MD.replace('A fixture.', '￿A fixture.')),
+    # L1 of the #1602 round 4 review (claude): the plain values = and <<, which YAML 1.1 gives a
+    # special type, are refused; quoted, or with more after them, they are text and are read.
+    ('a plain value of exactly =', SKILL_MD.replace('A fixture.', '=')),
+    ('a plain value of exactly <<', SKILL_MD.replace('A fixture.', '<<')),
+    ('a metadata plain value of exactly <<', SKILL_MD.replace(SOURCE_LINE, '  source: <<\n')),
+    ('a double-quoted =', SKILL_MD.replace('A fixture.', '"="')),
+    ('a double-quoted <<', SKILL_MD.replace('A fixture.', '"<<"')),
+    ('a plain value starting with = and going on', SKILL_MD.replace('A fixture.', '=x')),
+    ('a plain value starting with << and going on', SKILL_MD.replace('A fixture.', '<< x')),
+    # N1 of the #1602 round 5 review: a plain value YAML 1.1 resolves as an int, float or
+    # timestamp is refused, since PyYAML cannot construct some of them (0b_, 2001-02-30).
+    ('a plain value of 0b_', SKILL_MD.replace('A fixture.', '0b_')),
+    ('a plain value of 0x_', SKILL_MD.replace('A fixture.', '0x_')),
+    ('a plain value of 2001-02-30', SKILL_MD.replace('A fixture.', '2001-02-30')),
+    ('a plain value of 2001-13-01', SKILL_MD.replace('A fixture.', '2001-13-01')),
+    ('a plain value of ._', SKILL_MD.replace('A fixture.', '._')),
+    ('a plain value of +0b_', SKILL_MD.replace('A fixture.', '+0b_')),
+    ('a metadata plain value of 0x_', SKILL_MD.replace(SOURCE_LINE, '  source: 0x_\n')),
+    ('a plain value starting with a digit', SKILL_MD.replace('A fixture.', '1 fixture')),
+    # L1 of the #1602 round 6 review: only a whole plain value PyYAML resolves as an int, a float
+    # or a timestamp is refused; a valid plain string that only starts with a digit, + or . is read.
+    ('a plain date', SKILL_MD.replace('A fixture.', '2026-12-10')),
+    ('a plain int', SKILL_MD.replace('A fixture.', '42')),
+    ('a plain signed int', SKILL_MD.replace('A fixture.', '+1')),
+    ('a plain float', SKILL_MD.replace('A fixture.', '1.5')),
+    ('a plain exponent float', SKILL_MD.replace('A fixture.', '1.0e+3')),
+    ('a plain .inf', SKILL_MD.replace('A fixture.', '.inf')),
+    ('a plain .NaN', SKILL_MD.replace('A fixture.', '.NaN')),
+    ('a plain sexagesimal', SKILL_MD.replace('A fixture.', '1:30')),
+    ('a plain timestamp', SKILL_MD.replace('A fixture.', '2001-12-14t21:59:43.10-05:00')),
+    ('a plain spaced timestamp', SKILL_MD.replace('A fixture.', '2001-12-14 21:59:43.10 -5')),
+    ('a plain 0BSD license', SKILL_MD.replace('metadata:\n', 'license: 0BSD\nmetadata:\n')),
+    ('a plain 3d-printing', SKILL_MD.replace('A fixture.', '3d-printing')),
+    ('a plain 2fa-helper', SKILL_MD.replace('A fixture.', '2fa-helper')),
+    ('a plain 108 short guides', SKILL_MD.replace('A fixture.', '108 short guides.')),
+    ('a plain .NET 8', SKILL_MD.replace('A fixture.', '.NET and Kestrel hardening.')),
+    ('a plain +1 vote', SKILL_MD.replace('A fixture.', '+1 vote')),
+    ('a metadata plain 1.0.1603', SKILL_MD.replace(SOURCE_LINE, '  source: 1.0.1603\n')),
+    ('a plain 1.0.1603', SKILL_MD.replace('A fixture.', '1.0.1603')),
+    ('a double-quoted 0b_', SKILL_MD.replace('A fixture.', '"0b_"')),
+    ('a double-quoted 2001-02-30', SKILL_MD.replace('A fixture.', '"2001-02-30"')),
+    ('a plain value with a digit after the start', SKILL_MD.replace('A fixture.', 'A 2001-02-30')),
+    # L-C and L-D of the #1602 round 7 reviews: a plain value PyYAML 6 resolves as a bool or null is
+    # refused too; a case form its resolver does not list, or a quoted one, is a string and is read.
+    ('a plain yes', SKILL_MD.replace('A fixture.', 'yes')),
+    ('a plain No', SKILL_MD.replace('A fixture.', 'No')),
+    ('a plain OFF', SKILL_MD.replace('A fixture.', 'OFF')),
+    ('a plain true', SKILL_MD.replace('A fixture.', 'true')),
+    ('a plain ~', SKILL_MD.replace('A fixture.', '~')),
+    ('a plain Null', SKILL_MD.replace('A fixture.', 'Null')),
+    ('a metadata plain null', SKILL_MD.replace(SOURCE_LINE, '  source: null\n')),
+    ('a plain yEs', SKILL_MD.replace('A fixture.', 'yEs')),
+    ('a plain nULL', SKILL_MD.replace('A fixture.', 'nULL')),
+    ('a plain y', SKILL_MD.replace('A fixture.', 'y')),
+    ('a plain yes please', SKILL_MD.replace('A fixture.', 'yes please')),
+    ('a double-quoted yes', SKILL_MD.replace('A fixture.', '"yes"')),
+    ('a double-quoted ~', SKILL_MD.replace('A fixture.', '"~"')),
+    # LOW-3 of the #1602 round 8 reviews: a key PyYAML 6 reads as a bool or null is refused, so
+    # yes: and on: never become the one key True, and null: never becomes the key None; a key that
+    # only starts like one, or that its resolver does not list, is read.
+    ('a top-level key yes and a key on', SKILL_MD.replace('name: secureconfig\n',
+                                                         'name: secureconfig\nyes: a\non: b\n')),
+    ('a top-level key yes', SKILL_MD.replace('name: secureconfig\n', 'name: secureconfig\nyes: a\n')),
+    ('a top-level key off', SKILL_MD.replace('name: secureconfig\n', 'name: secureconfig\noff: a\n')),
+    ('a top-level key true', SKILL_MD.replace('name: secureconfig\n', 'name: secureconfig\ntrue: a\n')),
+    ('a top-level key no', SKILL_MD.replace('name: secureconfig\n', 'name: secureconfig\nno: a\n')),
+    ('a metadata key null', SKILL_MD.replace(SOURCE_LINE, SOURCE_LINE + '  null: c\n')),
+    ('a metadata key false', SKILL_MD.replace(SOURCE_LINE, SOURCE_LINE + '  false: c\n')),
+    ('a top-level key on', SKILL_MD.replace('name: secureconfig\n', 'name: secureconfig\non: a\n')),
+    ('a top-level key false', SKILL_MD.replace('name: secureconfig\n', 'name: secureconfig\nfalse: a\n')),
+    ('a top-level key null', SKILL_MD.replace('name: secureconfig\n', 'name: secureconfig\nnull: a\n')),
+    ('a metadata key yes', SKILL_MD.replace(SOURCE_LINE, SOURCE_LINE + '  yes: c\n')),
+    ('a metadata key no', SKILL_MD.replace(SOURCE_LINE, SOURCE_LINE + '  no: c\n')),
+    ('a metadata key on', SKILL_MD.replace(SOURCE_LINE, SOURCE_LINE + '  on: c\n')),
+    ('a metadata key off', SKILL_MD.replace(SOURCE_LINE, SOURCE_LINE + '  off: c\n')),
+    ('a metadata key true', SKILL_MD.replace(SOURCE_LINE, SOURCE_LINE + '  true: c\n')),
+    ('a top-level key y', SKILL_MD.replace('name: secureconfig\n', 'name: secureconfig\ny: a\n')),
+    ('a top-level key yes-no', SKILL_MD.replace('name: secureconfig\n', 'name: secureconfig\nyes-no: a\n')),
+    ('a metadata key nulls', SKILL_MD.replace(SOURCE_LINE, SOURCE_LINE + '  nulls: c\n')),
+    ('a metadata key on_call', SKILL_MD.replace(SOURCE_LINE, SOURCE_LINE + '  on_call: c\n')),
+    ('the repository SKILL.md', (SCRIPT.parent.parent / 'SKILL.md').read_text(encoding='utf-8')),
+)
+# The #1602 round 4 whitelist grammar: these cases are read, with these versions, and every other
+# case must be refused by both parsers.
+_repo_version = json.loads((SCRIPT.parent.parent.parent.parent / 'plugin.json').read_text(
+    encoding='utf-8')).get('version')
+PARITY_READ = {
+    'the fixture': '1.0.4',
+    'version first under metadata': '1.0.4',
+    'an apostrophe in a plain value': '1.0.4',
+    'a top-level version too': '1.0.4',
+    'a # in a URL': '1.0.4',
+    'C# in a description': '1.0.4',
+    'a double-quoted =': '1.0.4',
+    'a double-quoted <<': '1.0.4',
+    'a plain value starting with = and going on': '1.0.4',
+    'a plain value starting with << and going on': '1.0.4',
+    'a double-quoted 0b_': '1.0.4',
+    'a double-quoted 2001-02-30': '1.0.4',
+    'a plain value with a digit after the start': '1.0.4',
+    'a plain value of ._': '1.0.4',
+    'a plain value starting with a digit': '1.0.4',
+    'a plain 0BSD license': '1.0.4',
+    'a plain 3d-printing': '1.0.4',
+    'a plain 2fa-helper': '1.0.4',
+    'a plain 108 short guides': '1.0.4',
+    'a plain .NET 8': '1.0.4',
+    'a plain +1 vote': '1.0.4',
+    'a metadata plain 1.0.1603': '1.0.4',
+    'a plain 1.0.1603': '1.0.4',
+    'a plain yEs': '1.0.4',
+    'a plain nULL': '1.0.4',
+    'a plain y': '1.0.4',
+    'a plain yes please': '1.0.4',
+    'a double-quoted yes': '1.0.4',
+    'a double-quoted ~': '1.0.4',
+    'a top-level key y': '1.0.4',
+    'a top-level key yes-no': '1.0.4',
+    'a metadata key nulls': '1.0.4',
+    'a metadata key on_call': '1.0.4',
+    'the repository SKILL.md': _repo_version,
+}
+check(set(PARITY_READ) <= {desc for desc, _ in PARITY_CASES}
+      and len({desc for desc, _ in PARITY_CASES}) == len(PARITY_CASES),
+      'PARITY: every read case is a case, and no case name repeats')
+# The grammar text, from BAD = to the parse function, is the same in both scripts.
+_grammar = _shell.split('\nBAD = ', 1)[-1].split('\n\n\ndef parse(path):', 1)[0]
+_mine = SCRIPT.read_text(encoding='utf-8')
+_mine = _mine.split('\nBAD = ', 1)[-1].split('\n\n\ndef skill_version(', 1)[0]
+check('\nBAD = ' in _shell and 'def front_matter_version(text):' in _grammar and _grammar == _mine,
+      'PARITY: the front matter grammar should be the same text in update-guides.sh and check-updates.py')
+with tempfile.TemporaryDirectory() as tmp:
+    skill = Path(tmp) / 'SKILL.md'
+    for desc, text in PARITY_CASES:
+        skill.write_text(text, encoding='utf-8')
+        result = subprocess.run([sys.executable, '-I', '-c', SKILL_TOOL, 'read', str(skill)],
+                                capture_output=True, timeout=60)
+        shell = result.stdout.decode('utf-8', 'replace').strip() or None
+        mine = cu.skill_version(skill)
+        check(result.returncode == 0 and shell == mine,
+              f'PARITY: {desc}: update-guides.sh read {shell!r} (exit {result.returncode}), '
+              f'check-updates.py read {mine!r}')
+        want = PARITY_READ.get(desc)
+        check(mine == want, f'PARITY: {desc}: should read {want!r}, not {mine!r}')
+
+# ---------------------------------------------------------------- RESOLVER
+
+# L-C and L-D of the #1602 round 7 reviews: the value rule (= or <<, or IMPLICIT) must refuse
+# exactly the plain values PyYAML 6.0's resolver gives a type other than str. Its implicit
+# resolvers, copied from yaml/resolver.py with their first-character lists, are written out here
+# so no YAML package is needed; the yaml tag (!, & and *) is left out, as a plain value cannot
+# start with those. The grammar parity check above makes this hold for update-guides.sh as well.
+import itertools  # noqa: E402
+import re  # noqa: E402
+PYYAML_RESOLVERS = (
+    ('bool', re.compile(r'''^(?:yes|Yes|YES|no|No|NO
+                    |true|True|TRUE|false|False|FALSE
+                    |on|On|ON|off|Off|OFF)$''', re.X), list('yYnNtTfFoO')),
+    ('float', re.compile(r'''^(?:[-+]?(?:[0-9][0-9_]*)\.[0-9_]*(?:[eE][-+][0-9]+)?
+                    |\.[0-9][0-9_]*(?:[eE][-+][0-9]+)?
+                    |[-+]?[0-9][0-9_]*(?::[0-5]?[0-9])+\.[0-9_]*
+                    |[-+]?\.(?:inf|Inf|INF)
+                    |\.(?:nan|NaN|NAN))$''', re.X), list('-+0123456789.')),
+    ('int', re.compile(r'''^(?:[-+]?0b[0-1_]+
+                    |[-+]?0[0-7_]+
+                    |[-+]?(?:0|[1-9][0-9_]*)
+                    |[-+]?0x[0-9a-fA-F_]+
+                    |[-+]?[1-9][0-9_]*(?::[0-5]?[0-9])+)$''', re.X), list('-+0123456789')),
+    ('merge', re.compile(r'^(?:<<)$'), ['<']),
+    ('null', re.compile(r'''^(?: ~
+                    |null|Null|NULL
+                    | )$''', re.X), ['~', 'n', 'N', '']),
+    ('timestamp', re.compile(r'''^(?:[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]
+                    |[0-9][0-9][0-9][0-9] -[0-9][0-9]? -[0-9][0-9]?
+                     (?:[Tt]|[ \t]+)[0-9][0-9]?
+                     :[0-9][0-9] :[0-9][0-9] (?:\.[0-9]*)?
+                     (?:[ \t]*(?:Z|[-+][0-9][0-9]?(?::[0-9][0-9])?))?)$''', re.X),
+     list('0123456789')),
+    ('value', re.compile(r'^(?:=)$'), ['=']),
+)
+
+
+def pyyaml_tag(value):
+    """The tag PyYAML 6.0 resolves a nonempty plain value to without a YAML package, or None for str."""
+    for tag, regexp, first in PYYAML_RESOLVERS:
+        if value[:1] in first and regexp.match(value):
+            return tag
+    return None
+
+
+def refused_by_rule(value):
+    return bool(value in ('=', '<<') or cu.IMPLICIT.fullmatch(value))
+
+
+BOOL_FORMS = ('yes', 'Yes', 'YES', 'no', 'No', 'NO', 'true', 'True', 'TRUE', 'false', 'False',
+              'FALSE', 'on', 'On', 'ON', 'off', 'Off', 'OFF')
+NULL_FORMS = ('~', 'null', 'Null', 'NULL')
+for form in BOOL_FORMS + NULL_FORMS:
+    want = 'bool' if form in BOOL_FORMS else 'null'
+    check(pyyaml_tag(form) == want, f'RESOLVER: the written-out resolver should read {form!r} as {want}')
+    check(refused_by_rule(form), f'RESOLVER: the value rule should refuse the {want} form {form!r}')
+    check(cu.front_matter_version(SKILL_MD.replace('A fixture.', form)) is None,
+          f'RESOLVER: a plain description of {form!r} should be refused')
+_corpus = set(BOOL_FORMS + NULL_FORMS)
+# Every case form of each bool and null word, alone and with text around it.
+for word in ('yes', 'no', 'true', 'false', 'on', 'off', 'null', 'y', 'n'):
+    for letters in itertools.product(*((ch.lower(), ch.upper()) for ch in word)):
+        form = ''.join(letters)
+        _corpus.update((form, form + 'x', 'x' + form, form + ' x', form + '.', '~' + form))
+_corpus.update(('~~', '~ ', '~x', 'x~', '-~', '+~', '<<', '<', '<<<', '<< x', '=', '==', '=x'))
+# Every short value over the characters the resolver patterns turn on.
+_alphabet = '0189_.:-+eEbxaAfFZtT ~nNyYoOl'
+for size in (1, 2, 3):
+    _corpus.update(''.join(chars) for chars in itertools.product(_alphabet, repeat=size))
+# Each digit of these int, float and timestamp shapes replaced by every digit in turn, so that a digit
+# class missing a digit in the rule (such as [01234567] for [0123456789]) is found.
+for shape in ('2001-12-14', '2001-12-14t21:59:43.10-05:00', '2001-12-14 21:59:43.10 -5',
+              '2001-1-1T1:00:00Z', '2001-12-14T21:59:43+05:30', '1:30', '190:20:30.15', '1_0:59.5',
+              '-1:59', '0x1F', '0b101', '017', '+1.5e+10', '.5e-3', '1.', '12_3', '-.inf', '+0'):
+    _corpus.add(shape)
+    for at, ch in enumerate(shape):
+        if ch in '0123456789':
+            _corpus.update(shape[:at] + digit + shape[at + 1:] for digit in '0123456789')
+_corpus.discard('')
+_mismatch = sorted(value for value in _corpus if (pyyaml_tag(value) is not None) != refused_by_rule(value))
+check(not _mismatch, f'RESOLVER: the value rule and the PyYAML 6.0 resolver differ on {_mismatch[:20]!r}')
+check(len(_corpus) > 20000 and {pyyaml_tag(v) for v in _corpus} >= {
+    None, 'bool', 'float', 'int', 'merge', 'null', 'timestamp', 'value'},
+      'RESOLVER: the corpus should be large and hold a value of every resolved type and of str')
+
+# The repository's own SKILL.md must be read, as the version plugin.json records.
+_repo_skill = SCRIPT.parent.parent / 'SKILL.md'
+check(cu.skill_version(_repo_skill) == _repo_version and _repo_version,
+      f'REPO: the repository SKILL.md should read as {_repo_version!r}: {cu.skill_version(_repo_skill)!r}')
+
+# ---------------------------------------------------------------- PHYSICAL PATH
+
+# The MEDIUM of the #1602 round 3 review: a skill folder reached through a symbolic link is read
+# as the plugin install it belongs to, from the physical path, as update-guides.sh does.
+with tempfile.TemporaryDirectory() as tmp:
+    base = Path(tmp)
+    skill_dir = base / 'plugin' / 'skills' / 'secureconfig'
+    (skill_dir / 'scripts').mkdir(parents=True)
+    (skill_dir / 'scripts' / 'check-updates.py').write_bytes(SCRIPT.read_bytes())
+    (skill_dir / 'SKILL.md').write_text(SKILL_MD, encoding='utf-8')
+    (base / 'plugin' / 'plugin.json').write_text('{"version": "9.9.9"}\n', encoding='utf-8')
+    link = base / 'home' / '.claude' / 'skills' / 'secureconfig'
+    link.parent.mkdir(parents=True)
+    link.symlink_to(skill_dir)
+    linked = importlib.util.spec_from_file_location('check_updates_linked',
+                                                    link / 'scripts' / 'check-updates.py')
+    lcu = importlib.util.module_from_spec(linked)
+    linked.loader.exec_module(lcu)
+    check(lcu.PLUGIN_JSON == (base / 'plugin' / 'plugin.json').resolve()
+          and lcu.bundle_version() == '9.9.9',
+          f'PHYSICAL PATH: a linked skill folder should read the real plugin.json: '
+          f'{lcu.PLUGIN_JSON} {lcu.bundle_version()!r}')
+    # L3 of the #1602 round 3 review (claude): a link/.. path is resolved link first, as cd -P
+    # does, and a link at the script file itself is not followed, as dirname "$0" does not.
+    (base / 'lnk').symlink_to(skill_dir / 'scripts')
+    for desc, path, want in (
+            ('a link/.. path to the script', base / 'lnk' / '..' / 'scripts' / 'check-updates.py',
+             skill_dir / 'scripts'),
+            ('a link at the script file itself', base / 'bin' / 'check-updates.py', base / 'bin')):
+        if desc.startswith('a link at'):
+            (base / 'bin').mkdir()
+            path.symlink_to(skill_dir / 'scripts' / 'check-updates.py')
+        loaded = importlib.util.spec_from_file_location('check_updates_path', str(path))
+        pcu = importlib.util.module_from_spec(loaded)
+        loaded.loader.exec_module(pcu)
+        bash_dir = subprocess.run(
+            ['bash', '-c', 'CDPATH= cd -P -- "$(dirname -- "$1")" >/dev/null && pwd -P', 'x', str(path)],
+            capture_output=True, text=True, timeout=60).stdout.strip()
+        check(pcu.HERE == Path(os.path.realpath(want)) and str(pcu.HERE) == bash_dir,
+              f'PHYSICAL PATH: {desc}: {pcu.HERE} should be {want}, as bash finds it: {bash_dir}')
+
+# The pre-existing gap of the #1602 round 3 review: a deeply nested plugin.json is unknown, not a
+# traceback.
+with tempfile.TemporaryDirectory() as tmp:
+    deep = Path(tmp) / 'plugin.json'
+    deep.write_text('[' * 200000 + ']' * 200000, encoding='utf-8')
+    try:
+        got = cu.bundle_version(deep, Path(tmp) / 'SKILL.md')
+    except RecursionError:
+        got = 'RecursionError'
+    check(got == 'unknown', f'VERSION: a deeply nested plugin.json should give unknown: {got!r}')
 
 if failures:
     for failure in failures:

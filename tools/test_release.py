@@ -20,9 +20,10 @@ Releases of a merge commit before the move, of a squash commit across it and of 
 after it pass, and a target on main whose subject has neither shape is refused.
 
 The zips are read from the clean later release, and two builds give byte-equal zips. The skill
-zip holds exactly the files git records under `plugin/skills/secureconfig/` at the target, with
-`SKILL.md` at its root, and the plugin zip exactly those under `plugin/`, in sorted order and
-with equal bytes. Each entry has the mode 0644, or 0755 for the fixture's executable script,
+zip holds exactly the files git records under `plugin/skills/secureconfig/` at the target, under
+one top-level folder `secureconfig/` with `SKILL.md` at `secureconfig/SKILL.md` and no file at
+the zip's root, and the plugin zip exactly those under `plugin/`, in sorted order and with equal
+bytes. Each entry has the mode 0644, or 0755 for the fixture's executable script,
 the date 1980-01-01, create_system 3, no extra field and no directory entry. No asset name,
 names() entry or SHA256SUMS line has a `-latest` or `.tar.gz` name. A publisher git config with
 tar.umask 0777 changes no asset's bytes. A changed zip, a latest-named file or a `.tar.gz` file
@@ -37,8 +38,20 @@ a version with a leading zero or another form. In the tar stream, a symbolic or 
 absolute path, an empty, `.` or `..` component, a path given twice, and bytes that are not a tar
 stream or are cut short are refused.
 The chat limits are also called in-process, the file count at 200 and 201 files, and the plugin
-zip is held to none of them. Entries given out of order come out sorted, and create_system is 3
-even where ZipInfo's default is 0.
+zip is held to none of them. They refuse the old layout, `SKILL.md` at the zip's root, and any
+top-level entry beside `secureconfig/`, and any path that is not a file under that folder. A
+Kind whose folder is not one name ending in `/`, or is empty on a chat_upload kind, is refused,
+and so is a skill build whose `SKILL.md` front matter `name:` is not the folder's name. Entries
+given out of order come out sorted, and
+create_system is 3 even where ZipInfo's default is 0.
+
+The repository's own icons are checked in-process too: plugin/plugin.json's "icon" names a file
+inside the plugin, agents/openai.yaml's icon_small and icon_large name files relative to the
+skill root, openai.yaml is exactly an `interface:` block of its six documented keys, and the skill
+zip built from the tracked skill folder holds both icons and openai.yaml within the 200-file
+limit. A non-string icon value is refused, not raised. When `git ls-files` cannot list the
+tracked skill folder, as outside a git work tree, the run stops at once with one line naming the
+git failure. A SKILL.md `name:` is read bare or inside one matching pair of quotes only.
 """
 import io
 import os
@@ -112,6 +125,9 @@ DISPATCH_BODY = ("the publisher confirmed online that `gates` check run 4242 is 
                  "`release-check/v1.0.11`")
 CONFIRMED = ("succeeded on exactly the target commit. These are the publisher's confirmations; "
              "the offline release check records the id and does not verify them.")
+
+# The fixture's SKILL.md, whose front matter name matches the skill zip's folder secureconfig/.
+SKILL_TEXT = "---\nname: secureconfig\ndescription: fixture skill\n---\nfixture skill\n"
 
 # The target's .github/workflows/checks.yml: a stub with the trigger as checks.yml writes it,
 # and the variants below, each of which replaces only its `on:` block.
@@ -221,7 +237,7 @@ def build(root, history=HISTORY, suite=PASSING_SUITE, omit=(), version=None, plu
     write(root, "plugin/plugin.json", '{\n  "name": "fixture",\n  "version": "1.0.9"\n}\n')
     write(root, "plugin/always-on.md", "fixture snippet\n")
     if skill:
-        write(root, SKILL_DIR + "SKILL.md", "fixture skill\n")
+        write(root, SKILL_DIR + "SKILL.md", SKILL_TEXT)
     write(root, SKILL_DIR + "references/guide.md", "fixture guide\n")
     write(root, SCRIPT, "#!/bin/sh\nexit 0\n")
     (root / SCRIPT).chmod(0o755)
@@ -353,7 +369,10 @@ def zip_cases(repo, target, later, again):
     for name in (SKILL_ZIP, PLUGIN_ZIP):
         same = (later / "assets" / name).read_bytes() == (again / "assets" / name).read_bytes()
         expect(f"two builds of {name} are byte-equal", (0 if same else 1, name), 0)
-    for name, folder, what in [(SKILL_ZIP, skill, "the skill folder, SKILL.md at its root"),
+    in_folder = {"secureconfig/" + path: found for path, found in skill.items()}
+    for name, folder, what in [(SKILL_ZIP, in_folder,
+                                "the skill folder under secureconfig/, SKILL.md at "
+                                "secureconfig/SKILL.md"),
                                (PLUGIN_ZIP, plugin, "plugin/")]:
         found = zip_problems((later / "assets" / name).read_bytes(), folder)
         claims = [("entries", f"holds exactly the files of {what}, sorted"),
@@ -364,8 +383,12 @@ def zip_cases(repo, target, later, again):
             problems = found[rule]
             expect(f"{name} {claim}", (1 if problems else 0, "; ".join(problems)), 0)
     with zipfile.ZipFile(later / "assets" / SKILL_ZIP) as archive:
-        expect("SKILL.md is at the skill zip's root",
-               (0 if "SKILL.md" in archive.namelist() else 1, str(archive.namelist())), 0)
+        listed = archive.namelist()
+    tops = sorted({path.split("/", 1)[0] + ("/" if "/" in path else "") for path in listed})
+    expect("the skill zip holds one top-level folder, secureconfig/, with SKILL.md in it and "
+           "no file at the zip's root",
+           (0 if tops == ["secureconfig/"] and "secureconfig/SKILL.md" in listed
+            and "SKILL.md" not in listed else 1, f"{tops}; {listed}"), 0)
     sums = (later / "assets" / "SHA256SUMS").read_text(encoding="ascii")
     listed = tuple(line.split("  ", 1)[1] for line in sums.splitlines())
     present = sorted(os.listdir(later / "assets"))
@@ -428,7 +451,8 @@ def accepted(name, call):
 def skill_files(paths):
     """tree_files()-shaped {path: (mode, bytes)}: SKILL.md and the given paths, under the
     skill folder, each with mode 0644."""
-    return {SKILL_DIR + p: (_archives.FILE_MODE, p.encode()) for p in ("SKILL.md", *paths)}
+    return {SKILL_DIR + p: (_archives.FILE_MODE, SKILL_TEXT.encode() if p == "SKILL.md"
+                            else p.encode()) for p in ("SKILL.md", *paths)}
 
 
 def chat_limit_cases():
@@ -445,16 +469,77 @@ def chat_limit_cases():
     for path in ("references/SKILL.md", "references/deep/skill.md", "Skill.MD"):
         refused(f"a second SKILL.md in the skill zip, {path}, is refused",
                 lambda: _archives.build(skill_files([path]), skill),
-                "the zip would hold 2 files named SKILL.md", path,
-                "a chat skill upload takes exactly one, SKILL.md at the root")
+                "the zip would hold 2 files named SKILL.md", "secureconfig/" + path,
+                "a chat skill upload takes exactly one, secureconfig/SKILL.md")
     accepted("a file whose name only ends in SKILL.md is not counted as one",
              lambda: _archives.build(skill_files(["references/NOT-SKILL.md"]), skill))
     for path in (".claude-plugin/plugin.json", ".claude-plugin/other.json",
                  "references/.Claude-Plugin/plugin.json", ".claude-plugin"):
         refused(f"a .claude-plugin entry in the skill zip, {path}, is refused",
                 lambda: _archives.build(skill_files([path]), skill),
-                f"the zip would hold {path}; a chat skill upload refuses a zip with a "
-                ".claude-plugin/ entry")
+                f"the zip would hold secureconfig/{path}; a chat skill upload refuses a zip "
+                "with a .claude-plugin/ entry")
+    # The old layout, files directly at the zip's root, and any second top-level entry are
+    # refused by the limits themselves, whatever entries() puts out.
+    refused("the old layout, SKILL.md at the zip's root, is refused",
+            lambda: _archives.chat_limits(skill, ["SKILL.md", "references/a.md"]),
+            "the zip would hold 1 files named SKILL.md in some letter case (SKILL.md)",
+            "a chat skill upload takes exactly one, secureconfig/SKILL.md")
+    for extra in ("README.md", "other/a.md", "secureconfig.md", "secureconfigx/a.md"):
+        refused(f"a top-level entry {extra} beside secureconfig/ is refused",
+                lambda: _archives.chat_limits(skill, ["secureconfig/SKILL.md", extra]),
+                f"the zip would hold {extra} outside its one top-level folder secureconfig/")
+    accepted("the skill folder under secureconfig/ meets the limits",
+             lambda: _archives.chat_limits(skill, ["secureconfig/SKILL.md",
+                                                   "secureconfig/references/a.md"]))
+    expect("the skill zip's folder is secureconfig/, the skill's name",
+           (0 if getattr(skill, "folder", None) == "secureconfig/"
+            and getattr(plugin, "folder", None) == "" else 1,
+            f"{getattr(skill, 'folder', None)!r}; {getattr(plugin, 'folder', None)!r}"), 0)
+    with zipfile.ZipFile(io.BytesIO(_archives.build(skill_files(["references/a.md"]), skill))) \
+            as archive:
+        listed = archive.namelist()
+    expect("the skill zip lists exactly its files under secureconfig/ and no directory entry",
+           (0 if listed == ["secureconfig/SKILL.md", "secureconfig/references/a.md"] else 1,
+            str(listed)), 0)
+    # chat_limits on its own refuses any path that is not a file under the folder.
+    for bad in ("secureconfig/", "secureconfig//a.md", "secureconfig/../x.md",
+                "secureconfig/./a.md", "secureconfig/references/"):
+        refused(f"a path {bad} that is not a file under secureconfig/ is refused",
+                lambda: _archives.chat_limits(skill, ["secureconfig/SKILL.md", bad]),
+                repr(bad), "which is not a file under secureconfig/")
+    # A kind's folder must be one segment ending in /, and not empty on a chat_upload kind.
+    for folder, upload in (("secureconfig", True), ("a/b/", True), ("", True), ("/", False),
+                           ("./", False), ("../", False), ("a/b/", False), ("x", False)):
+        refused(f"a kind with the folder {folder!r} (chat_upload {upload}) is refused",
+                lambda: _archives.Kind("s-{version}.zip", SKILL_DIR, "SKILL.md", "d",
+                                       folder=folder, chat_upload=upload),
+                f"the folder {folder!r}, which is not one folder name ending in /")
+    accepted("a kind with an empty folder that is not chat_upload is accepted",
+             lambda: _archives.Kind("p-{version}.zip", "plugin/", "plugin.json", "d"))
+    # The folder name must equal the name: in SKILL.md's front matter.
+    for text, gives in (("---\nname: other\n---\n", "gives other"),
+                        ("no front matter\n", "gives no name:"),
+                        ("---\ndescription: x\n---\n", "gives no name:"),
+                        ("---\nname: secureconfig\n", "gives no name:")):
+        files = {SKILL_DIR + "SKILL.md": (_archives.FILE_MODE, text.encode())}
+        refused(f"a SKILL.md whose front matter {gives} is refused",
+                lambda: _archives.build(files, skill),
+                "the zip's folder secureconfig/ is not the skill's name", gives)
+    accepted("a quoted name: \"secureconfig\" matches the folder",
+             lambda: _archives.build({SKILL_DIR + "SKILL.md": (
+                 _archives.FILE_MODE, b'---\nname: "secureconfig"\n---\n')}, skill))
+    accepted("a single-quoted name: 'secureconfig' matches the folder",
+             lambda: _archives.build({SKILL_DIR + "SKILL.md": (
+                 _archives.FILE_MODE, b"---\nname: 'secureconfig'\n---\n")}, skill))
+    # Only a bare name or one matching pair of quotes is read; any other quoting is refused.
+    for value in ("\"secureconfig'", "'secureconfig\"", '""secureconfig""', "''secureconfig''",
+                  '"secureconfig', "secureconfig'", 'secure"config', "\"'secureconfig'\""):
+        files = {SKILL_DIR + "SKILL.md": (_archives.FILE_MODE,
+                                          f"---\nname: {value}\n---\n".encode())}
+        refused(f"a SKILL.md whose name: is {value}, not bare or in one matching pair of quotes, "
+                "is refused", lambda: _archives.build(files, skill), repr(value),
+                "which is neither a bare name nor one inside one matching pair of quotes")
     # The plugin zip, which also holds the skill folder, may exceed every limit.
     big = {f"plugin/{p}": (_archives.FILE_MODE, b"x")
            for p in ("plugin.json", ".claude-plugin/plugin.json", "skills/a/SKILL.md",
@@ -503,7 +588,7 @@ def archive_unit_cases():
     expect("names() itself refuses a latest name that archive_name() let through", results[1],
            2, "secureconfig-latest.zip would be a release asset, but a latest link is a 302")
 
-    skill_md = (SKILL_DIR + "SKILL.md", b"skill\n", tarfile.REGTYPE)
+    skill_md = (SKILL_DIR + "SKILL.md", SKILL_TEXT.encode(), tarfile.REGTYPE)
     plugin_json = ("plugin/plugin.json", b"{}\n", tarfile.REGTYPE)
     for name, members, needle in [
         ("a symbolic link", [skill_md, (SKILL_DIR + "link.md", None, tarfile.SYMTYPE)],
@@ -536,8 +621,9 @@ def archive_unit_cases():
     built = dict(_archives.build_all(tar_of(shuffled), "1.0.13"))
     with zipfile.ZipFile(io.BytesIO(built["secureconfig-1.0.13.zip"])) as archive:
         listed = archive.namelist()
-    expect("entries given out of order are sorted in the zip",
-           (0 if listed == ["B.md", "SKILL.md", "a/a.md", "z.md"] else 1, str(listed)), 0)
+    expect("entries given out of order are sorted in the zip, under its one folder secureconfig/",
+           (0 if listed == ["secureconfig/B.md", "secureconfig/SKILL.md", "secureconfig/a/a.md",
+                            "secureconfig/z.md"] else 1, str(listed)), 0)
     # ZipInfo defaults create_system to 0 where sys.platform is win32; the build sets 3.
     platform = sys.platform
     try:
@@ -611,6 +697,168 @@ def switch_cases(tmp):
            absent=("is not on the first-parent chain",))
 
 
+def icon_value(text, key):
+    """The quoted or bare value of the first line `  <key>: <value>` in openai.yaml's text, or
+    None when no such line exists. The file is the flat interface block only, so no YAML
+    library is needed to read it."""
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith(key + ":"):
+            return stripped[len(key) + 1:].strip().strip("\"'")
+    return None
+
+
+def icon_inside(root, value):
+    """(0, path) when value is a `./` path that resolves to a regular file inside root, else
+    (1, why)."""
+    if not isinstance(value, str) or not value.startswith("./"):
+        return (1, f"{value!r} is not a ./ path relative to {root}")
+    target = (root / value).resolve()
+    if root.resolve() not in target.parents:
+        return (1, f"{value!r} resolves to {target}, outside {root}")
+    if not target.is_file():
+        return (1, f"{value!r} names no regular file under {root}")
+    return (0, str(target))
+
+
+# The keys agents/openai.yaml's interface: block documents, and the only ones it may hold.
+INTERFACE_KEYS = ("display_name", "short_description", "icon_small", "icon_large", "brand_color",
+                  "default_prompt")
+
+
+def interface_problems(text):
+    """(0, "") when text is exactly an `interface:` line followed by one `  <key>: <value>` line
+    for each of INTERFACE_KEYS, each once and with a nonempty value, and nothing else; else
+    (1, why)."""
+    lines = text.splitlines()
+    if lines[:1] != ["interface:"]:
+        return (1, f"the first line is {lines[:1]!r}, not 'interface:'")
+    keys = []
+    for line in lines[1:]:
+        key, sep, value = line[2:].partition(": ")
+        if (not line.startswith("  ") or not sep or not value.strip()
+                or not key.isidentifier()):
+            return (1, f"the line {line!r} is not '  <key>: <value>' inside interface:")
+        keys.append(key)
+    if sorted(keys) != sorted(INTERFACE_KEYS):
+        return (1, f"interface: holds the keys {keys}, not exactly {list(INTERFACE_KEYS)}")
+    return (0, "")
+
+
+def skill_listing(repo):
+    """(0, {path: (mode, bytes)}) for the files git tracks under SKILL_DIR in repo, or (1, a
+    one-line message naming the git failure) when `git ls-files` fails or matches no file, as
+    outside a git work tree. Discovery stops at repo, so an enclosing repository is not used."""
+    command = ["git", "-C", str(repo), "ls-files", "-z", "--error-unmatch", "--", SKILL_DIR]
+    try:
+        listed = subprocess.run(command, capture_output=True, env=environment(repo), timeout=60)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return (1, f"git ls-files under {SKILL_DIR} in {repo} could not run: "
+                   f"{type(exc).__name__}: {exc}")
+    if listed.returncode != 0:
+        said = listed.stderr.decode("utf-8", "replace").split("\n")
+        first = next((line.strip() for line in said if line.strip()), "no message")
+        return (1, f"git ls-files under {SKILL_DIR} in {repo} exited {listed.returncode}: "
+                   f"{first}")
+    return (0, {p: (_archives.FILE_MODE, (repo / p).read_bytes())
+                for p in listed.stdout.decode("utf-8").split("\0") if p})
+
+
+def file_limit(got):
+    """(0, count) when got is entries()'s (0, newline-joined paths) within the chat upload's file
+    limit; (1, why) when it is over the limit or entries() failed, so a failure never passes."""
+    if got[0] != 0:
+        return (1, f"entries() failed, so no file count: {got[1]}")
+    count = len(got[1].splitlines())
+    return (0 if count <= _archives.CHAT_MAX_FILES else 1, f"{count} files")
+
+
+def icon_cases():
+    """The repository's own plugin and skill icons. plugin/plugin.json's "icon" names an image
+    file inside the plugin; plugin/skills/secureconfig/agents/openai.yaml's icon_small and
+    icon_large name files that exist relative to the skill root; and the skill zip built from the
+    tracked skill folder holds both icons and openai.yaml under secureconfig/ within the chat
+    upload's 200-file limit. A path that leaves the root or names no file is refused. When git
+    cannot list the tracked skill folder, as outside a git work tree, the run stops at once with
+    a one-line message naming the git failure."""
+    import json
+    repo = GATE.parent.parent
+    # The skill zip's entries come from the files git tracks under the skill folder, as the
+    # fixtures' tree_at() reads them from git; a failed listing ends the run here, not later.
+    listing = skill_listing(repo)
+    if listing[0] != 0:
+        sys.exit(f"  FAIL  icon cases cannot list the skill folder: {listing[1]}")
+    files = listing[1]
+    plugin = repo / "plugin"
+    skill = repo / SKILL_DIR
+    icon = json.loads((plugin / "plugin.json").read_text(encoding="utf-8")).get("icon")
+    expect("plugin.json's icon names a file inside the plugin", icon_inside(plugin, icon), 0)
+    yaml = (skill / "agents" / "openai.yaml").read_text(encoding="utf-8")
+    expect("openai.yaml holds exactly an interface: block with the six documented keys",
+           interface_problems(yaml), 0)
+    for key in ("icon_small", "icon_large"):
+        expect(f"openai.yaml's {key} names a file relative to the skill root",
+               icon_inside(skill, icon_value(yaml, key)), 0)
+    # The checker itself refuses a missing file and a path that leaves the root.
+    expect("an icon path naming no file is refused",
+           icon_inside(plugin, "./assets/missing.png"), 1, "names no regular file")
+    expect("an icon path leaving the root is refused",
+           icon_inside(skill, "./../../plugin.json"), 1, "outside")
+    expect("an icon path without ./ is refused", icon_inside(plugin, "assets/x.png"), 1,
+           "is not a ./ path")
+    for value in (None, 7, ["./assets/secureconfig.png"], {"path": "./x.png"}):
+        expect(f"a non-string icon value {value!r} is refused, not raised",
+               icon_inside(plugin, value), 1, "is not a ./ path")
+    # The interface: check refuses any other shape of openai.yaml.
+    head = "interface:\n"
+    body = "".join(f'  {key}: "v"\n' for key in INTERFACE_KEYS)
+    for name, text, needle in (
+            ("an extra key", head + body + '  extra: "v"\n', "not exactly"),
+            ("a missing key", head + body.replace('  brand_color: "v"\n', ""), "not exactly"),
+            ("a repeated key", head + body + '  icon_small: "v"\n', "not exactly"),
+            ("a second top-level block", head + body + "other:\n", "is not '  <key>: <value>'"),
+            ("a nested key", head + body + '    deep: "v"\n', "is not '  <key>: <value>'"),
+            ("an empty value", head + body.replace('brand_color: "v"', "brand_color:"),
+             "is not '  <key>: <value>'"),
+            ("no interface: line", body, "not 'interface:'"),
+            ("a comment before interface:", "# note\n" + head + body, "not 'interface:'")):
+        expect(f"an openai.yaml with {name} is refused", interface_problems(text), 1, needle)
+    expect("an openai.yaml of exactly the six keys in another order passes",
+           interface_problems(head + "".join(f'  {key}: "v"\n'
+                                             for key in reversed(INTERFACE_KEYS))), 0)
+    # The listing refuses a folder outside any git work tree and a repository that tracks no
+    # file under the skill folder, with one line naming the git failure.
+    with tempfile.TemporaryDirectory() as directory:
+        bare = Path(directory) / "not-a-repo"
+        bare.mkdir()
+        got = skill_listing(bare)
+        expect("listing the skill folder outside a git work tree fails with one line naming git",
+               (got[0], got[1] if isinstance(got[1], str) else str(sorted(got[1]))), 1,
+               "git ls-files under plugin/skills/secureconfig/", "exited 128")
+        expect("that failure is one line", (0 if "\n" not in str(got[1]) else 1, str(got[1])), 0)
+        empty = Path(directory) / "empty-repo"
+        empty.mkdir()
+        git(empty, "init", "-q")
+        got = skill_listing(empty)
+        expect("listing a repository that tracks no skill file fails rather than listing none",
+               (got[0], got[1] if isinstance(got[1], str) else str(sorted(got[1]))), 1,
+               "git ls-files under plugin/skills/secureconfig/", "exited 1")
+    expect("a failed entries() never passes the file limit",
+           file_limit((1, "ArchiveError: the zip would hold 201 files")), 1, "entries() failed")
+    expect("201 listed paths fail the file limit",
+           file_limit((0, "\n".join(f"secureconfig/{i}" for i in range(201)))), 1, "201 files")
+    skill_kind = _archives.ARCHIVES[0]
+    try:
+        paths = [path for path, _, _ in _archives.entries(files, skill_kind)]
+        got = (0, "\n".join(paths))
+    except Exception as exc:  # noqa: BLE001
+        got = (1, f"{type(exc).__name__}: {exc}")
+    expect("the skill zip holds both icons and openai.yaml under secureconfig/", got, 0,
+           "secureconfig/assets/secureconfig.svg", "secureconfig/assets/secureconfig.png",
+           "secureconfig/agents/openai.yaml")
+    expect("the skill zip stays within the chat upload's file limit", file_limit(got), 0)
+
+
 def cases(tmp):
     # The two clean releases, which every finding case below differs from by one thing.
     repo = tmp / "clean"
@@ -653,7 +901,8 @@ def cases(tmp):
     expect("the later body lists exactly the range's pull requests",
            (0, body), 0, "Pull requests merged in that range (2): #12, #13.",
            f"- The `{SKILL_ZIP}` asset is the skill folder `plugin/skills/secureconfig/` at the "
-           "target, with `SKILL.md` at the zip's root.\n",
+           "target, as the zip's one top-level folder `secureconfig/`, with `SKILL.md` at "
+           "`secureconfig/SKILL.md`.\n",
            f"- The `{PLUGIN_ZIP}` asset is the `plugin/` folder at the target, with that "
            "folder's contents at the zip's root.\n",
            "`SHA256SUMS` covers each of the other assets",
@@ -695,7 +944,8 @@ def cases(tmp):
          "the zip would hold 2 files named SKILL.md"),
         ("a skill folder with .claude-plugin/plugin.json is refused",
          [".claude-plugin/plugin.json"], 1,
-         "the zip would hold .claude-plugin/plugin.json; a chat skill upload refuses"),
+         "the zip would hold secureconfig/.claude-plugin/plugin.json; a chat skill upload "
+         "refuses"),
     ]:
         other = tmp / f"chat{COUNT[0]}"
         merges = build(other, extra=extra)
@@ -1272,6 +1522,7 @@ def subprocess_result(repo, target, run_id):
 
 
 def main():
+    icon_cases()
     with tempfile.TemporaryDirectory() as directory:
         cases(Path(directory))
     if FAILURES:

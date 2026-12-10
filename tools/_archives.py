@@ -3,12 +3,18 @@
 give the same bytes.
 
 ARCHIVES lists the archive kinds. Each kind holds the files under one prefix of `plugin/`, with
-that prefix removed, so a later kind of that shape is a new entry in the list and not a change
-to the code. A kind that puts files from more than one folder at the zip's root cannot be
-expressed by one prefix and would also need a change to entries(). The list holds two kinds:
+that prefix removed and the kind's folder (empty, or one folder name ending in `/`) put in its
+place, so a later kind of that shape is a new entry in the list and not a change to the code. A
+kind that puts files from more than one folder in the zip cannot be expressed by one prefix and
+would also need a change to entries(). The list holds two kinds:
 
 - the skill zip, `secureconfig-<version>.zip`: every file under `plugin/skills/secureconfig/`
-  with that prefix removed, so `SKILL.md` is at the zip's root;
+  with that prefix replaced by `secureconfig/`, so the zip holds one top-level folder,
+  `secureconfig/`, and `SKILL.md` is at `secureconfig/SKILL.md`. Anthropic's help page
+  "Creating custom skills" (section "Package your skill") says the ZIP should contain the skill
+  folder as its root, not files directly at the ZIP root, and that the folder name should match
+  the skill's name, which is `secureconfig` in `SKILL.md`'s front matter; the maintainer ruled
+  on 2026-12-10 to follow it;
 - the plugin zip, `secureconfig-plugin-<version>.zip`: every file under `plugin/` with that
   prefix removed, so the zip's root is the plugin's root.
 
@@ -20,9 +26,10 @@ The skill zip is also what a claude.ai chat skill upload takes. An upload test o
 found that such an upload refuses a zip with more than 200 files, a plugin manifest
 (`.claude-plugin/plugin.json`) or more than one `SKILL.md`. So a kind marked chat_upload (the
 skill zip; the plugin zip is not marked) must hold exactly one file named `SKILL.md`, the one at
-its root, no entry with a `.claude-plugin` path component, and at most CHAT_MAX_FILES (200)
-files. The zip holds no directory entries, so its entries are its files. Both names are matched
-in any letter case, which is stricter than the upload test showed.
+`secureconfig/SKILL.md`, no entry outside its one top-level folder `secureconfig/`, no entry with
+a `.claude-plugin` path component, and at most CHAT_MAX_FILES (200) files. The zip holds no
+directory entries, not even one for `secureconfig/`, so its entries are its files. Both names
+are matched in any letter case, which is stricter than the upload test showed.
 
 The input is the tar stream that `git archive --format=tar <target> plugin` writes, never a
 working tree; tools/check_release.py passes it in. Each zip holds file entries only, with no
@@ -36,10 +43,17 @@ ZIP_DEFLATED at level 9 and has no extra fields, and the zip has no archive comm
 A build refuses (ArchiveError) a tar stream it cannot read; a symbolic link, a hard link or any
 other entry that is neither a regular file nor a directory; a path that is absolute or holds an
 empty, `.` or `..` component; and a path given twice. It also refuses a kind with no file, a kind
-whose root file (`SKILL.md` for the skill, `plugin.json` for the plugin) is missing, and a
-chat_upload kind that breaks one of the upload limits above. tools/test_release.py has a case
-for each of these refusals except three: an entry of another type, such as a FIFO or a device;
-a kind with no file; and a missing `plugin.json`. The bytes repeat for one git, Python and zlib.
+whose root file (`SKILL.md` for the skill, `plugin.json` for the plugin) is missing from its
+folder, and a chat_upload kind that breaks one of the upload limits above. A Kind is refused when
+it is made if its folder is not one folder name ending in `/` (empty is allowed only on a kind
+that is not chat_upload). A chat_upload kind's build is refused unless its folder name equals the
+`name:` value in the front matter of its `SKILL.md`, taken bare or inside one matching pair of
+quotes (any other quoting is refused), and chat_limits() on its own refuses any path
+that is not a file under the folder: a bare folder, a trailing `/`, or an empty, `.` or `..`
+segment. tools/test_release.py
+has a case for each of these refusals except three: an entry of another type, such as a FIFO or
+a device; a kind with no file; and a missing `plugin.json`. The bytes repeat for one git, Python
+and zlib.
 """
 import io
 import re
@@ -61,6 +75,9 @@ LEVEL = 9
 CHAT_MAX_FILES = 200
 CHAT_SKILL_FILE = "skill.md"
 CHAT_MANIFEST_FOLDER = ".claude-plugin"
+# A SKILL.md front matter `name:` value: bare, or inside one matching pair of quotes, with no
+# other quote character; group 2 is the name.
+NAME_VALUE = re.compile(r"""(["']?)([^"']*)\1""")
 
 
 class ArchiveError(ValueError):
@@ -70,19 +87,35 @@ class ArchiveError(ValueError):
 @dataclass(frozen=True)
 class Kind:
     """One archive kind: its name, with `{version}` for VERSION; the folder in the tar stream it
-    holds, ending in `/`; the file its root must hold; how the release body describes it; and
-    whether it must meet the chat skill upload's limits."""
+    holds, ending in `/`; the file that folder's root must hold; how the release body describes
+    it; the folder the zip puts every entry under, ending in `/`, or empty for the zip's root;
+    and whether it must meet the chat skill upload's limits."""
     template: str
     prefix: str
     root_file: str
     description: str
+    folder: str = ""
     chat_upload: bool = False
+
+    def __post_init__(self):
+        """Refuse (ArchiveError) a folder that is not one path segment ending in `/`: one with a
+        `/` inside, a `.` or `..` segment, no trailing `/`, or an empty folder on a chat_upload
+        kind. An empty folder is allowed only on a kind that is not chat_upload."""
+        if self.folder == "" and not self.chat_upload:
+            return
+        segment = self.folder[:-1]
+        if (not self.folder.endswith("/") or segment in ("", ".", "..")
+                or "/" in segment):
+            raise ArchiveError(f"the kind {self.template} has the folder {self.folder!r}, which "
+                               "is not one folder name ending in /"
+                               + (" (a chat_upload kind needs one)" if self.chat_upload else ""))
 
 
 ARCHIVES = (
     Kind("secureconfig-{version}.zip", "plugin/skills/secureconfig/", "SKILL.md",
-         "the skill folder `plugin/skills/secureconfig/` at the target, with `SKILL.md` at the "
-         "zip's root", chat_upload=True),
+         "the skill folder `plugin/skills/secureconfig/` at the target, as the zip's one "
+         "top-level folder `secureconfig/`, with `SKILL.md` at `secureconfig/SKILL.md`",
+         folder="secureconfig/", chat_upload=True),
     Kind("secureconfig-plugin-{version}.zip", "plugin/", "plugin.json",
          "the `plugin/` folder at the target, with that folder's contents at the zip's root"),
 )
@@ -126,27 +159,68 @@ def tree_files(stream):
 
 
 def entries(files, kind):
-    """[(path in the zip, mode, bytes)] for kind, sorted by path."""
-    picked = sorted((path[len(kind.prefix):], mode, data)
+    """[(path in the zip, mode, bytes)] for kind, sorted by path: each file under kind.prefix
+    with that prefix replaced by kind.folder."""
+    picked = sorted((kind.folder + path[len(kind.prefix):], mode, data)
                     for path, (mode, data) in files.items() if path.startswith(kind.prefix))
     if not picked:
         raise ArchiveError(f"the target has no file under {kind.prefix}")
-    if kind.root_file not in {path for path, _, _ in picked}:
+    if kind.folder + kind.root_file not in {path for path, _, _ in picked}:
         raise ArchiveError(f"the target has no {kind.prefix}{kind.root_file}, which the zip "
-                           f"needs at its root")
+                           f"needs at {kind.folder + kind.root_file}")
     if kind.chat_upload:
+        skill_name(kind, files[kind.prefix + kind.root_file][1])
         chat_limits(kind, [path for path, _, _ in picked])
     return picked
 
 
+def skill_name(kind, data):
+    """Refuse (ArchiveError) a chat_upload kind whose folder name is not the `name:` value in
+    the front matter of its SKILL.md (data, its bytes): the `---` block on its first lines. The
+    value is taken bare or inside one matching pair of `"` or `'` quotes; any other quote in it
+    (a mismatched pair, a repeated pair, or a quote at one end only or inside) is refused."""
+    folder = kind.folder[:-1]
+    lines = data.decode("utf-8", "replace").splitlines()
+    end = lines.index("---", 1) if lines[:1] == ["---"] and "---" in lines[1:] else 0
+    values = [line[len("name:"):].strip() for line in lines[1:end] if line.startswith("name:")]
+    unquoted = [NAME_VALUE.fullmatch(value) for value in values]
+    bad = [value for value, match in zip(values, unquoted) if not match]
+    if bad:
+        raise ArchiveError(f"{kind.prefix}{kind.root_file} front matter gives the name: "
+                           f"{', '.join(map(repr, bad))}, which is neither a bare name nor one "
+                           f"inside one matching pair of quotes")
+    names = [match.group(2) for match in unquoted]
+    if names != [folder]:
+        raise ArchiveError(f"the zip's folder {kind.folder} is not the skill's name: "
+                           f"{kind.prefix}{kind.root_file} front matter gives "
+                           f"{', '.join(names) or 'no name:'}; the folder name must match it")
+
+
 def chat_limits(kind, paths):
     """Refuse (ArchiveError) a chat_upload kind's zip paths that a claude.ai chat skill upload
-    would refuse: a second file named SKILL.md, a `.claude-plugin` entry, or over 200 files."""
+    would refuse: a second file named SKILL.md or none at kind.folder, an entry outside the one
+    top-level folder kind.folder, a path that is not a file under it (a bare folder, a trailing
+    `/`, or an empty, `.` or `..` segment), a `.claude-plugin` entry, or over 200 files."""
+    skill = kind.folder + kind.root_file
     skills = [p for p in paths if p.rsplit("/", 1)[-1].lower() == CHAT_SKILL_FILE]
-    if skills != [kind.root_file]:
+    if skills != [skill]:
         raise ArchiveError(f"the zip would hold {len(skills)} files named SKILL.md in some letter "
                            f"case ({', '.join(skills)}); a chat skill upload takes exactly one, "
-                           f"{kind.root_file} at the root")
+                           f"{skill}")
+    outside = [p for p in paths if not kind.folder or not p.startswith(kind.folder)]
+    if outside:
+        raise ArchiveError(f"the zip would hold {', '.join(outside)} outside its one top-level "
+                           f"folder {kind.folder or '(none)'}; a skill zip holds the skill folder "
+                           f"as its root")
+    # Each path must be a file under the folder: no bare folder, trailing /, empty, . or ..
+    # segment. A real build's tree_files() already refuses these; this keeps chat_limits safe
+    # for any other caller.
+    unplain = [p for p in paths
+               if any(part in ("", ".", "..") for part in p[len(kind.folder):].split("/"))]
+    if unplain:
+        raise ArchiveError(f"the zip would hold {', '.join(map(repr, unplain))}, which is not a "
+                           f"file under {kind.folder}: a bare folder, a trailing /, or an "
+                           f"empty, . or .. segment")
     manifests = [p for p in paths
                  if CHAT_MANIFEST_FOLDER in (part.lower() for part in p.split("/"))]
     if manifests:

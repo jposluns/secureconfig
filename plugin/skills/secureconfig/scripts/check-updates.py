@@ -62,9 +62,16 @@ START = '<!-- version-basis:start -->'
 END = '<!-- version-basis:end -->'
 TIMEOUT = 20
 MAX_BYTES = 1 << 20
-HERE = Path(__file__).resolve().parent
+# The physical scripts folder, every symbolic link in the folder path resolved, as update-guides.sh
+# finds it with cd -P and pwd -P, so that a skill folder reached through a link is still read as
+# the plugin install it belongs to. realpath resolves each link before the .. after it, as cd -P
+# does; os.path.abspath first would drop a link/.. pair by text. A link at the script file itself
+# is not followed, since update-guides.sh starts from dirname "$0" as invoked and cannot follow
+# one without readlink -f, which not every supported system has; both scripts agree instead.
+HERE = Path(os.path.realpath(os.path.dirname(__file__) or os.curdir))
 DEFAULT_REFERENCES = HERE.parent / 'references'
 PLUGIN_JSON = HERE.parent.parent.parent / 'plugin.json'
+SKILL_MD = HERE.parent / 'SKILL.md'
 
 DRIFT = 'Currency drift'
 MAJOR = 'Major available'
@@ -411,10 +418,105 @@ def check_online(checkable, opener, token):
 
 # ---------------------------------------------------------------- the report
 
-def bundle_version(path=PLUGIN_JSON):
+# SKILL.md's front matter grammar, copied character for character from the skill_tool program in
+# scripts/update-guides.sh; tools/test_check_updates.py checks that the two copies are the same.
+# It accepts only the front matter shape this project ships and refuses anything else; the
+# comment above skill_tool states the rule.
+BAD = r"\x00-\x1f\x7f-\x9f￾￿  ﻿"
+VALUE = (r"\x22[^\x22\\" + BAD + r"]*\x22"
+         r"|[^ \x22\x27\[\]{}|>&*!%@`#?,:\-" + BAD + r"][^" + BAD + r"]*")
+LINE = re.compile(r"(  )?([a-z][a-z0123456789_-]*): (" + VALUE + r")")
+VERSION = re.compile(r"\x22([0123456789]+(?:\.[0123456789]+){2})\x22")
+# The plain values YAML 1.1, as PyYAML 6 resolves it, reads as an int, a float or a timestamp, some
+# of which (0b_, 2001-02-30) it cannot build, or as a bool or null, in exactly the case forms its
+# resolver lists (yes, No, OFF, ~, Null and so on; not yEs); D lists the ASCII digits. A plain value
+# that merely starts with a digit, + or a dot, such as 0BSD, 3d-printing or 1.0.1603, is a string.
+D = "[0123456789]"
+U = "[0123456789_]"
+IMPLICIT = re.compile(
+    r"[-+]?" + D + U + r"*\." + U + r"*(?:[eE][-+]" + D + r"+)?|\." + D + U + r"*(?:[eE][-+]"
+    + D + r"+)?|[-+]?" + D + U + r"*(?::[012345]?" + D + r")+\." + U + r"*"
+    r"|[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN)|[-+]?0b[01_]+|[-+]?0[01234567_]+"
+    r"|[-+]?(?:0|[123456789]" + U + r"*)|[-+]?0x[0123456789abcdefABCDEF_]+"
+    r"|[-+]?[123456789]" + U + r"*(?::[012345]?" + D + r")+|" + D + r"{4}-" + D + r"{2}-" + D
+    + r"{2}|" + D + r"{4}-" + D + r"{1,2}-" + D + r"{1,2}(?:[Tt]|[ \t]+)" + D + r"{1,2}:" + D
+    + r"{2}:" + D + r"{2}(?:\." + D + r"*)?(?:[ \t]*(?:Z|[-+]" + D + r"{1,2}(?::" + D
+    + r"{2})?))?|yes|Yes|YES|no|No|NO|true|True|TRUE|false|False|FALSE|on|On|ON|off|Off|OFF"
+    r"|~|null|Null|NULL")
+
+
+def front_matter_version(text):
+    """(line index, version) when text opens with the shipped front matter shape, else None."""
+    lines = text.split("\n")
+    if lines[0] != "---" or "---" not in lines[1:]:
+        return None
+    top, meta, found, in_meta = set(), set(), None, False
+    for number in range(1, lines.index("---", 1)):
+        line = lines[number]
+        if line == "metadata:":
+            if "metadata" in top:
+                return None
+            top.add("metadata")
+            in_meta = True
+            continue
+        match = LINE.fullmatch(line)
+        if match is None:
+            return None
+        nested, key, value = match.groups()
+        # A key PyYAML 6 reads as a bool or null (yes, on, null and so on) is refused, so two such
+        # keys never become one and no key becomes True or None.
+        if IMPLICIT.fullmatch(key):
+            return None
+        if value[0] != "\x22" and (": " in value or " #" in value or value[-1] in ": "
+                                   or value in ("=", "<<") or IMPLICIT.fullmatch(value)):
+            return None
+        if nested is None:
+            if key in top:
+                return None
+            top.add(key)
+            in_meta = False
+            continue
+        if not in_meta or key in meta:
+            return None
+        meta.add(key)
+        if key == "version":
+            version = VERSION.fullmatch(value)
+            if version is None:
+                return None
+            found = (number, version.group(1))
+    return found
+
+
+def skill_version(path=SKILL_MD):
+    """SKILL.md's metadata.version, read with the grammar above and no YAML package, or None.
+
+    The file is read as bytes, at most 1 MiB, strict UTF-8 and with no NUL, as in
+    scripts/update-guides.sh.
+    """
+    try:
+        with open(path, 'rb') as fh:
+            raw = fh.read(MAX_BYTES + 1)
+        text = raw.decode('utf-8')
+    except (OSError, UnicodeDecodeError):
+        return None
+    if len(raw) > MAX_BYTES or '\0' in text:
+        return None
+    found = front_matter_version(text)
+    return found[1] if found else None
+
+
+def bundle_version(path=PLUGIN_JSON, skill=SKILL_MD):
+    """The bundled version: plugin.json's in a plugin install, else SKILL.md's metadata.version.
+
+    A skill-only install, such as a chat skill upload, holds the skill folder alone and has no
+    plugin.json, so the version is read from SKILL.md there. Anything at the plugin.json path, a
+    dangling link included, makes it a plugin install, read as before.
+    """
+    if not os.path.lexists(path):
+        return skill_version(skill) or 'unknown'
     try:
         version = json.loads(Path(path).read_text(encoding='utf-8')).get('version')
-    except (OSError, ValueError, AttributeError):
+    except (OSError, ValueError, AttributeError, RecursionError, MemoryError):
         return 'unknown'
     return version if isinstance(version, str) and version else 'unknown'
 

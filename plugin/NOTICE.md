@@ -22,3 +22,13 @@ site/favicon.ico, served at /favicon.ico, which the card builder built from that
 licence files of the 4 fonts Newsreader, Public Sans, JetBrains Mono and Dancing Script are in
 site/assets/baseline/fonts/, the Inter fonts' licence is .baseline/card-fonts/inter-LICENSE.txt,
 and the terms of the marks are in site/assets/baseline/marks/NOTICE.md.
+
+The plugin and the skill carry the site's logo, one of the template's logos that its NOTICE.md
+item 3 offers under the Apache License 2.0 as artwork, to the extent that any rights exist in
+them. scripts/build-plugin.sh copies 2 pinned files, unchanged, to plugin/assets/ and to
+plugin/skills/secureconfig/assets/. The first is site/assets/baseline/logos/secureconfig.svg,
+copied as secureconfig.svg (SHA-256
+a74c1604acb4032e763afe0cf0a9ed9b4e5f4bdb76790d24a3de16a48eda5c1b). The second is
+site/assets/baseline/logos/secureconfig-touch.png, renamed only, copied as secureconfig.png
+(SHA-256 5897da9f6f9a556358584faee1d33b210a96de56b7ef6177d32a5bd940f0c0c7). The name SecureConfig
+that the logo carries is the project's own name and mark, as stated above.

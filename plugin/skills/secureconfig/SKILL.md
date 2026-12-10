@@ -20,9 +20,12 @@ default matters to the decision you are making, check it against the linked vend
 than trusting the bundled copy.**
 
 The guides are bundled so this works with no network, which means they are frozen at the version
-in `plugin.json`. Run `scripts/update-guides.sh` only when the user asks for an update, and only
-when you have network. It downloads the guides of the latest published release, never the moving
-`main` branch, replaces the bundled copies and re-pins that version, and it never installs an
+in this file's `metadata.version` (and in `plugin.json` in a plugin install). Run
+`scripts/update-guides.sh` only when the user asks for an update, and only when you have network.
+It works in a plugin install and in a skill-only install, which has no `plugin.json`. It downloads
+the guides of the latest published release, never the moving `main` branch, replaces the bundled
+copies and re-pins that version in `metadata.version` and in `plugin.json` where there is one; it
+refuses when the two disagree, and it never installs an
 older release than the one bundled. One `python3 -I` program reads the manifest once and accepts
 only a small manifest, with no NUL or CR byte, of well-formed digest lines for `.md` guides. After
 the fetch it checks each guide's SHA-256 against that read and refuses a missing or an extra file.
@@ -104,8 +107,8 @@ checklist to run at the end of a deployment.
 
 ## Keeping the guides current
 
-The bundled guides are frozen at the version in `plugin.json`, and each guide's version-basis
-block records the release of each component it was written against. When the user permits
+The bundled guides are frozen at the version in `metadata.version` above, and each guide's
+version-basis block records the release of each component it was written against. When the user permits
 network egress, run `python3 scripts/check-updates.py --check-online` from this skill's folder to
 find the guides whose upstream has published a newer release than that recorded basis.
 

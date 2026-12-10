@@ -17,6 +17,16 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
 
 ## Rulings
 
+- **Maintainer ruling of 2026-12-10 that the skill zip holds the skill folder at its root.**
+  The maintainer gave this ruling on 2026-12-10, in these words: "repackage to conform to anthropic instructions".
+  No reasoning was recorded beyond those words. The instructions are Anthropic's help page "Creating custom
+  skills", <https://support.claude.com/en/articles/12512198-creating-custom-skills>, which says: "The ZIP should
+  contain the skill folder as its root (not a subfolder)." The skill zip `secureconfig-1.0.<N>.zip` therefore
+  holds one top-level folder, `secureconfig/`, with `SKILL.md` at `secureconfig/SKILL.md`.
+  - Effect. This entry records the ruling; the pull request that changes `tools/_archives.py` records what it
+    changed.
+  - Revert. The revert path is a later maintainer ruling that replaces this one.
+
 - **Maintainer ruling of 2026-12-02 that the quality page is public and linked from the Guides and Disclosure pages (#1549).**
   The maintainer gave this ruling on 2026-12-02, choosing "(a) link it". No reasoning was recorded beyond those
   words. The site's quality page is treated as a public page, and the Guides and Disclosure pages link to it.
