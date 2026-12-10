@@ -28,8 +28,11 @@
 # trap can run for a signal that cannot be caught, such as SIGKILL, or for a power loss. If one
 # of those stops the script between the two renames, SKILL.md records the new version and
 # plugin.json the old one, every later run refuses because the two disagree, and a .SKILL.md.*
-# file beside SKILL.md may hold the old copy. Reinstall the skill from its latest release, as the
-# refusal says; setting a version by hand could pin guides older than the version it records.
+# file beside SKILL.md may hold the old copy. Reinstall or update the whole plugin to its latest
+# release, as the refusal says, not only the skill folder, which holds no plugin.json and so would
+# leave the two disagreeing. The refusal names no version to set by hand because the script cannot
+# tell this state, in which the guides already match SKILL.md, from a hand edit of either file, so
+# it cannot know which version, if either, the installed guides match.
 set -euo pipefail
 
 REPO="https://raw.githubusercontent.com/jposluns/secureconfig"
@@ -72,7 +75,8 @@ tag_re='^v[0123456789]+(\.[0123456789]+){2}$'
 # double quote inside, or a plain value on one line that does not start with a space or an
 # indicator character, holds no ": " and no " #", does not end in a colon or a space, is not
 # exactly = or << (YAML 1.1 gives those two a special type), and is not a whole value that PyYAML 6
-# resolves as an int, a float or a timestamp (IMPLICIT below). Some of those, such as 0b_ or
+# resolves as a bool, an int, a float, a null or a timestamp (IMPLICIT below), such as yes, Off,
+# ~ or Null. Some of those, such as 0b_ or
 # 2001-02-30, it cannot build, so each is refused; quote it to keep it. A plain value that only
 # starts with a digit, + or a dot, such as 0BSD or 1.0.1603, is a string and accepted. No control character,
 # tab, CR, NEL, line or paragraph separator, BOM or non-character U+FFFE or U+FFFF is accepted
@@ -96,8 +100,9 @@ VALUE = (r"\x22[^\x22\\" + BAD + r"]*\x22"
 LINE = re.compile(r"(  )?([a-z][a-z0123456789_-]*): (" + VALUE + r")")
 VERSION = re.compile(r"\x22([0123456789]+(?:\.[0123456789]+){2})\x22")
 # The plain values YAML 1.1, as PyYAML 6 resolves it, reads as an int, a float or a timestamp, some
-# of which (0b_, 2001-02-30) it cannot build; D lists the ASCII digits. A plain value that
-# merely starts with a digit, + or a dot, such as 0BSD, 3d-printing or 1.0.1603, is a string.
+# of which (0b_, 2001-02-30) it cannot build, or as a bool or null, in exactly the case forms its
+# resolver lists (yes, No, OFF, ~, Null and so on; not yEs); D lists the ASCII digits. A plain value
+# that merely starts with a digit, + or a dot, such as 0BSD, 3d-printing or 1.0.1603, is a string.
 D = "[0123456789]"
 U = "[0123456789_]"
 IMPLICIT = re.compile(
@@ -108,7 +113,8 @@ IMPLICIT = re.compile(
     r"|[-+]?[123456789]" + U + r"*(?::[012345]?" + D + r")+|" + D + r"{4}-" + D + r"{2}-" + D
     + r"{2}|" + D + r"{4}-" + D + r"{1,2}-" + D + r"{1,2}(?:[Tt]|[ \t]+)" + D + r"{1,2}:" + D
     + r"{2}:" + D + r"{2}(?:\." + D + r"*)?(?:[ \t]*(?:Z|[-+]" + D + r"{1,2}(?::" + D
-    + r"{2})?))?")
+    + r"{2})?))?|yes|Yes|YES|no|No|NO|true|True|TRUE|false|False|FALSE|on|On|ON|off|Off|OFF"
+    r"|~|null|Null|NULL")
 
 
 def front_matter_version(text):
@@ -262,10 +268,12 @@ print(version if ok else "")
   # A run stopped between its two renames by a signal no trap can catch leaves exactly this state
   # (the limit stated in the header), but so does a hand edit of either file, in either direction.
   # Setting either version by hand could make a later run skip guides that are older than the
-  # version kept, so the second line names both and gives the one recovery that is safe either way.
+  # version kept, so the first line names both and the second gives the one recovery that is safe
+  # either way: this branch runs only in a plugin install, so it is the whole plugin that is
+  # reinstalled, and line for line the same recovery is given when the put-back below fails.
   if [ "$skill_current" != "$current" ]; then
     echo "plugin.json records $current but SKILL.md records $skill_current; refusing to update, nothing changed" >&2
-    echo "to recover, reinstall the skill from its latest release (neither $current nor $skill_current can be trusted to match the installed guides), then run this again" >&2
+    echo "to recover, reinstall or update the whole plugin to its latest release, not only the skill folder, which holds no plugin.json; then delete any .SKILL.md.* file left beside SKILL.md and run this again" >&2
     exit 1
   fi
 else
@@ -572,7 +580,8 @@ if [ -n "$plugin_json" ]; then
       # trap forgets it before the message, so a signal during the message cannot retry the move.
       kept=$skill_old
       skill_old=''
-      echo "could not replace plugin.json or put SKILL.md back; its backup copy is kept at $kept: move it over SKILL.md (or set SKILL.md's metadata.version to \"$current\" by hand), then run this again" >&2
+      echo "could not replace plugin.json or put SKILL.md back, so plugin.json records $current but SKILL.md records $latest; its backup copy is kept at $kept" >&2
+      echo "to recover, reinstall or update the whole plugin to its latest release, not only the skill folder, which holds no plugin.json; then delete any .SKILL.md.* file left beside SKILL.md and run this again" >&2
     fi
     exit 1
   fi

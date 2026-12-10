@@ -817,6 +817,21 @@ PARITY_CASES = (
     ('a double-quoted 0b_', SKILL_MD.replace('A fixture.', '"0b_"')),
     ('a double-quoted 2001-02-30', SKILL_MD.replace('A fixture.', '"2001-02-30"')),
     ('a plain value with a digit after the start', SKILL_MD.replace('A fixture.', 'A 2001-02-30')),
+    # L-C and L-D of the #1602 round 7 reviews: a plain value PyYAML 6 resolves as a bool or null is
+    # refused too; a case form its resolver does not list, or a quoted one, is a string and is read.
+    ('a plain yes', SKILL_MD.replace('A fixture.', 'yes')),
+    ('a plain No', SKILL_MD.replace('A fixture.', 'No')),
+    ('a plain OFF', SKILL_MD.replace('A fixture.', 'OFF')),
+    ('a plain true', SKILL_MD.replace('A fixture.', 'true')),
+    ('a plain ~', SKILL_MD.replace('A fixture.', '~')),
+    ('a plain Null', SKILL_MD.replace('A fixture.', 'Null')),
+    ('a metadata plain null', SKILL_MD.replace(SOURCE_LINE, '  source: null\n')),
+    ('a plain yEs', SKILL_MD.replace('A fixture.', 'yEs')),
+    ('a plain nULL', SKILL_MD.replace('A fixture.', 'nULL')),
+    ('a plain y', SKILL_MD.replace('A fixture.', 'y')),
+    ('a plain yes please', SKILL_MD.replace('A fixture.', 'yes please')),
+    ('a double-quoted yes', SKILL_MD.replace('A fixture.', '"yes"')),
+    ('a double-quoted ~', SKILL_MD.replace('A fixture.', '"~"')),
     ('the repository SKILL.md', (SCRIPT.parent.parent / 'SKILL.md').read_text(encoding='utf-8')),
 )
 # The #1602 round 4 whitelist grammar: these cases are read, with these versions, and every other
@@ -847,6 +862,12 @@ PARITY_READ = {
     'a plain +1 vote': '1.0.4',
     'a metadata plain 1.0.1603': '1.0.4',
     'a plain 1.0.1603': '1.0.4',
+    'a plain yEs': '1.0.4',
+    'a plain nULL': '1.0.4',
+    'a plain y': '1.0.4',
+    'a plain yes please': '1.0.4',
+    'a double-quoted yes': '1.0.4',
+    'a double-quoted ~': '1.0.4',
     'the repository SKILL.md': _repo_version,
 }
 check(set(PARITY_READ) <= {desc for desc, _ in PARITY_CASES}
@@ -871,6 +892,91 @@ with tempfile.TemporaryDirectory() as tmp:
               f'check-updates.py read {mine!r}')
         want = PARITY_READ.get(desc)
         check(mine == want, f'PARITY: {desc}: should read {want!r}, not {mine!r}')
+
+# ---------------------------------------------------------------- RESOLVER
+
+# L-C and L-D of the #1602 round 7 reviews: the value rule (= or <<, or IMPLICIT) must refuse
+# exactly the plain values PyYAML 6.0's resolver gives a type other than str. Its implicit
+# resolvers, copied from yaml/resolver.py with their first-character lists, are written out here
+# so no YAML package is needed; the yaml tag (!, & and *) is left out, as a plain value cannot
+# start with those. The grammar parity check above makes this hold for update-guides.sh as well.
+import itertools  # noqa: E402
+import re  # noqa: E402
+PYYAML_RESOLVERS = (
+    ('bool', re.compile(r'''^(?:yes|Yes|YES|no|No|NO
+                    |true|True|TRUE|false|False|FALSE
+                    |on|On|ON|off|Off|OFF)$''', re.X), list('yYnNtTfFoO')),
+    ('float', re.compile(r'''^(?:[-+]?(?:[0-9][0-9_]*)\.[0-9_]*(?:[eE][-+][0-9]+)?
+                    |\.[0-9][0-9_]*(?:[eE][-+][0-9]+)?
+                    |[-+]?[0-9][0-9_]*(?::[0-5]?[0-9])+\.[0-9_]*
+                    |[-+]?\.(?:inf|Inf|INF)
+                    |\.(?:nan|NaN|NAN))$''', re.X), list('-+0123456789.')),
+    ('int', re.compile(r'''^(?:[-+]?0b[0-1_]+
+                    |[-+]?0[0-7_]+
+                    |[-+]?(?:0|[1-9][0-9_]*)
+                    |[-+]?0x[0-9a-fA-F_]+
+                    |[-+]?[1-9][0-9_]*(?::[0-5]?[0-9])+)$''', re.X), list('-+0123456789')),
+    ('merge', re.compile(r'^(?:<<)$'), ['<']),
+    ('null', re.compile(r'''^(?: ~
+                    |null|Null|NULL
+                    | )$''', re.X), ['~', 'n', 'N', '']),
+    ('timestamp', re.compile(r'''^(?:[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]
+                    |[0-9][0-9][0-9][0-9] -[0-9][0-9]? -[0-9][0-9]?
+                     (?:[Tt]|[ \t]+)[0-9][0-9]?
+                     :[0-9][0-9] :[0-9][0-9] (?:\.[0-9]*)?
+                     (?:[ \t]*(?:Z|[-+][0-9][0-9]?(?::[0-9][0-9])?))?)$''', re.X),
+     list('0123456789')),
+    ('value', re.compile(r'^(?:=)$'), ['=']),
+)
+
+
+def pyyaml_tag(value):
+    """The tag PyYAML 6.0 resolves a nonempty plain value to without a YAML package, or None for str."""
+    for tag, regexp, first in PYYAML_RESOLVERS:
+        if value[:1] in first and regexp.match(value):
+            return tag
+    return None
+
+
+def refused_by_rule(value):
+    return bool(value in ('=', '<<') or cu.IMPLICIT.fullmatch(value))
+
+
+BOOL_FORMS = ('yes', 'Yes', 'YES', 'no', 'No', 'NO', 'true', 'True', 'TRUE', 'false', 'False',
+              'FALSE', 'on', 'On', 'ON', 'off', 'Off', 'OFF')
+NULL_FORMS = ('~', 'null', 'Null', 'NULL')
+for form in BOOL_FORMS + NULL_FORMS:
+    want = 'bool' if form in BOOL_FORMS else 'null'
+    check(pyyaml_tag(form) == want, f'RESOLVER: the written-out resolver should read {form!r} as {want}')
+    check(refused_by_rule(form), f'RESOLVER: the value rule should refuse the {want} form {form!r}')
+    check(cu.front_matter_version(SKILL_MD.replace('A fixture.', form)) is None,
+          f'RESOLVER: a plain description of {form!r} should be refused')
+_corpus = set(BOOL_FORMS + NULL_FORMS)
+# Every case form of each bool and null word, alone and with text around it.
+for word in ('yes', 'no', 'true', 'false', 'on', 'off', 'null', 'y', 'n'):
+    for letters in itertools.product(*((ch.lower(), ch.upper()) for ch in word)):
+        form = ''.join(letters)
+        _corpus.update((form, form + 'x', 'x' + form, form + ' x', form + '.', '~' + form))
+_corpus.update(('~~', '~ ', '~x', 'x~', '-~', '+~', '<<', '<', '<<<', '<< x', '=', '==', '=x'))
+# Every short value over the characters the resolver patterns turn on.
+_alphabet = '0189_.:-+eEbxaAfFZtT ~nNyYoOl'
+for size in (1, 2, 3):
+    _corpus.update(''.join(chars) for chars in itertools.product(_alphabet, repeat=size))
+# Each digit of these int, float and timestamp shapes replaced by every digit in turn, so that a digit
+# class missing a digit in the rule (such as [01234567] for [0123456789]) is found.
+for shape in ('2001-12-14', '2001-12-14t21:59:43.10-05:00', '2001-12-14 21:59:43.10 -5',
+              '2001-1-1T1:00:00Z', '2001-12-14T21:59:43+05:30', '1:30', '190:20:30.15', '1_0:59.5',
+              '-1:59', '0x1F', '0b101', '017', '+1.5e+10', '.5e-3', '1.', '12_3', '-.inf', '+0'):
+    _corpus.add(shape)
+    for at, ch in enumerate(shape):
+        if ch in '0123456789':
+            _corpus.update(shape[:at] + digit + shape[at + 1:] for digit in '0123456789')
+_corpus.discard('')
+_mismatch = sorted(value for value in _corpus if (pyyaml_tag(value) is not None) != refused_by_rule(value))
+check(not _mismatch, f'RESOLVER: the value rule and the PyYAML 6.0 resolver differ on {_mismatch[:20]!r}')
+check(len(_corpus) > 20000 and {pyyaml_tag(v) for v in _corpus} >= {
+    None, 'bool', 'float', 'int', 'merge', 'null', 'timestamp', 'value'},
+      'RESOLVER: the corpus should be large and hold a value of every resolved type and of str')
 
 # The repository's own SKILL.md must be read, as the version plugin.json records.
 _repo_skill = SCRIPT.parent.parent / 'SKILL.md'

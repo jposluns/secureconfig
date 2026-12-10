@@ -521,18 +521,20 @@ with tempfile.TemporaryDirectory() as tmp:
     check(state(t) == before and fetched(t) == [],
           f'PLUGIN: a disagreement should change and fetch nothing: {fetched(t)!r}')
 
-# M1 of the #1602 round 6 review: the recovery line names both versions and gives the one recovery
-# that is safe in either order (reinstalling the skill), never a version to set by hand, since a
-# hand-set version can pin guides older than it. Both orders: plugin.json newer, SKILL.md newer.
+# M1 of the #1602 round 6 review and M-A of round 7: the refusal names both versions and gives the
+# one recovery that is safe in either order, never a version to set by hand. This branch runs only
+# in a plugin install, so the recovery reinstalls the whole plugin, not the skill folder, which
+# holds no plugin.json. Both orders: plugin.json newer, SKILL.md newer.
+RECOVER_LINE = (b'to recover, reinstall or update the whole plugin to its latest release, not only the '
+                b'skill folder, which holds no plugin.json; then delete any .SKILL.md.* file left '
+                b'beside SKILL.md and run this again\n')
 for label, skill_version in (('plugin.json newer', '1.0.3'), ('SKILL.md newer', PUBLISHED)):
     with tempfile.TemporaryDirectory() as tmp:
         t = build(Path(tmp), skill_text=SKILL_MD.replace(INSTALLED, skill_version, 1))
         before = state(t)
         rc, out, err = run(t)
         expected = (f'plugin.json records {INSTALLED} but SKILL.md records {skill_version}; refusing '
-                    'to update, nothing changed\nto recover, reinstall the skill from its latest '
-                    f'release (neither {INSTALLED} nor {skill_version} can be trusted to match the '
-                    'installed guides), then run this again\n').encode()
+                    'to update, nothing changed\n').encode() + RECOVER_LINE
         check(rc == 1 and not out and err == expected,
               f'PLUGIN, {label}: the refusal should name both and say how to recover: {rc} {show(err)}')
         check(b'by hand' not in err and b'metadata.version to' not in err,
@@ -883,17 +885,19 @@ for plan, plugin_text, message in (
         check_updated(t, rc, out, err, f'{label}: the next run', plugin=plugin_text is not None)
 
 # When plugin.json cannot be replaced and SKILL.md cannot be put back either, the two disagree,
-# which no ordering of two renames in two folders can rule out; the message says what to set by
-# hand, and the next run refuses until it is set.
+# which no ordering of two renames in two folders can rule out; L-B of the #1602 round 7 review:
+# the message names both versions and the kept copy, and gives the same recovery line as the
+# refusal of every later run, never a version to set by hand.
 with tempfile.TemporaryDirectory() as tmp:
     t = build(Path(tmp))
     plugin_before = t.plugin_json.read_bytes()
     stub = failing_mv(t, 'both')
     rc, out, err = run(t)
-    check(rc == 1 and f'set SKILL.md\'s metadata.version to "{INSTALLED}" by hand'.encode() in err
-          and b'its backup copy is kept at ' + str(t.skill).encode() + b'/.SKILL.md.' in err
-          and err.count(b'\n') == 1,
-          f'RENAME: plugin.json and the put-back both failing should say what to set: {rc} {show(err)}')
+    first = (f'could not replace plugin.json or put SKILL.md back, so plugin.json records {INSTALLED} '
+             f'but SKILL.md records {PUBLISHED}; its backup copy is kept at {t.skill}/.SKILL.md.')
+    check(rc == 1 and err.startswith(first.encode()) and err.endswith(b'\n' + RECOVER_LINE)
+          and err.count(b'\n') == 2 and b'by hand' not in err and b'metadata.version to' not in err,
+          f'RENAME: plugin.json and the put-back both failing should say how to recover: {rc} {show(err)}')
     kept = [p for p in t.skill.iterdir() if p.name.startswith('.SKILL.md.')]
     # L2 of the #1602 round 3 review (claude): the exact old SKILL.md is kept, not removed.
     check(t.plugin_json.read_bytes() == plugin_before
@@ -907,13 +911,12 @@ with tempfile.TemporaryDirectory() as tmp:
     stub.unlink()
     rc, out, err = run(t)
     check(rc == 1 and f'plugin.json records {INSTALLED} but SKILL.md records {PUBLISHED}'.encode() in err,
-          f'RENAME: the next run should refuse until it is set by hand: {rc} {show(err)}')
-    # N3 of the #1602 round 5 review and M1 of round 6: this is the state the header's limit
-    # describes, and the refusal names both versions and says to reinstall, not to set one by hand.
-    # The edit below only shows that once the two agree again the run proceeds.
-    check(f'to recover, reinstall the skill from its latest release (neither {INSTALLED} nor '
-          f'{PUBLISHED} can be trusted to match the installed guides), then run this '
-          'again\n'.encode() in err and err.count(b'\n') == 2 and b'by hand' not in err,
+          f'RENAME: the next run should refuse until the two agree again: {rc} {show(err)}')
+    # N3 of the #1602 round 5 review, M1 of round 6 and M-A of round 7: this is the state the
+    # header's limit describes, and the refusal names both versions and says to reinstall the whole
+    # plugin, not to set one by hand. The edit below only shows that once the two agree again the
+    # run proceeds.
+    check(err.endswith(b'\n' + RECOVER_LINE) and err.count(b'\n') == 2 and b'by hand' not in err,
           f'RENAME: the next run should say how to recover: {show(err)}')
     t.skill_md.write_bytes(t.skill_md.read_bytes().replace(PUBLISHED.encode(), INSTALLED.encode(), 1))
     t.log.write_bytes(b'')

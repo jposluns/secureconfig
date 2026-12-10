@@ -428,8 +428,9 @@ VALUE = (r"\x22[^\x22\\" + BAD + r"]*\x22"
 LINE = re.compile(r"(  )?([a-z][a-z0123456789_-]*): (" + VALUE + r")")
 VERSION = re.compile(r"\x22([0123456789]+(?:\.[0123456789]+){2})\x22")
 # The plain values YAML 1.1, as PyYAML 6 resolves it, reads as an int, a float or a timestamp, some
-# of which (0b_, 2001-02-30) it cannot build; D lists the ASCII digits. A plain value that
-# merely starts with a digit, + or a dot, such as 0BSD, 3d-printing or 1.0.1603, is a string.
+# of which (0b_, 2001-02-30) it cannot build, or as a bool or null, in exactly the case forms its
+# resolver lists (yes, No, OFF, ~, Null and so on; not yEs); D lists the ASCII digits. A plain value
+# that merely starts with a digit, + or a dot, such as 0BSD, 3d-printing or 1.0.1603, is a string.
 D = "[0123456789]"
 U = "[0123456789_]"
 IMPLICIT = re.compile(
@@ -440,7 +441,8 @@ IMPLICIT = re.compile(
     r"|[-+]?[123456789]" + U + r"*(?::[012345]?" + D + r")+|" + D + r"{4}-" + D + r"{2}-" + D
     + r"{2}|" + D + r"{4}-" + D + r"{1,2}-" + D + r"{1,2}(?:[Tt]|[ \t]+)" + D + r"{1,2}:" + D
     + r"{2}:" + D + r"{2}(?:\." + D + r"*)?(?:[ \t]*(?:Z|[-+]" + D + r"{1,2}(?::" + D
-    + r"{2})?))?")
+    + r"{2})?))?|yes|Yes|YES|no|No|NO|true|True|TRUE|false|False|FALSE|on|On|ON|off|Off|OFF"
+    r"|~|null|Null|NULL")
 
 
 def front_matter_version(text):
