@@ -26,7 +26,7 @@ WHAT IT CHECKS:
   - for every recorded release and each of its zips: the file is staged in site/downloads/
     with the record's SHA-256, or, for a version older than the newest, an allowlist entry of
     tools/redirects_allowlist.txt redirects /downloads/<zip> to that release's GitHub asset at
-    https://github.com/jposluns/secureconfig/releases/download/v1.0.<N>/<zip>;
+    https://github.com/jposluns/secureconfig/releases/download/v<version>/<zip>;
   - every release-asset entry of tools/redirects_allowlist.txt is held to the record in turn:
     it names a recorded zip that is no longer staged, so a reviewed entry cannot send a reader
     to an asset URL the committed record does not name or shadow a staged copy. This gate
@@ -69,7 +69,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gen_hosted  # noqa: E402  (the one place the generated content is defined)
-from _archives import ARCHIVES, archive_name  # noqa: E402
+from _archives import ARCHIVES, VERSION_SHAPE, archive_name, version_key  # noqa: E402
 
 # The per-file cap on a staged release archive is scripts/build-site.py's DOWNLOAD_MAX, the cap
 # its --check holds each file in site/downloads/ to, read from that script so the two cannot
@@ -107,7 +107,7 @@ SITE = Path("site")
 DOWNLOADS = SITE / "downloads"
 # An aged-out zip's redirect: /downloads/<zip> to that release's own GitHub asset, same version
 # and same name (the form that keeps every published versioned URL working).
-ASSET_RULE = re.compile(r"/downloads/(secureconfig(?:-plugin)?-(1\.0\.[1-9][0-9]*)\.zip) "
+ASSET_RULE = re.compile(rf"/downloads/(secureconfig(?:-plugin)?-({VERSION_SHAPE.pattern})\.zip) "
                         r"https://github\.com/jposluns/secureconfig/releases/download/"
                         r"v\2/\1 302")
 
@@ -265,7 +265,7 @@ def record_findings(root, records, rules):
     findings = []
     redirected = asset_redirects(rules)
     current = gen_hosted.newest(records) if records else None
-    for version in sorted(records, key=lambda v: int(v.rsplit(".", 1)[1])):
+    for version in sorted(records, key=version_key):
         for kind in ARCHIVES:
             name = archive_name(kind, version)
             size = staged_size(root, name)

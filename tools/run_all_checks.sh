@@ -1962,7 +1962,7 @@ done
 
 # section: release-tests
 echo "== the release check still refuses what it claims =="
-# tools/check_release.py runs in the release procedure (CONTRIBUTING.md "Releasing"), not here:
+# tools/check_release.py runs in the maintainer's release process (CONTRIBUTING.md "Releasing"), not here:
 # it needs a built release directory and runs this suite in a worktree of the target. Its
 # self-test runs here so the shipped rule is tested on every pull request that changes it and on
 # every whole-suite run. The self-test builds

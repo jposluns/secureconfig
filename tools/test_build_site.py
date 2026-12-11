@@ -81,7 +81,8 @@ it, its absence and a stray advisories/other.txt beside it.
 At the root, --check admits the 2 versioned release archive names in downloads/, refuses a latest
 name and a folder there, and exits 2 when downloads/ cannot be listed (skipped when run as root,
 which can list it); a staged build refuses any file in downloads/. download_problems() itself
-accepts secureconfig-1.0.<N>.zip and secureconfig-plugin-1.0.<N>.zip and a file of exactly the
+accepts secureconfig-<version>.zip and secureconfig-plugin-<version>.zip, the version an X.Y.Z
+such as 1.1.0 or a legacy 1.0.<N> such as 1.0.1604, and a file of exactly the
 per-file cap, and refuses both latest names, wrong names and version forms (a non-ASCII digit
 first or later among them), a folder (empty, holding a valid archive name, or itself under a valid
 name), a symbolic link to a file and to a folder under a valid name, a FIFO under a valid name
@@ -608,8 +609,15 @@ def download_cases():
          ["'downloads/secureconfig-latest.zip' is a latest name"])
     case("the plugin latest name, empty", {"secureconfig-plugin-latest.zip": 0},
          ["'downloads/secureconfig-plugin-latest.zip' is a latest name"])
-    for name in ("secureconfig-v1.0.1234.zip", "secureconfig-1.0.01234.zip", "secureconfig-1.0.0.zip",
-                 "secureconfig-1.1.1234.zip", "secureconfig-1.0.zip", "secureconfig-1.0.1234.0.zip",
+    # DOWNLOAD_NAME takes its version from tools/_archives.py VERSION_SHAPE: the first X.Y.Z
+    # release, a legacy 1.0.<N> and any other X.Y.Z of either kind pass; a malformed one fails.
+    for name in ("secureconfig-1.1.0.zip", "secureconfig-plugin-1.1.0.zip",
+                 "secureconfig-1.0.1604.zip", "secureconfig-plugin-1.0.1604.zip",
+                 "secureconfig-1.1.1234.zip", "secureconfig-2.0.0.zip", "secureconfig-1.0.0.zip"):
+        case(f"the version form of {name!r}", {name: 100}, [])
+    for name in ("secureconfig-v1.0.1234.zip", "secureconfig-1.0.01234.zip", "secureconfig-01.1.0.zip",
+                 "secureconfig-1.01.0.zip", "secureconfig-1.1.zip", "secureconfig-plugin-1.1.0.0.zip",
+                 "secureconfig-v1.1.0.zip", "secureconfig-1.0.zip", "secureconfig-1.0.1234.0.zip",
                  "secureconfig-plugin-1.0.12a.zip", "secureconfig-1.0.１２.zip",
                  "secureconfig-1.0.١٢.zip", "secureconfig-1.0.1١٢.zip",
                  "secureconfig-plugin-1.0.1２.zip", "SECURECONFIG-1.0.1234.zip",

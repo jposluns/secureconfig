@@ -1,27 +1,33 @@
 # Changelog
 
-secureconfig is published continuously and versions as `1.0.<pull request number>`, where the number is
-that of the most recently merged pull request. The current value is in the `VERSION` file at the
-repository root. A version names a state of `main`, and some of those states are also published as
-tagged releases, cut "on completion of major milestones or on demand". Each is a GitHub release
-on the tag `v` plus `VERSION`, such as `v1.0.1153`. Releases cut after #1333 carry
-`site/llms-full.txt` as committed, the skill zip `secureconfig-1.0.<N>.zip`, the plugin zip
-`secureconfig-plugin-1.0.<N>.zip`, the full release notes and `SHA256SUMS`; earlier releases
-carried the plugin tarball in place of the two zips. CONTRIBUTING.md's "Releasing" section
-gives the steps. A records pull request after each release adds a bullet here naming its tag, its
-target commit and the UTC dates it covers, the target's date only up to the target commit, and the
-previous release's date too when the release also covers it after that previous target. Each
-guide remains dated by its own "Sources (checked <month year>)" section.
-Entries here are grouped by the UTC date the change landed on `main`. That rule applies from 2026-09-27;
-earlier headings were not held to one timezone and are left as recorded. Note that nothing in the gate
-suite can check `VERSION` against GitHub: no gate reaches the network, by design, so that no outside
-service can change a gate's answer, and a pull request number is only knowable from outside. Keeping
-`VERSION` in step with the merged pull request is therefore an authoring obligation, not an enforced one.
+secureconfig versions as major.minor.patch, starting at `1.1.0`, and `main` moves at releases. The
+current value is in the `VERSION` file at the repository root. A major version is a massive change
+to how the plugin or skill works, a minor version a significant structural change across the
+project, and a patch any update to guides, or a new guide. Versions before `1.1.0` were
+`1.0.<pull request number>`, named for the most recently merged pull request. Releases are cut "on
+completion of major milestones or on demand". Each is a GitHub release on the tag `v` plus
+`VERSION`, such as `v1.1.0`; earlier releases carry tags such as `v1.0.1153`. Releases cut after
+PR 1333 carry `site/llms-full.txt` as committed, the skill zip `secureconfig-<version>.zip`, the
+plugin zip `secureconfig-plugin-<version>.zip`, the full release notes and `SHA256SUMS`; earlier
+releases carried the plugin tarball in place of the two zips. CONTRIBUTING.md's "Releasing" section
+says what a release holds and how to verify its assets and checksums. A records pull request
+after each release adds a bullet here naming its tag, its target commit and the UTC dates it
+covers, the target's date only up to the target commit, and the previous release's date too when
+the release also covers it after that previous target. Each guide remains dated by its own
+"Sources (checked <month year>)" section. Entries here are grouped by the UTC date the pull
+request was squash-merged, or merged before the move to squash merges. That rule applies from
+2026-09-27; earlier headings were not held to one timezone and are left as recorded.
+`scripts/build-plugin.sh` and `tools/check_release.py` refuse a `VERSION` that is not major.minor.patch, but no gate checks which
+part a change should raise; that is an authoring and review obligation, not an enforced one.
 
 Each new or changed bullet has at most 3 sentences of at most 25 words each, as
 `tools/check_changelog_bullets.py` counts them, and does not restate the version, which
 `VERSION` holds. Older bullets are rewritten to that rule in batches. The detail a rewrite
 drops is not archived; it stays in git history and pull request bodies.
+
+## 2026-12-11
+
+- The changelog and release gates read pull requests after the boundary commit by their `(PR N)` subject suffix. `CONTRIBUTING.md` keeps a short "Releasing" section on what a release holds and how to verify it (PR 2)
 
 ## 2026-12-10
 

@@ -11,34 +11,60 @@ It also catches a careless measurement of that gap. The first attempt matched a 
 `(#N)` and silently missed `(#38, #41)`, reporting a larger gap than existed. A gate does
 not get to be approximately right.
 
-WHAT IT CHECKS: every merged pull request must appear somewhere in CHANGELOG.md as
-`#N`. A commit subject records a merged pull request in one of two shapes, and the gate
-reads both:
+TWO NAMESPACES: pull request numbers restart at 1 after the boundary commit F and repeat legacy
+numbers, so tools/_pr_namespaces.py pins the frozen commit F as BOUNDARY, and a merge's position
+on the walk, never its date, says which namespace it is in. A constant cannot move, so no later
+subject reclassifies history.
+Each namespace below is checked on its own, and the same number in both is two merges.
 
-- a squash merge, whose subject ends in a `(#N)` suffix; the early history used these,
+WHERE MERGES ARE READ: from `git log --first-parent` of `main`, kept only where HEAD's history
+also holds the commit, so a branch commit is never a merge and a target behind `main` sees only
+its own merges. F must be on that walk; if it is not, the gate fails rather than guessing.
+
+LEGACY MERGES are F and its first-parent ancestors. A commit subject records a merged pull
+request in one of two shapes, and the gate reads both:
+
+- a squash merge, whose subject ends in a `(#N)` suffix. The early history used these,
   and pull requests land this way again after the move to squash merges that the
-  maintainer's ruling of 2026-11-21 in DECISIONS.md sets out;
-- a merge commit, whose subject begins `Merge pull request #N from `; this repository
+  maintainer's ruling of 2026-11-21 in DECISIONS.md sets out.
+- a merge commit, whose subject begins `Merge pull request #N from `. This repository
   merged that way from #299 until that move.
 
-The history holds both shapes, and the gate reads every subject in it whatever its order.
+Each legacy merge must appear in a dated `CHANGELOG.md` section: as `#N`, `PR N` or
+`legacy PR N` in a section dated before BOUNDARY_DATE, or as `legacy PR N` in a later one. Text
+before the first dated heading is no section and references nothing.
 
-Reading only the first shape left merge-commit pull requests unchecked while the gate
-still reported a pass. It still caught #303 and #306, but only because a commit on each
-one's branch, which reached main with the merge, ended in that pull request's `(#N)`.
 A merge of one branch into another, such as
 `Merge remote-tracking branch 'origin/main' into ...`, is neither shape and does not
 count, nor does a `#N` anywhere else in a subject. So a squash commit whose subject does
 not end in its `(#N)` records no pull request, and this gate does not count it.
 
+DEVELOPMENT MERGES are the first-parent commits after F. Each is numbered by a `(PR N)` suffix,
+or else by a `(#N)` suffix or a `Merge pull request #N from ` prefix, which prints a `warn` line.
+A subject with no number is a `warn` line too, never a failure. Each development merge must
+appear as `PR N` in a section dated on or after BOUNDARY_DATE, normally its own UTC date's.
+
+REFERENCES: a section dated before BOUNDARY_DATE holds only legacy references, in any form
+(`#N`, `PR N` or `legacy PR N`). In a section dated on or after BOUNDARY_DATE, a legacy pull
+request is written `legacy PR N`, the label the release notes use, and reads as legacy; a plain
+`PR N` there is a development reference. So a development merge on the boundary day is
+referenced by `PR N` under that day's section. By the maintainer's ruling of 2026-12-11 at 17:34
+UTC no merge date is refused. A rewrite of an older bullet stays in its own section: before
+BOUNDARY_DATE its `PR N` stays legacy, and on or after it the rewrite writes `legacy PR N`.
+
+THE R3 WARNING (plan section 3c): every R3 `#N` in a section dated on or after BOUNDARY_DATE
+still reads as legacy #N, and prints a `warn` line, on the branch that adds it as well as after
+the merge, since a legacy reference there writes `legacy PR N` and a development one `PR N`.
+A warning never changes the exit status.
+
 SQUASH SUBJECTS AFTER THE LAST MERGE COMMIT: by the maintainer's ruling of 2026-11-23 in
-DECISIONS.md, "Infer from history", every first-parent commit of `main` after the newest
+DECISIONS.md, "Infer from history", every legacy first-parent commit of `main` after the newest
 one whose subject begins `Merge pull request #N from ` is treated as squash-landed, and its
 subject must end in `(#N)`, or this gate fails naming it. Merge commits cannot land after
 the move to squash merges, so that newest merge commit marks the switch and no file has to
 record it. Commits at or before it are read exactly as above; none of them is required to
-end in `(#N)`. If `main` holds no such merge commit, every first-parent commit is treated as
-squash-landed.
+end in `(#N)`. If the legacy part holds no such merge commit, every legacy first-parent commit
+is treated as squash-landed. Commits after F are read as development merges instead.
 
 HOW `main` IS TOLD APART FROM A BRANCH: `main` is `refs/remotes/origin/main` when it
 exists, else `refs/heads/main`, and if neither exists the gate fails rather than skipping
@@ -62,43 +88,41 @@ fork's own `main` is not this repository's history, so a finding or a pass there
 nothing about this repository; run the gate where `origin` is this repository, as CI's
 checkout of it is, to check this repository's `main`.
 
-THE ONE EXEMPTION: the highest-numbered merged pull request, even when a lower-numbered
-one merged after it. A pull request cannot reference its own number until it is opened,
-so the highest-numbered one may be missing its entry. That is a tolerance, not a
-convention: CONTRIBUTING.md's "Shipping a change" section says to record the change in
-`CHANGELOG.md` "in the same pull request, not in a later bookkeeping one". The
-exemption covers exactly one: let a second pull request merge without its entry and this
-gate goes red.
+ONE EXEMPTION PER NAMESPACE: a pull request cannot reference its own number until it is
+opened, so one merge per namespace may be missing its entry. In the legacy namespace that is
+the highest-numbered merged pull request, even when a lower-numbered one merged after it.
+
+In the development namespace it is the newest development merge on the walk, since a development
+subject may still carry a `(#N)` number, so the highest number need not be the newest merge.
+An empty development namespace passes.
+
+That is a tolerance, not a convention: CONTRIBUTING.md's "Shipping a change" section says to
+record the change in `CHANGELOG.md` "in the same pull request, not in a later bookkeeping
+one". Let a second pull request in one namespace merge without its entry and this gate goes red.
 
 WHY IT FAILS ON A SHALLOW CLONE rather than skipping: `actions/checkout` fetches one
 commit by default, and with one commit this gate would find nothing missing and report a
 pass. A check whose failure is indistinguishable from its success is the defect this
 repository keeps finding, so an unusable history is an error, not a skip. The workflow
-sets `fetch-depth: 0` to make the history available.
+sets `fetch-depth: 0` to make the history available. It fails on structure alone: a shallow
+clone, no `main` ref, no history to read, or F missing; no wrongly worded subject causes these.
 
 This gate is deterministic and offline: it reads the local git history and one file.
 """
 
-import re
 import subprocess
 import sys
 from pathlib import Path
 
+# `python3 -I` leaves the script's folder off sys.path, so put tools/ there for the module.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _pr_namespaces as ns  # noqa: E402
+
 CHANGELOG = "CHANGELOG.md"
 
-# A squash merge puts the pull request number in the subject, as a parenthesised
-# suffix. Anchored at end of line so a number mentioned mid-subject is not a merge.
-MERGE_SUFFIX = re.compile(r"\(#(\d+)\)$")
-
-# A merge commit puts it at the start, in the subject GitHub writes. Anchored at start
-# of line for the same reason, and requiring ` from ` so a subject that merely begins
-# with the phrase is not read as one.
-MERGE_COMMIT = re.compile(r"^Merge pull request #(\d+) from ")
-
-# Any `#N` token in the changelog counts as a reference. Deliberately looser than the
-# merge pattern: `(#38, #41)`, `#45`, and `see #12` are all references, and a gate that
-# recognised only one shape is what produced the mismeasurement described above.
-REFERENCE = re.compile(r"#(\d+)")
+# The legacy subject shapes, kept under their old names for readers of this module.
+MERGE_SUFFIX = ns.MERGE_SUFFIX
+MERGE_COMMIT = ns.MERGE_COMMIT
 
 # The refs that name `main`, in the order they are tried. CI's checkout with fetch-depth 0
 # has the remote-tracking ref; a fresh local repository may have only the branch.
@@ -123,27 +147,29 @@ def main_ref(root):
     return None
 
 
-def squash_subjects(root, ref):
-    """Check the first-parent commits of `main` after its newest merge commit.
-
-    Returns (findings, note). Each finding names a commit treated as squash-landed whose
-    subject does not end in `(#N)`. The note says what was checked and, when HEAD is not
-    on `main`, that HEAD was skipped.
-    """
+def first_parent_walk(root, ref):
+    """[(sha, subject)] of `ref`'s first-parent commits that HEAD's history holds, newest first."""
     in_head = set(run(["git", "rev-list", "HEAD"], root).split())
     on_main = []
     for row in run(["git", "log", "--first-parent", "--format=%H %s", ref], root).splitlines():
         sha, _, subject = row.partition(" ")
         if sha in in_head:
             on_main.append((sha, subject.strip()))
-    if not on_main:
-        return [f"no first-parent commit of {ref} is in HEAD's history"], ""
+    return on_main
 
-    after = on_main
+
+def squash_subjects(root, ref, legacy_part, head_on):
+    """Check the legacy first-parent commits after the newest merge commit.
+
+    Returns (findings, note). Each finding names a commit treated as squash-landed whose
+    subject does not end in `(#N)`. The note says what was checked and, when HEAD is not
+    on `main`, that HEAD was skipped.
+    """
+    after = legacy_part
     boundary = None
-    for index, (sha, subject) in enumerate(on_main):
+    for index, (sha, subject) in enumerate(legacy_part):
         if MERGE_COMMIT.match(subject):
-            after, boundary = on_main[:index], subject
+            after, boundary = legacy_part[:index], subject
             break
 
     where = f"after {boundary!r}" if boundary else "with no merge commit before them"
@@ -160,7 +186,7 @@ def squash_subjects(root, ref):
         f"end{'s' if count == 1 else ''} in (#N)"
     )
     head = run(["git", "rev-parse", "HEAD"], root).strip()
-    if head != on_main[0][0]:
+    if head != head_on:
         parents = len(run(["git", "rev-list", "--parents", "-n", "1", "HEAD"], root).split()) - 1
         if parents > 1:
             note += f"; HEAD {head[:12]} is a temporary merge commit not on {ref}, skipped"
@@ -170,33 +196,42 @@ def squash_subjects(root, ref):
 
 
 def merged_number(subject):
-    """The pull request a commit subject records as merged, or None.
+    """The pull request a legacy commit subject records as merged, or None.
 
     A merge-commit prefix is read first: its number is the one GitHub wrote, whatever
     the branch name after it happens to end with.
     """
-    m = MERGE_COMMIT.match(subject) or MERGE_SUFFIX.search(subject)
-    return int(m.group(1)) if m else None
+    return ns.legacy_number(subject)
 
 
-def merged_pull_requests(root):
-    """Every pull request number a commit subject records as merged, with its subject."""
-    out = run(["git", "log", "--format=%s"], root)
-    found = {}
-    for line in out.splitlines():
-        number = merged_number(line.strip())
-        if number is not None:
-            found.setdefault(number, line.strip())
-    return found
+def merged_pull_requests(walk, namespace):
+    """({PullRequest: subject}, newest PullRequest or None, [warnings]) for one namespace.
+
+    `walk` is newest first, so the first merge found is the newest by position.
+    """
+    found, newest, warnings = {}, None, []
+    for sha, subject in walk:
+        pr, warning = ns.merge_of(subject, namespace)
+        if warning:
+            warnings.append(f"{sha[:12]} after the boundary: {warning}: {subject}")
+        if pr is not None:
+            found.setdefault(pr, subject)
+            if newest is None:
+                newest = pr
+    return found, newest, warnings
 
 
-def referenced(text):
-    return {int(n) for n in REFERENCE.findall(text)}
+def changelog_lines(text):
+    lines = text.split("\n")
+    if text.endswith("\n"):
+        lines.pop()
+    return lines
 
 
 def main():
     root = Path(__file__).resolve().parent.parent
-    findings = []
+    findings, warnings = [], []
+    boundary = ns.BOUNDARY
 
     shallow = run(["git", "rev-parse", "--is-shallow-repository"], root).strip()
     if shallow == "true":
@@ -211,40 +246,78 @@ def main():
         print(f"  FAIL  {CHANGELOG} is missing")
         return 1
 
-    merged = merged_pull_requests(root)
-    if not merged:
+    ref = main_ref(root)
+    if ref is None:
+        print(
+            f"  FAIL  neither {' nor '.join(MAIN_REFS)} names a commit, so the first-parent "
+            "commits of main after its newest merge commit cannot be checked"
+        )
+        return 1
+
+    walk = first_parent_walk(root, ref)
+    if not walk:
+        print(f"  FAIL  no first-parent commit of {ref} is in HEAD's history, so there is no "
+              "history to read")
+        return 1
+
+    split = ns.classify(walk, boundary)
+    if split is None:
+        print(f"  FAIL  the boundary commit {boundary} is not a first-parent commit of {ref} in "
+              "HEAD's history, so the legacy and development namespaces cannot be told apart")
+        return 1
+    development_part, legacy_part = split
+
+    legacy_merged, _, _ = merged_pull_requests(legacy_part, ns.LEGACY)
+    if not legacy_merged:
         print(
             "  FAIL  no merged pull request was found in the history; either the history "
             "is unavailable or the merge convention changed"
         )
         return 1
+    dev_merged, dev_newest, dev_warnings = merged_pull_requests(development_part, ns.DEVELOPMENT)
+    warnings += dev_warnings
 
-    refs = referenced(changelog.read_text(encoding="utf-8"))
-    newest = max(merged)
+    lines = changelog_lines(changelog.read_text(encoding="utf-8"))
+    refs = ns.references(lines)
+    # The R3 warning (plan section 3c): a `#N` on or after BOUNDARY_DATE reads as legacy #N, and
+    # every one warns, so an author sees it on the branch that adds it, before the merge.
+    for date, number in ns.r3_tokens(lines):
+        warnings.append(f"{CHANGELOG} `## {date}` writes #{number}, which reads as legacy "
+                        f"#{number}; a legacy reference writes legacy PR {number}, and a "
+                        f"development reference writes PR {number} (R3)")
 
-    for number in sorted(set(merged) - refs):
-        if number == newest:
+    legacy_newest = max(legacy_merged)
+    for pr in sorted(set(legacy_merged) - refs):
+        if pr == legacy_newest:
             continue
-        findings.append(f"{CHANGELOG}: #{number} merged but never referenced: {merged[number]}")
+        findings.append(f"{CHANGELOG}: #{pr.number} merged but never referenced: "
+                        f"{legacy_merged[pr]}")
+    for pr in sorted(set(dev_merged) - refs):
+        if pr == dev_newest:
+            continue
+        findings.append(f"{CHANGELOG}: PR {pr.number} (a development merge after the boundary) "
+                        f"merged but never referenced as PR {pr.number}: {dev_merged[pr]}")
 
-    ref = main_ref(root)
-    if ref is None:
-        findings.append(
-            f"neither {' nor '.join(MAIN_REFS)} names a commit, so the first-parent commits "
-            "of main after its newest merge commit cannot be checked"
-        )
-        squash_note = ""
-    else:
-        squash_findings, squash_note = squash_subjects(root, ref)
-        findings.extend(squash_findings)
+    squash_findings, squash_note = squash_subjects(root, ref, legacy_part, walk[0][0])
+    findings.extend(squash_findings)
 
+    for w in warnings:
+        print(f"  warn  {w}")
     if findings:
         for f in findings:
             print(f"  FAIL  {f}")
         return 1
 
-    exempt = "" if newest in refs else f", #{newest} exempt as the newest"
-    print(f"  ok    all {len(merged)} merged pull requests are referenced in {CHANGELOG}{exempt}")
+    exempt = "" if legacy_newest in refs else f", #{legacy_newest.number} exempt as the newest"
+    print(f"  ok    all {len(legacy_merged)} merged pull requests are referenced in {CHANGELOG}"
+          f"{exempt}")
+    if dev_merged:
+        dev_exempt = ("" if dev_newest in refs
+                      else f", PR {dev_newest.number} exempt as the newest")
+        print(f"  ok    all {len(dev_merged)} development merges after {boundary[:12]} are "
+              f"referenced as PR N in {CHANGELOG}{dev_exempt}")
+    else:
+        print(f"  ok    no development merge after {boundary[:12]} yet")
     print(f"  ok    {squash_note}")
     return 0
 

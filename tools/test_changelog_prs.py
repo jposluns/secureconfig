@@ -7,6 +7,7 @@ describes is restored: every case below is run in BOTH states where that is mean
 the broken one expecting a non-zero exit and the fixed one expecting zero.
 """
 
+import os
 import subprocess
 import sys
 import tempfile
@@ -17,35 +18,82 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _walk import isolated_git_environment  # noqa: E402
 
 GATE = Path(__file__).resolve().parent / "check_changelog_prs.py"
+NAMESPACES = GATE.parent / "_pr_namespaces.py"
+import _pr_namespaces as ns  # noqa: E402
+
+# Each fixture pins its own boundary commit F in its copy of tools/_pr_namespaces.py, with
+# BOUNDARY_DATE set to BOUNDARY_DAY. A section dated before it holds only legacy references; on or
+# after it, a plain `PR N` is development, and `legacy PR N` and `#N` (which warns) legacy.
+# BOUNDARY_DAY is also the UTC date the boundary-day cases give F and the merges around it.
+BOUNDARY_DAY = "2026-10-15"
+LEGACY_HEADING = "## 2026-10-01"
+DEVELOPMENT_HEADING = "## 2026-11-01"
 
 
-def git(repo, *args):
-    subprocess.run(
-        ["git", *args], cwd=repo, check=True, capture_output=True, text=True, timeout=30
-    )
+def git(repo, *args, when=None):
+    """Run git in repo; `when`, if given, is the commit's author and committer date."""
+    env = None
+    if when:
+        env = {**os.environ, "GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when}
+    return subprocess.run(
+        ["git", *args], cwd=repo, check=True, capture_output=True, text=True, timeout=30, env=env
+    ).stdout.strip()
 
 
 def build(repo, subjects, changelog):
-    """A repository whose commit subjects are `subjects`, with the given CHANGELOG.md."""
+    """A repository whose commit subjects are `subjects`, with the given CHANGELOG.md.
+
+    A changelog with no dated heading gets one heading dated before BOUNDARY_DAY after its
+    title, since only dated sections hold references.
+    """
+    if "\n## " not in changelog:
+        changelog = changelog.replace("# Changelog\n\n", f"# Changelog\n\n{LEGACY_HEADING}\n\n", 1)
     repo.mkdir(parents=True, exist_ok=True)
     git(repo, "init", "-q", "-b", "main")
     git(repo, "config", "user.email", "t@example.com")
     git(repo, "config", "user.name", "t")
     (repo / "tools").mkdir(exist_ok=True)
     (repo / "tools" / GATE.name).write_text(GATE.read_text(encoding="utf-8"), encoding="utf-8")
+    pin(repo, ns.BOUNDARY)
     (repo / "CHANGELOG.md").write_text(changelog, encoding="utf-8")
     for subject in subjects:
         commit(repo, subject)
     return repo
 
 
+def pin(repo, boundary):
+    """Write the fixture's tools/_pr_namespaces.py with its own BOUNDARY and BOUNDARY_DATE."""
+    text = NAMESPACES.read_text(encoding="utf-8")
+    old = f'BOUNDARY = "{ns.BOUNDARY}"\n'
+    old_date = f'BOUNDARY_DATE = "{ns.BOUNDARY_DATE}"\n'
+    assert old in text and old_date in text, "the module's constants moved; update pin()"
+    text = text.replace(old, f'BOUNDARY = "{boundary}"\n')
+    text = text.replace(old_date, f'BOUNDARY_DATE = "{BOUNDARY_DAY}"\n')
+    (repo / "tools" / NAMESPACES.name).write_text(text, encoding="utf-8")
+
+
+def main_tip(repo):
+    """The commit main's ref names, as the gate picks the ref, else HEAD."""
+    for ref in ("refs/remotes/origin/main", "refs/heads/main"):
+        probe = subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"],
+                               cwd=repo, capture_output=True, text=True, timeout=30)
+        if probe.returncode == 0:
+            return probe.stdout.strip()
+    return git(repo, "rev-parse", "HEAD")
+
+
 def commit(repo, subject, name="f.txt"):
+    """Commit `subject`, or a (subject, date) pair, which also sets the commit's date."""
+    subject, when = subject if isinstance(subject, tuple) else (subject, None)
     (repo / name).write_text(subject, encoding="utf-8")
     git(repo, "add", "-A")
-    git(repo, "commit", "-q", "-m", subject)
+    git(repo, "commit", "-q", "-m", subject, when=when)
 
 
-def run_gate(repo):
+def run_gate(repo, boundary=None):
+    """Run the gate in `repo`, with F pinned at `boundary`, by default main's tip, so every
+    commit on main is legacy, as in the history before the boundary."""
+    pin(repo, boundary or main_tip(repo))
     r = subprocess.run(
         [sys.executable, str(repo / "tools" / GATE.name)],
         cwd=repo, capture_output=True, text=True, timeout=60,
@@ -461,11 +509,337 @@ shaped(
 )
 
 
+# Step 16: two namespaces split at the pinned commit F. Each case commits `legacy` subjects,
+# pins F at their tip, commits `development` subjects after it, then runs its shape, if any.
+NAMESPACED = []
+# A shape returns TIP to pin F at main's tip after it runs, so its commits are legacy.
+TIP = object()
+
+
+def namespaced(name, legacy, development, changelog, expect_fail, texts, absent=(), shape=None):
+    NAMESPACED.append((name, legacy, development, changelog, expect_fail, texts, absent, shape))
+
+
+def log(legacy_bullets, development_bullets=None):
+    """A changelog with a section dated before BOUNDARY_DAY and, when given, a later one."""
+    text = "# Changelog\n\n"
+    if development_bullets is not None:
+        text += f"{DEVELOPMENT_HEADING}\n\n{development_bullets}\n\n"
+    return text + f"{LEGACY_HEADING}\n\n{legacy_bullets}\n"
+
+
+def side_branch(branch_subject, merge_subject, later):
+    """main gains a two-parent merge of a branch whose own commit is `branch_subject`."""
+    def shape(repo, boundary):
+        git(repo, "checkout", "-q", "-b", "o/side")
+        commit(repo, branch_subject, BRANCH_FILE)
+        git(repo, "checkout", "-q", "main")
+        git(repo, "merge", "-q", "--no-ff", "-m", merge_subject, "o/side")
+        commit(repo, later)
+    return shape
+
+
+def behind_main(steps):
+    """HEAD is detached `steps` first-parent commits behind main, as a release target is."""
+    def shape(repo, boundary):
+        git(repo, "checkout", "-q", "--detach", f"main~{steps}")
+    return shape
+
+
+def missing_boundary(repo, boundary):
+    """F is pinned to a commit the history does not hold."""
+    return "0" * 40
+
+
+namespaced(
+    "the same N in both namespaces is two merges: legacy #1 does not reference PR 1",
+    ["A (#1)", "B (#2)"], ["C (PR 1)", "D (PR 2)"],
+    log("- A (#1). B (#2).", "- D (PR 2)."), True,
+    ("FAIL  CHANGELOG.md: PR 1 (a development merge",),
+)
+namespaced(
+    "the same N in both namespaces passes once each is referenced in its own namespace",
+    ["A (#1)", "B (#2)"], ["C (PR 1)", "D (PR 2)"],
+    log("- A (#1). B (#2).", "- C (PR 1). D (PR 2)."), False,
+    ("all 2 merged pull requests are referenced", "all 2 development merges after"),
+    absent=("  warn  ",),
+)
+namespaced(
+    "a development PR 1 does not reference legacy #1",
+    ["A (#1)", "B (#2)"], ["C (PR 1)"],
+    log("- B (#2).", "- C (PR 1)."), True,
+    ("#1 merged but never referenced",),
+)
+namespaced(
+    "an empty development namespace passes",
+    ["A (#10)", "B (#11)"], [],
+    log("- A (#10)."), False,
+    ("no development merge after",),
+)
+namespaced(
+    "a development branch commit is not a merge",
+    ["A (#10)"], [],
+    log("- A (#10).", "- Landed the side work (PR 8)."), False,
+    ("all 2 development merges after", "PR 9 exempt as the newest"),
+    shape=side_branch("Side work (PR 7)", "Land side work (PR 8)", "E (PR 9)"),
+)
+namespaced(
+    "a legacy branch commit is not a merge either",
+    ["A (#10)"], [],
+    log("- A (#10). Side (#31)."), False,
+    ("all 3 merged pull requests are referenced",),
+    shape=lambda repo, boundary: (side_branch("Side (#30)", "Merge pull request #31 from o/side",
+                                              "C (#32)")(repo, boundary), TIP)[1],
+)
+namespaced(
+    "old PR 2 wording in a pre-boundary section does not reference development PR 2",
+    ["A (#1)"], ["X (PR 2)", "Y (PR 3)"],
+    log("- PR 2 of a fix wave (#1).", "- Y (PR 3)."), True,
+    ("FAIL  CHANGELOG.md: PR 2 (a development merge",),
+)
+namespaced(
+    "old PR 1 wording in a pre-boundary section does not satisfy development PR 1",
+    ["A (#1)"], ["X (PR 1)", "Y (PR 2)"],
+    log("- A (#1). PR 1 of the guide's fix wave.", "- Y (PR 2)."), True,
+    ("FAIL  CHANGELOG.md: PR 1 (a development merge",),
+)
+namespaced(
+    "a rewritten legacy bullet stays legacy: its PR N references legacy #N",
+    ["A (#1)", "B (#2)"], ["Y (PR 2)"],
+    log("- A (PR 1). B (PR 2).", "- Y (PR 2)."), False,
+    ("all 2 merged pull requests are referenced", "all 1 development merges after"),
+    absent=("FAIL", "warn"),
+)
+namespaced(
+    "a rewritten legacy bullet stays legacy: its PR N never satisfies development PR N",
+    ["A (#1)", "B (#2)"], ["X (PR 1)", "Y (PR 2)"],
+    log("- A (PR 1). B (PR 2).", "- Y (PR 2)."), True,
+    ("FAIL  CHANGELOG.md: PR 1 (a development merge",),
+    absent=("#1 merged but never referenced",),
+)
+namespaced(
+    "a (#N) subject after F counts as development and warns",
+    ["A (#1)"], ["Old-style work (#1600)", "Y (PR 1)"],
+    log("- A (#1).", "- Old-style work (PR 1600). Y (PR 1)."), False,
+    ("warn  ", "numbers it as #1600, not with a (PR 1600) suffix",
+     "all 2 development merges after"),
+)
+namespaced(
+    "a (#N) subject after F referenced only as #1600 is unreferenced, since #N is legacy",
+    ["A (#1)"], ["Old-style work (#1600)", "Y (PR 1)"],
+    log("- A (#1). Old-style work (#1600).", "- Y (PR 1)."), True,
+    ("FAIL  CHANGELOG.md: PR 1600 (a development merge",),
+)
+namespaced(
+    "a (#N) merge after F, followed by a later merge, referenced only by another number fails",
+    ["A (#1)"], ["Old-style work (#1600)", "Later work (PR 1)"],
+    log("- A (#1).", "- Old-style work, recorded later (PR 1)."), True,
+    ("FAIL  CHANGELOG.md: PR 1600 (a development merge",),
+)
+namespaced(
+    "a subject with no number after F is a warning, never a failure",
+    ["A (#1)"], ["landed without a number", "Y (PR 1)"],
+    log("- A (#1).", "- Y (PR 1)."), False,
+    ("warn  ", "its subject ends in no (PR N) suffix", "all 1 development merges after"),
+)
+namespaced(
+    "a target two merges behind main passes on its own merges",
+    ["A (#1)"], ["W (PR 1)", "X (PR 2)", "Y (PR 3)", "Z (PR 4)"],
+    log("- A (#1).", "- W (PR 1)."), False,
+    ("all 2 development merges after", "PR 2 exempt as the newest"),
+    shape=behind_main(2),
+)
+namespaced(
+    "the same changelog fails at main's tip, two merges later",
+    ["A (#1)"], ["W (PR 1)", "X (PR 2)", "Y (PR 3)", "Z (PR 4)"],
+    log("- A (#1).", "- W (PR 1)."), True,
+    ("FAIL  CHANGELOG.md: PR 2 (a development merge", "FAIL  CHANGELOG.md: PR 3 (a development"),
+)
+namespaced(
+    "F missing from the history fails on structure",
+    ["A (#1)", "B (#2)"], [],
+    log("- A (#1). B (#2)."), True,
+    ("FAIL  the boundary commit 0000000000000000000000000000000000000000 is not a first-parent",),
+    shape=missing_boundary,
+)
+namespaced(
+    "a legacy squash subject without (#N) before F still fails",
+    ["A (#1)", "Merge pull request #2 from o/b", "landed without its number"], ["Y (PR 1)"],
+    log("- A (#1). B (#2).", "- Y (PR 1)."), True,
+    ("its subject does not end in (#N): landed without its number",),
+)
+namespaced(
+    "a #N in a later section is a legacy reference, never a development one",
+    ["A (#1)"], ["X (PR 5)", "Y (PR 6)"],
+    log("- A (#1).", "- X, see #5."), True,
+    ("FAIL  CHANGELOG.md: PR 5 (a development merge", "writes #5, which reads as legacy #5"),
+)
+# The R3 warning (DECISIONS.md, the `PR N` writing ruling): the newest development merge is
+# exempt, so the `(#7)` written where `PR 7` is due only shows as a warning.
+namespaced(
+    "a #N where the newest development PR N is due warns (R3), and the exit stays 0",
+    ["A (#1)", "B (#7)"], ["X (PR 6)", "Y (PR 7)"],
+    log("- A (#1). B (#7).", "- X (PR 6). Y (#7)."), False,
+    ("warn  CHANGELOG.md `## 2026-11-01` writes #7", "a development reference writes PR 7 (R3)",
+     "PR 7 exempt as the newest"),
+)
+
+
+def boundary_day_log(boundary_day_bullets, later_bullets=None):
+    """A changelog with a legacy-dated section, a section dated BOUNDARY_DAY, and a later one."""
+    text = "# Changelog\n\n"
+    if later_bullets is not None:
+        text += f"{DEVELOPMENT_HEADING}\n\n{later_bullets}\n\n"
+    text += f"## {BOUNDARY_DAY}\n\n{boundary_day_bullets}\n\n"
+    return text + f"{LEGACY_HEADING}\n\n- A (#1).\n"
+
+
+# No boundary-date rule (maintainer ruling of 2026-12-11 in DECISIONS.md): F and the
+# development merges after it share one UTC day, and a `PR N` bullet in the section dated
+# that day counts. The partner case drops the bullet, so it fails.
+BOUNDARY_DAY_LEGACY = ["A (#1)", ("B (#2)", f"{BOUNDARY_DAY}T03:02:42Z")]
+BOUNDARY_DAY_DEVELOPMENT = [("C (PR 1)", f"{BOUNDARY_DAY}T09:00:00Z"),
+                            ("D (PR 2)", f"{BOUNDARY_DAY}T20:00:00Z")]
+namespaced(
+    "a PR N bullet in a section dated on the boundary day counts",
+    BOUNDARY_DAY_LEGACY, BOUNDARY_DAY_DEVELOPMENT,
+    boundary_day_log("- B (#2). C (PR 1)."), False,
+    ("all 2 development merges after", "PR 2 exempt as the newest"),
+    absent=("FAIL", "boundary-date"),
+)
+namespaced(
+    "the same boundary-day history fails once that PR N bullet is gone",
+    BOUNDARY_DAY_LEGACY, BOUNDARY_DAY_DEVELOPMENT,
+    boundary_day_log("- B (#2)."), True,
+    ("FAIL  CHANGELOG.md: PR 1 (a development merge",),
+)
+# On or after the boundary day a legacy pull request is written `legacy PR N`, which reads as
+# legacy and never warns; a rewrite of a boundary-day legacy bullet writes it too.
+namespaced(
+    "a legacy PR N bullet on and after the boundary day counts as legacy, with no warning",
+    ["A (#1)", "B (#2)", ("C (#3)", f"{BOUNDARY_DAY}T03:02:42Z")],
+    [("D (PR 1)", f"{BOUNDARY_DAY}T09:00:00Z")],
+    boundary_day_log("- C (legacy PR 3).", "- D (PR 1). A late note on legacy PR 2."), False,
+    ("all 3 merged pull requests are referenced", "all 1 development merges after"),
+    absent=("FAIL", "warn"),
+)
+namespaced(
+    "a legacy PR N on the boundary day never satisfies development PR N",
+    ["A (#1)", ("B (#2)", f"{BOUNDARY_DAY}T03:02:42Z")],
+    [("C (PR 1)", f"{BOUNDARY_DAY}T09:00:00Z"), ("D (PR 2)", f"{BOUNDARY_DAY}T20:00:00Z")],
+    boundary_day_log("- B (legacy PR 2). Reverts the legacy PR 1 change."), True,
+    ("FAIL  CHANGELOG.md: PR 1 (a development merge",),
+    absent=("#1 merged but never referenced",),
+)
+# A `#N` bullet in a section dated after the boundary day still references a legacy merge, and
+# it is the R3 warning case.
+namespaced(
+    "a #N bullet in a section after the boundary day still counts as legacy, and warns",
+    ["A (#1)", "B (#2)", ("C (#3)", f"{BOUNDARY_DAY}T03:02:42Z")],
+    [("D (PR 1)", f"{BOUNDARY_DAY}T09:00:00Z")],
+    boundary_day_log("- C (legacy PR 3).", "- D (PR 1). A late note on B (#2)."), False,
+    ("all 3 merged pull requests are referenced", "all 1 development merges after",
+     "warn  CHANGELOG.md `## 2026-11-01` writes #2", "a legacy reference writes legacy PR 2"),
+    absent=("FAIL",),
+)
+# Round 7: the R3 warning fires on the branch that adds the `#N`, before its own merge.
+namespaced(
+    "a #N for a development pull request not yet merged warns on its own branch",
+    ["A (#1)", "B (#3)"], ["X (PR 1)", "Y (PR 2)"],
+    log("- A (#1). B (#3).", "- X (PR 1). Y (PR 2). Z (#3)."), False,
+    ("warn  CHANGELOG.md `## 2026-11-01` writes #3", "a development reference writes PR 3 (R3)"),
+    absent=("FAIL",),
+)
+namespaced(
+    "the same history fails once that later #N bullet is gone",
+    ["A (#1)", "B (#2)", ("C (#3)", f"{BOUNDARY_DAY}T03:02:42Z")],
+    [("D (PR 1)", f"{BOUNDARY_DAY}T09:00:00Z")],
+    boundary_day_log("- C (#3).", "- D (PR 1)."), True,
+    ("FAIL  CHANGELOG.md: #2 merged but never referenced",),
+)
+
+# Plan section 3c's fixtures for the R3 pattern: each listed token matches or does not.
+R3_MATCH = ("(#1412)", "see #12.", "before #1580 added", "[PR #450](https://example.invalid/450)")
+R3_NO_MATCH = ("PKCS#8", "&#124;", "md#4-bound", "(#4-bound)", "x/#12", "${#5}")
+
+
+def r3_cases():
+    failures = []
+    for text in R3_MATCH:
+        if not ns.R3_REFERENCE.search(text):
+            failures.append(f"the R3 pattern misses {text!r}")
+    for text in R3_NO_MATCH:
+        if ns.R3_REFERENCE.search(text):
+            failures.append(f"the R3 pattern matches {text!r}")
+    return failures
+
+
+# The PR N writing rule by section date (DECISIONS.md): (date, text, references, R3 numbers).
+# BOUNDARY_DAY-dated cases use the module's own BOUNDARY_DATE, passed explicitly.
+READING = (
+    ("2026-12-11", "Reverts the legacy PR 5 change.", {ns.legacy(5)}, []),
+    ("2026-12-12", "Legacy PR 5 is reverted.", {ns.legacy(5)}, []),
+    ("2026-12-11", "Fix (PR 5).", {ns.development(5)}, []),
+    ("2026-12-12", "See #5.", {ns.legacy(5)}, [5]),
+    ("2026-12-12", "Reverts the legacy PR 1602 change (PR 3).",
+     {ns.legacy(1602), ns.development(3)}, []),
+    ("2026-12-10", "#5, PR 6 and legacy PR 7.", {ns.legacy(5), ns.legacy(6), ns.legacy(7)}, []),
+)
+
+
+def reading_cases():
+    failures = []
+    for date, text, want, r3 in READING:
+        got = ns.section_references(date, text, "2026-12-11")
+        if got != want:
+            failures.append(f"{date} {text!r} reads {sorted(got)}, not {sorted(want)}")
+        tokens = [n for _, n in ns.r3_tokens([f"## {date}", text], "2026-12-11")]
+        if tokens != r3:
+            failures.append(f"{date} {text!r} gives R3 tokens {tokens}, not {r3}")
+    return failures
+
+
+def run_namespaced(tmp, i, case_):
+    name, legacy, development, changelog, expect_fail, texts, absent, shape = case_
+    repo = build(Path(tmp) / f"ns{i}", legacy, changelog)
+    boundary = git(repo, "rev-parse", "HEAD")
+    pin(repo, boundary)
+    for subject in development:
+        commit(repo, subject)
+    if shape is not None:
+        moved = shape(repo, boundary)
+        if moved is TIP:
+            boundary = main_tip(repo)
+        elif moved:
+            boundary = moved
+    code, out = run_gate(repo, boundary)
+    problems = []
+    if (code != 0) != expect_fail:
+        problems.append(f"expected {'failure' if expect_fail else 'pass'}, got exit {code}")
+    problems += [f"expected text {t!r} not in output" for t in texts if t not in out]
+    problems += [f"unexpected text {t!r} in output" for t in absent if t in out]
+    return [f"{name}: {p}\n        output: {out.strip()[:400]}" for p in problems[:1]]
+
+
 @isolated_git_environment()
 def main():
     failures = 0
     run = 0
+    for problem in r3_cases():
+        print(f"  FAIL  {problem}")
+        failures += 1
+    run += len(R3_MATCH) + len(R3_NO_MATCH)
+    for problem in reading_cases():
+        print(f"  FAIL  {problem}")
+        failures += 1
+    run += len(READING)
     with tempfile.TemporaryDirectory() as tmp:
+        for i, case_ in enumerate(NAMESPACED):
+            run += 1
+            for problem in run_namespaced(tmp, i, case_):
+                print(f"  FAIL  {problem}")
+                failures += 1
+
         for i, (name, subjects, changelog, expect_fail, expect_text) in enumerate(CASES):
             repo = build(Path(tmp) / f"case{i}", subjects, changelog)
             code, out = run_gate(repo)

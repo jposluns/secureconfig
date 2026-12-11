@@ -193,7 +193,7 @@ copy	site/_redirects	optional
 # The staged zips under site/downloads/ get no glob here, since a glob ending in .zip could
 # also match a latest name, which is never published; each records pull request instead adds
 # one exact required copy line per zip it stages and removes the line of a zip that ages out
-# of site/downloads/ (CONTRIBUTING.md "Releasing" step 9).
+# of site/downloads/ (the records pull request of CONTRIBUTING.md "Releasing").
 copy	releases/SHA256SUMS	optional
 copy	site/downloads/secureconfig-1.0.1422.zip	required
 copy	site/downloads/secureconfig-plugin-1.0.1422.zip	required

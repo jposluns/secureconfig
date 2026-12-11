@@ -212,6 +212,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_csp_hashes import name_suffix  # noqa: E402  (the CSP gate's page-name rule)
+from _archives import VERSION_SHAPE  # noqa: E402  (one definition of a release version)
 from _reason import reason_present  # noqa: E402  (the one rule for a present reason)
 
 SITE = Path("site")
@@ -238,9 +239,9 @@ LATEST_SUFFIX = "-latest.zip"
 # Each latest link's source and the target shape of its kind, with the version captured.
 LATEST_RULES = (
     ("/downloads/secureconfig-latest.zip",
-     re.compile(r"/downloads/secureconfig-(1\.0\.[1-9][0-9]*)\.zip")),
+     re.compile(rf"/downloads/secureconfig-({VERSION_SHAPE.pattern})\.zip")),
     ("/downloads/secureconfig-plugin-latest.zip",
-     re.compile(r"/downloads/secureconfig-plugin-(1\.0\.[1-9][0-9]*)\.zip")),
+     re.compile(rf"/downloads/secureconfig-plugin-({VERSION_SHAPE.pattern})\.zip")),
 )
 LATEST_SOURCES = tuple(source for source, _ in LATEST_RULES)
 DOWNLOADS_NAME = "downloads"
@@ -256,7 +257,7 @@ PUBLISHED_TARGETS = (".well-known/security.txt", "apple-touch-icon.png", "favico
 ALLOW_ENTRY = re.compile(r"(/[!-~]+) ([!-~]+) 302")
 # An aged-out zip's redirect target: that release's own GitHub asset, same version and name.
 ASSET_TARGET = re.compile(r"https://github\.com/jposluns/secureconfig/releases/download/"
-                          r"v(1\.0\.[1-9][0-9]*)/(secureconfig(?:-plugin)?-\1\.zip)")
+                          rf"v({VERSION_SHAPE.pattern})/(secureconfig(?:-plugin)?-\1\.zip)")
 NEWTAB = "(opens in a new tab)"
 URL_FN = re.compile(r"url\(\s*(['\"]?)([^'\")]*)\1\s*\)", re.I)
 # The pages that may link /disclosure/ and /license/ (the owner's template note of 2026-11-03).

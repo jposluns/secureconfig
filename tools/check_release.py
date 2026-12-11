@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Check a release candidate offline before it is published.
 
-A release is a GitHub release on a tag `v1.0.<N>` that names the commit one pull request landed
-on `main`, a merge commit or a squash commit, with five assets: `llms-full.txt`, the skill zip,
-the plugin zip, the full release notes and `SHA256SUMS`.
-CONTRIBUTING.md's "Releasing" section gives the procedure and DECISIONS.md the rulings of
-2026-11-01. This tool is run by that procedure, not on every pull request; its self-test,
+A release is a GitHub release on a tag `v<X.Y.Z>` that names the squash commit of one pull request
+in the project's development environment (a legacy tag may name a merge commit), with five
+assets: `llms-full.txt`, the skill zip, the plugin zip, the full release notes and `SHA256SUMS`.
+CONTRIBUTING.md's "Releasing" section says what a release holds and DECISIONS.md gives the
+rulings of 2026-11-01. This tool is run by the maintainer's release process, not on every pull
+request; its self-test,
 tools/test_release.py, runs in tools/run_all_checks.sh so the shipped rule is tested there.
 
 WHAT THIS CATCHES: a release whose tag, notes or assets do not match the commit it names. A
@@ -18,23 +19,31 @@ WHAT IT CHECKS, reading only local git objects, for a target commit, a tag, the 
 release's tag (or --first) and a release directory holding `body.md` and `assets/`:
 
 1. The target is a full commit id on the first-parent chain of `main` (--main), and its
-   subject records a pull request in one of the two shapes tools/check_changelog_prs.py reads:
-   a merge commit's subject begins `Merge pull request #N from `, and a squash commit's ends in
-   `(#N)`. The body and notes name pull request #N either way, and the chain may hold both
-   shapes, as it does when a repository moves from merge commits to squash merges. Here and
-   below, a merge is a first-parent commit whose subject has either shape. The target is the
+   subject records a pull request by the rule of tools/_pr_namespaces.py, which
+   tools/check_changelog_prs.py also uses: a merge commit's subject begins
+   `Merge pull request #N from `, a squash commit's ends in `(#N)`, and a squash commit after
+   the pinned boundary commit may end in `(PR N)` instead. The body and notes name it `PR N`
+   in every shape, and the chain may hold all three, as it does when a repository moves from
+   merge commits to squash merges. Here and below, a merge is a first-parent commit whose
+   subject that rule reads as a pull request; the body lists the range's legacy merges and its
+   development merges in two groups. The target is the
    last first-parent merge of its UTC date on that chain so far. That date may be today's: a
    release covers the merges on the target's date only up to the target, and a merge that
    lands on that date afterwards is covered by the next release, as check 6 requires.
    `.github/workflows/checks.yml` exists at the target as a regular file and its top-level
    `on:` block mapping has a `workflow_dispatch` key, read as THE DISPATCH TRIGGER below says.
-2. The tag is `v` plus `VERSION` at the target, `VERSION` is `1.0.<N>` once trailing
-   newlines are dropped (as scripts/build-plugin.sh reads it), with `<N>` made of ASCII digits,
-   not 0 and with no leading zero, as the zip names need, and `plugin/plugin.json` at the
-   target carries the same version.
-3. The tag does not exist locally. With --first, no `v1.0.<N>` tag exists locally. With
-   --previous, that tag exists locally, is the highest-numbered `v1.0.<N>` tag, and its number
-   is strictly lower than the new tag's.
+   A merge after the boundary commit is a development merge on any UTC date, the boundary day
+   included, and no merge date is refused. tools/_pr_namespaces.py reads a section dated before
+   BOUNDARY_DATE as legacy only; on or after it, a plain `PR N` is development, and
+   `legacy PR N` and `#N` are legacy.
+2. The tag is `v` plus `VERSION` at the target, `VERSION` is major.minor.patch once trailing
+   newlines are dropped (as scripts/build-plugin.sh reads it), three runs of ASCII digits joined
+   by `.`, each 0 or with no leading zero, as the zip names need, and `plugin/plugin.json` at
+   the target carries the same version.
+3. The tag does not exist locally. With --first, no `v<major>.<minor>.<patch>` tag exists
+   locally. With --previous, that tag exists locally, is the highest such tag, and sorts
+   strictly below the new tag. Tags are compared as (major, minor, patch) tuples of integers,
+   so `v1.1.0` is above `v1.0.1604`.
 4. The previous tag's commit is an ancestor of the target on its first-parent chain.
 5. `CHANGELOG.md` at the target passes the rules of tools/check_changelog_format.py, and every
    pull request merged on the first-parent range from the previous tag (the whole chain for a
@@ -94,11 +103,17 @@ exists only on GitHub, so the procedure fetches `main` and the `v*` tags first, 
 check that a mention of a pull request in a section is that pull request's own entry.
 
 THE RELEASE DIRECTORY: --build writes it into a new directory: `body.md`, the release body, and
-`assets/` with `llms-full.txt`, `secureconfig-1.0.<N>.zip`, `secureconfig-plugin-1.0.<N>.zip`,
-`RELEASE-NOTES-v1.0.<N>.md` and `SHA256SUMS`, which lists the other four in that order. It
+`assets/` with `llms-full.txt`, `secureconfig-<X.Y.Z>.zip`, `secureconfig-plugin-<X.Y.Z>.zip`,
+`RELEASE-NOTES-v<X.Y.Z>.md` and `SHA256SUMS`, which lists the other four in that order. It
 refuses when any of checks 1 to 6 fails or a zip cannot be built, and it does not run the suite.
 The notes are a heading and one paragraph, then each dated section in the range, newest first,
-from its heading to its last non-empty line, separated by one empty line. The zips are built by
+from its heading to its last non-empty line, separated by one empty line. Every legacy pull
+request reference reads `legacy PR N` in every section: each `#N` that PR_REFERENCE matches, and
+`PR #N`, `pull request #N` or `legacy #N`, never `PR PR N`. A plain `PR N` reads `legacy PR N` in
+a section dated before BOUNDARY_DATE, and stays `PR N`, a development pull request, in a section
+dated on or after it, so the two numberings never share a label. Anchors such as `md#4-bound`
+and character references such as `&#124;` are copied unchanged. A `#N` left in the notes after
+that is printed as a `warn` line, which changes no exit status. The zips are built by
 tools/_archives.py from `git archive --format=tar` of `plugin` with tar.umask 0002; that
 module's docstring gives their layout, the chat skill upload's limits on the skill zip, and the
 fixed dates, modes and order that make their bytes repeat for one git, Python and zlib.
@@ -185,7 +200,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _archives import (ARCHIVES, LATEST_SUFFIX, SOURCE, VERSION_SHAPE,  # noqa: E402
                        ArchiveError, archive_name, build_all)
 from check_changelog_format import HEADING, check as format_findings  # noqa: E402
-from check_changelog_prs import merged_number, referenced  # noqa: E402
+import _pr_namespaces as ns  # noqa: E402
 
 REPOSITORY = "https://github.com/jposluns/secureconfig"
 CHANGELOG = "CHANGELOG.md"
@@ -203,9 +218,22 @@ PYTHON_SKIP = re.compile(r"  SKIP  python3 ([0-9]+\.[0-9]+\.[0-9]+) differs from
 # passing suite always prints it, since a missing shellcheck prints a SKIP instead.
 SHELL_PASS = re.compile(r"  ok    [0-9]+ bash blocks in [0-9]+ guides parse and pass "
                         r"shellcheck (\S+) at \S.*")
-# VERSION_SHAPE, imported above, is the zip names' version shape, so check 2 refuses (exit 1) any
-# VERSION that names() could not turn into zip names.
-TAG_SHAPE = re.compile(r"v1\.0\.([0-9]+)")
+# VERSION_SHAPE, imported above, is the zip names' version shape, so check 2 reports any VERSION
+# that names() could not turn into zip names. A release tag is `v` plus that shape, and group 1 is
+# the version, so a tag of `v` plus such a VERSION stops the check (exit 2) with that finding.
+TAG_SHAPE = re.compile(rf"v({VERSION_SHAPE.pattern})")
+# A pull request reference `#N` in a notes section, in the shape the notes reword to `PR N`:
+# the 3c pattern, imported from tools/_pr_namespaces.py so both gates read one pattern.
+# It skips `PKCS#8`, `&#124;`, `md#4-bound`, `(#4-bound)`, `x/#12` and `${#5}`.
+PR_REFERENCE = ns.R3_REFERENCE
+# `PR #N` or `pull request #N`, reworded as a whole so the notes never read `PR PR N`.
+PR_WORDED = re.compile(r"\b(?:PR|[Pp]ull request) #([0-9]+)(?![\w-])")
+# `legacy #N`, `legacy PR #N` or `legacy pull request #N`, reworded as a whole to `legacy PR N`,
+# so the notes never read `legacy legacy PR N`; group 1 keeps the first letter's case.
+LEGACY_WORDED = re.compile(r"\b([Ll])egacy (?:(?:PR|[Pp]ull request) )?#([0-9]+)(?![\w-])")
+# A `#N` the rewording left, other than an anchor after a word character, a character reference
+# such as `&#124;` and a shell form such as `${#5}`; the notes keep it, and it is a warning.
+PR_LEFTOVER = re.compile(r"(?<![\w&{])#[0-9]+")
 FULL_ID = re.compile(r"[0-9a-f]{40}")
 RUN_ID = re.compile(r"[0-9]+")
 WORKFLOW = ".github/workflows/checks.yml"
@@ -279,15 +307,57 @@ def at_target(root, target, path):
     return git(root, "show", f"{target}:{path}", binary=True)
 
 
+def version_key(version):
+    """The (major, minor, patch) tuple of integers for a major.minor.patch version, so that
+    versions compare part by part and `1.1.0` sorts above `1.0.1604`."""
+    major, minor, patch = (int(part) for part in version.split("."))
+    return major, minor, patch
+
+
 def release_tags(root):
-    """Every local tag shaped `v1.0.<N>`, by number."""
+    """Every local tag shaped `v<major>.<minor>.<patch>`, mapped to its (major, minor, patch)
+    tuple."""
     out = git(root, "for-each-ref", "--format=%(refname:strip=2)", "refs/tags/")
     found = {}
     for name in out.splitlines():
         match = TAG_SHAPE.fullmatch(name)
         if match:
-            found[name] = int(match.group(1))
+            found[name] = version_key(match.group(1))
     return found
+
+
+def reword_references(text, date=None):
+    """text with each pull request reference reworded, as the release notes copy it.
+
+    Every legacy reference reads `legacy PR N`, in every section: `#N`, `PR #N`, `pull request
+    #N` and `legacy #N` do, and so does a plain `PR N` in a section dated before BOUNDARY_DATE,
+    or with no date given. A `legacy PR N` is kept. A plain `PR N` in a section dated on or after
+    BOUNDARY_DATE is a development pull request and is kept, so the numberings never share a label.
+    """
+    text = LEGACY_WORDED.sub(r"\1egacy PR \2", text)
+    text = PR_REFERENCE.sub(r"legacy PR \1", PR_WORDED.sub(r"legacy PR \1", text))
+    if date is None or not ns.is_development_section(date):
+        text = ns.PR_REFERENCE.sub(r"legacy PR \1", text)
+    return text
+
+
+def leftover_references(text):
+    """(line number, token) for each `#N` in text that may still be a pull request reference."""
+    return [(number, match.group())
+            for number, line in enumerate(text.splitlines(), 1)
+            for match in PR_LEFTOVER.finditer(line)]
+
+
+def pr_groups(legacy, development):
+    """The body's list of merged pull requests, as `PR N` in two groups labelled by namespace:
+    the legacy merges, at or before the boundary commit, then the development merges after it.
+    An empty group is left out."""
+    groups = []
+    for numbers, when in ((legacy, "Legacy merges"), (development, "Development merges")):
+        if numbers:
+            listed = ", ".join(f"PR {n}" for n in sorted(set(numbers)))
+            groups.append(f"{when}: {listed}.")
+    return " ".join(groups)
 
 
 def names(tag):
@@ -712,18 +782,33 @@ def examine(root, main_ref, target, tag, previous, gates_run):
     chain = first_parent(root, main_ref)
     position = next((i for i, (commit, _, _) in enumerate(chain) if commit == target), None)
     subject = git(root, "log", "-1", "--format=%s", target, "--").strip()
-    # A merge commit's or a squash commit's subject, read as check_changelog_prs.py reads both.
-    own_pr = merged_number(subject)
+    # Subjects are read by tools/_pr_namespaces.py's rule, as check_changelog_prs.py reads them:
+    # F and its first-parent ancestors as before, and a later commit by `(PR N)`, `(#N)` or
+    # GitHub's merge prefix. F must be on the target's first-parent chain (G-F3).
+    split = ns.classify(first_parent(root, target))
+    if split is None:
+        raise CannotCheck(f"the boundary commit {ns.BOUNDARY} is not on the target's "
+                          "first-parent chain, so its pull request namespace cannot be read")
+    main_split = ns.classify(chain)
+    after_boundary = {c for c, _, _ in split[0] + (main_split[0] if main_split else [])}
+
+    def merge_of(commit, line):
+        """The PullRequest a first-parent commit's subject records, or None."""
+        space = ns.DEVELOPMENT if commit in after_boundary else ns.LEGACY
+        return ns.merge_of(line, space)[0]
+
+    own_pr = merge_of(target, subject)
     if position is None:
         findings.append(f"the target {target[:12]} is not on the first-parent chain of "
                         f"{main_ref}")
     if own_pr is None:
         findings.append(f"the target's subject {subject!r} records no pull request: it neither "
-                        "begins `Merge pull request #N from ` nor ends in `(#N)`")
+                        "begins `Merge pull request #N from ` nor ends in `(#N)` or, after the "
+                        "boundary, `(PR N)`")
     target_date = utc_date(git(root, "log", "-1", "--format=%ct", target, "--").strip())
     if position is not None:
         for commit, date, later in chain[:position]:
-            if date == target_date and merged_number(later) is not None:
+            if date == target_date and merge_of(commit, later) is not None:
                 findings.append(f"the target is not the last merge of {target_date} UTC on "
                                 f"{main_ref}: {commit[:12]} {later!r} merged later that day")
                 break
@@ -732,8 +817,8 @@ def examine(root, main_ref, target, tag, previous, gates_run):
     # 2. The tag, VERSION and plugin.json agree.
     version = at_target(root, target, "VERSION").decode("utf-8", "replace").rstrip("\n")
     if not VERSION_SHAPE.fullmatch(version):
-        findings.append(f"VERSION at the target is {version!r}, not 1.0.<N> with ASCII digits, "
-                        "not 0 and with no leading zero")
+        findings.append(f"VERSION at the target is {version!r}, not major.minor.patch: three "
+                        "runs of ASCII digits joined by '.', each 0 or with no leading zero")
     if tag != f"v{version}":
         findings.append(f"the tag {tag!r} is not `v` plus VERSION at the target, v{version}")
     try:
@@ -746,11 +831,12 @@ def examine(root, main_ref, target, tag, previous, gates_run):
                         f"not VERSION's {version!r}")
     shaped = TAG_SHAPE.fullmatch(tag)
     if not shaped:
-        raise CannotCheck(f"the tag {tag!r} is not shaped v1.0.<digits>"
+        raise CannotCheck(f"the tag {tag!r} is not shaped v<major>.<minor>.<patch>"
                           + (f"; {findings[0]}" if findings else ""))
-    number = int(shaped.group(1))
+    number = version_key(shaped.group(1))
 
-    # 3 and 4. The tag is new, numbered above the previous release, whose commit is an ancestor.
+    # 3 and 4. The tag is new, sorts above the previous release by (major, minor, patch), and
+    # the previous release's commit is an ancestor.
     tags = release_tags(root)
     if succeeds(root, "rev-parse", "--verify", "--quiet", f"refs/tags/{tag}"):
         findings.append(f"the tag {tag} already exists locally; a published tag is never moved")
@@ -761,14 +847,16 @@ def examine(root, main_ref, target, tag, previous, gates_run):
                             "locally; pass --previous with the last release's tag")
     else:
         if previous not in tags:
-            raise CannotCheck(f"the previous tag {previous!r} is not a local v1.0.<digits> tag")
+            raise CannotCheck(f"the previous tag {previous!r} is not a local "
+                              "v<major>.<minor>.<patch> tag")
         highest = max(tags, key=tags.get)
         if tags[highest] != tags[previous]:
-            findings.append(f"the previous tag {previous} is not the highest-numbered local "
-                            f"release tag; {highest} is")
+            findings.append(f"the previous tag {previous} is not the highest local release tag "
+                            f"by (major, minor, patch); {highest} is")
         if tags[previous] >= number:
-            findings.append(f"the tag {tag} is not numbered strictly above the previous "
-                            f"release {previous}; no release until a higher-numbered merge lands")
+            findings.append(f"the tag {tag} does not sort strictly above the previous release "
+                            f"{previous} by (major, minor, patch); no release until VERSION is "
+                            "raised above it")
         previous_commit = git(root, "rev-parse", "--verify",
                               f"refs/tags/{previous}^{{commit}}").strip()
         on_chain = any(c == previous_commit for c, _, _ in first_parent(root, target)[1:])
@@ -799,21 +887,26 @@ def examine(root, main_ref, target, tag, previous, gates_run):
     merged = []
     if previous is None or previous_commit is not None:
         for commit, date, line in first_parent(root, target, stop):
-            pr = merged_number(line)
+            pr = merge_of(commit, line)
             if pr is not None:
                 merged.append((pr, commit, date))
     if not merged:
         findings.append("no merged pull request was found in the release's range")
-    refs = referenced("\n".join(lines))
+    # Each namespace's references (tools/_pr_namespaces.py): `#N` and `legacy PR N` are legacy in
+    # every section; a plain `PR N` is legacy before BOUNDARY_DATE and development on or after it.
+    refs = ns.references(lines)
     for pr, commit, date in sorted(merged):
         if pr not in refs:
-            findings.append(f"#{pr} ({commit[:12]}, merged {date} UTC) is in the range but never "
-                            f"referenced in {CHANGELOG} at the target")
-        elif previous is not None and pr not in referenced("\n".join(sections.get(date, []))):
-            findings.append(f"#{pr} ({commit[:12]}) merged on {date} UTC but is not referenced "
-                            f"under `## {date}`; move its entry in a records pull request first")
+            findings.append(f"{pr.label()} ({commit[:12]}, merged {date} UTC) is in the range but "
+                            f"never referenced in {CHANGELOG} at the target")
+        elif previous is not None and pr not in ns.section_references(
+                date, "\n".join(sections.get(date, []))):
+            findings.append(f"{pr.label()} ({commit[:12]}) merged on {date} UTC but is not "
+                            f"referenced under `## {date}`; move its entry in a records pull "
+                            "request first")
         if previous_date is not None and not previous_date <= date <= target_date:
-            findings.append(f"#{pr} ({commit[:12]}) merged on {date} UTC, which is not on or "
+            findings.append(f"{pr.label()} ({commit[:12]}) merged on {date} UTC, which is not on "
+                            "or "
                             f"after the previous release's {previous_date} and on or before the "
                             f"target's {target_date}, so the notes would leave it out")
 
@@ -821,11 +914,15 @@ def examine(root, main_ref, target, tag, previous, gates_run):
         return findings, None
 
     # The release, regenerated from the target.
+    # tools/_pr_namespaces.py classifies each merge: a legacy merge, F or before it, goes in the
+    # first group, and a development merge, after F, in the second.
     numbers = sorted({pr for pr, _, _ in merged})
-    pr_list = ", ".join(f"#{n}" for n in numbers)
+    legacy = [pr.number for pr in numbers if pr.namespace == ns.LEGACY]
+    development = [pr.number for pr in numbers if pr.namespace == ns.DEVELOPMENT]
+    pr_list = pr_groups(legacy, development)
     changelog_url = f"{REPOSITORY}/blob/{tag}/{CHANGELOG}"
     llms, *zip_names, notes_name, sums_name = names(tag)
-    own = f"pull request #{own_pr}"
+    own = f"PR {own_pr}"
     if previous is None:
         covered = f"up to {target_date} UTC (that date only up to the target)"
         notes = (f"# secureconfig {tag} release notes\n\n"
@@ -854,9 +951,13 @@ def examine(root, main_ref, target, tag, previous, gates_run):
                       f"covered." if again else "")
         parts = [f"# secureconfig {tag} release notes\n\n"
                  f"Target commit `{target}`, the merge of {own}. These are the sections of "
-                 f"`{CHANGELOG}` at the target for {reach}, copied unchanged. A merge after the "
-                 f"target on {target_date} belongs to the next release.{again_note}\n"]
-        parts += ["\n".join(sections[d]) + "\n" for d in dates]
+                 f"`{CHANGELOG}` at the target for {reach}, copied unchanged except for pull "
+                 f"request references. Every legacy pull request reads `legacy PR N` here: a "
+                 f"`#N` there does in every section, and so does a `PR N` in a section dated "
+                 f"before {ns.BOUNDARY_DATE}. A `PR N` in a later section is a development pull "
+                 f"request and is kept. A merge after the target on {target_date} belongs "
+                 f"to the next release.{again_note}\n"]
+        parts += [reword_references("\n".join(sections[d]), d) + "\n" for d in dates]
         notes = "\n".join(parts)
         scope = (f"- It covers {reach}. A merge after the target on {target_date} belongs to the "
                  f"next release.{again_note}\n")
@@ -864,16 +965,17 @@ def examine(root, main_ref, target, tag, previous, gates_run):
             f"of {own}.\n\n"
             f"- Tag `{tag}`. `VERSION` and the plugin version at the target are both "
             f"`{version}`.\n"
-            f"- A release targets a commit at or after the merge of pull request #1194, the "
+            f"- A release targets a commit at or after the merge of PR 1194, the "
             f"first merge on `main` whose `.github/workflows/checks.yml` has the "
             f"`workflow_dispatch` trigger. Before the release was cut, the publisher confirmed "
-            f"online that `gates` check run {gates_run} is from a run of the whole suite whose "
+            f"online that check run {gates_run}, a gates check in the project's development "
+            f"environment, is from a run of the whole suite whose "
             f"event is `workflow_dispatch` and whose branch is `release-check/{tag}`, a "
             f"temporary branch pushed at the target and deleted afterwards, and that it "
             f"succeeded on exactly the target commit. These are the publisher's confirmations; "
             f"the offline release check records the id and does not verify them.\n"
             + scope +
-            f"- Pull requests merged in that range ({len(numbers)}): {pr_list}.\n"
+            f"- Pull requests merged in that range ({len(numbers)}). {pr_list}\n"
             f"- The full notes are the `{notes_name}` asset, and the history is in "
             f"`{CHANGELOG}` at the tag: {changelog_url}.\n"
             f"- The `{llms}` asset is the committed `site/llms-full.txt` at the target, "
@@ -896,8 +998,11 @@ def examine(root, main_ref, target, tag, previous, gates_run):
              *first_build,
              (notes_name, notes.encode("utf-8"))]
     files.append((sums_name, sums(files)))
+    warnings = [f"{notes_name} line {number} keeps {token!r} as written, a shape the rewording "
+                "to `PR N` does not read; it may be a pull request reference"
+                for number, token in leftover_references(notes)]
     release = {"body": body.encode("utf-8"), "files": files, "prs": numbers,
-               "covered": covered, "previous": previous}
+               "covered": covered, "previous": previous, "warnings": warnings}
     return [], release
 
 
@@ -978,7 +1083,7 @@ def suite(root, target):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parent.parent)
-    parser.add_argument("--main", default="main", help="the branch the target merged into")
+    parser.add_argument("--main", default="main", help="the branch whose first-parent chain holds the target")
     parser.add_argument("--target", required=True,
                         help="the full id of the pull request's merge commit or squash commit")
     parser.add_argument("--tag", required=True, help="the new tag, v plus VERSION at the target")
@@ -996,6 +1101,8 @@ def main(argv=None):
     try:
         findings, release = examine(root, args.main, args.target, args.tag, args.previous,
                                     args.gates_check_run)
+        for warning in (release or {}).get("warnings", []):
+            print(f"  warn  {warning}")
         if not findings and args.build:
             directory = args.dir
             directory.mkdir()

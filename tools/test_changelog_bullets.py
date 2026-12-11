@@ -176,6 +176,16 @@ def main():
                       absent=("sentences; at most",))
         # A trailing reference is neither a sentence nor a word; a mid-text #N is a word.
         count += case(log(bullet(words(25), words(25), words(25), ref=" (#1, #2).")))
+        # Step 16: a trailing (PR N) or (PR N, PR M) is stripped the same way, and is named
+        # as the bullet's reference; a mixed list is not a trailing reference, so it counts.
+        count += case(log(bullet(words(25), words(25), words(25), ref=" (PR 1)")))
+        count += case(log(bullet(words(25), words(25), words(25), ref=" (PR 1, PR 2).")))
+        count += case(log(bullet(words(25), words(25), words(25), words(1), ref=" (PR 3)")),
+                      expected=1, needle="  FAIL  CHANGELOG.md:7: bullet (2026-11-27 PR 3), not in "
+                      + LEGACY + ", has 4 sentences; at most 3")
+        count += case(log(bullet(words(23, ""), ref=" (PR 1, #2).")),
+                      expected=1, needle="sentence 1 has 26 words")
+        count += case(log(bullet(words(22, ""), ref=" (PR 1, PR 2).")))
         count += case(log(bullet(words(24, "") + " (#5) end.")), expected=1,
                       needle="sentence 1 has 26 words")
         count += case(log(bullet(words(23, "") + " (#5) end.")))

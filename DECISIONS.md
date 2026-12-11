@@ -17,6 +17,87 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
 
 ## Rulings
 
+- **Maintainer ruling of 2026-12-11 that removes the boundary-date rule.**
+  The maintainer gave this ruling at 17:34 UTC on 2026-12-11. This entry quotes its
+  wording, verbatim: "the merge date boundary rule is stupid. we should just keep merging, and if there's a
+  toronto vs. gmt discrepancy then i really don't care." No reasoning was recorded beyond those words.
+  - Effect. `boundary_day_finding()` is removed with its callers in `tools/check_changelog_prs.py` and
+    `tools/check_release.py`, so no merge date is refused and a merge on any UTC day, the boundary day
+    included, needs no waiting. `tools/_pr_namespaces.py` keeps `BOUNDARY_DATE` (2026-12-11) only to read
+    `CHANGELOG.md` references. A section dated before it holds only legacy references, in any form (`#N`,
+    `PR N` or `legacy PR N`). In a section dated on or after it, a legacy pull request is written
+    `legacy PR N`, which the gates read as legacy; a plain `PR N` there is a development reference, and a `#N`
+    there still reads as legacy but is the R3 warning case. So a development merge on the boundary day is
+    referenced by `PR N` under that day's section. A rewrite of an older bullet stays in its own section:
+    before the boundary date its `PR N` stays legacy, and on or after it the rewrite writes `legacy PR N`.
+    `BOUNDARY`, the commit, still classifies merges by position.
+  - Revert. The revert path is a later maintainer ruling that replaces this one.
+
+- **Quorum decision of 2026-12-11, under the maintainer's rule, that `CONTRIBUTING.md` keeps a short release section.**
+  This was decided on 2026-12-11 by quorum, under the maintainer's rule; it is not a maintainer ruling, and it
+  is a separate entry from the maintainer's 14:55 UTC ruling of that day on the release body's `gates` wording.
+  `CONTRIBUTING.md` keeps a short release section: what a release holds, and how to verify its assets and
+  checksums. The step-by-step release procedure is kept outside the repository. No reasoning was recorded
+  beyond that decision.
+  - Effect. `CONTRIBUTING.md`'s "Releasing" section says what a release holds and how to verify its assets and
+    checksums, and `CHANGELOG.md` and `SECURITY.md` refer to that section for both.
+  - Revert. The revert path is a later maintainer ruling that replaces this one.
+
+- **Maintainer ruling of 2026-12-09 that a change of no ruled version level ships as a patch release.**
+  The maintainer ruled at 12:52 UTC on 2026-12-09 that a change of no ruled version level,
+  major, minor or patch, ships as a patch release. This is option (a) of the release-planning question D4: the
+  patch part is raised, so a fix to a shipped script reaches adopters. No reasoning was recorded beyond that
+  ruling.
+  - Effect. `CONTRIBUTING.md`'s "Releasing" section states that such a release raises the patch part. No gate
+    checks which part a release raises; that stays an authoring and review obligation.
+  - Revert. The revert path is a later maintainer ruling that replaces this one.
+
+- **Maintainer ruling of 2026-12-11 on how the release body names its `gates` run.**
+  The maintainer gave this ruling at 14:55 UTC on 2026-12-11. This entry quotes its wording, verbatim:
+  "a gates check in the project's development environment". The release body names its `gates` run in those
+  words.
+  - Effect. This entry records the ruling; `tools/check_release.py` writes that wording in the release body.
+  - Revert. The revert path is a later maintainer ruling that replaces this one.
+
+- **Maintainer record of the commit that separates the two pull request numberings.**
+  The boundary commit is `db2e35d297ec3299dfd5213406dc409464bd80b6`, and its UTC committer date is
+  2026-12-11T03:02:42Z. `tools/_pr_namespaces.py` pins it as `BOUNDARY`, and both `tools/check_changelog_prs.py`
+  and `tools/check_release.py` import it. That commit and its first-parent ancestors on `main` keep their `#N`
+  numbers. First-parent commits of `main` after it are numbered by a `(PR N)` subject suffix, in a numbering of
+  their own. `tools/_pr_namespaces.py` also pins `BOUNDARY_DATE` as 2026-12-11, which decides only how a
+  `CHANGELOG.md` section reads its references. A section dated before it holds only legacy references, `#N`,
+  `PR N` or `legacy PR N`. In a section dated on or after it, a plain `PR N` is a development reference, and
+  `legacy PR N` and `#N` are legacy ones.
+  - Effect. A constant cannot move, so no later commit subject or changelog edit reclassifies history.
+  - Revert. The revert path is a later maintainer ruling that replaces this one.
+
+- **Maintainer ruling of 2026-12-09 that versions are major.minor.patch, with 1.1.0 the first release under it.**
+  The maintainer ruled on 2026-12-09 that `VERSION` is major.minor.patch and that the first release under that
+  scheme is 1.1.0. No reasoning was recorded beyond that ruling. As `CHANGELOG.md` states the classes, a major
+  version is a massive change to how the plugin or skill works, a minor version a significant structural change
+  across the project, and a patch any update to guides, or a new guide. Versions before 1.1.0 were
+  `1.0.<pull request number>`.
+  - Effect. `scripts/build-plugin.sh`, `tools/_archives.py` and `tools/check_release.py` refuse a `VERSION` or
+    tag that is not major.minor.patch, and compare versions part by part. No gate checks which part a change
+    should raise; that is an authoring and review obligation.
+  - Revert. The revert path is a later maintainer ruling that replaces this one.
+
+- **Maintainer ruling that text names a pull request as `PR N`, never `#N`, applied as a writing convention with warnings.**
+  Text names a pull request as `PR N`, never `#N`. The ruling is applied as a writing convention with warnings,
+  not as a gate: a `#N` the tools find where `PR N` is due is reported as a warning and changes no exit
+  status. The author may reword it before the merge; after a merge nothing is rewritten and nothing waits.
+  A line that a change rewrites is written with `PR N`, and an untouched older line keeps its `#N`. This entry
+  does not record the date or the words of the ruling, which the records it was drawn from do not hold.
+  - Effect. In a `CHANGELOG.md` section dated on or after the boundary date, a legacy pull request is written
+    `legacy PR N`, a `PR N` form that the gates read as legacy, so that a plain `PR N` there always names a
+    development pull request. Before the boundary date, `#N`, `PR N` and `legacy PR N` are all legacy.
+    A rewrite of an older bullet stays in its own section, and writes `legacy PR N` when that section is dated on
+    or after the boundary date. `tools/check_release.py` writes `legacy PR N` for every legacy reference in
+    every section of the release notes, and keeps a development `PR N`, so the two numberings never share a
+    label. `tools/check_changelog_prs.py` prints a `warn` line for every `#N` in a section dated on or after
+    the boundary date, so an author sees it on the branch that adds it, before the merge.
+  - Revert. The revert path is a later maintainer ruling that replaces this one.
+
 - **Maintainer ruling of 2026-12-10 that the skill zip holds the skill folder at its root.**
   The maintainer gave this ruling on 2026-12-10, in these words: "repackage to conform to anthropic instructions".
   No reasoning was recorded beyond those words. The instructions are Anthropic's help page "Creating custom

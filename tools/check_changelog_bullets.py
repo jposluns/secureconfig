@@ -117,7 +117,9 @@ CUTOFF = "2026-11-27"
 DATED = re.compile(r"## ([0-9]{4}-[0-9]{2}-[0-9]{2})[ \t]*")
 ATX = re.compile(r" {0,3}#{1,6}(?:[ \t]|$)")
 FENCE = re.compile(r"[ \t]*(?:- )?[ \t]*(?:```|~~~)")
-TRAILING_REF = re.compile(r"\s*\((#[0-9]+(?:,\s*#[0-9]+)*)\)\.?\Z")
+# A trailing `(#N)` or `(#N, #M)`, or since step 16's namespaces a trailing `(PR N)` or
+# `(PR N, PR M)`; one list uses one form, so a mixed list is not stripped.
+TRAILING_REF = re.compile(r"\s*\((#[0-9]+(?:,\s*#[0-9]+)*|PR [0-9]+(?:,\s*PR [0-9]+)*)\)\.?\Z")
 VERSION_SENTENCE = re.compile(
     r"`VERSION`,?\s+(?:and\s+)?`?(?:plugin/)?plugin\.json`?"
     r"(?:,?\s+and\s+(?:the\s+plugin(?:'s)?\s+)?`?(?:plugin/skills/secureconfig/)?SKILL\.md`?)?"

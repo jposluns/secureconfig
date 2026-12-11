@@ -29,7 +29,7 @@ version), an out-of-order record with the older release first, and a stray entry
 releases/. One case (check_step9) copies a release's SHA256SUMS asset byte for byte, written as
 tools/check_release.py writes it with llms-full.txt, the two zips and the notes, and runs
 gen_hosted.py, check_hosted.py and scripts/build-site.py --check on that root, each passing:
-the documented records procedure of CONTRIBUTING.md Releasing step 9. The allowlist half: an asset redirect naming a
+the documented records procedure of CONTRIBUTING.md Releasing's records pull request. The allowlist half: an asset redirect naming a
 zip no record names, an asset redirect for a recorded zip that is still staged, an allowlist
 entry without a reason, an entry whose reason is U+200B alone, an entry whose source a second
 entry repeats, and an entry with a raw U+FEFF in its source. The rest: a plugin zip whose root
@@ -227,7 +227,7 @@ def fixture(d, versions=("1.0.7",), stage=None, generate=True, allow=None, zip_v
                              f"secureconfig-plugin-{version}.zip":
                                  zip_data or plugin_zip(zip_version or version)}
     lines = []
-    for version in sorted(versions, key=lambda v: int(v.rsplit(".", 1)[1]), reverse=True):
+    for version in sorted(versions, key=lambda v: tuple(map(int, v.split("."))), reverse=True):
         assets = {"llms-full.txt": b"corpus " + version.encode(),
                   **archives[version],
                   f"RELEASE-NOTES-v{version}.md": b"notes " + version.encode()}
@@ -613,7 +613,7 @@ def check_generator(failures):
 
 
 def check_step9(failures):
-    """The records procedure of CONTRIBUTING.md Releasing step 9 on a real asset's bytes: the
+    """The records procedure of CONTRIBUTING.md Releasing's records pull request on a real asset's bytes: the
     release's SHA256SUMS asset lists llms-full.txt, the two zips and the notes, in that order,
     exactly as tools/check_release.py sums() writes it; a byte copy of it is the whole record,
     the zips are staged, and gen_hosted.py, check_hosted.py and scripts/build-site.py --check
@@ -795,6 +795,49 @@ def check_moved_redirects(failures):
     return count
 
 
+def check_version_forms(failures):
+    """check_hosted.ASSET_RULE and gen_hosted.NAME_VERSIONS admit a legacy 1.0.<N> name and an
+    X.Y.Z name alike and refuse a malformed version; the record orders 1.1.0 above 1.0.1604."""
+    forms = (("1.1.0", True), ("1.0.1604", True), ("1.1", False), ("01.1.0", False),
+             ("1.1.0.0", False), ("1.0.01604", False), ("v1.1.0", False), ("1.1.x", False))
+    count = 0
+    for version, want in forms:
+        for stem in ("secureconfig", "secureconfig-plugin"):
+            name = f"{stem}-{version}.zip"
+            rule = (f"/downloads/{name} https://github.com/jposluns/secureconfig/releases/"
+                    f"download/v{version}/{name} 302")
+            count += 2
+            if bool(check_hosted.ASSET_RULE.fullmatch(rule)) != want:
+                failures.append(f"ASSET_RULE {'refused' if want else 'admitted'} {rule!r}")
+            got = gen_hosted.name_version(name)
+            if got != (version if want else None):
+                failures.append(f"name_version({name!r}) is {got!r}")
+    # The record holds the newest release first, compared part by part, so 1.1.0 above 1.0.1604
+    # is accepted, the reverse order is refused, and newest() is 1.1.0.
+    d = Path(tempfile.mkdtemp())
+    try:
+        fixture(d, ("1.0.1604", "1.1.0"), generate=False)
+        records = gen_hosted.read_records(d)
+        count += 1
+        if list(records) != ["1.1.0", "1.0.1604"] or gen_hosted.newest(records) != "1.1.0":
+            failures.append(f"a record of 1.1.0 above 1.0.1604 read as {list(records)!r}, newest "
+                            f"{gen_hosted.newest(records)!r}")
+        text = (d / "releases" / "SHA256SUMS").read_text(encoding="utf-8").split("\n")
+        (d / "releases" / "SHA256SUMS").write_text("\n".join(text[4:8] + text[:4]) + "\n",
+                                                   encoding="utf-8")
+        count += 1
+        try:
+            gen_hosted.read_records(d)
+            failures.append("a record of 1.0.1604 above 1.1.0 was accepted")
+        except gen_hosted.HostedError as error:
+            if "puts v1.1.0 after v1.0.1604" not in str(error):
+                failures.append(f"a record of 1.0.1604 above 1.1.0 was refused for another "
+                                f"reason: {error}")
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    return count
+
+
 def main():
     failures = []
     count = 0
@@ -819,6 +862,7 @@ def main():
     count += check_depth(failures)
     count += check_draft_redirects(failures)
     count += check_moved_redirects(failures)
+    count += check_version_forms(failures)
     if failures:
         for failure in failures:
             print(f"  FAIL  {failure}")

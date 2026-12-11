@@ -10,12 +10,13 @@ install at the wrong bytes. tools/check_hosted.py holds the committed files to t
 output, and tools/check_draft.py holds site/_redirects to the shapes this module writes.
 
 THE RELEASE RECORD is releases/SHA256SUMS, one cumulative file that gains each release's lines,
-newest release first: the records pull request (CONTRIBUTING.md "Releasing" step 9) prepends a
+newest release first: the records pull request (CONTRIBUTING.md "Releasing") prepends a
 byte copy of the lines of that release's `SHA256SUMS` asset. Each line is `<64 hex>  <name>` as
 sha256sum writes it, and one release's lines are that asset's four, in the asset's order
-(tools/check_release.py names()): `llms-full.txt`, the skill zip secureconfig-1.0.<N>.zip, the
-plugin zip secureconfig-plugin-1.0.<N>.zip, then `RELEASE-NOTES-v1.0.<N>.md`, all of one
-version, so a block's release is the version its zip and notes names carry. Only the zip lines
+(tools/check_release.py names()): `llms-full.txt`, the skill zip secureconfig-<version>.zip, the
+plugin zip secureconfig-plugin-<version>.zip, then `RELEASE-NOTES-v<version>.md`. All four are
+of one version (X.Y.Z, or a legacy 1.0.<N>; tools/_archives.py VERSION_SHAPE), so a block's
+release is the version its zip and notes names carry. Only the zip lines
 feed the hosted files: an `llms-full.txt` or notes line is recorded but never staged or served
 from here. The digest on such a line is checked against nothing: no gate compares those lines
 with any file, so a wrong digest there, all zeros included, passes. The file is read as
@@ -37,8 +38,8 @@ tab, in file order), then each rule of tools/moved_redirects.txt (the root 301s 
 pages, MOVED_ENTRY, in file order), then, only when a record exists, the two latest lines, in
 this order:
 
-    /downloads/secureconfig-latest.zip /downloads/secureconfig-1.0.<N>.zip 302
-    /downloads/secureconfig-plugin-latest.zip /downloads/secureconfig-plugin-1.0.<N>.zip 302
+    /downloads/secureconfig-latest.zip /downloads/secureconfig-<version>.zip 302
+    /downloads/secureconfig-plugin-latest.zip /downloads/secureconfig-plugin-<version>.zip 302
 
 An allowlist entry line is `SOURCE TARGET 302<TAB>REASON` with single spaces, printable ASCII
 fields (`!` to `~`), a source no other entry carries and a reason that reason_present() in
@@ -66,7 +67,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _archives import ARCHIVES, archive_name  # noqa: E402  (the release's archive kinds)
+from _archives import (ARCHIVES, VERSION_SHAPE, archive_name,  # noqa: E402  (archive kinds)
+                       version_key)
 from _reason import reason_present  # noqa: E402  (the one rule for a present reason)
 
 SITE_ORIGIN = "https://secureconfig.ai"
@@ -74,10 +76,11 @@ DOWNLOADS = "downloads"
 RECORDS = Path("releases")
 RECORD_NAME = "SHA256SUMS"
 RECORD_LINE = re.compile(r"([0-9a-f]{64})  (\S+)")
-# A record line's name must be some release's archive name; the 1.0.<N> in the name says which
-# release the line belongs to. Built from ARCHIVES, so a new kind cannot drift from this list.
+# A record line's name must be some release's archive name; the version in the name (a legacy
+# 1.0.<N> or an X.Y.Z, VERSION_SHAPE) says which release the line belongs to. Built from
+# ARCHIVES, so a new kind cannot drift from this list.
 NAME_VERSIONS = tuple(re.compile(re.escape(kind.template)
-                                 .replace(re.escape("{version}"), r"(1\.0\.[1-9][0-9]*)"))
+                                 .replace(re.escape("{version}"), f"({VERSION_SHAPE.pattern})"))
                       for kind in ARCHIVES)
 # The other two names a release's SHA256SUMS asset lists: the committed corpus and the notes.
 # With the zips they are the asset's four lines, in this order (tools/check_release.py names()).
@@ -122,7 +125,8 @@ class HostedError(ValueError):
 
 
 def name_version(name):
-    """The 1.0.<N> a release archive name carries, or None when no kind's name matches."""
+    """The version (1.0.<N> or X.Y.Z) a release archive name carries, or None when no kind's
+    name matches."""
     for pattern in NAME_VERSIONS:
         matched = pattern.fullmatch(name)
         if matched:
@@ -194,11 +198,11 @@ def read_records(root):
         if version is None:
             raise HostedError(f"{where} names {name!a}, which is no release archive's name; the "
                               f"second line of a release's block is its skill zip, whose "
-                              f"1.0.<N> says which release the block records")
+                              f"version says which release the block records")
         if version in records:
             raise HostedError(f"{block[0][0]} opens a second v{version} block; the cumulative "
                               f"record holds each release's lines once, together")
-        if last is not None and int(version.rsplit(".", 1)[1]) > int(last.rsplit(".", 1)[1]):
+        if last is not None and version_key(version) > version_key(last):
             raise HostedError(f"{block[0][0]} puts v{version} after v{last}; the cumulative "
                               f"record holds the newest release first")
         for (where, _, name), want in zip(block, asset_names(version)):
@@ -212,8 +216,8 @@ def read_records(root):
 
 
 def newest(records):
-    """The newest recorded version, by <N>."""
-    return max(records, key=lambda version: int(version.rsplit(".", 1)[1]))
+    """The newest recorded version, compared part by part (version_key())."""
+    return max(records, key=version_key)
 
 
 def nested_deeper_than(text, limit):

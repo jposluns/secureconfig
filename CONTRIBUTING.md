@@ -407,34 +407,53 @@ change that status. Review every ordinal affected by a split.
 
 ## Shipping a change
 
-`VERSION` names the most recently merged pull request, as `1.0.<number>`. That number is knowable
-only once the pull request exists, so the authoring step is: open the pull request, write its number
-into `VERSION`, push, then merge. A pull request that sets its predecessor's number is stale the
-moment it lands, which is what #46 did and #47 corrected.
+`VERSION` is `<X.Y.Z>`, major.minor.patch: three runs of ASCII digits joined by `.`, each `0` or
+with no leading zero, and the first release under this scheme is `1.1.0`. A major change is a
+massive change to how the plugin or skill works, a minor change a significant structural change
+across the project, and a patch any update to guides, or a new guide. Versions compare part by
+part as integers, so `1.1.0` is above `1.0.1604`, and nothing in a version depends on a pull
+request number.
 
-Merge in numeric order. Where that is not possible, the higher-numbered pull request sets the value,
-whichever of the two merges last, because the rule read literally makes the number go backwards when
-an older one merges last: #50 merged after #51 and set `1.0.50` against a `main` already at
-`1.0.51`. So a pull request that merges after a higher-numbered one leaves `VERSION` alone. No gate
-enforces this; the suite is offline by policy and a pull request number is only knowable from
-outside.
+A version bump raises the part for the largest class of change it covers and sets the parts after
+it to `0`. No gate checks which class a change is; the author and the reviewer record it.
+`scripts/build-plugin.sh` refuses a `VERSION` of any other shape. Versions before `1.1.0` were
+`1.0.<number>`, the number of the most recently merged pull request, and their tags stay as
+published.
 
-A pull request lands on `main` as a merge commit, whose subject begins
-`Merge pull request #N from `, until the maintainer changes the repository settings to allow
-squash merges only, as the ruling of 2026-11-21 in `DECISIONS.md` sets out; from then on it
-lands as a squash commit, whose subject must end in its `(#N)`. `main` keeps the merge commits
-from before that move, and `tools/check_changelog_prs.py` and `tools/check_release.py` read
-both shapes. A squash commit whose subject does not end in `(#N)` records no pull request, so
-the changelog gate does not count it and the release check refuses it as a target. By the
-ruling of 2026-11-23 in `DECISIONS.md`, the changelog gate also fails naming such a commit when
-it is a first-parent commit of `main` after the newest `Merge pull request #N from ` commit;
-CI's temporary merge commit and a branch's own commits are not on `main` and are skipped. The
-gate takes `main` to be `refs/remotes/origin/main` when that ref exists, so a local run checks
-`origin/main`, and a direct commit on local `main` that has not been pushed is not checked
-locally; the gate checks it once it reaches `origin/main`. Inside a
-release's range the release check skips such a commit silently, with no finding: the release
-body's list of the pull requests merged in that range leaves it out, no `CHANGELOG.md` entry is
-required for it, and it does not count as a later merge on its UTC date.
+A pull request is squash-merged in the project's development environment, and at each release
+`main` moves to the release's target commit, so its first-parent commits are those squash
+commits. The boundary commit `db2e35d297ec3299dfd5213406dc409464bd80b6`, committed at
+2026-12-11T03:02:42Z, separates two numberings of pull requests, as the record in `DECISIONS.md`
+sets out, and `tools/_pr_namespaces.py` pins it as `BOUNDARY`. After it, a squash commit's
+subject ends in its `(PR N)`, in a numbering of its own that starts again at 1. That commit and
+its first-parent ancestors keep their shapes: a merge commit, whose subject begins
+`Merge pull request #N from `, from before the move to squash merges that the ruling of
+2026-11-21 in `DECISIONS.md` sets out, or a squash commit, whose subject ends in `(#N)`.
+`tools/check_changelog_prs.py` and `tools/check_release.py` read each first-parent commit by
+that module's rule. After the boundary, a subject that ends in `(#N)` or begins
+`Merge pull request #N from ` still numbers its merge, with a `warn` line. A subject after the
+boundary with no number gets a `warn` line too and never fails the changelog gate, but it
+records no pull request: that gate does not count it and the release check refuses it as a
+target. Inside a release's range the release check skips such a commit with no finding: the
+release body's list of the pull requests merged in that range leaves it out, no `CHANGELOG.md`
+entry is required for it, and it does not count as a later merge on its UTC date. No merge
+date is refused: a merge on any UTC day, the boundary day 2026-12-11 included, needs no waiting,
+as the ruling of 2026-12-11 in `DECISIONS.md` sets out. Both gates read a `CHANGELOG.md`
+reference by its section's date and its form. A section dated before 2026-12-11 holds only
+legacy references, in any form (`#N`, `PR N` or `legacy PR N`). In a section dated on or after
+2026-12-11, write a legacy pull request as `legacy PR N`, the label the release notes use, which
+the gates read as legacy; a plain `PR N` there is a development reference. So a development
+merge on the boundary day is referenced by `PR N` under that day's section, even when its
+subject ends in `(#N)`. A rewrite of an older bullet stays in its own section: before
+2026-12-11 its `PR N` stays legacy, and in a section dated on or after it, the boundary day's
+included, the rewrite writes `legacy PR N`. A `#N` in a section dated on or after 2026-12-11
+still reads as legacy, but the changelog gate prints a `warn` line for each one. Up to the boundary,
+the ruling of 2026-11-23 in `DECISIONS.md` still applies: the changelog gate fails naming a
+first-parent commit of `main` after the newest `Merge pull request #N from ` commit whose
+subject does not end in `(#N)`. CI's temporary merge commit and a branch's own commits are not
+on `main` and are skipped. The gate takes `main` to be `refs/remotes/origin/main` when that ref
+exists, so a local run checks `origin/main`, and a direct commit on local `main` that has not
+been pushed is not checked locally; the gate checks it once it reaches `origin/main`.
 
 Under squash merges, a pull request that changes a page listed in `site/sitemap.xml` keeps that
 page's `lastmod` right by landing on the day it names. The squash commit is then the last commit
@@ -444,8 +463,8 @@ cannot see. On the day it is to land, recommit the change to the page so that it
 that day's date (an amend does), set the page's `lastmod` to that date, rerun the gates, and
 squash it on that same day. If the squash commit records another date, because it lands on a
 later day or because its committer offset gives a different date even on the same day, the gate
-fails on `main` until a pull request that changes only `site/sitemap.xml` sets the `lastmod` to
-the date the gate names. The gate's docstring gives the rule and this procedure.
+fails after that merge until a pull request that changes only `site/sitemap.xml` sets the
+`lastmod` to the date the gate names. The gate's docstring gives the rule and this procedure.
 
 A pull request that changes `VERSION` or a guide also runs `bash scripts/build-llms-full.sh` and
 `bash scripts/build-plugin.sh` and commits every file they change. One that changes the root
@@ -499,12 +518,12 @@ gate existed. A second gate, `tools/check_changelog_format.py`, requires an empt
 `## YYYY-MM-DD` heading, strictly descending dated headings and no date with two headings.
 A third, `tools/check_changelog_bullets.py`, holds each new or changed bullet to at most 3
 sentences of at most 25 words each, as the maintainer ruled on 2026-11-27 (`DECISIONS.md`). It
-splits sentences with `tools/sentence_split.py` and drops a trailing `(#N)`. It counts a code span
-as one word, unless the span's content is over 60 characters or holds more than 8 internal spaces.
-The 60-character test counts the content as CommonMark renders it: one space is stripped from each
-side only when the content both begins and ends with a space and is not all spaces. A backtick
-that no run closes is plain text, so its words count.
-Zero-width and other invisible characters (Unicode categories Cf,
+splits sentences with `tools/sentence_split.py` and drops a trailing `(#N)`, `(PR N)` or
+`(PR N, PR M)`. It counts a code span as one word, unless the span's content is over 60
+characters or holds more than 8 internal spaces. The 60-character test counts the content as
+CommonMark renders it: one space is stripped from each side only when the content both begins
+and ends with a space and is not all spaces. A backtick that no run closes is plain text, so its
+words count. Zero-width and other invisible characters (Unicode categories Cf,
 Zs, Zl and Zp) separate words, and a new or changed bullet holding a Cf character fails. A bullet
 does not restate the version, which `VERSION` holds: the gate rejects `VERSION` listed with
 `plugin.json`, with or without `SKILL.md`, then go to, move to, stay at, remain at, are bumped,
@@ -564,155 +583,61 @@ brief checks that they do. No gate enforces this; it stays with the author and t
 
 ## Releasing
 
-A release is a GitHub release on a tag `v1.0.<N>` that names the commit one pull request landed
-on `main`, a merge commit or a squash commit, where
-`1.0.<N>` is `VERSION` at that commit, for example `v1.0.1153`. Releases are cut "on
+A release is a GitHub release on a tag `v<X.Y.Z>` that names the squash commit of one pull
+request in the project's development environment, where `<X.Y.Z>` is `VERSION` at that commit,
+major.minor.patch as "Shipping a change" describes, for example `v1.1.0`. Releases before
+`v1.1.0` carry legacy tags such as `v1.0.1153`, and `tools/check_release.py` compares tags as
+(major, minor, patch) tuples, so `v1.1.0` sorts above `v1.0.1604`. Releases are cut "on
 completion of major milestones or on demand", on no fixed schedule, under the maintainer's
-rulings of 2026-11-01 in `DECISIONS.md`. A release changes nothing on `main`, and its tag is
-never moved or removed once published. Those rulings call for a `v*` tag ruleset that blocks
-update and deletion, with creation open to write access, and for immutable releases if GitHub
-offers them; both are repository settings. When the orchestrator read them from the GitHub API
-on 2026-11-01, immutable releases were already enabled, and the existing "All Tags" tag ruleset
-already blocked tag update, deletion and non-fast-forward, and also creation except for its
-bypass role, so no new ruleset was created; `DECISIONS.md` records that observation. A
-release has five assets: `site/llms-full.txt` as committed, the skill zip
-`secureconfig-1.0.<N>.zip` (the `plugin/skills/secureconfig/` folder as the zip's one top-level
-folder `secureconfig/`, with `SKILL.md` at `secureconfig/SKILL.md`, as the ruling of 2026-12-10
-in `DECISIONS.md` sets out, following Anthropic's "Creating custom skills" help page), the
-plugin zip `secureconfig-plugin-1.0.<N>.zip` (the `plugin/` folder), the full release notes and
-`SHA256SUMS`, which lists the other four. `tools/_archives.py` builds both zips from
+rulings of 2026-11-01 in `DECISIONS.md`. A release whose changes fall in no class that
+"Shipping a change" names raises the patch part, under the maintainer's ruling of 2026-12-09 on
+such changes in `DECISIONS.md`.
+
+The step-by-step release procedure is kept outside this repository, under the decision of
+2026-12-11 in `DECISIONS.md` that this file keeps a short release section, which was made by
+quorum under the maintainer's rule. That procedure checks each release with
+`tools/check_release.py`, whose docstring lists what it refuses, and builds it twice to confirm
+that the two builds match. At a release, `main` moves to the release's target commit. A
+release's tag is never moved or removed once published. When the repository settings were read
+from the GitHub API on 2026-11-01, immutable releases were enabled and a tag ruleset blocked tag
+update and deletion, as `DECISIONS.md` records. So once a release is published, its assets and
+tag cannot be changed.
+
+A release has five assets. The first is `site/llms-full.txt` as committed at the target. The
+second is the skill zip `secureconfig-<X.Y.Z>.zip`, which holds the `plugin/skills/secureconfig/`
+folder as its one top-level folder `secureconfig/`, with `SKILL.md` at `secureconfig/SKILL.md`.
+That layout follows the ruling of 2026-12-10 in `DECISIONS.md` and Anthropic's "Creating custom
+skills" help page. The third is the plugin zip `secureconfig-plugin-<X.Y.Z>.zip`, the `plugin/`
+folder. The fourth is the full release notes, and the fifth is `SHA256SUMS`, which lists the
+SHA-256 digest of each of the other four. `tools/_archives.py` builds both zips from
 `git archive` of the target, with sorted file entries, fixed dates and modes and no directory
 entries, so two builds give the same bytes. The skill zip is also what a claude.ai chat skill
 upload takes, so the build refuses it unless it holds exactly one `SKILL.md`, the one at
 `secureconfig/SKILL.md`, no other top-level entry, no `.claude-plugin/` entry and at most 200
-files, the limits an upload test of 2026-11-15 found and the folder layout of that ruling. No
-asset has a `-latest` name: the latest links will be 302 redirects with no bytes of their own.
-Its body is short and generated, with the list of pull requests and a link to `CHANGELOG.md` at
-the tag.
+files. Those are the limits an upload test of 2026-11-15 found and the folder layout of that
+ruling. No asset has a `-latest` name: the latest links will be 302 redirects with no bytes of
+their own. The release body is short and generated, with the list of pull requests and a link
+to `CHANGELOG.md` at the tag.
 
-1. Fetch `main` and the release tags with `git fetch origin main 'refs/tags/v*:refs/tags/v*'`,
-   and confirm that `git rev-parse main origin/main` prints one commit twice and that the
-   working tree is clean.
-2. Choose the target: the last first-parent merge on `main` so far of a UTC date. That date
-   may be today's: the maintainer ruled on 2026-11-12 that a release can be cut on the day
-   of its target. Such a release covers that date only up to the target commit, and the
-   release body and notes say so. A merge that lands on that date after the target is
-   covered by the next release, whose check counts the merges after the previous target on
-   the previous target's date, requires each one's `CHANGELOG.md` bullet under that date's
-   heading, and takes that date's section into its notes too, so the section also holds
-   entries the previous release covered. A second release cannot target the same UTC date as
-   the previous one.
-   `TZ=UTC git log --first-parent --date=format-local:%Y-%m-%dT%H:%M:%SZ --format='%H %cd %s' main`
-   lists the merges with their UTC times. The target's subject begins
-   `Merge pull request #N from ` for a merge commit or ends in `(#N)` for a squash commit, and
-   `tools/check_release.py` takes either shape, so the merge commits from before the move to
-   squash merges stay valid targets. The tag is `v` plus `git show <sha>:VERSION`. The target
-   is the merge of #1194 or a later one, as step 3 explains.
-3. Before cutting the release, run the whole suite on the target through a temporary branch and
-   require it to succeed. From #1194 on, no run starts on a push to `main`, and a pull request's
-   run checks the pull request, possibly only some sections, not the merge commit or squash
-   commit it lands as, so no earlier
-   run stands in for this one. `workflow_dispatch` runs on a branch or tag, not on a bare
-   commit, and the target is usually no longer the head of `main`, so push a temporary branch
-   `release-check/v1.0.<N>` at the target with
-   `git push origin <sha>:refs/heads/release-check/v1.0.<N>`. Start the workflow on that branch
-   with `workflow_dispatch`, from the Actions tab or with
-   `gh workflow run checks.yml --ref release-check/v1.0.<N>`, and wait for it to finish. Confirm
-   online that the run's event is `workflow_dispatch`, that its branch is
-   `release-check/v1.0.<N>`, and that its `gates` check run concluded `success` on exactly the
-   target commit, its head commit being `<sha>`, for example on the run's page in the Actions
-   tab and with
-   `gh api 'repos/jposluns/secureconfig/commits/<sha>/check-runs?check_name=gates'`. Note
-   that check run's id; another `gates` run on the same commit, such as a scheduled one, does not
-   count. Then delete the branch with `git push origin --delete release-check/v1.0.<N>`. If the
-   run failed, never completed, had another event or branch, or ran on any other commit, the
-   release stops; delete the branch in that case too. Every release dispatches this way, so a
-   release must target a commit at or after the merge of #1194, the first merge on `main` whose
-   `.github/workflows/checks.yml` has the `workflow_dispatch` trigger. `tools/check_release.py`
-   reads that file at the target from local git with its own standard-library strict line
-   model, which tracks block indentation across the whole file. The model is not a YAML parser:
-   it accepts only the forms its docstring lists and refuses every other form. The check refuses
-   the release unless the file uses only those forms and its top-level `on:` block mapping has a
-   plain `workflow_dispatch:` key directly under it, in the trigger forms its docstring names.
-   It runs neither GitHub's workflow parser nor its schema, so whether GitHub loads the file and
-   offers the trigger rests on the successful `workflow_dispatch` run confirmed above. The body
-   it generates states that requirement and these confirmations as the publisher's, which it
-   does not verify.
-4. Build the release twice, into two new directories outside the repository, and compare
-   them with `diff -r`; any difference stops the release. Each build is
-   `python3 -I -B tools/check_release.py --target <sha> --tag v1.0.<N> --previous <tag> --gates-check-run <id> --dir <dir> --build`,
-   where `<tag>` is the previous release's tag; the first release passes `--first` instead of
-   `--previous <tag>`.
-5. Check the release with the same command without `--build`, on one of the two directories.
-   The docstring of `tools/check_release.py` lists what it refuses. It runs
-   `tools/run_all_checks.sh` in a worktree of the target and refuses any line beginning
-   `  FAIL  ` and any line beginning `  SKIP  ` but two: the one for the untracked
-   `.claude/settings.json`, and the suite's advisory line saying the local `python3` differs
-   from CI's pinned `PYTHON_VERSION`. So it needs shellcheck installed, though not CI's pinned
-   release, and not CI's Python release: CI's pinned shellcheck, like its Python, is covered by
-   the online `gates` check of step 3 on the target. The overflow section's SKIP is refused too,
-   so a release run also needs node 20 or later and playwright 1.64.1 with its Chromium, with
-   `NODE_PATH` set to the `node_modules` folder holding playwright and `PLAYWRIGHT_BROWSERS_PATH`
-   to the folder holding its Chromium. The pass line names the shellcheck version
-   the suite reported, says so when that Python line was printed, and always says the online
-   `gates` result is recorded, not verified. The check gives the suite the caller's environment,
-   so the suite is serial unless the caller sets `SECURECONFIG_SUITE_JOBS` above 1.
-6. Create the release as a draft once the offline release check and the online `gates` check
-   pass. Under the maintainer's standing grant of 2026-11-01 the orchestrator creates it with
-   `gh release create v1.0.<N> --draft --target <sha> --title "secureconfig v1.0.<N>" --notes-file <dir>/body.md <dir>/assets/*`.
-   Never run `git push --tags`, which would publish the local `qa/` tags.
-7. Download the draft's assets into a new directory with
-   `gh release download v1.0.<N> --dir <new>`, run `sha256sum -c SHA256SUMS` there, which must
-   report each of the other four assets, both zips among them, as `OK`. Compare that
-   directory with `<dir>/assets` using `diff -r`, so it holds exactly the five assets and no
-   `-latest` name, and run `git ls-remote origin refs/tags/v1.0.<N>`, which must print nothing
-   while the release is a draft. Any failure, difference or tag stops the release, and the draft
-   is fixed or discarded before anything is published.
-8. Only then publish the draft with `gh release edit v1.0.<N> --draft=false`, and confirm with
-   `git ls-remote origin refs/tags/v1.0.<N>` that the tag names the target. Immutable releases
-   were enabled on this repository when this procedure was written (read from the GitHub API on
-   2026-11-01), so once a release is published its assets and tag cannot be changed, which is
-   why its assets are verified while it is a draft. Five online behaviours of steps 6 to 8 could
-   not be verified offline, and the first release, v1.0.1211 on 2026-11-05, confirmed each: a
-   draft creates no tag before it is published; `gh release download v1.0.<N>` finds a draft by
-   its tag; `gh release edit --draft=false` creates the tag at the draft's `--target`; the
-   download holds exactly the four uploaded assets, as step 7's `diff -r` assumes; and the
-   "All Tags" ruleset's bypass role let the publisher create the tag. Step 7's checks, the
-   publish command's exit status and the `git ls-remote` check still show any of them failing
-   on a later release. That download was confirmed for the four assets of that release; the
-   first release with the five assets above confirms again online that the download holds
-   exactly the five uploaded assets, and until then that is unverified.
-9. Record the release in a records pull request through the normal flow: one `CHANGELOG.md`
-   bullet naming the tag, its target commit and the UTC dates it covers, saying that the
-   target's date is covered only up to the target commit, and also saying whether the
-   release covers the previous release's date after that previous target, within the bullet
-   rule in "Record the change" (at most 3 sentences of at most 25 words). The next release
-   passes this tag as `--previous`. The same pull request publishes the release on the site.
-   Download the published assets again with `gh release download v1.0.<N>` into a new
-   directory and run `sha256sum -c SHA256SUMS` there. Copy the two zips byte for byte into
-   `site/downloads/`, and prepend the lines of the release's `SHA256SUMS` asset, byte for
-   byte, to the one cumulative release record `releases/SHA256SUMS`, so the newest release's
-   lines come first and each release's lines sit together. Then run
-   `python3 -I -B tools/gen_hosted.py`, which writes `site/marketplace.json` and
-   `site/_redirects` from the record and `tools/redirects_allowlist.txt`, and commit both
-   generated files; never edit either by hand. Add one exact `copy` line, marked `required`,
-   to `export/public-allowlist.txt` for each zip now staged in `site/downloads/`, and remove
-   the line of any zip that has aged out of `site/downloads/`; the record itself is covered by
-   that file's optional `releases/SHA256SUMS` line, and `tools/export_lists.py --check` fails
-   a staged zip no line names. `tools/check_hosted.py` holds the committed
-   files to the record, so a typed zip digest, a stale latest link or a missing staged zip fails
-   the suite. The digests on a release's `llms-full.txt` and notes lines are checked against
-   nothing offline, since no gate compares those lines with any file, so a wrong one, all
-   zeros included, passes the gates; only the `sha256sum -c` run above checks them, in the
-   downloaded asset before its lines are copied.
-10. Ask the posluns orchestrator, which owns https://posluns.dev/hashes.txt, to add the release:
-    send the project, the version, the release date (UTC), the tag, its target commit, the
-    artefact location and the SHA-256 of the release's `SHA256SUMS` asset, which
-    `sha256sum <dir>/assets/SHA256SUMS` prints, and how to reproduce that digest. Also send
-    each zip's name, its SHA-256 as `SHA256SUMS` lists it, and its location as a GitHub release
-    asset; posluns owns the format of its lines. Once posluns reports the lines live, fetch
-    https://posluns.dev/hashes.txt and compare its `secureconfig` lines for the release with
-    those digests; a missing or different line is reported to posluns and corrected.
+To verify a release, download its assets into a new, empty directory, from the release's page or
+with `gh release download v<X.Y.Z> --dir <new>`, and run `sha256sum -c SHA256SUMS` there. It
+must report each of the other four assets, both zips among them, as `OK`, and the directory must
+hold exactly the five assets. `sha256sum SHA256SUMS` prints the digest of the checksum file
+itself; once the release is listed in https://posluns.dev/hashes.txt, its `secureconfig` lines
+there must give that digest and the digest of each zip as `SHA256SUMS` lists it. To check the
+tag, fetch it and confirm that `git rev-parse 'v<X.Y.Z>^{commit}'` prints the target commit the
+release names and that `git show v<X.Y.Z>:VERSION` prints `<X.Y.Z>`. The `llms-full.txt` asset
+is the committed file, so `git show v<X.Y.Z>:site/llms-full.txt | sha256sum` must print the
+digest that `SHA256SUMS` lists for it.
+
+After a release is published, a records pull request adds one `CHANGELOG.md` bullet naming the
+tag, its target commit and the UTC dates it covers. While site exports are held, that bullet is
+all the records pull request holds. Once the hold lifts, it also copies the two zips byte for
+byte into `site/downloads/` and prepends the lines of the release's `SHA256SUMS` asset to the
+cumulative record `releases/SHA256SUMS`, newest release first. It then commits
+`site/marketplace.json` and `site/_redirects` as `python3 -I -B tools/gen_hosted.py` writes them
+from that record, and `tools/check_hosted.py` holds those committed files to the record. A
+reader can then check a downloaded zip against the line that `releases/SHA256SUMS` keeps for it.
 
 The released `llms-full.txt` is the committed file, so its repository links point at `main`,
 not at the tag, and the body says so. The bundled

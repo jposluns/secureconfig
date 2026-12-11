@@ -18,7 +18,7 @@
 # published file beside the pages other than _headers (PUBLISHED_TARGETS in that gate), under
 # site/ outside /downloads/ whose name does not end `.zip` and whose bytes carry no archive
 # signature that gate reads, or an aged-out versioned zip's own GitHub release asset URL
-# (https://github.com/jposluns/secureconfig/releases/download/v1.0.<N>/<zip> from
+# (https://github.com/jposluns/secureconfig/releases/download/v<version>/<zip> from
 # /downloads/<zip>); a target naming the host's own _headers or _redirects, or any other file,
 # is refused. tools/check_hosted.py holds each release-asset entry to the release record: it
 # names a recorded zip that is no longer staged. Entries are added one at a time, each reviewed

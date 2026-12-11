@@ -28,13 +28,18 @@ the date 1980-01-01, create_system 3, no extra field and no directory entry. No 
 names() entry or SHA256SUMS line has a `-latest` or `.tar.gz` name. A publisher git config with
 tar.umask 0777 changes no asset's bytes. A changed zip, a latest-named file or a `.tar.gz` file
 among the assets, a SHA256SUMS line naming a latest zip and a target with no skill `SKILL.md`
-are refused. So are a VERSION of 1.0.0 or with a leading zero (check 2, exit 1) and a skill
-folder that breaks a chat skill upload limit: a second `SKILL.md`, a `.claude-plugin/` entry or
-201 files; 200 files pass.
+are refused. So are a VERSION that is not major.minor.patch, such as one with a leading zero
+(check 2: exit 1 with a well-shaped tag, exit 2 with the tag `v` plus it), and a skill folder
+that breaks a chat skill upload limit: a second `SKILL.md`, a `.claude-plugin/` entry or 201
+files; 200 files pass. A first release of 1.0.0, 0.0.0 or 1.1.0 passes, a release of 1.1.0
+after v1.0.1604 passes, and one of 1.0.1604 after v1.1.0 is refused, since tags compare as
+(major, minor, patch) tuples; v1.0.999 does not displace v1.0.1604 as the highest tag.
 
 tools/_archives.py and names() are also called in-process. archive_name() refuses a latest name,
 and names() refuses one itself when archive_name() lets it through; archive_name() also refuses
-a version with a leading zero or another form. In the tar stream, a symbolic or hard link, an
+a version with a leading zero or another form, and takes any major.minor.patch version.
+version_key() sorts versions part by part, 1.1.0 above 1.0.1604, and TAG_SHAPE reads only `v`
+plus such a version. In the tar stream, a symbolic or hard link, an
 absolute path, an empty, `.` or `..` component, a path given twice, and bytes that are not a tar
 stream or are cut short are refused.
 The chat limits are also called in-process, the file count at 200 and 201 files, and the plugin
@@ -52,6 +57,12 @@ zip built from the tracked skill folder holds both icons and openai.yaml within 
 limit. A non-string icon value is refused, not raised. When `git ls-files` cannot list the
 tracked skill folder, as outside a git work tree, the run stops at once with one line naming the
 git failure. A SKILL.md `name:` is read bare or inside one matching pair of quotes only.
+
+The body and notes write `PR N`, never `#N`. The notes reword each pull request reference in
+the sections they copy, `[PR #450](...)` and `pull request #N` included, never as `PR PR N`, and
+keep anchors and character references; a kept `#N` is a `warn` line with exit 0. The body lists
+the range's merges in two groups labelled by namespace, legacy merges and development merges,
+and leaves out an empty group.
 """
 import io
 import os
@@ -66,6 +77,7 @@ GATE = Path(__file__).resolve().parent / "check_release.py"
 sys.path.insert(0, str(GATE.parent))
 import _archives  # noqa: E402
 import check_release  # noqa: E402
+import _pr_namespaces as ns  # noqa: E402
 
 # The clean later release's zips and the assets SHA256SUMS lists, in its order.
 SKILL_ZIP = "secureconfig-1.0.13.zip"
@@ -117,12 +129,26 @@ PYTHON_NOTE = ("Local python3 3.14.4 differed from CI's pinned PYTHON_VERSION 3.
                "procedure records.")
 
 # The body's statement of the run every release dispatches, and of the targets that can have one.
-SINCE_1194 = ("A release targets a commit at or after the merge of pull request #1194, the first "
+SINCE_1194 = ("A release targets a commit at or after the merge of PR 1194, the first "
               "merge on `main` whose `.github/workflows/checks.yml` has the `workflow_dispatch` "
               "trigger.")
-DISPATCH_BODY = ("the publisher confirmed online that `gates` check run 4242 is from a run of the "
+DISPATCH_BODY = ("the publisher confirmed online that check run 4242, a gates check in the "
+                 "project's development environment, is from a run of the "
                  "whole suite whose event is `workflow_dispatch` and whose branch is "
                  "`release-check/v1.0.11`")
+# The body's two groups, labelled by namespace: merges of F or before it, then merges after F.
+LEGACY_GROUP = "Legacy merges: "
+DEVELOPED = "Development merges: "
+# The notes paragraph's statement that pull request references are reworded.
+REWORDED = ("copied unchanged except for pull request references. Every legacy pull request reads "
+            "`legacy PR N` here: a `#N` there does in every section, and so does a `PR N` in a "
+            "section dated before ")
+# A bullet tail with each reference shape the notes reword or keep, and what the notes hold.
+# The fixtures' sections are dated after F's date, so a legacy `#N` there reads `legacy PR N`.
+SHAPES = (" See [PR #450](https://example.invalid/pull/450), pull request #7, PKCS#8, &#124;, "
+          "guide.md#4-bound, #12-#14 and #1580-era")
+SHAPES_NOTES = (" See [legacy PR 450](https://example.invalid/pull/450), legacy PR 7, PKCS#8, "
+                "&#124;, guide.md#4-bound, #12-#14 and #1580-era")
 CONFIRMED = ("succeeded on exactly the target commit. These are the publisher's confirmations; "
              "the offline release check records the id and does not verify them.")
 
@@ -197,19 +223,31 @@ def write(root, relative, text):
     path.write_text(text, encoding="utf-8")
 
 
-def changelog(entries, broken=False):
-    """CHANGELOG.md for (pull request, heading date) entries, newest date first."""
+def changelog(entries, broken=False, pr_form=(), tails=None):
+    """CHANGELOG.md for (pull request, heading date) entries, newest date first; a pull request
+    in `pr_form` is referenced as `(PR N)`, and `tails` maps a pull request to text added to the
+    end of its bullet."""
     dates = sorted({date for _, date in entries}, reverse=True)
     parts = ["# Changelog\n\nFixture preamble.\n"]
     for date in dates:
-        bullets = "".join(f"- Change {pr} (#{pr}).\n" for pr, d in entries if d == date)
+        bullets = "".join(f"- Change {pr} ({'PR ' if pr in pr_form else '#'}{pr})."
+                          f"{(tails or {}).get(pr, '')}\n"
+                          for pr, d in entries if d == date)
         gap = "" if broken and date == dates[0] else "\n"
         parts.append(f"## {date}\n{gap}{bullets}")
     return "\n".join(parts)
 
 
+def full_version(value):
+    """`1.0.<value>` for a legacy number, or value itself when it holds a `.`, so a fixture can
+    set a whole major.minor.patch VERSION such as `1.1.0`."""
+    value = str(value)
+    return value if "." in value else f"1.0.{value}"
+
+
 def build(root, history=HISTORY, suite=PASSING_SUITE, omit=(), version=None, plugin=None,
-          broken=None, checks=WORKFLOW, skill=True, extra=(), landing=None):
+          broken=None, checks=WORKFLOW, skill=True, extra=(), landing=None, tails=None,
+          boundary_pr=9):
     """A repository whose main is `history`; returns each pull request's merge commit.
 
     `landing` maps a pull request to how it lands on main: "merge" for a real two-parent merge
@@ -218,7 +256,10 @@ def build(root, history=HISTORY, suite=PASSING_SUITE, omit=(), version=None, plu
     `checks` is the text of .github/workflows/checks.yml, its bytes, None for no such file,
     SYMLINK for a symlink to a file holding the stub, or DIRECTORY for a directory holding it.
     The skill folder holds a guide, an executable script and, unless `skill` is false, SKILL.md.
-    `extra` names more files under the skill folder, each committed from the start.
+    `extra` names more files under the skill folder, each committed from the start. `tails`
+    maps a pull request to text added to the end of its `CHANGELOG.md` bullet. A pull request
+    numbered above `boundary_pr`, the merge the case pins as F, is a development merge, so its
+    bullet references it as `PR N`; F and the merges before it are referenced as `#N`.
     """
     root.mkdir(parents=True)
     git(root, "init", "-q")
@@ -253,16 +294,20 @@ def build(root, history=HISTORY, suite=PASSING_SUITE, omit=(), version=None, plu
         if pr not in omit:
             entries.append((pr, heading))
         number = (version or {}).get(pr, pr)
-        write(root, "VERSION", f"1.0.{number}\n")
+        write(root, "VERSION", f"{full_version(number)}\n")
         shown = (plugin or {}).get(pr, number)
         write(root, "plugin/plugin.json",
-              f'{{\n  "name": "fixture",\n  "version": "1.0.{shown}"\n}}\n')
+              f'{{\n  "name": "fixture",\n  "version": "{full_version(shown)}"\n}}\n')
         write(root, "site/llms-full.txt", f"bundle {pr}\n")
-        write(root, "CHANGELOG.md", changelog(entries, broken == pr))
+        pr_form = {n for n, form in (landing or {}).items() if form == "pr"}
+        pr_form |= {n for n, _, _ in history if n > boundary_pr}
+        write(root, "CHANGELOG.md", changelog(entries, broken == pr, pr_form, tails))
         git(root, "add", "-A")
         shape = (landing or {}).get(pr)
         if shape == "squash":
             git(root, "commit", "-q", "-m", f"Change {pr} (#{pr})", when=when)
+        elif shape == "pr":
+            git(root, "commit", "-q", "-m", f"Change {pr} (PR {pr})", when=when)
         elif shape == "merge":
             git(root, "checkout", "-q", "-b", f"b{pr}")
             git(root, "commit", "-q", "-m", f"Change {pr}", when=when)
@@ -275,14 +320,39 @@ def build(root, history=HISTORY, suite=PASSING_SUITE, omit=(), version=None, plu
     return commits
 
 
-def gate(root, target, tag, previous, out, *extra, config=None):
+# The fixtures cannot hold the real boundary commit F, so each run pins its own F, and F's UTC
+# committer date as BOUNDARY_DATE, in tools/_pr_namespaces.py before running the check
+# unchanged; the check itself has no override.
+PINNED = ("import runpy, sys; sys.path.insert(0, sys.argv[1]); import _pr_namespaces as ns; "
+          "ns.BOUNDARY = sys.argv[2]; ns.BOUNDARY_DATE = sys.argv[3]; sys.argv = sys.argv[4:]; "
+          "runpy.run_path(sys.argv[0], run_name='__main__')")
+# The fixture's root commit, `Start (#9)`, is F by default, so the HISTORY merges after it are
+# development merges whose subjects use the `(#N)` or merge-prefix shapes, which the
+# development namespace still reads, with a warning.
+
+
+def pinned(root, boundary=None):
+    """The command prefix that runs the check with F pinned, by default at the root commit."""
+    if boundary is None:
+        boundary = git(root, "rev-list", "--max-parents=0", "--all").splitlines()[-1]
+    probe = subprocess.run(["git", "log", "-1", "--format=%ct", boundary], cwd=root,
+                           capture_output=True, text=True, timeout=30)
+    seconds = probe.stdout.strip()
+    # A boundary the history does not hold keeps the real BOUNDARY_DATE; the check fails on it.
+    boundary_date = (ns.utc_date(seconds) if probe.returncode == 0 and seconds.isdigit()
+                     else ns.BOUNDARY_DATE)
+    return [sys.executable, "-I", "-B", "-c", PINNED, str(GATE.parent), boundary, boundary_date,
+            str(GATE)]
+
+
+def gate(root, target, tag, previous, out, *extra, config=None, boundary=None):
     """The check's result; `config`, when given, is the publisher's global git config file."""
     selector = ["--first"] if previous is None else ["--previous", previous]
     env = environment(root)
     if config is not None:
         env["GIT_CONFIG_GLOBAL"] = str(config)
     done = subprocess.run(
-        [sys.executable, "-I", "-B", str(GATE), "--repo", str(root), "--target", target,
+        [*pinned(root, boundary), "--repo", str(root), "--target", target,
          "--tag", tag, *selector, "--gates-check-run", RUN, "--dir", str(out), *extra],
         cwd=root, capture_output=True, text=True, env=env, timeout=600)
     return done.returncode, done.stdout + done.stderr
@@ -306,12 +376,12 @@ def expect(name, result, code, *needles, absent=()):
         print(f"        output: {out.strip()[:400]}")
 
 
-def release(root, target, tag, previous, out, *extra):
+def release(root, target, tag, previous, out, *extra, boundary=None):
     """Build, then check, as the procedure does; the check's result."""
-    built = gate(root, target, tag, previous, out, "--build", *extra)
+    built = gate(root, target, tag, previous, out, "--build", *extra, boundary=boundary)
     if built[0] != 0:
         return built
-    return gate(root, target, tag, previous, out, *extra)
+    return gate(root, target, tag, previous, out, *extra, boundary=boundary)
 
 
 def tree_at(root, target, folder):
@@ -559,13 +629,38 @@ def archive_unit_cases():
         got = (1, str(exc))
     expect("archive_name() refuses a latest name", got, 1,
            "secureconfig-latest.zip is a latest name")
-    for version in ("1.0.0", "1.0.012", "1.0.12a", "v1.0.12"):
+    for version in ("1.0.012", "01.1.0", "1.01.0", "1.1", "1.1.0.0", "1.0.12a", "v1.0.12",
+                    "1.1.0\n", ""):
         try:
             got = (0, _archives.archive_name(_archives.ARCHIVES[0], version))
         except _archives.ArchiveError as exc:
             got = (1, str(exc))
         expect(f"archive_name() refuses the version {version!r}, which the zip names do not "
-               "take", got, 1, "with ASCII digits and no leading zero")
+               "take", got, 1, "is not major.minor.patch: three runs of ASCII digits joined by "
+               "'.', each 0 or with no leading zero")
+    for version in ("1.1.0", "1.0.0", "0.0.0", "1.0.1604", "2.10.3"):
+        try:
+            got = (0, _archives.archive_name(_archives.ARCHIVES[0], version))
+        except _archives.ArchiveError as exc:
+            got = (1, str(exc))
+        expect(f"archive_name() takes the major.minor.patch version {version!r}", got, 0,
+               f"secureconfig-{version}.zip")
+    # Tags compare as (major, minor, patch) tuples of integers, not as strings or by patch alone.
+    order = ["1.0.9", "1.0.10", "1.0.999", "1.0.1604", "1.1.0", "1.1.1", "1.2.0", "1.10.0",
+             "2.0.0"]
+    shuffled = [order[i] for i in (5, 0, 8, 3, 1, 7, 2, 6, 4)]
+    got = sorted(shuffled, key=check_release.version_key)
+    expect("version_key() sorts versions part by part as integers",
+           (0 if got == order else 1, str(got)), 0)
+    expect("1.1.0 sorts above 1.0.1604",
+           (0 if check_release.version_key("1.1.0") > check_release.version_key("1.0.1604")
+            else 1, "1.1.0 is not above 1.0.1604"), 0)
+    for tag, want in (("v1.1.0", "1.1.0"), ("v1.0.1604", "1.0.1604"), ("v0.0.0", "0.0.0"),
+                      ("v1.0.012", None), ("v1.1", None), ("v1.1.0.0", None), ("1.1.0", None),
+                      ("v01.1.0", None), ("v1.1.0-rc", None)):
+        match = check_release.TAG_SHAPE.fullmatch(tag)
+        got = match.group(1) if match else None
+        expect(f"TAG_SHAPE reads {tag!r} as {want!r}", (0 if got == want else 1, str(got)), 0)
     # names() passes on archive_name()'s refusal, and, with archive_name() replaced by one that
     # does not refuse, refuses the latest name itself.
     kept, kept_name = check_release.ARCHIVES, check_release.archive_name
@@ -658,8 +753,9 @@ def switch_cases(tmp):
            release(repo, c[13], "v1.0.13", None, first), 0, OK, RECORDED)
     body = built(first / "body.md")
     expect("its body names the squash-landed target's pull request and the whole range",
-           (0, body), 0, "the merge of pull request #13.",
-           "Pull requests merged in that range (5): #9, #10, #11, #12, #13.")
+           (0, body), 0, "the merge of PR 13.",
+           f"Pull requests merged in that range (5). {LEGACY_GROUP}PR 9. "
+           f"{DEVELOPED}PR 10, PR 11, PR 12, PR 13.\n")
     git(repo, "tag", "v1.0.11", c[11])
     expect("a merge-commit target followed on its date by a squash merge is refused",
            release(repo, c[12], "v1.0.12", "v1.0.11", tmp / "switch-midday"), 1,
@@ -670,20 +766,22 @@ def switch_cases(tmp):
            "each one referenced under its UTC merge date")
     notes = built(later / "assets" / "RELEASE-NOTES-v1.0.13.md")
     expect("its notes name the squash-landed target and take the range's merge and squash dates",
-           (0, notes), 0, "the merge of pull request #13.",
-           "## 2026-10-03\n\n- Change 12 (#12).\n- Change 13 (#13).\n",
+           (0, notes), 0, "the merge of PR 13.",
+           "## 2026-10-03\n\n- Change 12 (PR 12).\n- Change 13 (PR 13).\n",
            absent=("## 2026-10-02", "## 2026-10-04"))
     body = built(later / "body.md")
     expect("its body lists the merge-commit and the squash pull requests of the range",
-           (0, body), 0, "Pull requests merged in that range (2): #12, #13.")
+           (0, body), 0, f"Pull requests merged in that range (2). {DEVELOPED}PR 12, PR 13.\n",
+           absent=("Legacy merges",))
     git(repo, "tag", "v1.0.13", c[13])
     after = tmp / "switch-after"
     expect("a release from a squash-landed tag to a squash-landed target passes",
            release(repo, c[14], "v1.0.14", "v1.0.13", after), 0, OK, RECORDED)
     body = built(after / "body.md")
     expect("its body lists only the squash pull request after the previous target",
-           (0, body), 0, "the merge of pull request #14.",
-           "Pull requests merged in that range (1): #14.")
+           (0, body), 0, "the merge of PR 14.",
+           f"Pull requests merged in that range (1). {DEVELOPED}PR 14.\n",
+           absent=("Legacy merges",))
     # A commit on main's first-parent chain whose subject has neither shape, after #14 and
     # numbered above it, so only its subject keeps it from being a target.
     write(repo, "VERSION", "1.0.15\n")
@@ -871,12 +969,16 @@ def cases(tmp):
            absent=("differed from CI's pinned",))
     body = (first / "body.md").read_text(encoding="utf-8")
     notes = (first / "assets" / "RELEASE-NOTES-v1.0.11.md").read_text(encoding="utf-8")
+    # F is pinned at the root commit, `Start (#9)`, so #9 is a legacy merge and #10 on are
+    # development merges, each in its own group.
     expect("the first release's body lists every pull request up to the target",
-           (0, body), 0, "Pull requests merged in that range (3): #9, #10, #11.",
+           (0, body), 0,
+           f"Pull requests merged in that range (3). {LEGACY_GROUP}PR 9. "
+           f"{DEVELOPED}PR 10, PR 11.\n",
            "This is the first tagged release.", "/blob/v1.0.11/CHANGELOG.md",
            "follow the moving branch", SINCE_1194, DISPATCH_BODY,
            "a temporary branch pushed at the target and deleted afterwards", CONFIRMED,
-           absent=("#12", "push to `main`"))
+           absent=("#12", "PR 12", "push to `main`", "pull request #", "#9", "#11"))
     expect("the first release's notes extract no sections and point to CHANGELOG.md at the tag",
            (0, notes), 0, "first tagged release", "/blob/v1.0.11/CHANGELOG.md",
            absent=("## 2026-",))
@@ -893,13 +995,13 @@ def cases(tmp):
            "each one referenced under its UTC merge date")
     notes = (later / "assets" / "RELEASE-NOTES-v1.0.13.md").read_text(encoding="utf-8")
     expect("the later notes hold exactly the sections after the previous release's date",
-           (0, notes), 0, "## 2026-10-03\n\n- Change 12 (#12).\n- Change 13 (#13).\n",
+           (0, notes), 0, "## 2026-10-03\n\n- Change 12 (PR 12).\n- Change 13 (PR 13).\n",
            "after 2026-10-02, the date of v1.0.11, up to 2026-10-03, 2026-10-03 only up to the "
-           "target",
-           absent=("## 2026-10-02", "## 2026-10-04"))
+           "target", REWORDED,
+           absent=("## 2026-10-02", "## 2026-10-04", "(#1", "PR PR"))
     body = (later / "body.md").read_text(encoding="utf-8")
     expect("the later body lists exactly the range's pull requests",
-           (0, body), 0, "Pull requests merged in that range (2): #12, #13.",
+           (0, body), 0, f"Pull requests merged in that range (2). {DEVELOPED}PR 12, PR 13.\n",
            f"- The `{SKILL_ZIP}` asset is the skill folder `plugin/skills/secureconfig/` at the "
            "target, as the zip's one top-level folder `secureconfig/`, with `SKILL.md` at "
            "`secureconfig/SKILL.md`.\n",
@@ -958,7 +1060,7 @@ def cases(tmp):
         ("an asset changed after the build is refused", "assets/llms-full.txt", b"other\n",
          ["differs from its rebuild", "does not verify llms-full.txt"]),
         ("a body whose pull request list was edited is refused", "body.md",
-         body.replace("#12, #13", "#13").encode(), ["body regenerated from the target"]),
+         body.replace("PR 12, PR 13", "PR 13").encode(), ["body regenerated from the target"]),
         ("an extra file among the assets is refused", "assets/extra.txt", b"x\n",
          ["is not a release asset"]),
         ("edited notes are refused", "assets/RELEASE-NOTES-v1.0.13.md", b"# notes\n",
@@ -1324,17 +1426,17 @@ def cases(tmp):
            "already exists locally", "--first was given")
     expect("a previous tag that does not exist locally cannot be checked",
            release(repo, c[13], "v1.0.13", "v1.0.12", tmp / "absent"), 2,
-           "the previous tag 'v1.0.12' is not a local v1.0.<digits> tag")
+           "the previous tag 'v1.0.12' is not a local v<major>.<minor>.<patch> tag")
     git(repo, "tag", "v1.0.10", c[10])
     expect("a previous tag that is not the highest local release tag is refused",
            release(repo, c[13], "v1.0.13", "v1.0.10", tmp / "nothighest"), 1,
-           "is not the highest-numbered local release tag; v1.0.11 is")
+           "is not the highest local release tag by (major, minor, patch); v1.0.11 is")
     # With no ancestor to start from, the range is empty, so that finding comes too; a valid
     # range always holds the target's own merge, so it cannot arise alone.
     git(repo, "tag", "v1.0.20", side)
     expect("a previous tag that is not an ancestor of the target is refused",
            release(repo, c[13], "v1.0.13", "v1.0.20", tmp / "notancestor"), 1,
-           "is not an ancestor of the target", "not numbered strictly above",
+           "is not an ancestor of the target", "does not sort strictly above",
            "no merged pull request was found in the release's range")
 
     # Checks 5 and 6: CHANGELOG.md at the target, in fixtures that differ by one entry.
@@ -1343,14 +1445,14 @@ def cases(tmp):
     git(repo, "tag", "v1.0.11", c[11])
     expect("a target whose own entry is missing is refused, with no newest exemption",
            release(repo, c[13], "v1.0.13", "v1.0.11", tmp / "m"), 1,
-           "#13 (", "never referenced")
+           "PR 13 (","never referenced")
     repo = tmp / "misdated"
     c = build(repo, history=[*HISTORY[:3], (13, "2026-10-03T23:30:00Z", "2026-10-04"),
                              HISTORY[4]])
     git(repo, "tag", "v1.0.11", c[11])
     expect("an entry under a date other than its UTC merge date is refused",
            release(repo, c[13], "v1.0.13", "v1.0.11", tmp / "d"), 1,
-           "#13 (", "merged on 2026-10-03 UTC but is not referenced under `## 2026-10-03`")
+           "PR 13 (","merged on 2026-10-03 UTC but is not referenced under `## 2026-10-03`")
     repo = tmp / "format"
     c = build(repo, broken=13)
     git(repo, "tag", "v1.0.11", c[11])
@@ -1373,29 +1475,29 @@ def cases(tmp):
            "from 2026-10-02 UTC after the previous target up to 2026-10-03 UTC")
     notes = (sd / "assets" / "RELEASE-NOTES-v1.0.13.md").read_text(encoding="utf-8")
     expect("the notes then take the previous date's section too and say why",
-           (0, notes), 0, "## 2026-10-02\n\n- Change 11 (#11).\n- Change 12 (#12).\n",
-           "## 2026-10-03\n\n- Change 13 (#13).\n",
+           (0, notes), 0, "## 2026-10-02\n\n- Change 11 (PR 11).\n- Change 12 (PR 12).\n",
+           "## 2026-10-03\n\n- Change 13 (PR 13).\n",
            "It also takes 2026-10-02 itself, because merges after the previous target landed on "
            "that date and the previous release did not cover them",
            "A merge after the target on 2026-10-03 belongs to the next release.",
            absent=("## 2026-10-04",))
     body = (sd / "body.md").read_text(encoding="utf-8")
     expect("the body lists the later same-date merge and says the date is taken again",
-           (0, body), 0, "Pull requests merged in that range (2): #12, #13.",
+           (0, body), 0, f"Pull requests merged in that range (2). {DEVELOPED}PR 12, PR 13.\n",
            "2026-10-03 only up to the target", "It also takes 2026-10-02 itself")
     repo = tmp / "samedayomit"
     c = build(repo, history=sameday, omit=(12,))
     git(repo, "tag", "v1.0.11", c[11])
     expect("a later same-date merge with no entry is refused by the next release",
            release(repo, c[13], "v1.0.13", "v1.0.11", tmp / "sdo"), 1,
-           "#12 (", "never referenced")
+           "PR 12 (","never referenced")
     repo = tmp / "samedaymisdated"
     c = build(repo, history=[HISTORY[0], HISTORY[1], (12, "2026-10-02T10:00:00Z", "2026-10-03"),
                              HISTORY[3], HISTORY[4]])
     git(repo, "tag", "v1.0.11", c[11])
     expect("a later same-date merge filed under another date is refused by the next release",
            release(repo, c[13], "v1.0.13", "v1.0.11", tmp / "sdm"), 1,
-           "#12 (", "merged on 2026-10-02 UTC but is not referenced under `## 2026-10-02`")
+           "PR 12 (","merged on 2026-10-02 UTC but is not referenced under `## 2026-10-02`")
     repo = tmp / "samedaybefore"
     c = build(repo, history=[HISTORY[0], HISTORY[1], (12, "2026-10-01T20:00:00Z", "2026-10-01"),
                              HISTORY[3], HISTORY[4]])
@@ -1403,7 +1505,7 @@ def cases(tmp):
     expect("a range pull request merged before the previous release's UTC date is refused, "
            "even with its entry under its own date",
            release(repo, c[13], "v1.0.13", "v1.0.11", tmp / "sdb"), 1,
-           "#12 (", "not on or after the previous release's 2026-10-02")
+           "PR 12 (","not on or after the previous release's 2026-10-02")
     repo = tmp / "sameday"
     expect("a target whose UTC date is not after the previous release's is refused",
            release(repo, sameday_commits[12], "v1.0.12", "v1.0.11", tmp / "sd12"), 1,
@@ -1417,7 +1519,8 @@ def cases(tmp):
     git(repo, "tag", "v1.0.13", c[13])
     expect("a release whose VERSION did not move past the previous one is refused",
            release(repo, c[12], "v1.0.13", "v1.0.13", tmp / "o"), 1,
-           "already exists locally", "not numbered strictly above the previous release")
+           "already exists locally", "does not sort strictly above the previous release v1.0.13 "
+           "by (major, minor, patch)")
     repo = tmp / "manifest"
     c = build(repo, plugin={11: 10})
     expect("a plugin.json version that differs from VERSION is refused",
@@ -1427,15 +1530,57 @@ def cases(tmp):
     c = build(repo, version={11: "11-rc"}, plugin={11: "11-rc"})
     expect("a malformed VERSION is refused",
            release(repo, c[11], "v1.0.11-rc", None, tmp / "b"), 2,
-           "is not shaped v1.0.<digits>", "VERSION at the target is '1.0.11-rc'")
-    # A VERSION the zip names do not take, with a tag that matches it, is check 2's finding.
-    for number in ("012", "0"):
-        repo = tmp / f"zipversion{number}"
-        c = build(repo, version={11: number}, plugin={11: number})
-        expect(f"a VERSION of 1.0.{number} is refused by check 2",
-               release(repo, c[11], f"v1.0.{number}", None, tmp / f"zv{number}"), 1,
-               f"VERSION at the target is '1.0.{number}', not 1.0.<N> with ASCII digits, not 0 "
-               "and with no leading zero", absent=("cannot check",))
+           "is not shaped v<major>.<minor>.<patch>", "VERSION at the target is '1.0.11-rc'")
+    # A VERSION the zip names do not take is check 2's finding. A tag of `v` plus it is not
+    # shaped as a release tag, so the check stops with that finding; with a well-shaped tag the
+    # finding is a refusal (exit 1).
+    for value in ("1.0.012", "01.1.0", "1.1"):
+        repo = tmp / f"zipversion{value}"
+        c = build(repo, version={11: value}, plugin={11: value})
+        finding = (f"VERSION at the target is '{value}', not major.minor.patch: three runs of "
+                   "ASCII digits joined by '.', each 0 or with no leading zero")
+        expect(f"a VERSION of {value} with the tag v{value} cannot be checked",
+               release(repo, c[11], f"v{value}", None, tmp / f"zv{value}"), 2,
+               "is not shaped v<major>.<minor>.<patch>", finding)
+        expect(f"a VERSION of {value} with a well-shaped tag is refused by check 2",
+               release(repo, c[11], "v1.0.11", None, tmp / f"zw{value}"), 1, finding,
+               "is not `v` plus VERSION at the target", absent=("cannot check",))
+    # Any major.minor.patch VERSION is taken, a part of 0 included: a first release of 1.0.0,
+    # 0.0.0 or 1.1.0 passes with zips named for it.
+    for value in ("1.0.0", "0.0.0", "1.1.0"):
+        repo = tmp / f"xyz{value}"
+        c = build(repo, version={11: value})
+        out = tmp / f"xyz{value}-out"
+        expect(f"a first release with VERSION {value} passes",
+               release(repo, c[11], f"v{value}", None, out), 0, OK, RECORDED)
+        expect(f"the release with VERSION {value} names its zips for it",
+               (0 if (out / "assets" / f"secureconfig-{value}.zip").is_file()
+                and (out / "assets" / f"secureconfig-plugin-{value}.zip").is_file() else 1,
+                str(sorted(p.name for p in (out / "assets").iterdir()))), 0)
+
+    # Checks 2 and 3 under major.minor.patch: 1.1.0 sorts above 1.0.1604 as (major, minor,
+    # patch) tuples, so a release of 1.1.0 after v1.0.1604 passes, and a lower minor with a
+    # higher patch is refused.
+    repo = tmp / "minor"
+    c = build(repo, version={11: "1.0.1604", 12: "1.0.1604", 13: "1.1.0"})
+    git(repo, "tag", "v1.0.1604", c[11])
+    expect("a release of 1.1.0 after v1.0.1604 passes",
+           release(repo, c[13], "v1.1.0", "v1.0.1604", tmp / "minor-out"), 0, OK, RECORDED)
+    # v1.0.999 sorts below v1.0.1604 as a tuple, though above it as a string.
+    git(repo, "tag", "v1.0.999", c[10])
+    expect("a lower patch tag that sorts higher as a string leaves v1.0.1604 the highest",
+           release(repo, c[13], "v1.1.0", "v1.0.1604", tmp / "minor-999"), 0, OK, RECORDED)
+    expect("that lower patch tag is not the previous release",
+           release(repo, c[13], "v1.1.0", "v1.0.999", tmp / "minor-999-previous"), 1,
+           "the previous tag v1.0.999 is not the highest local release tag by (major, minor, "
+           "patch); v1.0.1604 is")
+    repo = tmp / "downgrade"
+    c = build(repo, version={11: "1.1.0", 12: "1.1.0", 13: "1.0.1604"})
+    git(repo, "tag", "v1.1.0", c[11])
+    expect("a release of 1.0.1604 after v1.1.0 is refused",
+           release(repo, c[13], "v1.0.1604", "v1.1.0", tmp / "downgrade-out"), 1,
+           "the tag v1.0.1604 does not sort strictly above the previous release v1.1.0 by "
+           "(major, minor, patch); no release until VERSION is raised above it")
 
     # Check 1 again: a UTC date that has not ended (2099 stands for one) is no longer refused;
     # the release covers that date only up to its target, and says so.
@@ -1502,6 +1647,8 @@ def cases(tmp):
            "reported shellcheck 0.10.0, which this check does not compare with CI's pinned "
            "SHELLCHECK_VERSION", RECORDED)
 
+    namespace_cases(tmp)
+
     # A shallow clone cannot show the history, so it fails closed rather than passing.
     shallow = tmp / "shallow"
     subprocess.run(["git", "clone", "-q", "--depth", "1", "--no-local", str(tmp / "clean"),
@@ -1512,9 +1659,263 @@ def cases(tmp):
            release(shallow, head, "v1.0.14", None, tmp / "s"), 2, "shallow clone")
 
 
+def namespace_cases(tmp):
+    """Step 16: the target and range read by the namespace rule, with F pinned per fixture."""
+    developed = {15: "pr", 16: "pr", 17: "pr"}
+    later = [(15, "2026-10-05T08:00:00Z", "2026-10-05"), (16, "2026-10-06T08:00:00Z", "2026-10-06"),
+             (17, "2026-10-07T08:00:00Z", "2026-10-07")]
+    repo = tmp / "ns-behind"
+    c = build(repo, history=[*HISTORY, *later], landing=developed)
+    expect("a (PR N) target two merges behind main passes",
+           release(repo, c[15], "v1.0.15", None, tmp / "ns-behind-out"), 0, OK, RECORDED)
+    expect("a (PR N) target at main's tip passes",
+           release(repo, c[17], "v1.0.17", None, tmp / "ns-tip-out"), 0, OK, RECORDED)
+
+    repo = tmp / "ns-sameday"
+    c = build(repo, history=[*HISTORY, (15, "2026-10-05T08:00:00Z", "2026-10-05"),
+                             (16, "2026-10-05T18:00:00Z", "2026-10-05")], landing=developed)
+    expect("a later same-day (PR N) squash refuses the target",
+           gate(repo, c[15], "v1.0.15", None, tmp / "ns-sameday-out"), 1,
+           "is not the last merge of 2026-10-05 UTC", "'Change 16 (PR 16)' merged later that day")
+
+    repo = tmp / "ns-legacy"
+    c = build(repo, boundary_pr=13)
+    expect("a target at F is read as legacy, as before the boundary",
+           release(repo, c[13], "v1.0.13", None, tmp / "ns-legacy-out", boundary=c[13]),
+           0, OK, RECORDED)
+    expect("F missing from the target's first-parent chain fails on structure",
+           gate(repo, c[13], "v1.0.13", None, tmp / "ns-missing-out", boundary="0" * 40), 2,
+           "is not on the target's first-parent chain")
+    expect("a target before F fails on structure, since F is not on its chain",
+           gate(repo, c[11], "v1.0.11", None, tmp / "ns-before-out", boundary=c[13]), 2, "is not on the target's first-parent chain")
+
+    # The same N in both namespaces is two merges: legacy #10 and development PR 10.
+    for name, dev_bullet, code, needles in [
+        ("the same N in both namespaces is two merges, so legacy #10 does not cover PR 10",
+         "- Change ten, see the legacy entry.\n", 1,
+         ("PR 10 (", "is in the range but never referenced")),
+        ("the same N in both namespaces passes when each is referenced in its own section",
+         "- Change ten (PR 10).\n", 0, (OK, RECORDED)),
+    ]:
+        repo = tmp / f"ns-same{code}"
+        c = build(repo, history=HISTORY[:2], boundary_pr=11)
+        text = (repo / "CHANGELOG.md").read_text(encoding="utf-8")
+        text = text.replace("Fixture preamble.\n\n", "Fixture preamble.\n\n## 2026-10-05\n\n"
+                            + dev_bullet + "\n", 1)
+        write(repo, "CHANGELOG.md", text)
+        write(repo, "VERSION", "1.0.10\n")
+        write(repo, "plugin/plugin.json", '{\n  "name": "fixture",\n  "version": "1.0.10"\n}\n')
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", "Change ten (PR 10)", when="2026-10-05T08:00:00Z")
+        target = git(repo, "rev-parse", "HEAD")
+        expect(name, release(repo, target, "v1.0.10", None, tmp / f"ns-same{code}-out",
+                             boundary=c[11]), code, *needles)
+
+    # No boundary-date rule (maintainer ruling of 2026-12-11 in DECISIONS.md): F is #10 at
+    # 2026-10-01T12:00:00Z, and PR 11 merges later that UTC day. A `PR 11` bullet under
+    # `## 2026-10-01`, the boundary day, counts; without it the release is refused.
+    boundary_day = [HISTORY[0], (11, "2026-10-01T20:00:00Z", "2026-10-01")]
+    repo = tmp / "ns-boundary-day"
+    c = build(repo, history=boundary_day, landing={11: "pr"}, boundary_pr=10)
+    expect("a PR N bullet in a section dated on the boundary day counts",
+           release(repo, c[11], "v1.0.11", None, tmp / "ns-boundary-day-out", boundary=c[10]),
+           0, OK, RECORDED, absent=("boundary-date", "FAIL"))
+    repo = tmp / "ns-boundary-day-missing"
+    c = build(repo, history=boundary_day, landing={11: "pr"}, boundary_pr=10, omit=(11,))
+    expect("the same boundary-day release is refused once that PR N bullet is gone",
+           gate(repo, c[11], "v1.0.11", None, tmp / "ns-boundary-day-missing-out",
+                boundary=c[10]), 1,
+           "PR 11 (", "merged 2026-10-01 UTC) is in the range but never referenced")
+
+    # A `#N` bullet in a section dated after the boundary day still references a legacy merge:
+    # legacy #10 is referenced only by a `#10` in the `## 2026-10-02` bullet of PR 11.
+    after_day = [HISTORY[0], (11, "2026-10-02T09:00:00Z", "2026-10-02")]
+    repo = tmp / "ns-after-day"
+    c = build(repo, history=after_day, landing={11: "pr"}, boundary_pr=10, omit=(10,),
+              tails={11: " Also records Change 10 (#10)."})
+    expect("a #N bullet in a section after the boundary day still counts as legacy",
+           release(repo, c[11], "v1.0.11", None, tmp / "ns-after-day-out", boundary=c[10]),
+           0, OK, RECORDED, absent=("FAIL",))
+    repo = tmp / "ns-after-day-missing"
+    c = build(repo, history=after_day, landing={11: "pr"}, boundary_pr=10, omit=(10,))
+    expect("the same release is refused once that later #N bullet is gone",
+           gate(repo, c[11], "v1.0.11", None, tmp / "ns-after-day-missing-out",
+                boundary=c[10]), 1,
+           "#10 (", "is in the range but never referenced")
+
+    # The notes keep the two numberings apart: in a section dated on or after BOUNDARY_DATE a
+    # legacy `#10` reads `legacy PR 10`, never the `PR 10` a development pull request reads.
+    bullet = "- Change 11 (PR 11). Also records Change 10 (#10). Both #2 and PR 2 differ."
+    after = check_release.reword_references(bullet, ns.BOUNDARY_DATE)
+    expect("notes on or after the boundary date keep legacy and development references apart",
+           (0, after), 0, "(PR 11). Also records Change 10 (legacy PR 10). Both legacy PR 2 "
+           "and PR 2 differ.", absent=("(PR 10)", "#"))
+    before = check_release.reword_references("- Change 10 (#10). PR 9 of a wave.", "2026-12-10")
+    expect("notes before the boundary date read every reference as `legacy PR N`",
+           (0, before), 0, "- Change 10 (legacy PR 10). legacy PR 9 of a wave.",
+           absent=("legacy legacy", "#"))
+    # One label for a legacy pull request in every section, never doubled.
+    for date in ("2026-12-10", ns.BOUNDARY_DATE):
+        kept = check_release.reword_references("Legacy PR 5, legacy #6 and legacy PR #7.", date)
+        expect(f"notes dated {date} keep `legacy PR N` and reword `legacy #N` once",
+               (0, kept), 0, "Legacy PR 5, legacy PR 6 and legacy PR 7.",
+               absent=("legacy legacy", "egacy Legacy", "#"))
+    # The check reads references by the same rule (tools/_pr_namespaces.py).
+    legacy_day = ns.section_references("2026-11-26", "PR 1 of the guide's fix wave (#1409).")
+    boundary_day = ns.section_references(ns.BOUNDARY_DATE, "X (PR 1). Late note (#1409).")
+    expect("a PR N in a pre-boundary section is legacy, and on the boundary day development",
+           (0, f"{sorted(legacy_day)} {sorted(boundary_day)}"), 0,
+           f"{sorted({ns.legacy(1), ns.legacy(1409)})} "
+           f"{sorted({ns.development(1), ns.legacy(1409)})}")
+    rewritten = ns.section_references(ns.BOUNDARY_DATE, "- A boundary-day fix (legacy PR 5).")
+    expect("a `legacy PR N` on the boundary day is legacy, never development",
+           (0, f"{sorted(rewritten)}"), 0, f"{[ns.legacy(5)]}")
+
+    # A commit whose subject records no pull request is no merge: a numberless commit between F
+    # and a (PR N) target, on any UTC date, is skipped and the release passes.
+    for name, subject_date, code, needles, absent in [
+        ("a numberless commit on F's UTC day inside the range is skipped, so the release "
+         "passes", "2026-10-01T18:00:00Z", 0, (OK, RECORDED), ("FAIL",)),
+        ("a numberless commit dated before F inside the range is skipped too",
+         "2026-09-29T12:00:00Z", 0, (OK, RECORDED), ("FAIL",)),
+    ]:
+        repo = tmp / f"ns-numberless{COUNT[0]}"
+        c = build(repo, history=HISTORY[:1], boundary_pr=10)
+        write(repo, "notes.txt", "tidied\n")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", "Tidy whitespace", when=subject_date)
+        tidy = git(repo, "rev-parse", "HEAD")
+        text = (repo / "CHANGELOG.md").read_text(encoding="utf-8")
+        text = text.replace("Fixture preamble.\n\n", "Fixture preamble.\n\n## 2026-10-03\n\n"
+                            "- Change 11 (PR 11).\n\n", 1)
+        write(repo, "CHANGELOG.md", text)
+        write(repo, "VERSION", "1.0.11\n")
+        write(repo, "plugin/plugin.json", '{\n  "name": "fixture",\n  "version": "1.0.11"\n}\n')
+        write(repo, "site/llms-full.txt", "bundle 11\n")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", "Change 11 (PR 11)", when="2026-10-03T08:00:00Z")
+        target = git(repo, "rev-parse", "HEAD")
+        expect(name, release(repo, target, "v1.0.11", None, tmp / f"{repo.name}-out",
+                             boundary=c[10]), code, *needles,
+               absent=(*absent, tidy[:12]))
+
+
+def reference_cases(tmp):
+    """The notes' rewording of pull request references, and the body's two groups.
+
+    In-process: each shape the 3c pattern names is reworded or kept as that pattern says, `PR #N`
+    and `pull request #N` become `PR N` and never `PR PR N`, and a kept `#N` is listed by line.
+    The groups list legacy and development numbers apart, each sorted once, and leave out an
+    empty one. Then a real later release whose bullet holds those shapes passes, with notes that
+    reword them and `warn` lines for the kept tokens that change no exit status. Last, the body
+    of a release whose range crosses F lists the merges tools/_pr_namespaces.py classifies as
+    legacy and as development in their own groups.
+    """
+    reword = check_release.reword_references
+    for name, text, want in (
+            ("a squash suffix", "- A (#1412).", "- A (legacy PR 1412)."),
+            ("a mention before a full stop", "see #12.", "see legacy PR 12."),
+            ("a mention mid-sentence", "before #1580 added", "before legacy PR 1580 added"),
+            ("a linked `PR #N`", "[PR #450](https://example.invalid/pull/450)",
+             "[legacy PR 450](https://example.invalid/pull/450)"),
+            ("a bare `PR #N`", "PR #2 and PR #1", "legacy PR 2 and legacy PR 1"),
+            ("`pull request #N`", "the merge of pull request #1194",
+             "the merge of legacy PR 1194"),
+            ("a list in parentheses", "(#38, #41)", "(legacy PR 38, legacy PR 41)"),
+            ("PKCS#8", "PKCS#8", "PKCS#8"),
+            ("a character reference", "a `&#124;` and &#9;", "a `&#124;` and &#9;"),
+            ("an anchor after a word", "guide.md#4-bound", "guide.md#4-bound"),
+            ("an anchor in parentheses", "(#4-bound)", "(#4-bound)"),
+            ("a path then `#N`", "x/#12", "x/#12"),
+            ("a shell length", "${#5}", "${#5}"),
+            ("a range", "#12-#14", "#12-#14"),
+            ("an era", "#1580-era", "#1580-era"),
+            ("a slash pair", "#12/#13", "legacy PR 12/#13"),
+            ("text already reworded", "legacy PR 450 and legacy PR 7",
+             "legacy PR 450 and legacy PR 7"),
+            ("an undated plain `PR N`, read as legacy", "PR 450 and PR 7",
+             "legacy PR 450 and legacy PR 7")):
+        got = reword(text)
+        expect(f"the notes reword {name} as the 3c pattern says",
+               (0 if got == want else 1, got), 0, want, absent=("PR PR", "legacy legacy"))
+    expect("the notes' pattern is the 3c pattern tools/_pr_namespaces.py holds",
+           (0 if check_release.PR_REFERENCE is check_release.ns.R3_REFERENCE else 1, ""), 0)
+    leftovers = check_release.leftover_references(
+        "PKCS#8 &#124; guide.md#4-bound ${#5}\n#12-#14 and #1580-era\nPR 12/#13\n")
+    expect("a kept `#N` is listed by its line, and an anchor or character reference is not",
+           (0, repr(leftovers)), 0,
+           "[(2, '#12'), (2, '#14'), (2, '#1580'), (3, '#13')]")
+    groups = check_release.pr_groups
+    expect("the body lists legacy and development merges in two groups, each sorted once",
+           (0, groups([13, 12, 12], [2, 1])), 0,
+           "Legacy merges: PR 12, PR 13. Development merges: PR 1, PR 2.")
+    expect("the same number in both groups is listed in each",
+           (0, groups([2], [2])), 0,
+           "Legacy merges: PR 2. Development merges: PR 2.")
+    expect("an empty legacy group is left out",
+           (0, groups([], [3])), 0, "Development merges: PR 3.",
+           absent=("Legacy merges",))
+    expect("an empty development group is left out",
+           (0, groups([4], [])), 0, "Legacy merges: PR 4.",
+           absent=("Development merges",))
+
+    repo = tmp / "shapes"
+    c = build(repo, tails={12: SHAPES})
+    git(repo, "tag", "v1.0.11", c[11])
+    out = tmp / "shapes-out"
+    result = release(repo, c[13], "v1.0.13", "v1.0.11", out)
+    expect("a release whose notes keep a `#N` passes and warns once per kept token",
+           result, 0, OK, RECORDED,
+           "  warn  RELEASE-NOTES-v1.0.13.md line 7 keeps '#12' as written",
+           "  warn  RELEASE-NOTES-v1.0.13.md line 7 keeps '#14' as written",
+           "  warn  RELEASE-NOTES-v1.0.13.md line 7 keeps '#1580' as written",
+           "it may be a pull request reference", absent=("FAIL", "'#8'", "'#124'", "'#4'"))
+    notes = out / "assets" / "RELEASE-NOTES-v1.0.13.md"
+    text = notes.read_text(encoding="utf-8") if notes.is_file() else ""
+    expect("its notes reword `[PR #450](...)` and `pull request #7` and keep the other shapes",
+           (0, text), 0, f"- Change 12 (PR 12).{SHAPES_NOTES}\n", REWORDED,
+           absent=("PR PR", "PR #450", "pull request #7", "(#12)"))
+    repo = tmp / "plain"
+    c = build(repo)
+    git(repo, "tag", "v1.0.11", c[11])
+    expect("a release whose notes keep no `#N` prints no warn line",
+           release(repo, c[13], "v1.0.13", "v1.0.11", tmp / "plain-out"), 0, OK,
+           absent=("warn",))
+
+    # F pinned at #11: #10 and #11 are legacy merges, and #12 and #13 after F are development
+    # merges, so a release across F lists the two namespaces in their own groups.
+    repo = tmp / "groups"
+    c = build(repo, boundary_pr=11)
+    git(repo, "tag", "v1.0.10", c[10])
+    out = tmp / "groups-out"
+    expect("a release across F passes",
+           release(repo, c[13], "v1.0.13", "v1.0.10", out, boundary=c[11]),
+           0, OK, RECORDED)
+    body = out / "body.md"
+    text = body.read_text(encoding="utf-8") if body.is_file() else ""
+    expect("its body lists the legacy merge and the development merges in their own groups",
+           (0, text), 0,
+           "Pull requests merged in that range (3). Legacy merges: PR 11. "
+           "Development merges: PR 12, PR 13.\n",
+           absent=("#1",))
+    repo = tmp / "groups-dev"
+    c = build(repo, landing={12: "pr", 13: "pr"}, boundary_pr=11)
+    git(repo, "tag", "v1.0.11", c[11])
+    out = tmp / "groups-dev-out"
+    expect("a release after F of (PR N) squash merges passes",
+           release(repo, c[13], "v1.0.13", "v1.0.11", out, boundary=c[11]),
+           0, OK, RECORDED)
+    body = out / "body.md"
+    text = body.read_text(encoding="utf-8") if body.is_file() else ""
+    expect("its body lists only the development group, and the target as PR 13",
+           (0, text), 0, "the merge of PR 13.",
+           "Pull requests merged in that range (2). Development merges: PR 12, PR 13.\n",
+           absent=("Legacy merges",))
+
+
 def subprocess_result(repo, target, run_id):
     done = subprocess.run(
-        [sys.executable, "-I", "-B", str(GATE), "--repo", str(repo), "--target", target,
+        [*pinned(repo), "--repo", str(repo), "--target", target,
          "--tag", "v1.0.13", "--previous", "v1.0.11", "--gates-check-run", run_id,
          "--dir", str(repo.parent / "runid"), "--build"],
         cwd=repo, capture_output=True, text=True, env=environment(repo), timeout=600)
@@ -1525,6 +1926,7 @@ def main():
     icon_cases()
     with tempfile.TemporaryDirectory() as directory:
         cases(Path(directory))
+        reference_cases(Path(directory))
     if FAILURES:
         print(f"  FAIL  {len(FAILURES)} of {COUNT[0]} recorded cases for the release check")
         return 1

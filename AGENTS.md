@@ -103,8 +103,8 @@ faces the internet, so an invented flag or a stale default is a security defect,
 
 ## Gates
 
-`tools/run_all_checks.sh` is the whole-corpus gate suite and the required status check on `main`
-(check context `gates`). A pull request runs the gates its changes affect: `tools/select_gates.py`
+`tools/run_all_checks.sh` is the whole-corpus gate suite and the required status check for merging
+in the project's development environment (check context `gates`). A pull request runs the gates its changes affect: `tools/select_gates.py`
 names the suite's sections from the paths changed since the base commit. Only content is scoped,
 through an allowlist that fails closed. A file under `site/` or `site-src/` whose name ends, in
 any case, in `.html`, `.css`, `.json`, `.svg`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.ico`,
@@ -124,7 +124,7 @@ suite. So does any other changed path: every guide,
 `CONTRIBUTING.md`, `SECURITY.md`, `NOTICE.md`, `LICENSE`, `VERSION` and any path the map does not
 name; so does an empty change. The whole suite also runs weekly and on demand
 (`workflow_dispatch`), not on a push to `main`, and a release requires a successful
-`workflow_dispatch` run of it on the target, so a release targets the merge of #1194 or a
+`workflow_dispatch` run of it on the target, so a release targets the merge of PR 1194 or a
 later one. A local run can do either: with no argument the suite runs every section, and with
 `--sections NAME[,NAME...]` the named ones and their prerequisites, refusing an unknown name or one holding
 anything but letters, digits and hyphens.
@@ -268,7 +268,7 @@ base, so its staged pages link only the `/draft/` paths, and linking the live fi
 change. If the files are copied, the staged `--check` (`--check --base /draft/ --out site/draft`)
 refuses them too, because at that base it refuses every file outside the pages,
 `assets/baseline/` and the optional `assets/site.css`, so it then needs the same handling. Promotion follows the template's item 5: only after the owner
-approves, 1 pull request from `draft` to `main` takes every step that item lists, among them
+approves, 1 pull request from the `draft` branch takes every step that item lists, among them
 rebuilding the draft at base `/` and removing the `/draft/` noindex rules and any gate exclusion.
 
 `.claude/settings.json` is merged by `tools/gen_aiqt_settings.py` from the vendored hooks manifest.
@@ -276,9 +276,11 @@ It also carries hooks this repository does not own, so never overwrite it by han
 
 ## Branch protection
 
-`main` requires a pull request, forbids force-push and deletion, and will not merge unless `gates`
-passes. GitHub reports a `gates` job skipped on a draft pull request to branch protection as a
-success; what keeps that skip from merging is that a draft cannot be merged and that the
-orchestrator's merge gate requires a `gates` job that ran and succeeded on the exact head that
-merges (`.github/workflows/checks.yml`). Push a branch and open a pull request; there is no
-direct path to `main`.
+Pull requests are squash-merged in the project's development environment, and a pull request will
+not merge there unless `gates` passes. GitHub reports a `gates` job skipped on a draft pull request
+to branch protection as a success; what keeps that skip from merging is that a draft cannot be
+merged and that the orchestrator's merge gate requires a `gates` job that ran and succeeded on the
+exact head that merges (`.github/workflows/checks.yml`). Push a branch and open a pull request;
+that is the only way a change of yours is merged. `main` forbids force-push and deletion and moves
+only at releases: the release process fast-forwards it, never by force-push, to the release's
+target commit, under a ruleset bypass after its checks.

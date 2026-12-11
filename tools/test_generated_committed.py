@@ -137,8 +137,8 @@ PLUGIN_BUILD = r"""#!/usr/bin/env bash
 set -euo pipefail
 dest=plugin/references
 version=$(cat VERSION)
-printf '%s' "$version" | grep -qxE '1\.0\.[0-9]+' \
-  || { echo "VERSION is '$version', not 1.0.<number>; refusing to build" >&2; exit 1; }
+printf '%s' "$version" | grep -qxE '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)' \
+  || { echo "VERSION is '$version', not N.N.N; refusing to build" >&2; exit 1; }
 rm -rf "$dest"
 mkdir -p "$dest"
 cp guide.md "$dest/guide.md"
@@ -544,14 +544,15 @@ def not_guides(rebuilt):
 
 
 def real_build(skill_md, expected, needle, parser=True, lock=None, extra=None, lines=None,
-               linked=False):
+               linked=False, version="1.0.5"):
     """Run the real build-plugin.sh on a fixture holding skill_md, with one guide and two .md
     names that are not guides, and with lock, when given, as its tools/requirements-gates.txt,
     or with none for ABSENT, in place of a copy of this repository's lock;
     with extra, also with the files it maps under tools/, and with a python3 first on PATH that
     runs this interpreter with -E and -S, which sees no installed package. With linked,
-    plugin/LICENSE starts as a symbolic link to linked.txt at the fixture's root. On success,
-    SKILL.md must name VERSION 1.0.5 and, outside its body's HTML comment blocks, 1 guide, once,
+    plugin/LICENSE starts as a symbolic link to linked.txt at the fixture's root. VERSION holds
+    version, 1.0.5 unless given. On success, SKILL.md and plugin.json must name that VERSION and
+    SKILL.md, outside its body's HTML comment blocks, 1 guide, once,
     on one line as written, and the LICENSE and NOTICE.md copies in plugin/ and in
     plugin/skills/secureconfig/ must be regular files, not symbolic links, holding the same bytes
     as the fixture's root LICENSE and NOTICE.md, and so must the LOGOS copies in the assets/
@@ -582,7 +583,7 @@ def real_build(skill_md, expected, needle, parser=True, lock=None, extra=None, l
         write(root, "guide.md", "first text\n")
         write(root, ".notes.md", "not a guide\n")
         write(root, "drafts.md/note.txt", "not a guide\n")
-        write(root, "VERSION", "1.0.5\n")
+        write(root, "VERSION", version + "\n")
         for name, data in NOTICES.items():
             (root / name).write_bytes(data)
         for source, (_, data) in LOGOS.items():
@@ -601,7 +602,10 @@ def real_build(skill_md, expected, needle, parser=True, lock=None, extra=None, l
         assert lines is None or len(output.splitlines()) == lines, (lines, output)
         if expected == 0:
             text = (root / SKILL).read_text(encoding="utf-8")
-            assert '  version: "1.0.5"\n' in text and skill_counts(text) == (["1"], ["1"]), text
+            assert (f'  version: "{version}"\n' in text
+                    and skill_counts(text) == (["1"], ["1"])), text
+            manifest = (root / "plugin" / "plugin.json").read_text(encoding="utf-8")
+            assert f'  "version": "{version}",\n' in manifest, manifest
             for name, want in NOTICES.items():
                 for copied in (root / "plugin" / name,
                                root / "plugin" / "skills" / "secureconfig" / name):
@@ -714,7 +718,7 @@ def main():
         # A build that fails on the commit is a finding, with the build's own message.
         count += case(bad_version, expected=1, args=rebuild,
                       needle="scripts/build-plugin.sh exited 1 on the commit: VERSION is "
-                             "'1.0.x', not 1.0.<number>; refusing to build",
+                             "'1.0.x', not N.N.N; refusing to build",
                       absent=("names version",))
         # A manifest the version check cannot read fails on a clean tree too.
         count += case(manifest("{\n"), expected=1,
@@ -885,6 +889,15 @@ def main():
         # it pointed to is left as it was (QA round 2 on #1336).
         count += real_build(SKILL_MD, 0, "wrote plugin/skills/secureconfig/references",
                             linked=True)
+        # The real build takes any major.minor.patch VERSION, each part 0 or with no leading
+        # zero, and refuses every other shape before it rewrites anything.
+        for version in ("1.1.0", "0.0.0", "2.10.3", "1.0.1604"):
+            count += real_build(SKILL_MD, 0, "wrote plugin/skills/secureconfig/references",
+                                version=version)
+        for version in ("1.1", "1.1.0.0", "01.1.0", "1.01.0", "1.1.00", "1.0.x", "v1.1.0",
+                        "1.1.0-rc", ""):
+            count += real_build(SKILL_MD, 1, f"VERSION is '{version}', not the expected N.N.N "
+                                "(major.minor.patch); refusing to build", version=version)
         refused = "SKILL.md version did not update to 1.0.5"
         count += real_build(SKILL_MD.replace('"1.0.5"', "1.0.4") + '  version: "1.0.5"\n', 1,
                             refused)

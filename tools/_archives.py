@@ -18,7 +18,8 @@ would also need a change to entries(). The list holds two kinds:
 - the plugin zip, `secureconfig-plugin-<version>.zip`: every file under `plugin/` with that
   prefix removed, so the zip's root is the plugin's root.
 
-`<version>` is `VERSION` at the target, `1.0.<N>`, with no `v` and no leading zero in `<N>`.
+`<version>` is `VERSION` at the target, major.minor.patch, such as `1.1.0`: three runs of ASCII
+digits joined by `.`, each `0` or with no leading zero, and no `v`.
 No archive name ends in `-latest.zip`: a latest link is a 302 redirect with no bytes of its
 own, so no build writes one, and archive_name() refuses one.
 
@@ -64,7 +65,7 @@ from dataclasses import dataclass
 
 # The path tools/check_release.py gives `git archive`; every kind's prefix lies under it.
 SOURCE = "plugin"
-VERSION_SHAPE = re.compile(r"1\.0\.[1-9][0-9]*")
+VERSION_SHAPE = re.compile(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}")
 LATEST_SUFFIX = "-latest.zip"
 EPOCH = (1980, 1, 1, 0, 0, 0)
 UNIX = 3
@@ -121,11 +122,19 @@ ARCHIVES = (
 )
 
 
-def archive_name(kind, version):
-    """The kind's file name for version, which is `1.0.<N>`; never a latest name."""
+def version_key(version):
+    """The (major, minor, patch) integers of a VERSION_SHAPE version, so versions compare part
+    by part: 1.1.0 sorts above 1.0.1604, which a comparison of the patch alone gets wrong."""
     if not VERSION_SHAPE.fullmatch(version):
-        raise ArchiveError(f"the version {version!r} is not 1.0.<N> with ASCII digits and no "
-                           "leading zero")
+        raise ArchiveError(f"the version {version!r} is not major.minor.patch")
+    return tuple(int(part) for part in version.split("."))
+
+
+def archive_name(kind, version):
+    """The kind's file name for version, which is major.minor.patch; never a latest name."""
+    if not VERSION_SHAPE.fullmatch(version):
+        raise ArchiveError(f"the version {version!r} is not major.minor.patch: three runs of "
+                           "ASCII digits joined by '.', each 0 or with no leading zero")
     name = kind.template.format(version=version)
     if name.endswith(LATEST_SUFFIX):
         raise ArchiveError(f"{name} is a latest name; a latest link is a 302 redirect with no "

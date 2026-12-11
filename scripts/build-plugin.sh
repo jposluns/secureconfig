@@ -99,17 +99,17 @@ for entry in "${logos[@]}"; do
   done
 done
 
-# Keep the plugin manifest's version in lockstep with the repository VERSION (1.0.<pull request
-# number>), so an adopter's updater can tell a refreshed bundle from an earlier one and never has to
-# read stale configuration behind a version that says it is current. The whole-corpus staleness gate
-# re-runs this build in the working tree and diffs its output, so a plugin.json whose version has
+# Keep the plugin manifest's version in lockstep with the repository VERSION (major.minor.patch,
+# N.N.N: three runs of ASCII digits, each 0 or with no leading zero), so an adopter's updater can
+# tell a refreshed bundle from an earlier one and never has to read stale configuration behind a
+# version that says it is current. The whole-corpus staleness gate re-runs this build in the working tree and diffs its output, so a plugin.json whose version has
 # drifted from VERSION there is caught as a stale bundle. The gate in
 # tools/check_generated_committed.py also checks the committed plugin.json against the
 # committed VERSION, and rebuilds the committed tree
 # when the working tree differs from it, so a bump committed without this rebuild is caught too.
 version=$(cat VERSION)
-printf '%s' "$version" | grep -qxE '1\.0\.[0-9]+' \
-  || { echo "VERSION is '$version', not the expected 1.0.<number>; refusing to build" >&2; exit 1; }
+printf '%s' "$version" | grep -qxE '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)' \
+  || { echo "VERSION is '$version', not the expected N.N.N (major.minor.patch); refusing to build" >&2; exit 1; }
 # sed -i edits in place and preserves the file's mode, unlike a mktemp temp file whose 0600 would
 # follow the mv. The pattern is anchored to the top-level two-space-indented key so a nested
 # "version" (in a future dependency block) is never rewritten.

@@ -24,7 +24,7 @@ Each row is one physical line. `tools/check_todo_rows.py`, which `tools/run_all_
 fails a line holding two row starts such as `| 3.6 |`, the shape a lost line break leaves when it
 joins two rows.
 
-Next ids: **1.477**, **2.50**, **3.148**, **4.17**.
+Next ids: **1.477**, **2.50**, **3.149**, **4.17**.
 
 Retired without ever naming an item, and never to be issued: **2.21** to **2.23** and **4.3** to **4.4**, assigned in error on 2026-09-13 when the band number was used in place of the series.
 
@@ -184,6 +184,7 @@ marked, and those are the ones worth taking first.
 | 3.131 | Sites standard rule 10 item, the per-export version record: each export of any kind, from the first, records privately the kit, refusal-list, name-list, git and Python Unicode versions, which rule 10 says is required from now. It is a duty on this repository's exporter, separate from the contents of the rule 3a.8 report. No export is reported, so no record is shown to be due yet. (M, S) | `[gap]` |
 | 3.132 | Sites standard rule 10 item, the Cloudflare backstop, this repository's part: run its own two rule 3.4 detection jobs, the production-tip comparison and the served-bytes sweep. Rule 10 has the owner adopt both jobs, and their cadence is declared in the rule 3a.8 report. The settings read and the prevention control, which wait on others, are row 3.136. (M, M) | `[gap]` |
 | 3.147 | Sites standard rule 3a.8 report for this project's `_site` repository: no report exists yet, and it is assembled now. Rule 3a.8 makes it due at the repository's creation or, for a repository created before the standard's current revision, before its next export, and no export of any kind runs without a complete one. It carries the settings read-back in three states (off, not offered, not readable), the rule 3.1 token custody statement, both approval evidence forms, the approved-copies path and any declared extra root file, the definition of released public text, the digest sources and pointer binding, the pinned inputs, the existing branches and the Cloudflare app scope. It also records the infrastructure project's separation confirmation (row 3.133), and the owner reads back any setting the token cannot read. Once produced, it is refreshed after any settings change and re-reported at each release and each cutover. (M, M) | `[gap]` |
+| 3.148 | Phase 1 linkcheck: `linkcheck.yml` checks `site/llms.txt` (`.github/workflows/linkcheck.yml:116`), whose raw `main` guide links 404 for a guide squash-merged in the project's development environment but not yet released, since `main` moves to a release's target commit only at each release. Decide whether the check skips unreleased guides or accepts that failure until the next release; the maintainer owns that decision. (M, S) | `[gap]` |
 
 ## Decisions
 

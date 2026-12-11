@@ -84,6 +84,10 @@ TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
 import export_gate  # noqa: E402
 
+# Release versions and whether ARCHIVE_NAME must admit them: the first X.Y.Z release and a legacy
+# 1.0.<N> pass; a malformed version fails.
+VERSION_FORMS = (("1.1.0", True), ("1.0.1604", True), ("1.1", False), ("01.1.0", False),
+                 ("1.1.0.0", False), ("1.0.01604", False), ("v1.1.0", False), ("1.1.x", False))
 TERM = "qoxviblat"  # a synthetic protected term: a made-up word, in no real list
 MARKER_HIT = "internal-store.invalid/abc"  # a hit of the synthetic private marker
 PNG_SIG = b"\x89PNG\r\n\x1a\n"
@@ -1048,6 +1052,15 @@ def main():
     code, out = run(fixture.args())
     case("a homoglyph spelling crosses, pinning the disclosed limit", code, out, 0,
          "the export may proceed")
+
+    # ARCHIVE_NAME, the only target a latest redirect may name, admits a legacy 1.0.<N> name and
+    # an X.Y.Z name of either kind alike, and refuses a malformed version.
+    for version, want in VERSION_FORMS:
+        for stem in ("secureconfig", "secureconfig-plugin"):
+            name = f"{stem}-{version}.zip"
+            count += 1
+            if bool(export_gate.ARCHIVE_NAME.fullmatch(name)) != want:
+                failures.append(f"ARCHIVE_NAME {'refused' if want else 'admitted'} {name!r}")
 
     shutil.rmtree(base, ignore_errors=True)
     if failures:

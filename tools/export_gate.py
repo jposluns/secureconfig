@@ -224,6 +224,7 @@ except ImportError:  # an older interpreter: G8 then refuses rather than skippin
 TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
 import export_lists as lists  # noqa: E402  one definition of the list formats
+from _archives import VERSION_SHAPE  # noqa: E402  one definition of a release version
 from _markdown import Fences  # noqa: E402  one definition of a fenced code block
 from _verify_sections import counted_guides  # noqa: E402  one definition of the guide set
 
@@ -261,9 +262,9 @@ REPO_LINK = re.compile(
 HISTORY_LINK = re.compile(r"(?i)github\.com/[A-Za-z0-9-]+/secureconfig/(?:pull|commits?|compare|actions)(?:/|\b)")
 SITE_URL = re.compile(r"""(?i)\b(?:href|src)\s*=\s*["'](/[^"'#?]*)""")
 HEX_RUN = re.compile(r"[0-9a-fA-F]{12,}")
-# A versioned archive name, the only target a latest redirect may name; pinned to the 1.0
-# series, so a redirect to a later series refuses until this is widened, which fails closed.
-ARCHIVE_NAME = re.compile(r"secureconfig(?:-plugin)?-1\.0\.[1-9][0-9]*\.zip")
+# A versioned archive name, the only target a latest redirect may name. The version is
+# tools/_archives.py VERSION_SHAPE, so it admits the legacy 1.0.<N> names and X.Y.Z names alike.
+ARCHIVE_NAME = re.compile(rf"secureconfig(?:-plugin)?-(?:{VERSION_SHAPE.pattern})\.zip")
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 # The most bytes one compressed chunk or identified stream, or all of one file's identified

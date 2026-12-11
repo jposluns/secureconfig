@@ -124,6 +124,10 @@ from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent
+# Release versions and whether a release name or URL pattern must admit them: the first X.Y.Z
+# release and a legacy 1.0.<N> pass; a malformed version fails.
+VERSION_FORMS = (("1.1.0", True), ("1.0.1604", True), ("1.1", False), ("01.1.0", False),
+                 ("1.1.0.0", False), ("1.0.01604", False), ("v1.1.0", False), ("1.1.x", False))
 
 
 # Runs the script named first after it as __main__ with sys.stdout re-encoded as strict ASCII, so
@@ -1237,6 +1241,21 @@ def main():
     if set(PUBLISHED_TARGETS) != set(build_site.PUBLISHED) - {"_headers"}:
         failures.append(f"check_draft.PUBLISHED_TARGETS {PUBLISHED_TARGETS!r} is not "
                         f"scripts/build-site.py's PUBLISHED without _headers")
+    # Each latest link's target shape and the aged-out asset target admit a legacy 1.0.<N>
+    # version and an X.Y.Z version alike, and refuse a malformed version.
+    from check_draft import ASSET_TARGET, LATEST_RULES
+    asset = "https://github.com/jposluns/secureconfig/releases/download/v{0}/{1}-{0}.zip"
+    for version, want in VERSION_FORMS:
+        for (source, rule), stem in zip(LATEST_RULES,
+                                        ("secureconfig", "secureconfig-plugin")):
+            target = f"/downloads/{stem}-{version}.zip"
+            matched = rule.fullmatch(target)
+            if bool(matched) != want or (want and matched.group(1) != version):
+                failures.append(f"the latest rule of {source} {'refused' if want else 'admitted'} "
+                                f"{target!r}")
+            url = asset.format(version, stem)
+            if bool(ASSET_TARGET.fullmatch(url)) != want:
+                failures.append(f"ASSET_TARGET {'refused' if want else 'admitted'} {url!r}")
     # Source to generated page: a Unicode host written in content.json is generated, passes the
     # build's own --check, and is refused by this gate.
     (b, bout), (c, cout), (g, gout) = generated(
