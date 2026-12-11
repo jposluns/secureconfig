@@ -27,23 +27,27 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-11
 
+- On the Install and For AI pages, each summary for older Claude Code versions now names its route. The site build and its tests had review findings fixed (legacy PR 1604)
 - The changelog and release gates read pull requests after the boundary commit by their `(PR N)` subject suffix. `CONTRIBUTING.md` keeps a short "Releasing" section on what a release holds and how to verify it (PR 2)
 - The Gates section of `CLAUDE.md` and `AGENTS.md`, still identical, is now a short summary that points to a "Gates reference" comment block in `tools/run_all_checks.sh`. That block holds the moved detail, such as which changed paths select which sections and how signals and exit statuses are handled (PR 3)
 - Each release from 1.1.0 on also publishes a flat skill zip, `secureconfig-flat-<version>.zip`, with `SKILL.md` and every other file at the zip's root. The default skill zip `secureconfig-<version>.zip` still holds the skill in its top-level `secureconfig/` folder. The release build makes and checks both skill zips, and the site and download checks accept the flat one (PR 4)
 - Releases now use major.minor.patch numbering, and this release is the first under it, a significant structural change across the project (PR 5)
+- Three `CHANGELOG.md` entries now sit under their UTC merge dates instead of the Toronto dates they were filed under (PR 6)
 
 ## 2026-12-10
 
 - The skill zip now holds the skill in a top-level `secureconfig/` folder, as Anthropic's custom-skill instructions describe. The plugin and the skill carry the SecureConfig icon, through `icon` in `plugin.json` and an `agents/openai.yaml` interface block for ChatGPT. `scripts/update-guides.sh` now works in a skill-only install, reading and updating the version in `SKILL.md` when there is no `plugin.json` (#1602)
 - On the Install and For AI pages, each route's steps for older Claude Code versions now sit in a closed section. The one-line command for current versions stands alone (#1603)
-- On the Install and For AI pages, each summary for older Claude Code versions now names its route. The site build and its tests had review findings fixed (#1604)
 - On the quality page, each guide name in the matrix's GUIDE column now stays on one line, and the wider matrix scrolls inside its frame (#1601)
 - The site's new pages go live at the root, replacing the old Guides and For humans pages, which now redirect to Details and Use (#1600)
 - The link-preview card uses the centred layout, so LinkedIn and Teams no longer clip its left edge (#1599)
 
-## 2026-12-06
+## 2026-12-07
 
 - Updated `open-webui.md` (#1596)
+
+## 2026-12-06
+
 - The Licence page opens with the project's licensing statement and names its licences (#1592)
 - Updated `open-webui.md` (#1595)
 - Updated `open-webui.md` (#1593)
@@ -67,10 +71,10 @@ drops is not archived; it stays in git history and pull request bodies.
 - wireguard.md says to provision the preshared key offline or over a post-quantum channel, and allows a gateway peer its exact site subnet. Step 2 refuses empty key files, step 4 keeps existing key files, and Verify treats unrecognized preshared-key rows, AllowedIPs entries and port output as inconclusive. In tunnels.md, `WG_HIDE_KEYS` now cites wg(8), and the guide says its stub runs predate the masked read (#1580)
 - wireguard.md step 2 adds a peer without replacing the server's private key or listen port. The preshared-key pass now says provisioning is unchecked, and a failed port awk is inconclusive (#1580)
 - cloudflare.md's `curves.go` Sources entry now states the curves each mode configures, not an offer order, and that strict mode configures only the two hybrids. Its `pq-kex` claim names cloudflared, not Cloudflare's edge, as the source of the default (#1584)
+- Adds a human Install page at /install/: what installing gives, how to get newer guides, and the README.md install routes, shared catalogue first. The For AI and For humans pages link to it, and the Disclosure page now says copy buttons appear on 3 pages. Each install Copy button names its route to screen readers, and the sitemap, llms.txt, export allowlist, link check, page gates and tests cover the page (#1581)
 
 ## 2026-12-04
 
-- Adds a human Install page at /install/: what installing gives, how to get newer guides, and the README.md install routes, shared catalogue first. The For AI and For humans pages link to it, and the Disclosure page now says copy buttons appear on 3 pages. Each install Copy button names its route to screen readers, and the sitemap, llms.txt, export allowlist, link check, page gates and tests cover the page (#1581)
 - cloudflare.md moves its cloudflared citations from 2026.9.3 to 2026.11.2 with new source IDs and extends its existing post-quantum note for the tunnel. The cited README lines and `common_service.go` are identical across the two tags. It also cites the 2026.10.0 and 2026.11.0 security fixes and adds the `pq-kex` and `release-fixes` claims (#1578)
 - Re-pins `nginx.md` to `release-1.31.10`, updates twelve moved or changed ranges and the tree link, rekeys fourteen `nginx-source` IDs, and adds three `ssl_ecdh_curve` citations. Qualifies `add_header` inheritance with `add_header_inherit` (`on`, `off`, `merge`) and updates the `ssl_verify_client` check for `ssl_trusted_certificate`. Says hybrid key exchange is recommended, not required, and classical is exposed; updates advisory notes and sets a CVE-2026-97629 ticket-rotation floor (#1577)
 - host.md re-pins its OpenSSH citations from V_9_9_P2 to V_10_6_P2, moving four line ranges and rekeying source IDs; the 8.1 and 8.2 `Include` citations stay. It rewrites the post-quantum key exchange note and tells readers on PAM-disabled builds to run 10.6p2 or later. Its two SSH login checks now pass `-o ControlPath=none` so they cannot reuse an open session (#1576)
