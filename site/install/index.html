@@ -43,7 +43,7 @@
 <p>The default route installs SecureConfig from the shared catalogue <code>jposluns/plugins</code>. The second option installs the same plugin from this repository's marketplace. The shared catalogue is updated separately from this repository, so the version it installs may not be the one this repository's own catalogue serves. Use 1 route, not both, so that the plugin is installed once. The technical detail, and how to load the rules with your project instructions instead, is in the <a href="https://github.com/jposluns/secureconfig/blob/main/README.md#install-in-claude-code" target="_blank" rel="noopener noreferrer">README's install section<span class="vh"> (opens in a new tab)</span></a>. Each route has a one-line command for recent Claude Code versions (<a href="https://code.claude.com/docs/en/plugins/install" target="_blank" rel="noopener noreferrer">installing plugins<span class="vh"> (opens in a new tab)</span></a>). These install commands need Claude Code v2.1.275 or later in a session, or v2.1.292 or later from your shell. In a session before v2.1.339, you confirm a marketplace you haven't added yet, then choose an install scope in the plugin's details. On older versions, use the two-step form after it.</p>
 <p class="lbl blk" id="install-shared-session-label">Default route (shared catalogue), in a session, Claude Code v2.1.275 or later:</p>
 <pre id="install-shared-session" class="hascopy"><button class="copy" type="button" data-copy="install-shared-session" id="install-shared-session-button" aria-labelledby="install-shared-session-button install-shared-session-label" hidden>Copy</button>/plugin install secureconfig --marketplace jposluns/plugins</pre>
-<details><summary>For Claude Code older than v2.1.275</summary>
+<details><summary>For Claude Code older than v2.1.275 (default route)</summary>
 <p class="lbl blk" id="install-shared-session-add-label">Default route, older versions, in a session, step 1:</p>
 <pre id="install-shared-session-add" class="hascopy"><button class="copy" type="button" data-copy="install-shared-session-add" id="install-shared-session-add-button" aria-labelledby="install-shared-session-add-button install-shared-session-add-label" hidden>Copy</button>/plugin marketplace add jposluns/plugins</pre>
 <p class="lbl blk" id="install-shared-session-get-label">Default route, older versions, in a session, step 2:</p>
@@ -54,7 +54,7 @@
 <details><summary>If the shared catalogue does not work for you</summary>
 <p class="lbl blk" id="install-project-session-label">Second option (this repository, jposluns/secureconfig), in a session, Claude Code v2.1.275 or later:</p>
 <pre id="install-project-session" class="hascopy"><button class="copy" type="button" data-copy="install-project-session" id="install-project-session-button" aria-labelledby="install-project-session-button install-project-session-label" hidden>Copy</button>/plugin install secureconfig --marketplace jposluns/secureconfig</pre>
-<details><summary>For Claude Code older than v2.1.275</summary>
+<details><summary>For Claude Code older than v2.1.275 (second option)</summary>
 <p class="lbl blk" id="install-project-session-add-label">Second option, older versions, in a session, step 1:</p>
 <pre id="install-project-session-add" class="hascopy"><button class="copy" type="button" data-copy="install-project-session-add" id="install-project-session-add-button" aria-labelledby="install-project-session-add-button install-project-session-add-label" hidden>Copy</button>/plugin marketplace add jposluns/secureconfig</pre>
 <p class="lbl blk" id="install-project-session-get-label">Second option, older versions, in a session, step 2:</p>
@@ -66,7 +66,7 @@
 <p>The same 2 routes from a shell, with the <code>claude</code> command. Again, use 1 route, not both. The one-line command needs Claude Code v2.1.292 or later (<a href="https://code.claude.com/docs/en/plugins/install" target="_blank" rel="noopener noreferrer">installing plugins<span class="vh"> (opens in a new tab)</span></a>). On older versions, use the two shell lines after it.</p>
 <p class="lbl blk" id="install-shared-shell-label">Default route (shared catalogue), in a shell, Claude Code v2.1.292 or later:</p>
 <pre id="install-shared-shell" class="hascopy"><button class="copy" type="button" data-copy="install-shared-shell" id="install-shared-shell-button" aria-labelledby="install-shared-shell-button install-shared-shell-label" hidden>Copy</button>claude plugin install secureconfig --marketplace jposluns/plugins</pre>
-<details><summary>For Claude Code older than v2.1.292</summary>
+<details><summary>For Claude Code older than v2.1.292 (default route)</summary>
 <p class="lbl blk" id="install-shared-shell-steps-label">Default route, older versions, in a shell:</p>
 <pre id="install-shared-shell-steps" class="hascopy"><button class="copy" type="button" data-copy="install-shared-shell-steps" id="install-shared-shell-steps-button" aria-labelledby="install-shared-shell-steps-button install-shared-shell-steps-label" hidden>Copy</button>claude plugin marketplace add jposluns/plugins
 claude plugin install secureconfig@jposluns</pre>
@@ -74,7 +74,7 @@ claude plugin install secureconfig@jposluns</pre>
 <details><summary>If the shared catalogue does not work for you</summary>
 <p class="lbl blk" id="install-project-shell-label">Second option (this repository, jposluns/secureconfig), in a shell, Claude Code v2.1.292 or later:</p>
 <pre id="install-project-shell" class="hascopy"><button class="copy" type="button" data-copy="install-project-shell" id="install-project-shell-button" aria-labelledby="install-project-shell-button install-project-shell-label" hidden>Copy</button>claude plugin install secureconfig --marketplace jposluns/secureconfig</pre>
-<details><summary>For Claude Code older than v2.1.292</summary>
+<details><summary>For Claude Code older than v2.1.292 (second option)</summary>
 <p class="lbl blk" id="install-project-shell-steps-label">Second option, older versions, in a shell:</p>
 <pre id="install-project-shell-steps" class="hascopy"><button class="copy" type="button" data-copy="install-project-shell-steps" id="install-project-shell-steps-button" aria-labelledby="install-project-shell-steps-button install-project-shell-steps-label" hidden>Copy</button>claude plugin marketplace add jposluns/secureconfig
 claude plugin install secureconfig@secureconfig</pre>
