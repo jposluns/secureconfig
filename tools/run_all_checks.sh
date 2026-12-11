@@ -88,6 +88,105 @@
 # in a whole serial run and "/dev/fd/3" with the line in the serial run's cut copy, not this file's
 # line, under --sections, but the section's temporary script in a whole parallel run and
 # "/dev/fd/3" with another line under --sections; that line is not left out.
+#
+# Gates reference. CLAUDE.md and AGENTS.md keep a short summary of this suite and point here for the
+# detail below, moved from their Gates section.
+#
+# A pull request runs the gates its changes affect: `tools/select_gates.py` names the suite's
+# sections from the paths changed since the base commit. Only content is scoped, through an
+# allowlist that fails closed. A file under `site/` or `site-src/` whose name ends, in any case, in
+# `.html`, `.css`, `.json`, `.svg`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.ico`, `.woff2`, `.txt` or
+# `.xml` and is not `_headers`, `_redirects` or a requirements file runs its mapped sections. The
+# root project records `CHANGELOG.md`, `TODO.md`, `DONE.md`, `DECISIONS.md` and
+# `PENDING-DECISIONS.md` run their mapped sections too. A requirements file is a file whose name
+# contains `requirements`, or any file in a directory named `requirements`, in any case. A
+# `CHANGELOG.md` change also selects `version-basis`, `llms-full`, `plugin` and
+# `generated-committed`, and `tools/run_all_checks.sh --sections` adds `llms-full`, `plugin` and
+# `instructions` to any list that names `generated-committed`, as its `# depends:` line says. Every
+# other file under `site/` or `site-src/` (`_headers`, which holds the CSP, `_redirects`,
+# requirements files, scripts, Markdown, YAML such as `action.yml`, unknown types and files without
+# a suffix) runs the whole suite. So does any other changed path: every guide, `README.md`,
+# `controls-reference.md`, `plugin/`, every file under `tools/`, `scripts/`, `.baseline/`, `.aiqt/`
+# and `.github/`, any requirements file, `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md`, `SECURITY.md`,
+# `NOTICE.md`, `LICENSE`, `VERSION` and any path the map does not name; so does an empty change. The
+# whole suite also runs weekly and on demand (`workflow_dispatch`), not on a push to `main`, and a
+# release requires a successful `workflow_dispatch` run of it on the target, so a release targets
+# the merge of PR 1194 or a later one. A local run can do either: with no argument the suite runs
+# every section, and with `--sections NAME[,NAME...]` the named ones and their prerequisites,
+# refusing an unknown name or one holding anything but letters, digits and hyphens.
+#
+# `SECURECONFIG_SUITE_JOBS=N`, a whole number from 1 to 64, is an opt-in parallel mode of the same
+# script for either run. Unset or `1` is the serial run, which is the reference; CI sets nothing, so
+# it stays serial. The suite's own shell runs the serial run as a supervised child in its process
+# group, and a HUP, INT or TERM sent only to the suite's PID is passed on to every process below it
+# and is re-raised; a process that ignores the signal goes on running, as a gate's own background
+# children do with an INT (row 3.49). When the suite's shell ends without waiting for the child, as
+# by a KILL or a signal it does not trap such as USR1, a watcher stops the child and every process
+# below it, with TERM and then KILL after 10 seconds. `BASH_ENV` is read by both shells, so anything
+# it prints appears twice.
+#
+# At N above 1 each section runs in its own bash process and process group, with its standard output
+# and standard error merged into one buffer. The buffers print in the file's order as each section
+# and every one before it finish, so the output holds the same lines in the same order and the
+# status is the same. The summary is the same code. `plugin`, which rewrites the working tree in
+# place, runs first and alone (the `# exclusive:` line of the script); `llms-full` builds into a
+# temporary file through `scripts/build-llms-full.sh --check` and never writes `site/llms-full.txt`.
+# `generated-committed` runs after `llms-full`, `plugin` and `instructions` (its `# depends:` line).
+# A section that exits early or dies by a signal ends the run as in the serial one, and HUP, INT and
+# TERM stop every section's process group and are re-raised. Any other `SECURECONFIG_SUITE_JOBS`
+# value, an empty one included, is refused with status 2 before any gate runs. Output identity sets aside 4 fields that vary
+# between any 2 runs: the credential scanner's elapsed time and sampling counts, unittest's elapsed
+# times, and the PID in bash's job notice. On 2 failing paths the lines differ too. Under
+# `--sections`, a section killed by a signal other than INT or PIPE (PIPE as bash 5.3.9 behaved in
+# the #1312 review) makes the serial run print bash's job notice for its child shell, which the
+# parallel run does not print. And a diagnostic that bash itself prints from inside a section, such
+# as an unbound variable or a command not found, names another file or line.
+#
+# In either mode, a whole run that ends with a status from 129 to 192 that no signal caused, such as
+# a section's `exit 143`, sends itself the signal of that number minus 128 only when that signal
+# ends a process by default by the Linux default actions in signal(7). So `exit 143` dies by TERM
+# and `exit 160` by signal 32, since every real-time signal, 32 to 64, ends a process by default.
+# The serial run's supervisor matches the parallel driver here, by the maintainer's rulings of
+# 2026-11-20 and 2026-11-21. Any other status is the exit status: 145, 146, 151 and 156, whose CHLD,
+# CONT, URG and WINCH by default do not end a process, and 147 to 150, whose STOP, TSTP, TTIN and
+# TTOU would stop the run, so the run is never left stopped (row 3.121). Under `--sections` such a
+# status stays the exit status.
+#
+# The `gates` job that runs the suite is not offline. Before the suite starts,
+# `.github/workflows/checks.yml` fetches its pinned actions, Python, a SHA-256-verified shellcheck,
+# and playwright 1.64.1, locked by npm integrity hash, with its Chromium, whose download is not
+# checked against a digest. `npx playwright install --with-deps chromium` also installs Chromium's
+# system libraries as apt packages, so an outage at GitHub or in any of those downloads can fail the
+# check with no change in this repository.
+#
+# A local run lints with whatever shellcheck is on PATH and skips the lint, without failing, when
+# none is installed; CI installs the pinned version and asserts it before the suite runs, so a local
+# green predicts CI only when the shell-block gate's pass line names that version.
+#
+# The `overflow` section serves `site/` on 127.0.0.1 and runs the template's
+# `.baseline/check_overflow.js` on every generated page that answers 200, failing a page that
+# scrolls sideways at 320, 360, 390 or 1512 px in either scheme. The check's request routing refuses
+# every HTTP request a page makes to another origin, and the `site-draft` section holds the site to
+# being self-contained, so the check reaches no network. A listed page with no generated file fails
+# before the server starts, and so does any other `.html` or `.htm` file under `site/` but
+# `404.html` and the files under `assets/`. It needs node and playwright with its Chromium: set
+# `NODE_PATH` to the `node_modules` folder holding playwright and `PLAYWRIGHT_BROWSERS_PATH` to the
+# folder holding its Chromium. A local run where node is not on PATH, cannot load playwright, or
+# finds no file at the path of the headless Chromium shell that the check's headless launch runs
+# (which `npx playwright install chromium` installs beside the full Chromium) prints a SKIP, never a
+# failure. CI installs the pinned playwright and sets `SECURECONFIG_REQUIRE_OVERFLOW=1`, under which
+# any of those fails.
+#
+# The suite also compares local Python with CI's pinned `PYTHON_VERSION`: a mismatch or unavailable
+# comparison prints an advisory SKIP, never a failure, because `html.parser` behaviour can differ
+# between releases. A matching release prints an ok line.
+#
+# Before any other gate, the suite checks that its `python3`, run as `python3 -I -B`, imports the
+# markdown-it-py version that `tools/requirements-gates.txt` pins and has the installed version that
+# lock pins for every package in it, markdown-it-py and mdurl, and a match prints an ok line. A
+# mismatch, a missing or broken package, or an unreadable or unparsable pin prints one FAIL line
+# naming the interpreter, what it found and the pin, and the suite stops with status 2 before any
+# other gate runs.
 # depends: generated-committed: llms-full plugin instructions
 # exclusive: plugin
 set -uo pipefail
