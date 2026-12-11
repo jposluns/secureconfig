@@ -193,7 +193,10 @@ copy	site/_redirects	optional
 # The staged zips under site/downloads/ get no glob here, since a glob ending in .zip could
 # also match a latest name, which is never published; each records pull request instead adds
 # one exact required copy line per zip it stages and removes the line of a zip that ages out
-# of site/downloads/ (the records pull request of CONTRIBUTING.md "Releasing").
+# of site/downloads/ (the records pull request of CONTRIBUTING.md "Releasing"). A release from
+# 1.1.0 on (FLAT_SINCE in tools/_archives.py) stages three zips, the flat skill zip
+# secureconfig-flat-<X.Y.Z>.zip among them; the releases listed below predate it and carry two
+# each.
 copy	releases/SHA256SUMS	optional
 copy	site/downloads/secureconfig-1.0.1422.zip	required
 copy	site/downloads/secureconfig-plugin-1.0.1422.zip	required

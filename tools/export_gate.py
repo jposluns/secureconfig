@@ -264,7 +264,7 @@ SITE_URL = re.compile(r"""(?i)\b(?:href|src)\s*=\s*["'](/[^"'#?]*)""")
 HEX_RUN = re.compile(r"[0-9a-fA-F]{12,}")
 # A versioned archive name, the only target a latest redirect may name. The version is
 # tools/_archives.py VERSION_SHAPE, so it admits the legacy 1.0.<N> names and X.Y.Z names alike.
-ARCHIVE_NAME = re.compile(rf"secureconfig(?:-plugin)?-(?:{VERSION_SHAPE.pattern})\.zip")
+ARCHIVE_NAME = re.compile(rf"secureconfig(?:-flat|-plugin)?-(?:{VERSION_SHAPE.pattern})\.zip")
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 # The most bytes one compressed chunk or identified stream, or all of one file's identified

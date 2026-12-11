@@ -82,8 +82,9 @@ any other base, the staging form `/draft/` included, every file outside the page
 copies, assets/baseline/ and the optional assets/site.css is refused, with no exception for a
 card image. At base `/` only, the folder may also hold release archives, which the build never
 writes (download_problems()): regular files directly in downloads/
-named secureconfig-<version>.zip or secureconfig-plugin-<version>.zip, with <version> in the form
-`VERSION` uses (X.Y.Z or a legacy 1.0.<N>: ASCII digits, no leading zero, no `v`). Each file may be at most DOWNLOAD_MAX bytes, and
+named secureconfig-<version>.zip, secureconfig-flat-<version>.zip or
+secureconfig-plugin-<version>.zip, with <version> in the form `VERSION` uses (X.Y.Z or a legacy
+1.0.<N>: ASCII digits, no leading zero, no `v`). Each file may be at most DOWNLOAD_MAX bytes, and
 every regular file with a valid name, an oversized one included, counts towards the total cap of
 DOWNLOADS_TOTAL_MAX bytes. Every other entry in downloads/ is refused, including any folder (empty
 or not), a symbolic link, a special file, any other name and any `-latest.zip` name, because the
@@ -205,15 +206,15 @@ PUBLISHED = (".well-known/security.txt", "_headers", "apple-touch-icon.png", "fa
 FIXED_ROOT_FILES = ("/llms.txt", "/llms-full.txt", "/secureconfig-instructions.md")
 # The release archives a root --check admits in downloads/ (plan-v3 sections 1.3 and 1.6): the
 # records pull request copies each released zip there byte for byte, and this build writes none.
-# Only the 2 versioned names, with the version in the form `VERSION` uses (tools/_archives.py
-# VERSION_SHAPE: the legacy 1.0.<N> or X.Y.Z, no `v`), and no
-# latest name: /downloads/secureconfig-latest.zip and /downloads/secureconfig-plugin-latest.zip are
-# planned as 302 redirects with no bytes of their own. Each archive is capped below Cloudflare
-# Pages' limit on 1 file, 25 MiB (to verify online), and all of them together are capped because
+# Only the 3 versioned names (skill, flat skill and plugin zip), with the version in the form
+# `VERSION` uses (tools/_archives.py VERSION_SHAPE: the legacy 1.0.<N> or X.Y.Z, no `v`), and no
+# latest name: /downloads/secureconfig-latest.zip, /downloads/secureconfig-flat-latest.zip and
+# /downloads/secureconfig-plugin-latest.zip are planned as 302 redirects with no bytes of their
+# own. Each archive is capped below Cloudflare Pages' limit on 1 file, 25 MiB (to verify online), and all of them together are capped because
 # every published zip stays published, and stays in Git history.
 DOWNLOADS = "downloads/"
 DOWNLOAD_NAME = re.compile(
-    rf"secureconfig(?:-plugin)?-(?:{gen_hosted.VERSION_SHAPE.pattern})\.zip")
+    rf"secureconfig(?:-flat|-plugin)?-(?:{gen_hosted.VERSION_SHAPE.pattern})\.zip")
 DOWNLOAD_MAX = 20 * 1024 * 1024
 DOWNLOADS_TOTAL_MAX = 200 * 1024 * 1024
 # The 2 generated hosted files a root --check admits beside the pages, each only when it equals
@@ -1522,13 +1523,14 @@ def download_problems(out, max_file=DOWNLOAD_MAX, max_total=DOWNLOADS_TOTAL_MAX)
                                   f"of {DOWNLOADS}, so only top-level regular files can be "
                                   f"admitted there"))
         elif name.endswith("-latest.zip"):
-            problems.append((rel, " is a latest name; /downloads/secureconfig-latest.zip and "
+            problems.append((rel, " is a latest name; /downloads/secureconfig-latest.zip, "
+                                  "/downloads/secureconfig-flat-latest.zip and "
                                   "/downloads/secureconfig-plugin-latest.zip are planned as 302 "
                                   "redirects with no bytes of their own, so no file carries one"))
         elif not DOWNLOAD_NAME.fullmatch(name):
             problems.append((rel, f" is not a release archive name; {DOWNLOADS} holds only "
-                                  f"secureconfig-<version>.zip and "
-                                  f"secureconfig-plugin-<version>.zip, <version> as in VERSION "
+                                  f"secureconfig-<version>.zip, secureconfig-flat-<version>.zip "
+                                  f"and secureconfig-plugin-<version>.zip, <version> as in VERSION "
                                   f"(X.Y.Z, or a legacy 1.0.<N>)"))
         elif not stat.S_ISREG(mode):
             problems.append((rel, " is not a regular file; a release archive is the released "

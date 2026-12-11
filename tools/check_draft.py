@@ -37,10 +37,11 @@ PART 1, INDEXABILITY AND NO DRAFT TREE:
     refused, as a case-insensitive file system or server could serve `Draft/` at /draft/;
   - site/_redirects, when present, holds only the fixed generator header (its first line), the
     entries of tools/redirects_allowlist.txt and, written only once a release record exists, the
-    two latest links as the last 2 lines. Those are /downloads/secureconfig-latest.zip then
-    /downloads/secureconfig-plugin-latest.zip, each `SOURCE TARGET 302` with single spaces and
-    both targets one version's zips staged in site/downloads/. Every other line is refused, so a
-    missing path still returns the 404 page with status 404. An allowlist entry is
+    latest links as the last lines. Those are /downloads/secureconfig-latest.zip,
+    /downloads/secureconfig-flat-latest.zip, then /downloads/secureconfig-plugin-latest.zip (for
+    a newest release before FLAT_SINCE, 1.1.0, the first and last only), each `SOURCE TARGET 302`
+    with single spaces and every target one version's zips staged in site/downloads/. Every
+    other line is refused, so a missing path still returns the 404 page with status 404. An allowlist entry is
     `SOURCE TARGET 302<TAB>REASON` with a reason that reason_present() in tools/_reason.py
     accepts and no whitespace at either end, and its raw source and target hold
     only printable ASCII (`!` to `~`). Every root-relative source and target is read in a normal
@@ -212,7 +213,8 @@ from urllib.parse import unquote, urljoin, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_csp_hashes import name_suffix  # noqa: E402  (the CSP gate's page-name rule)
-from _archives import VERSION_SHAPE  # noqa: E402  (one definition of a release version)
+from _archives import (  # noqa: E402  (one definition of a release version and its order,
+    FLAT_SINCE, VERSION_SHAPE, version_key)  # and of the first release with the flat skill zip)
 from _reason import reason_present  # noqa: E402  (the one rule for a present reason)
 
 SITE = Path("site")
@@ -228,7 +230,7 @@ MOVED_REDIRECTS = Path("tools") / "moved_redirects.txt"
 MOVED_SOURCE = re.compile(r"/[a-z0-9-]+(?:/[a-z0-9-]+)*/?")
 MOVED_TARGET = re.compile(r"/(?:[a-z0-9-]+/)+")
 SITE_HOST = "secureconfig.ai"
-# site/_redirects (PART 1): the generator's header, the gated allowlist and the two latest links.
+# site/_redirects (PART 1): the generator's header, the gated allowlist and the latest links.
 # tools/gen_hosted.py writes the file whole; tools/test_hosted.py holds REDIRECTS_HEADER to the
 # generator's own copy of the line, so the two spellings cannot drift apart.
 REDIRECTS = Path("site") / "_redirects"
@@ -240,10 +242,15 @@ LATEST_SUFFIX = "-latest.zip"
 LATEST_RULES = (
     ("/downloads/secureconfig-latest.zip",
      re.compile(rf"/downloads/secureconfig-({VERSION_SHAPE.pattern})\.zip")),
+    ("/downloads/secureconfig-flat-latest.zip",
+     re.compile(rf"/downloads/secureconfig-flat-({VERSION_SHAPE.pattern})\.zip")),
     ("/downloads/secureconfig-plugin-latest.zip",
      re.compile(rf"/downloads/secureconfig-plugin-({VERSION_SHAPE.pattern})\.zip")),
 )
 LATEST_SOURCES = tuple(source for source, _ in LATEST_RULES)
+# A newest release before FLAT_SINCE (tools/_archives.py) has the skill and plugin latest links
+# only.
+LATEST_RULES_BEFORE_FLAT = (LATEST_RULES[0], LATEST_RULES[2])
 DOWNLOADS_NAME = "downloads"
 # The files beside the pages a gated redirect may target: scripts/build-site.py's PUBLISHED
 # without _headers, which, like _redirects, is the host's own configuration, not a page or a
@@ -257,7 +264,7 @@ PUBLISHED_TARGETS = (".well-known/security.txt", "apple-touch-icon.png", "favico
 ALLOW_ENTRY = re.compile(r"(/[!-~]+) ([!-~]+) 302")
 # An aged-out zip's redirect target: that release's own GitHub asset, same version and name.
 ASSET_TARGET = re.compile(r"https://github\.com/jposluns/secureconfig/releases/download/"
-                          rf"v({VERSION_SHAPE.pattern})/(secureconfig(?:-plugin)?-\1\.zip)")
+                          rf"v({VERSION_SHAPE.pattern})/(secureconfig(?:-flat|-plugin)?-\1\.zip)")
 NEWTAB = "(opens in a new tab)"
 URL_FN = re.compile(r"url\(\s*(['\"]?)([^'\")]*)\1\s*\)", re.I)
 # The pages that may link /disclosure/ and /license/ (the owner's template note of 2026-11-03).
@@ -1026,8 +1033,8 @@ def allowlist_entries(root):
                             "redirect, gated or generated, names it")
         if ((src is not None and src.lower().endswith(LATEST_SUFFIX))
                 or (tgt is not None and tgt.lower().endswith(LATEST_SUFFIX))):
-            problems.append("names a -latest file; the two latest links are generated, never "
-                            "listed here")
+            problems.append("names a -latest file; the latest links are generated, never listed "
+                            "here")
         shadow = None
         if src is not None:
             shadow = next((staged[form] for form in source_forms(src) if form in staged), None)
@@ -1079,8 +1086,9 @@ def allowlist_entries(root):
 
 def redirect_findings(root):
     """The findings for site/_redirects (PART 1): the generator's header first, then only
-    allowlisted rules, then, when present, exactly the two latest links as the last 2 lines, in
-    the generator's order, each 302 and each naming a staged archive of one version."""
+    allowlisted rules, then, when present, exactly the latest links as the last lines (3, or 2
+    for a release before FLAT_SINCE), in the generator's order, each 302 and each naming a
+    staged archive of one version."""
     rules, findings = allowlist_entries(root)
     path = root / REDIRECTS
     if not path.exists():
@@ -1100,17 +1108,28 @@ def redirect_findings(root):
     numbered = list(enumerate(lines[1:], 2))
     rest = numbered
     if any(line.split(" ", 1)[0] in LATEST_SOURCES for _, line in numbered):
-        last = numbered[-2:]
-        rest = numbered[:-2]
-        if [line.split(" ", 1)[0] for _, line in last] != list(LATEST_SOURCES):
-            findings.append(f"{REDIRECTS}: the latest links are exactly 2 lines, the last of "
-                            f"the file, {LATEST_SOURCES[0]} then {LATEST_SOURCES[1]}; a lone, "
-                            f"repeated, reordered or displaced latest link is refused")
+        shape = None
+        for rules_shape in (LATEST_RULES, LATEST_RULES_BEFORE_FLAT):
+            size = len(rules_shape)
+            tail = [line.split(" ", 1)[0] for _, line in numbered[-size:]]
+            earlier = [line.split(" ", 1)[0] for _, line in numbered[:-size]]
+            if (tail == [source for source, _ in rules_shape]
+                    and not any(source in LATEST_SOURCES for source in earlier)):
+                shape = rules_shape
+                break
+        if shape is None:
+            findings.append(f"{REDIRECTS}: the latest links are exactly the last lines of the "
+                            f"file, {' then '.join(LATEST_SOURCES)}, or for a release before "
+                            f"{FLAT_SINCE} the first and last of those; a lone, repeated, "
+                            f"reordered or displaced latest link is refused")
             rest = [(n, line) for n, line in numbered
                     if line.split(" ", 1)[0] not in LATEST_SOURCES]
-            last = []
+            last, shape = [], ()
+        else:
+            last = numbered[-len(shape):]
+            rest = numbered[:-len(shape)]
         versions = []
-        for (n, line), (source, target_re) in zip(last, LATEST_RULES):
+        for (n, line), (source, target_re) in zip(last, shape):
             parts = line.split(" ")
             matched = target_re.fullmatch(parts[1]) if len(parts) == 3 else None
             if len(parts) != 3 or parts[2] != "302" or not matched:
@@ -1123,9 +1142,20 @@ def redirect_findings(root):
                 findings.append(f"{REDIRECTS}:{n}: {line!a} names no staged archive; the "
                                 f"records pull request copies the released zip into "
                                 f"site/downloads/ byte for byte before a link points at it")
-        if len(versions) == 2 and versions[0] != versions[1]:
-            findings.append(f"{REDIRECTS}: the 2 latest links name 2 versions ({versions[0]} "
-                            f"and {versions[1]}); both point at the current versioned archive")
+        if len(versions) == len(shape) and len(set(versions)) > 1:
+            findings.append(f"{REDIRECTS}: the {len(versions)} latest links name "
+                            f"{len(set(versions))} versions ({', '.join(versions)}); each points "
+                            f"at the current versioned archive")
+        elif (shape is LATEST_RULES_BEFORE_FLAT and len(versions) == len(shape)
+              and version_key(versions[0]) >= version_key(FLAT_SINCE)):
+            findings.append(f"{REDIRECTS}: the latest links name {versions[0]}, a release from "
+                            f"{FLAT_SINCE} on, which carries the flat skill zip, so "
+                            f"{LATEST_SOURCES[1]} is required between the other two")
+        elif (shape is LATEST_RULES and len(versions) == len(shape)
+              and version_key(versions[0]) < version_key(FLAT_SINCE)):
+            findings.append(f"{REDIRECTS}: the latest links name {versions[0]}, a release before "
+                            f"{FLAT_SINCE}, which carries no flat skill zip, so "
+                            f"{LATEST_SOURCES[1]} is refused")
     moved_lines = moved_redirect_lines(root)
     for n, line in rest:
         if line in rules or line in moved_lines:
@@ -1136,7 +1166,7 @@ def redirect_findings(root):
             continue
         findings.append(f"{REDIRECTS}:{n}: {line!a} is not an allowlisted redirect; the file "
                         f"holds only the generator's header, the entries of "
-                        f"{REDIRECTS_ALLOWLIST} and the 2 latest links")
+                        f"{REDIRECTS_ALLOWLIST} and the latest links")
     return findings
 
 
@@ -1281,7 +1311,7 @@ def main(argv=None):
           f"the 404 page and the unlisted {ADVISORY} carry a robots noindex and no "
           f"canonical, each other canonical is its page's own URL, site/ holds no draft tree or "
           f"-latest file, no live page or published index names /draft/, and site/_redirects, when "
-          f"present, holds only the generator's header, allowlisted redirects and the 2 latest "
+          f"present, holds only the generator's header, allowlisted redirects and the latest "
           f"links")
     return 0
 

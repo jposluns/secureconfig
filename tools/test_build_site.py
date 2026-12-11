@@ -78,12 +78,13 @@ build writes: it carries no HTML or Markdown, the page's section labels in order
 content.json entry of the advisory; a backtick, a dash character, a tag, a character reference, a
 Markdown link or "what this is" framing planted in it is refused; and --check reports a change to
 it, its absence and a stray advisories/other.txt beside it.
-At the root, --check admits the 2 versioned release archive names in downloads/, refuses a latest
+At the root, --check admits the 3 versioned release archive names in downloads/, refuses a latest
 name and a folder there, and exits 2 when downloads/ cannot be listed (skipped when run as root,
 which can list it); a staged build refuses any file in downloads/. download_problems() itself
-accepts secureconfig-<version>.zip and secureconfig-plugin-<version>.zip, the version an X.Y.Z
-such as 1.1.0 or a legacy 1.0.<N> such as 1.0.1604, and a file of exactly the
-per-file cap, and refuses both latest names, wrong names and version forms (a non-ASCII digit
+accepts secureconfig-<version>.zip, secureconfig-flat-<version>.zip and
+secureconfig-plugin-<version>.zip, the version an X.Y.Z such as 1.1.0 or a legacy 1.0.<N> such as
+1.0.1604, and a file of exactly the per-file cap, and refuses the 3 latest names, wrong names
+and version forms (a non-ASCII digit
 first or later among them), a folder (empty, holding a valid archive name, or itself under a valid
 name), a symbolic link to a file and to a folder under a valid name, a FIFO under a valid name
 (where the platform has os.mkfifo), an oversized file, and a total over the total cap, reported
@@ -609,6 +610,16 @@ def download_cases():
          ["'downloads/secureconfig-latest.zip' is a latest name"])
     case("the plugin latest name, empty", {"secureconfig-plugin-latest.zip": 0},
          ["'downloads/secureconfig-plugin-latest.zip' is a latest name"])
+    case("a valid flat skill zip name", {"secureconfig-flat-1.1.0.zip": 100}, [])
+    case("all 3 valid names together", {"secureconfig-1.1.0.zip": 100,
+                                        "secureconfig-flat-1.1.0.zip": 100,
+                                        "secureconfig-plugin-1.1.0.zip": 100}, [])
+    case("the flat latest name", {"secureconfig-flat-latest.zip": 100},
+         ["'downloads/secureconfig-flat-latest.zip' is a latest name"])
+    for name in ("secureconfig-flat-1.01.0.zip", "secureconfig-flat-v1.1.0.zip",
+                 "secureconfig-flat-plugin-1.1.0.zip", "secureconfig-plugin-flat-1.1.0.zip"):
+        case(f"the wrong flat name or version form {name!r}", {name: 100},
+             [f"'downloads/{name}' is not a release archive name"])
     # DOWNLOAD_NAME takes its version from tools/_archives.py VERSION_SHAPE: the first X.Y.Z
     # release, a legacy 1.0.<N> and any other X.Y.Z of either kind pass; a malformed one fails.
     for name in ("secureconfig-1.1.0.zip", "secureconfig-plugin-1.1.0.zip",
@@ -1967,7 +1978,7 @@ def main():
           f"the 2 versioned names, a latest name and a folder at the root"
           f"{', a downloads/ it cannot list (exit 2)' if os.geteuid() != 0 else ''} and a staged "
           f"stray, and {downloads} release archive rule cases, the download_problems() fixtures "
-          f"and the exact caps: both names, both latest names, wrong version forms, folders, "
+          f"and the exact caps: the 3 names, the 3 latest names, wrong version forms, folders, "
           f"symbolic links{', a FIFO' if hasattr(os, 'mkfifo') else ''}"
           f"{', an unlistable folder' if os.geteuid() != 0 else ''}, an oversized file counted in "
           f"the total, the total cap and the 20 MiB and 200 MiB values)")

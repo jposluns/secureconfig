@@ -603,26 +603,32 @@ from the GitHub API on 2026-11-01, immutable releases were enabled and a tag rul
 update and deletion, as `DECISIONS.md` records. So once a release is published, its assets and
 tag cannot be changed.
 
-A release has five assets. The first is `site/llms-full.txt` as committed at the target. The
-second is the skill zip `secureconfig-<X.Y.Z>.zip`, which holds the `plugin/skills/secureconfig/`
-folder as its one top-level folder `secureconfig/`, with `SKILL.md` at `secureconfig/SKILL.md`.
-That layout follows the ruling of 2026-12-10 in `DECISIONS.md` and Anthropic's "Creating custom
-skills" help page. The third is the plugin zip `secureconfig-plugin-<X.Y.Z>.zip`, the `plugin/`
-folder. The fourth is the full release notes, and the fifth is `SHA256SUMS`, which lists the
-SHA-256 digest of each of the other four. `tools/_archives.py` builds both zips from
-`git archive` of the target, with sorted file entries, fixed dates and modes and no directory
-entries, so two builds give the same bytes. The skill zip is also what a claude.ai chat skill
-upload takes, so the build refuses it unless it holds exactly one `SKILL.md`, the one at
-`secureconfig/SKILL.md`, no other top-level entry, no `.claude-plugin/` entry and at most 200
-files. Those are the limits an upload test of 2026-11-15 found and the folder layout of that
-ruling. No asset has a `-latest` name: the latest links will be 302 redirects with no bytes of
-their own. The release body is short and generated, with the list of pull requests and a link
-to `CHANGELOG.md` at the tag.
+A release has six assets. The first is `site/llms-full.txt` as committed at the target. The
+second is the skill zip `secureconfig-<X.Y.Z>.zip`, the default, which holds the
+`plugin/skills/secureconfig/` folder as its one top-level folder `secureconfig/`, with `SKILL.md`
+at `secureconfig/SKILL.md`. That layout follows the ruling of 2026-12-10 in `DECISIONS.md`
+and Anthropic's "Creating custom skills" help page. The third is the flat skill zip
+`secureconfig-flat-<X.Y.Z>.zip` beside it, which holds the same files with `SKILL.md` and every
+other file at the zip's root, by the maintainer's ruling of 2026-12-11 (02:49 UTC) to publish both.
+The fourth is the plugin zip `secureconfig-plugin-<X.Y.Z>.zip`, the `plugin/` folder. The fifth
+is the full release notes, and the sixth is `SHA256SUMS`, which lists the SHA-256 digest of each
+of the other five. A release before 1.1.0 (`FLAT_SINCE` in `tools/_archives.py`) has no flat
+zip, so it has five assets and its `SHA256SUMS` lists four. `tools/_archives.py` builds every
+zip from `git archive` of the target, with sorted file entries, fixed dates and modes and no
+directory entries, so two builds give the same bytes. Both skill zips are what a claude.ai chat
+skill upload takes, so the build refuses either unless it holds exactly one `SKILL.md`, at
+`secureconfig/SKILL.md` in the skill zip and at the zip's root in the flat one. It also refuses
+an entry outside the skill zip's one top-level folder, a `.claude-plugin/` entry and more than
+200 files. Those are the limits an upload test of 2026-11-15 found and the folder layout of the
+2026-12-10 ruling. No asset has a `-latest` name: the latest links will be 302 redirects with no
+bytes of their own. The release body is short and generated, with the list of pull requests and
+a link to `CHANGELOG.md` at the tag.
 
 To verify a release, download its assets into a new, empty directory, from the release's page or
 with `gh release download v<X.Y.Z> --dir <new>`, and run `sha256sum -c SHA256SUMS` there. It
-must report each of the other four assets, both zips among them, as `OK`, and the directory must
-hold exactly the five assets. `sha256sum SHA256SUMS` prints the digest of the checksum file
+must report each of the other five assets, the three zips among them, as `OK`, and the
+directory must hold exactly the six assets (before 1.1.0, it reports four assets with two zips
+among them, and holds five). `sha256sum SHA256SUMS` prints the digest of the checksum file
 itself; once the release is listed in https://posluns.dev/hashes.txt, its `secureconfig` lines
 there must give that digest and the digest of each zip as `SHA256SUMS` lists it. To check the
 tag, fetch it and confirm that `git rev-parse 'v<X.Y.Z>^{commit}'` prints the target commit the
@@ -632,9 +638,11 @@ digest that `SHA256SUMS` lists for it.
 
 After a release is published, a records pull request adds one `CHANGELOG.md` bullet naming the
 tag, its target commit and the UTC dates it covers. While site exports are held, that bullet is
-all the records pull request holds. Once the hold lifts, it also copies the two zips byte for
-byte into `site/downloads/` and prepends the lines of the release's `SHA256SUMS` asset to the
-cumulative record `releases/SHA256SUMS`, newest release first. It then commits
+all the records pull request holds. Once the hold lifts, it also copies the release's zips (two
+before 1.1.0, three from 1.1.0 on) byte for byte into `site/downloads/`, and prepends the lines
+of the release's `SHA256SUMS` asset to the cumulative record `releases/SHA256SUMS`, newest
+release first. It adds one required `copy` line per staged zip to `export/public-allowlist.txt`
+and removes the line of a zip that ages out of `site/downloads/`. It then commits
 `site/marketplace.json` and `site/_redirects` as `python3 -I -B tools/gen_hosted.py` writes them
 from that record, and `tools/check_hosted.py` holds those committed files to the record. A
 reader can then check a downloaded zip against the line that `releases/SHA256SUMS` keeps for it.

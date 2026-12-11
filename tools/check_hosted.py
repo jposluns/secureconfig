@@ -10,17 +10,19 @@ digests on a release's llms-full.txt and notes lines are checked against nothing
 compares those lines with any file, so a wrong one, all zeros included, passes.
 
 WHAT IT CHECKS:
-  - the cumulative record releases/SHA256SUMS parses (gen_hosted.read_records: a byte copy of
-    each release's SHA256SUMS asset, four sha256sum lines per release in the asset's order,
-    llms-full.txt, the two zips, then the notes, LF line ends only, newest release first, no
-    release repeated, no `-latest` name, and only the zip lines feed the checks below);
+  - the cumulative record releases/SHA256SUMS parses (gen_hosted.read_records). It is a byte
+    copy of each release's SHA256SUMS asset: four sha256sum lines per release before FLAT_SINCE
+    and five from it on, in the asset's order (llms-full.txt, the release's zips, the flat one
+    only from FLAT_SINCE on, then the notes). Its lines end in LF only, the newest release comes
+    first, no release is repeated, no line names a `-latest` file, and only the zip lines feed
+    the checks below;
   - with no record: site/marketplace.json does not exist, site/_redirects, when present,
     equals the generator's output, which then holds no latest line, and nothing sits in
     site/downloads/; a tree with no record, no zip and no generated file passes, so this half
     of the gate requires nothing of a tree like today's main;
   - with records: site/marketplace.json and site/_redirects each exist and equal the generator's
     output byte for byte, which pins the catalog's url and sha256 to the newest record and the
-    two latest links, each 302, to that record's versioned zips, exactly;
+    latest links, one per zip that record carries, each 302, to its versioned zips, exactly;
   - the generator has no draft rules, so a tools/draft_redirects.txt left behind is a finding
     whatever tools/check_draft.py's BASE holds;
   - for every recorded release and each of its zips: the file is staged in site/downloads/
@@ -69,7 +71,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gen_hosted  # noqa: E402  (the one place the generated content is defined)
-from _archives import ARCHIVES, VERSION_SHAPE, archive_name, version_key  # noqa: E402
+from _archives import VERSION_SHAPE, archive_name, kinds, version_key  # noqa: E402
 
 # The per-file cap on a staged release archive is scripts/build-site.py's DOWNLOAD_MAX, the cap
 # its --check holds each file in site/downloads/ to, read from that script so the two cannot
@@ -107,7 +109,8 @@ SITE = Path("site")
 DOWNLOADS = SITE / "downloads"
 # An aged-out zip's redirect: /downloads/<zip> to that release's own GitHub asset, same version
 # and same name (the form that keeps every published versioned URL working).
-ASSET_RULE = re.compile(rf"/downloads/(secureconfig(?:-plugin)?-({VERSION_SHAPE.pattern})\.zip) "
+ASSET_RULE = re.compile(rf"/downloads/(secureconfig(?:-flat|-plugin)?-"
+                        rf"({VERSION_SHAPE.pattern})\.zip) "
                         r"https://github\.com/jposluns/secureconfig/releases/download/"
                         r"v\2/\1 302")
 
@@ -266,7 +269,7 @@ def record_findings(root, records, rules):
     redirected = asset_redirects(rules)
     current = gen_hosted.newest(records) if records else None
     for version in sorted(records, key=version_key):
-        for kind in ARCHIVES:
+        for kind in kinds(version):
             name = archive_name(kind, version)
             size = staged_size(root, name)
             if size is not None and size > DOWNLOAD_MAX:

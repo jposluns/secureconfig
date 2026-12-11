@@ -63,8 +63,11 @@ write bytes, so they translate no newline. A second robots meta whose first name
 robots is read by that first name, as a browser reads it.
 
 site/_redirects is no longer refused outright: the gate admits only the generator's header, the
-entries of tools/redirects_allowlist.txt and, written only once a release record exists, the two
-latest 302 links as the last 2 lines, naming one version's archives staged in site/downloads/.
+entries of tools/redirects_allowlist.txt and, written only once a release record exists, the
+latest 302 links as the last lines (3, or 2 for a release before 1.1.0, and 3 refused for one),
+naming one version's archives staged in site/downloads/. An aged-out flat zip redirected to its
+own release asset is accepted, and a flat or skill source redirected to the other kind's asset is
+refused. Every accepted case matches the gate's whole ok line.
 The cases cover an accepted full file, the accepted record-less shape (the header and an
 allowlisted rule, no latest line), an allowlisted entry, an aged-out zip redirected to its own
 release asset, a headerless file, a 301, a wrong-kind target, a missing staged archive, a lone
@@ -221,7 +224,15 @@ ADVISORY_TEXT = "site/advisories/n8n-2026-11-07-jposluns.txt"
 META = '<meta name="robots" content="noindex, nofollow">'
 START = 'href="/details/"'
 GUIDES_CANONICAL = 'href="https://secureconfig.ai/details/"'
-OK_LINE = "12 pages are self-contained"
+# The gate's whole ok line, written out here rather than read from the gate, so a change to its
+# wording, such as a count of latest links, fails every accepted case.
+OK_LINE = ("12 pages are self-contained (every root-relative link names a file under site/, "
+           "external links leave by http(s) on another host with the new-tab hint), only the 404 "
+           "page and the unlisted advisories/n8n-2026-11-07-jposluns.html carry a robots noindex "
+           "and no canonical, each other canonical is its page's own URL, site/ holds no draft "
+           "tree or -latest file, no live page or published index names /draft/, and "
+           "site/_redirects, when present, holds only the generator's header, allowlisted "
+           "redirects and the latest links")
 STRAY = ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>x</title>\n'
          '</head>\n<body><a href="/nowhere/">gone</a></body>\n</html>\n')
 # A page that passes every per-page rule of the gate, for planting where only its path matters.
@@ -240,6 +251,17 @@ LATEST = (f"/downloads/secureconfig-latest.zip /downloads/{SKILL_ZIP} 302\n"
           f"/downloads/secureconfig-plugin-latest.zip /downloads/{PLUGIN_ZIP} 302\n")
 ASSET = ("/downloads/secureconfig-1.0.5.zip https://github.com/jposluns/secureconfig/releases/"
          "download/v1.0.5/secureconfig-1.0.5.zip 302")
+# An aged-out flat skill zip's redirect to its own release asset.
+F_ASSET = ("/downloads/secureconfig-flat-1.1.0.zip https://github.com/jposluns/secureconfig/"
+           "releases/download/v1.1.0/secureconfig-flat-1.1.0.zip 302")
+# A newest release from FLAT_SINCE (1.1.0) on carries the flat skill zip and a third latest
+# link between the other two, written out here rather than read from the gate.
+F_VERSION = "1.1.0"
+F_ZIPS = (f"secureconfig-{F_VERSION}.zip", f"secureconfig-flat-{F_VERSION}.zip",
+          f"secureconfig-plugin-{F_VERSION}.zip")
+F_LATEST = (f"/downloads/secureconfig-latest.zip /downloads/{F_ZIPS[0]} 302\n"
+            f"/downloads/secureconfig-flat-latest.zip /downloads/{F_ZIPS[1]} 302\n"
+            f"/downloads/secureconfig-plugin-latest.zip /downloads/{F_ZIPS[2]} 302\n")
 
 
 def append(rel, text):
@@ -706,6 +728,27 @@ CASES = [
      "a lone, repeated, reordered or displaced latest link", 1),
     ("a third rule beside the 2 latest links", redirects("/old / 302\n" + LATEST),
      "is not an allowlisted redirect", 1),
+    ("the 3 latest links of a release from FLAT_SINCE on, all 3 archives staged",
+     redirects(F_LATEST, zips=F_ZIPS), OK_LINE, 0),
+    ("only the skill and plugin latest links for a release from FLAT_SINCE on",
+     redirects("".join(F_LATEST.splitlines(True)[0::2]), zips=F_ZIPS),
+     "which carries the flat skill zip", 1),
+    ("the flat latest link naming no staged archive",
+     redirects(F_LATEST, zips=(F_ZIPS[0], F_ZIPS[2])), "names no staged archive", 1),
+    ("the flat latest link naming the skill zip",
+     redirects(F_LATEST.replace(f"/downloads/{F_ZIPS[1]} 302", f"/downloads/{F_ZIPS[0]} 302"),
+               zips=F_ZIPS), "that link's own kind of zip", 1),
+    ("the flat latest link before the skill link",
+     redirects("".join(F_LATEST.splitlines(True)[i] for i in (1, 0, 2)), zips=F_ZIPS),
+     "a lone, repeated, reordered or displaced latest link", 1),
+    ("the 3 latest links naming 2 versions",
+     redirects(F_LATEST.replace(F_ZIPS[1], "secureconfig-flat-1.1.1.zip"),
+               zips=(F_ZIPS[0], "secureconfig-flat-1.1.1.zip", F_ZIPS[2])),
+     "name 2 versions", 1),
+    ("the 3 latest links of a release before FLAT_SINCE, all 3 archives staged",
+     redirects(F_LATEST.replace(F_VERSION, "1.0.1422"),
+               zips=tuple(name.replace(F_VERSION, "1.0.1422") for name in F_ZIPS)),
+     "a release before 1.1.0, which carries no flat skill zip", 1),
     ("a /draft rule", redirects("/draft/x /index.html 302\n" + LATEST), "names /draft/", 1),
     ("an allowlisted redirect to a file under site/",
      redirects("/old / 302\n" + LATEST, allow="/old / 302\tthe old URL of the landing page\n"),
@@ -750,6 +793,20 @@ CASES = [
     ("an aged-out zip redirected to its own release asset",
      redirects(ASSET + "\n" + LATEST, allow=ASSET + "\taged out of site/downloads/\n"),
      OK_LINE, 0),
+    ("an aged-out flat zip redirected to its own release asset",
+     redirects(F_ASSET + "\n" + LATEST, allow=F_ASSET + "\taged out of site/downloads/\n"),
+     OK_LINE, 0),
+    ("an aged-out flat zip's source redirected to the skill zip's release asset",
+     redirects(LATEST, allow=F_ASSET.replace("download/v1.1.0/secureconfig-flat-",
+                                             "download/v1.1.0/secureconfig-") + "\tx\n"),
+     "a source other than its own /downloads/<zip> path", 1),
+    ("an aged-out skill zip's source redirected to the flat zip's release asset",
+     redirects(LATEST, allow=F_ASSET.replace("/downloads/secureconfig-flat-",
+                                             "/downloads/secureconfig-", 1) + "\tx\n"),
+     "a source other than its own /downloads/<zip> path", 1),
+    ("an allowlisted source naming a -latest file",
+     redirects(LATEST, allow="/downloads/secureconfig-flat-latest.zip /index.html 302\tx\n"),
+     "names a -latest file; the latest links are generated, never listed here", 1),
     ("an aged-out redirect from a source that is not the zip's own path",
      redirects(LATEST, allow=ASSET.replace("/downloads/secureconfig-1.0.5.zip ", "/old ", 1)
                + "\tx\n"),
@@ -1241,13 +1298,20 @@ def main():
     if set(PUBLISHED_TARGETS) != set(build_site.PUBLISHED) - {"_headers"}:
         failures.append(f"check_draft.PUBLISHED_TARGETS {PUBLISHED_TARGETS!r} is not "
                         f"scripts/build-site.py's PUBLISHED without _headers")
+    # The gate's FLAT_SINCE is tools/_archives.py's, so the release a third latest link starts at
+    # cannot drift from the release that first builds the flat zip.
+    from _archives import FLAT_SINCE
+    from check_draft import FLAT_SINCE as DRAFT_FLAT_SINCE
+    if DRAFT_FLAT_SINCE != FLAT_SINCE or F_VERSION != FLAT_SINCE:
+        failures.append(f"check_draft.FLAT_SINCE {DRAFT_FLAT_SINCE} or this file's F_VERSION "
+                        f"{F_VERSION} is not tools/_archives.py's FLAT_SINCE {FLAT_SINCE}")
     # Each latest link's target shape and the aged-out asset target admit a legacy 1.0.<N>
     # version and an X.Y.Z version alike, and refuse a malformed version.
     from check_draft import ASSET_TARGET, LATEST_RULES
     asset = "https://github.com/jposluns/secureconfig/releases/download/v{0}/{1}-{0}.zip"
     for version, want in VERSION_FORMS:
-        for (source, rule), stem in zip(LATEST_RULES,
-                                        ("secureconfig", "secureconfig-plugin")):
+        for (source, rule), stem in zip(LATEST_RULES, ("secureconfig", "secureconfig-flat",
+                                                       "secureconfig-plugin")):
             target = f"/downloads/{stem}-{version}.zip"
             matched = rule.fullmatch(target)
             if bool(matched) != want or (want and matched.group(1) != version):

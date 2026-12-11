@@ -1,4 +1,4 @@
-# The gated redirect list: every site/_redirects line beyond the two generated latest links.
+# The gated redirect list: every site/_redirects line beyond the generated latest links.
 #
 # A line that is empty or starts with `#` is a comment. An entry is `SOURCE TARGET 302<TAB>REASON`
 # with single spaces, printable ASCII fields (`!` to `~`) and a reason that is not only whitespace

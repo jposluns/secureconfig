@@ -35,6 +35,13 @@ files; 200 files pass. A first release of 1.0.0, 0.0.0 or 1.1.0 passes, a releas
 after v1.0.1604 passes, and one of 1.0.1604 after v1.1.0 is refused, since tags compare as
 (major, minor, patch) tuples; v1.0.999 does not displace v1.0.1604 as the highest tag.
 
+One more fixture's first release is at FLAT_SINCE (1.1.0), the first version that carries the
+flat skill zip, and it is built and checked end to end as well. It passes only with six assets:
+its SHA256SUMS lists five, the flat zip between the skill zip and the plugin zip, as names()
+does. The flat zip holds exactly the skill folder's files at its root, under the same zip rules,
+and body.md describes it between the two others. A missing flat zip and one changed after the
+build are refused.
+
 tools/_archives.py and names() are also called in-process. archive_name() refuses a latest name,
 and names() refuses one itself when archive_name() lets it through; archive_name() also refuses
 a version with a leading zero or another form, and takes any major.minor.patch version.
@@ -45,8 +52,9 @@ stream or are cut short are refused.
 The chat limits are also called in-process, the file count at 200 and 201 files, and the plugin
 zip is held to none of them. They refuse the old layout, `SKILL.md` at the zip's root, and any
 top-level entry beside `secureconfig/`, and any path that is not a file under that folder. A
-Kind whose folder is not one name ending in `/`, or is empty on a chat_upload kind, is refused,
-and so is a skill build whose `SKILL.md` front matter `name:` is not the folder's name. Entries
+Kind whose folder is neither empty nor one name ending in `/` is refused, while an empty folder
+is accepted, on a chat_upload kind too (the flat skill zip's shape). A skill build whose
+`SKILL.md` front matter `name:` is not the folder's name is refused. Entries
 given out of order come out sorted, and
 create_system is 3 even where ZipInfo's default is 0.
 
@@ -83,6 +91,14 @@ import _pr_namespaces as ns  # noqa: E402
 SKILL_ZIP = "secureconfig-1.0.13.zip"
 PLUGIN_ZIP = "secureconfig-plugin-1.0.13.zip"
 LATER_ASSETS = ("llms-full.txt", SKILL_ZIP, PLUGIN_ZIP, "RELEASE-NOTES-v1.0.13.md")
+# A first release at FLAT_SINCE, the first version that carries the flat skill zip, and the
+# assets its SHA256SUMS lists, in its order: the flat zip sits between the two others.
+FLAT_TAG = f"v{_archives.FLAT_SINCE}"
+FLAT_SKILL_ZIP = f"secureconfig-{FLAT_TAG[1:]}.zip"
+FLAT_ZIP = f"secureconfig-flat-{FLAT_TAG[1:]}.zip"
+FLAT_PLUGIN_ZIP = f"secureconfig-plugin-{FLAT_TAG[1:]}.zip"
+FLAT_ASSETS = ("llms-full.txt", FLAT_SKILL_ZIP, FLAT_ZIP, FLAT_PLUGIN_ZIP,
+               f"RELEASE-NOTES-{FLAT_TAG}.md")
 # The suffix of the plugin tarball, which the release does not ship; no asset name ends in it.
 TARBALL = ".tar.gz"
 SKILL_DIR = "plugin/skills/secureconfig/"
@@ -525,11 +541,71 @@ def skill_files(paths):
                             else p.encode()) for p in ("SKILL.md", *paths)}
 
 
+def flat_cases(skill, flat):
+    """The flat skill zip, in-process: the same files as the skill zip with SKILL.md and every
+    other file at the zip's root, carried from FLAT_SINCE on, and the same chat upload refusals
+    as the skill zip, stated for the flat shape."""
+    expect("the flat zip is secureconfig-flat-<version>.zip from the skill folder, at the root",
+           (0 if (flat.template, flat.prefix, flat.root_file, flat.folder)
+            == ("secureconfig-flat-{version}.zip", skill.prefix, "SKILL.md", "") else 1,
+            repr(flat)), 0)
+    expect("the wrapped skill zip stays first, the default, with the flat zip after it",
+           (0 if _archives.ARCHIVES.index(skill) == 0 and _archives.ARCHIVES.index(flat) == 1
+            else 1, str(_archives.ARCHIVES)), 0)
+    since = _archives.FLAT_SINCE
+    expect("a release before FLAT_SINCE carries no flat zip and one from it on does",
+           (0 if flat not in _archives.kinds(_archives.PRE_FLAT)
+            and _archives.kinds(since) == _archives.ARCHIVES else 1,
+            f"{_archives.kinds(_archives.PRE_FLAT)}; {_archives.kinds(since)}"), 0)
+    files = skill_files(["references/a.md", "scripts/run.sh"])
+    with zipfile.ZipFile(io.BytesIO(_archives.build(files, flat))) as archive:
+        listed = archive.namelist()
+    expect("the flat zip has SKILL.md at its root and every file at the root, no folder entry",
+           (0 if listed == ["SKILL.md", "references/a.md", "scripts/run.sh"] else 1,
+            str(listed)), 0)
+    with zipfile.ZipFile(io.BytesIO(_archives.build(files, skill))) as archive:
+        wrapped = archive.namelist()
+    expect("the flat zip holds the same files as the wrapped skill zip, without secureconfig/",
+           (0 if [p[len("secureconfig/"):] for p in wrapped] == listed else 1,
+            f"{wrapped}; {listed}"), 0)
+    fill = [f"references/g{i:03}.md" for i in range(199)]
+    accepted("a flat zip of exactly 200 files is built",
+             lambda: _archives.build(skill_files(fill), flat))
+    refused("a flat zip of 201 files is refused",
+            lambda: _archives.build(skill_files([*fill, "references/g999.md"]), flat),
+            "the zip would hold 201 files; a chat skill upload refuses a zip with more than 200")
+    for path in ("references/SKILL.md", "references/deep/skill.md", "Skill.MD"):
+        refused(f"a second SKILL.md in the flat zip, {path}, is refused",
+                lambda: _archives.build(skill_files([path]), flat),
+                "the zip would hold 2 files named SKILL.md", path,
+                "a chat skill upload takes exactly one, SKILL.md")
+    for path in (".claude-plugin/plugin.json", "references/.Claude-Plugin/plugin.json",
+                 ".claude-plugin"):
+        refused(f"a .claude-plugin entry in the flat zip, {path}, is refused",
+                lambda: _archives.build(skill_files([path]), flat),
+                f"the zip would hold {path}; a chat skill upload refuses a zip "
+                "with a .claude-plugin/ entry")
+    refused("the wrapped layout, SKILL.md under secureconfig/, is refused in the flat zip",
+            lambda: _archives.chat_limits(flat, ["secureconfig/SKILL.md", "secureconfig/a.md"]),
+            "the zip would hold 1 files named SKILL.md in some letter case "
+            "(secureconfig/SKILL.md)", "a chat skill upload takes exactly one, SKILL.md")
+    for bad in ("references/", "//a.md", "../x.md", "./a.md", "a//b.md"):
+        refused(f"a path {bad} that is not a file at or under the flat zip's root is refused",
+                lambda: _archives.chat_limits(flat, ["SKILL.md", bad]), repr(bad))
+    refused("a flat zip whose source has no SKILL.md is refused",
+            lambda: _archives.build({SKILL_DIR + "references/a.md": (_archives.FILE_MODE, b"x")},
+                                    flat),
+            "the target has no plugin/skills/secureconfig/SKILL.md, which the zip needs at "
+            "SKILL.md")
+
+
 def chat_limit_cases():
     """The chat skill upload limits on the skill zip, in-process, each at its edge."""
-    skill, plugin = _archives.ARCHIVES
-    expect("the skill zip is held to the chat limits and the plugin zip is not",
-           (0 if skill.chat_upload and not plugin.chat_upload else 1, str(_archives.ARCHIVES)), 0)
+    skill, flat, plugin = _archives.ARCHIVES
+    expect("both skill zips are held to the chat limits and the plugin zip is not",
+           (0 if skill.chat_upload and flat.chat_upload and not plugin.chat_upload else 1,
+            str(_archives.ARCHIVES)), 0)
+    flat_cases(skill, flat)
     fill = [f"references/g{i:03}.md" for i in range(199)]
     accepted("a skill zip of exactly 200 files is built",
              lambda: _archives.build(skill_files(fill), skill))
@@ -578,15 +654,18 @@ def chat_limit_cases():
         refused(f"a path {bad} that is not a file under secureconfig/ is refused",
                 lambda: _archives.chat_limits(skill, ["secureconfig/SKILL.md", bad]),
                 repr(bad), "which is not a file under secureconfig/")
-    # A kind's folder must be one segment ending in /, and not empty on a chat_upload kind.
-    for folder, upload in (("secureconfig", True), ("a/b/", True), ("", True), ("/", False),
+    # A kind's folder must be empty or one segment ending in /.
+    for folder, upload in (("secureconfig", True), ("a/b/", True), ("/", True), ("/", False),
                            ("./", False), ("../", False), ("a/b/", False), ("x", False)):
         refused(f"a kind with the folder {folder!r} (chat_upload {upload}) is refused",
                 lambda: _archives.Kind("s-{version}.zip", SKILL_DIR, "SKILL.md", "d",
                                        folder=folder, chat_upload=upload),
-                f"the folder {folder!r}, which is not one folder name ending in /")
+                f"the folder {folder!r}, which is neither empty nor one folder name ending in /")
     accepted("a kind with an empty folder that is not chat_upload is accepted",
              lambda: _archives.Kind("p-{version}.zip", "plugin/", "plugin.json", "d"))
+    accepted("a chat_upload kind with an empty folder (the flat shape) is accepted",
+             lambda: _archives.Kind("f-{version}.zip", SKILL_DIR, "SKILL.md", "d",
+                                    chat_upload=True))
     # The folder name must equal the name: in SKILL.md's front matter.
     for text, gives in (("---\nname: other\n---\n", "gives other"),
                         ("no front matter\n", "gives no name:"),
@@ -595,7 +674,10 @@ def chat_limit_cases():
         files = {SKILL_DIR + "SKILL.md": (_archives.FILE_MODE, text.encode())}
         refused(f"a SKILL.md whose front matter {gives} is refused",
                 lambda: _archives.build(files, skill),
-                "the zip's folder secureconfig/ is not the skill's name", gives)
+                "the zip's skill name secureconfig is not the skill's name", gives)
+        refused(f"a flat zip whose SKILL.md front matter {gives} is refused",
+                lambda: _archives.build(files, flat),
+                "the zip's skill name secureconfig is not the skill's name", gives)
     accepted("a quoted name: \"secureconfig\" matches the folder",
              lambda: _archives.build({SKILL_DIR + "SKILL.md": (
                  _archives.FILE_MODE, b'---\nname: "secureconfig"\n---\n')}, skill))
@@ -663,8 +745,8 @@ def archive_unit_cases():
         expect(f"TAG_SHAPE reads {tag!r} as {want!r}", (0 if got == want else 1, str(got)), 0)
     # names() passes on archive_name()'s refusal, and, with archive_name() replaced by one that
     # does not refuse, refuses the latest name itself.
-    kept, kept_name = check_release.ARCHIVES, check_release.archive_name
-    check_release.ARCHIVES = (*kept, latest)
+    kept, kept_name = check_release.kinds, check_release.archive_name
+    check_release.kinds = lambda version: (*kept(version), latest)
     results = []
     try:
         for plain in (False, True):
@@ -676,7 +758,7 @@ def archive_unit_cases():
             except check_release.CannotCheck as exc:
                 results.append((2, str(exc)))
     finally:
-        check_release.ARCHIVES, check_release.archive_name = kept, kept_name
+        check_release.kinds, check_release.archive_name = kept, kept_name
     expect("names() reports archive_name()'s refusal of a latest name as cannot check",
            results[0], 2, "zip names cannot be formed",
            "secureconfig-latest.zip is a latest name")
@@ -957,6 +1039,59 @@ def icon_cases():
     expect("the skill zip stays within the chat upload's file limit", file_limit(got), 0)
 
 
+def flat_release_cases(tmp):
+    """A first release at FLAT_SINCE, built and checked end to end by the shipped entry point:
+    six assets, a five-line SHA256SUMS with the flat zip between the two others, a flat zip
+    holding the skill folder's files at its root, the flat description in body.md, and a
+    missing or tampered flat zip refused."""
+    repo = tmp / "flat"
+    c = build(repo, version={11: _archives.FLAT_SINCE})
+    out = tmp / "flat-out"
+    code, text = release(repo, c[11], FLAT_TAG, None, out)
+    sums = (out / "assets" / "SHA256SUMS").read_text(encoding="ascii") \
+        if (out / "assets" / "SHA256SUMS").is_file() else ""
+    listed = tuple(line.split("  ", 1)[1] for line in sums.splitlines())
+    present = sorted(os.listdir(out / "assets")) if (out / "assets").is_dir() else []
+    six = listed == FLAT_ASSETS and present == sorted((*FLAT_ASSETS, "SHA256SUMS"))
+    expect(f"a first release at FLAT_SINCE, {FLAT_TAG}, passes with six assets, its SHA256SUMS "
+           "listing five with the flat zip after the skill zip",
+           (code if code != 0 or six else 1, f"listed {listed}; present {present}\n{text}"), 0,
+           OK, RECORDED)
+    expect("names() gives the six asset names at FLAT_SINCE",
+           (0 if check_release.names(FLAT_TAG) == (*FLAT_ASSETS, "SHA256SUMS") else 1,
+            str(check_release.names(FLAT_TAG))), 0)
+    if (out / "assets" / FLAT_ZIP).is_file():
+        found = zip_problems((out / "assets" / FLAT_ZIP).read_bytes(),
+                             tree_at(repo, c[11], SKILL_DIR))
+        problems = [problem for rule in found.values() for problem in rule]
+    else:
+        problems = [f"{FLAT_ZIP} was not built"]
+    expect("the flat zip holds exactly the skill folder's files at its root, with the zip rules",
+           (1 if problems else 0, "; ".join(problems)), 0)
+    body = (out / "body.md").read_text(encoding="utf-8") if (out / "body.md").is_file() else ""
+    expect("the body describes the flat zip between the skill zip and the plugin zip",
+           (0 if body.find(FLAT_SKILL_ZIP) < body.find(FLAT_ZIP) < body.find(FLAT_PLUGIN_ZIP)
+            else 1, body), 0,
+           f"- The `{FLAT_ZIP}` asset is the same skill files as the skill zip with no top-level "
+           "folder, so `SKILL.md` and every other file are at the zip's root.\n")
+    copy = tmp / "flat-missing"
+    gate(repo, c[11], FLAT_TAG, None, copy, "--build")
+    if (copy / "assets" / FLAT_ZIP).is_file():
+        (copy / "assets" / FLAT_ZIP).unlink()
+    expect("a release at FLAT_SINCE whose flat zip is missing is refused",
+           gate(repo, c[11], FLAT_TAG, None, copy), 1,
+           f"{FLAT_ZIP} is missing or not a regular file",
+           "was not run because an earlier check failed")
+    copy = tmp / "flat-tampered"
+    gate(repo, c[11], FLAT_TAG, None, copy, "--build")
+    if (copy / "assets").is_dir():
+        (copy / "assets" / FLAT_ZIP).write_bytes(b"PK\x05\x06" + bytes(18))
+    expect("a release at FLAT_SINCE whose flat zip was changed after the build is refused",
+           gate(repo, c[11], FLAT_TAG, None, copy), 1,
+           f"{FLAT_ZIP} differs from its rebuild", f"SHA256SUMS does not verify {FLAT_ZIP}",
+           "was not run because an earlier check failed")
+
+
 def cases(tmp):
     # The two clean releases, which every finding case below differs from by one thing.
     repo = tmp / "clean"
@@ -1054,6 +1189,7 @@ def cases(tmp):
         prefix = "" if code == 0 else "the release's zips cannot be built from the target: "
         expect(name, gate(other, merges[11], "v1.0.11", None, tmp / f"chat-out{COUNT[0]}",
                           "--build"), code, prefix + needle)
+    flat_release_cases(tmp)
 
     # Checks 7 and 8: the release directory, each mutated once from the clean later release.
     mutations = [

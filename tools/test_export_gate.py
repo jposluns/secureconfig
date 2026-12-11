@@ -36,7 +36,8 @@ staged file name and as a zip member name, and a member named .zip that no zip r
 open. A FIFO at a compared input path, as the baseline
 pin and as a list file, each run as a gate subprocess under a timeout, so a regression that
 hangs fails instead of blocking the suite. A streamed zip64 archive, whose data descriptors
-carry 8-byte sizes, passes clean.
+carry 8-byte sizes, passes clean. A flat latest rule that is a 302 to a staged, listed flat
+skill archive passes G7.
 The round-4 review's gaps: a staged name holding the term and a commit-id run, a term hidden
 by combining marks in a staged name, and a marker hit in a staged name, each masked in every
 finding; gzip content in a PNG ancillary chunk; a history link, a publishable marker and a
@@ -736,6 +737,22 @@ def main():
     code, out = run(fixture.args())
     case("a 302 to an unstaged archive", code, out, 1, "latest rule")
 
+    # The flat skill zip, published from FLAT_SINCE (1.1.0), has its own latest rule; a 302
+    # from it to the staged, listed flat archive passes G7. The gate's ARCHIVE_NAME takes its
+    # version from tools/_archives.py VERSION_SHAPE, so the real first flat name, 1.1.0, passes.
+    fixture = Fixture(base, history)
+    flat = "site/downloads/secureconfig-flat-1.1.0.zip"
+    fixture.both("export/public-allowlist.txt", ALLOWLIST + f"copy\t{flat}\toptional\n".encode())
+    flat_zip = zip_bytes([("SKILL.md", "# a synthetic flat skill\n")])
+    fixture.both(flat, flat_zip)
+    fixture.both("releases/SHA256SUMS",
+                 f"{hashlib.sha256(flat_zip).hexdigest()}  {flat}\n".encode("ascii"))
+    fixture.both("site/_redirects", b"/downloads/secureconfig-flat-latest.zip "
+                                    b"/downloads/secureconfig-flat-1.1.0.zip 302\n")
+    code, out = run(fixture.args())
+    case("a flat latest rule to a staged flat archive", code, out, 0, "ok    G7",
+         "the export may proceed", absent=("latest rule",))
+
     fixture = Fixture(base, history)
     os.chmod(fixture.staged / "guide-one.md", 0o755)
     code, out = run(fixture.args())
@@ -1054,9 +1071,10 @@ def main():
          "the export may proceed")
 
     # ARCHIVE_NAME, the only target a latest redirect may name, admits a legacy 1.0.<N> name and
-    # an X.Y.Z name of either kind alike, and refuses a malformed version.
+    # an X.Y.Z name of each kind alike, the flat skill zip included, and refuses a malformed
+    # version.
     for version, want in VERSION_FORMS:
-        for stem in ("secureconfig", "secureconfig-plugin"):
+        for stem in ("secureconfig", "secureconfig-flat", "secureconfig-plugin"):
             name = f"{stem}-{version}.zip"
             count += 1
             if bool(export_gate.ARCHIVE_NAME.fullmatch(name)) != want:

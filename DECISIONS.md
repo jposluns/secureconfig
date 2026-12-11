@@ -33,6 +33,17 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
     `BOUNDARY`, the commit, still classifies merges by position.
   - Revert. The revert path is a later maintainer ruling that replaces this one.
 
+- **Maintainer ruling of 2026-12-11 that each release publishes both a wrapped and a flat skill zip, the wrapped one staying the default.**
+  The maintainer gave this ruling at 02:49 UTC on 2026-12-11, in these words: "both,
+  with the default project-1.2.3.zip being the wrapped folder, and then a project-flat-1.2.3.zip being the flat
+  one". No reasoning was recorded beyond those words. It keeps the maintainer's ruling of 2026-12-10, the
+  one below. The skill zip `secureconfig-<X.Y.Z>.zip` stays the default and holds the wrapped folder
+  `secureconfig/`, and the flat skill zip `secureconfig-flat-<X.Y.Z>.zip` holds the same files with `SKILL.md`
+  and every other file at the zip's root, from 1.1.0 (`FLAT_SINCE` in `tools/_archives.py`), the first
+  major.minor.patch release, on.
+  - Effect. This entry records the ruling; the pull request that adds the flat skill zip records what it changed.
+  - Revert. The revert path is a later maintainer ruling that replaces this one.
+
 - **Quorum decision of 2026-12-11, under the maintainer's rule, that `CONTRIBUTING.md` keeps a short release section.**
   This was decided on 2026-12-11 by quorum, under the maintainer's rule; it is not a maintainer ruling, and it
   is a separate entry from the maintainer's 14:55 UTC ruling of that day on the release body's `gates` wording.

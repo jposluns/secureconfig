@@ -2,22 +2,26 @@
 """Generate the hosted plugin catalog and the redirect file from the release record.
 
 WHY: the hosted install route serves a catalog, site/marketplace.json, whose one entry points at
-the current plugin archive with its SHA-256, and two stable latest links,
-/downloads/secureconfig-latest.zip and /downloads/secureconfig-plugin-latest.zip, each a 302
-redirect, never a 301, to the current versioned archive. Both files are generated here and never
-typed: the digest and the version come from the release record, so a typo cannot point an
+the current plugin archive with its SHA-256. It also serves one stable latest link per archive
+kind the newest release carries, /downloads/secureconfig-latest.zip,
+/downloads/secureconfig-flat-latest.zip (from FLAT_SINCE in tools/_archives.py on) and
+/downloads/secureconfig-plugin-latest.zip, each a 302 redirect, never a 301, to the current
+versioned archive. Both files are generated here and never typed: the digest and the version
+come from the release record, so a typo cannot point an
 install at the wrong bytes. tools/check_hosted.py holds the committed files to this module's
 output, and tools/check_draft.py holds site/_redirects to the shapes this module writes.
 
 THE RELEASE RECORD is releases/SHA256SUMS, one cumulative file that gains each release's lines,
 newest release first: the records pull request (CONTRIBUTING.md "Releasing") prepends a
 byte copy of the lines of that release's `SHA256SUMS` asset. Each line is `<64 hex>  <name>` as
-sha256sum writes it, and one release's lines are that asset's four, in the asset's order
+sha256sum writes it. One release's lines are that asset's lines, in the asset's order
 (tools/check_release.py names()): `llms-full.txt`, the skill zip secureconfig-<version>.zip, the
-plugin zip secureconfig-plugin-<version>.zip, then `RELEASE-NOTES-v<version>.md`. All four are
-of one version (X.Y.Z, or a legacy 1.0.<N>; tools/_archives.py VERSION_SHAPE), so a block's
-release is the version its zip and notes names carry. Only the zip lines
-feed the hosted files: an `llms-full.txt` or notes line is recorded but never staged or served
+flat skill zip secureconfig-flat-<version>.zip (only from FLAT_SINCE on, so an older block has
+four lines and a newer one five), the plugin zip secureconfig-plugin-<version>.zip, then
+`RELEASE-NOTES-v<version>.md`. All of them are of one version (X.Y.Z, or a legacy 1.0.<N>;
+tools/_archives.py VERSION_SHAPE), so a block's release is the version its zip and notes names
+carry. Only the zip lines feed the hosted files: an `llms-full.txt` or notes line is recorded
+but never staged or served
 from here. The digest on such a line is checked against nothing: no gate compares those lines
 with any file, so a wrong digest there, all zeros included, passes. The file is read as
 bytes, so a CRLF or lone-CR rewrite is refused, never read as LF. No line names a `-latest`
@@ -35,10 +39,11 @@ plugin/plugin.json; if those fields ever move, only that function changes.
 site/_redirects is written whole, so the whole file is generated and drift-checked: the fixed
 HEADER line, then the rule of each entry of tools/redirects_allowlist.txt (the part before the
 tab, in file order), then each rule of tools/moved_redirects.txt (the root 301s of moved root
-pages, MOVED_ENTRY, in file order), then, only when a record exists, the two latest lines, in
-this order:
+pages, MOVED_ENTRY, in file order). Only when a record exists, the latest lines follow, in this
+order (the flat line only when the newest release carries the flat zip):
 
     /downloads/secureconfig-latest.zip /downloads/secureconfig-<version>.zip 302
+    /downloads/secureconfig-flat-latest.zip /downloads/secureconfig-flat-<version>.zip 302
     /downloads/secureconfig-plugin-latest.zip /downloads/secureconfig-plugin-<version>.zip 302
 
 An allowlist entry line is `SOURCE TARGET 302<TAB>REASON` with single spaces, printable ASCII
@@ -67,8 +72,9 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _archives import (ARCHIVES, VERSION_SHAPE, archive_name,  # noqa: E402  (archive kinds)
-                       version_key)
+from _archives import (ARCHIVES, FLAT_SINCE, PRE_FLAT,  # noqa: E402,F401  (the kinds;
+                       VERSION_SHAPE, archive_name, kinds,  # FLAT_SINCE and PRE_FLAT are
+                       version_key)  # re-exported for tools/test_hosted.py)
 from _reason import reason_present  # noqa: E402  (the one rule for a present reason)
 
 SITE_ORIGIN = "https://secureconfig.ai"
@@ -83,7 +89,8 @@ NAME_VERSIONS = tuple(re.compile(re.escape(kind.template)
                                  .replace(re.escape("{version}"), f"({VERSION_SHAPE.pattern})"))
                       for kind in ARCHIVES)
 # The other two names a release's SHA256SUMS asset lists: the committed corpus and the notes.
-# With the zips they are the asset's four lines, in this order (tools/check_release.py names()).
+# With the zips they are the asset's four lines before FLAT_SINCE and five from it on, in this
+# order (tools/check_release.py names()).
 LLMS_NAME = "llms-full.txt"
 NOTES_TEMPLATE = "RELEASE-NOTES-v{version}.md"
 LATEST_SUFFIX = "-latest.zip"
@@ -135,19 +142,21 @@ def name_version(name):
 
 
 def asset_names(version):
-    """The four names of one release's SHA256SUMS asset, in the asset's order: llms-full.txt,
-    each zip ARCHIVES lists, then the notes (tools/check_release.py names(), without the asset
-    itself, which lists the other four and so never lists its own name)."""
-    return (LLMS_NAME, *(archive_name(kind, version) for kind in ARCHIVES),
+    """The names of one release's SHA256SUMS asset, in the asset's order: llms-full.txt, each
+    zip ARCHIVES lists that the version carries (kinds()), then the notes (tools/check_release.py
+    names(), without the asset itself, which lists the others and so never lists its own name).
+    That is four names before FLAT_SINCE and five from it on."""
+    return (LLMS_NAME, *(archive_name(kind, version) for kind in kinds(version)),
             NOTES_TEMPLATE.format(version=version))
 
 
 def read_records(root):
     """{version: {zip name: sha256}} for each release in the cumulative record
     releases/SHA256SUMS, newest release first, or {} when the folder or the file is absent.
-    The record is a byte copy of each release's `SHA256SUMS` asset: four lines per release, in
-    the asset's order (asset_names()), each ending in LF alone. Only the zip lines are
-    returned, since only a zip is hosted. HostedError when the record cannot be used or
+    The record is a byte copy of each release's `SHA256SUMS` asset: its lines (asset_names(),
+    four before FLAT_SINCE and five from it on), in the asset's order, each ending in LF alone.
+    Only the zip lines are returned, since only a zip is hosted. HostedError when the record
+    cannot be used or
     anything else sits under releases/."""
     folder = root / RECORDS
     if not folder.is_dir():
@@ -185,20 +194,27 @@ def read_records(root):
             raise HostedError(f"{where} names {name!a}; a latest link is a 302 redirect with "
                               f"no bytes of its own, so no record lists one")
         entries.append((where, digest, name))
-    if len(entries) % 4:
-        raise HostedError(f"{RECORDS}/{RECORD_NAME} holds {len(entries)} lines, which is not a "
-                          f"multiple of four; each release's SHA256SUMS asset holds four lines, "
-                          f"prepended whole")
     records = {}
     last = None
-    for start in range(0, len(entries), 4):
-        block = entries[start:start + 4]
-        where, _, name = block[1]
+    start = 0
+    while start < len(entries):
+        if start + 1 >= len(entries):
+            raise HostedError(f"{RECORDS}/{RECORD_NAME} holds {len(entries)} lines, ending in a "
+                              f"block of one line; each release's SHA256SUMS asset holds its "
+                              f"whole set of lines (asset_names()), prepended whole")
+        where, _, name = entries[start + 1]
         version = name_version(name)
         if version is None:
             raise HostedError(f"{where} names {name!a}, which is no release archive's name; the "
                               f"second line of a release's block is its skill zip, whose "
                               f"version says which release the block records")
+        size = len(asset_names(version))
+        block = entries[start:start + size]
+        if len(block) < size:
+            raise HostedError(f"{RECORDS}/{RECORD_NAME} holds {len(entries)} lines, so the "
+                              f"v{version} block from {block[0][0]} has {len(block)} of its "
+                              f"{size} lines; each release's SHA256SUMS asset is prepended whole")
+        start += size
         if version in records:
             raise HostedError(f"{block[0][0]} opens a second v{version} block; the cumulative "
                               f"record holds each release's lines once, together")
@@ -208,9 +224,9 @@ def read_records(root):
         for (where, _, name), want in zip(block, asset_names(version)):
             if name != want:
                 raise HostedError(f"{where} names {name!a}, not {want}; a release's block is a "
-                                  f"byte copy of the four lines of its SHA256SUMS asset, in the "
-                                  f"asset's order")
-        records[version] = {name: digest for _, digest, name in block[1:3]}
+                                  f"byte copy of the {size} lines of its SHA256SUMS asset, in "
+                                  f"the asset's order")
+        records[version] = {name: digest for _, digest, name in block[1:-1]}
         last = version
     return records
 
@@ -362,14 +378,15 @@ def read_moved_redirects(root, taken=()):
 
 
 def latest_lines(version):
-    """The two latest lines for one version, the skill link then the plugin link, each 302."""
+    """The latest lines for one version, one per kind it carries (kinds()), in ARCHIVES order:
+    the skill link, the flat skill link from FLAT_SINCE on, then the plugin link, each 302."""
     return [f"/{DOWNLOADS}/{kind.template.format(version='latest')} "
-            f"/{DOWNLOADS}/{archive_name(kind, version)} 302" for kind in ARCHIVES]
+            f"/{DOWNLOADS}/{archive_name(kind, version)} 302" for kind in kinds(version)]
 
 
 def redirects_text(root, records):
     """The whole site/_redirects: HEADER, the allowlist rules, the moved root rules, then, when a
-    record exists, the two latest lines; None when there is nothing to serve."""
+    record exists, the latest lines (latest_lines()); None when there is nothing to serve."""
     allowed = read_allowlist(root)
     moved = read_moved_redirects(root, allowed)
     lines = [HEADER, *allowed, *moved]

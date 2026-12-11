@@ -29,6 +29,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 - The changelog and release gates read pull requests after the boundary commit by their `(PR N)` subject suffix. `CONTRIBUTING.md` keeps a short "Releasing" section on what a release holds and how to verify it (PR 2)
 - The Gates section of `CLAUDE.md` and `AGENTS.md`, still identical, is now a short summary that points to a "Gates reference" comment block in `tools/run_all_checks.sh`. That block holds the moved detail, such as which changed paths select which sections and how signals and exit statuses are handled (PR 3)
+- Each release from 1.1.0 on also publishes a flat skill zip, `secureconfig-flat-<version>.zip`, with `SKILL.md` and every other file at the zip's root. The default skill zip `secureconfig-<version>.zip` still holds the skill in its top-level `secureconfig/` folder. The release build makes and checks both skill zips, and the site and download checks accept the flat one (PR 4)
 
 ## 2026-12-10
 

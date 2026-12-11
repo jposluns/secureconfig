@@ -2,8 +2,9 @@
 """Check a release candidate offline before it is published.
 
 A release is a GitHub release on a tag `v<X.Y.Z>` that names the squash commit of one pull request
-in the project's development environment (a legacy tag may name a merge commit), with five
-assets: `llms-full.txt`, the skill zip, the plugin zip, the full release notes and `SHA256SUMS`.
+in the project's development environment (a legacy tag may name a merge commit), with six
+assets: `llms-full.txt`, the skill zip, the flat skill zip, the plugin zip, the full release
+notes and `SHA256SUMS` (five before tools/_archives.py's FLAT_SINCE, with no flat skill zip).
 CONTRIBUTING.md's "Releasing" section says what a release holds and DECISIONS.md gives the
 rulings of 2026-11-01. This tool is run by the maintainer's release process, not on every pull
 request; its self-test,
@@ -61,8 +62,8 @@ release's tag (or --first) and a release directory holding `body.md` and `assets
 7. The notes asset and `body.md` equal, byte for byte, the ones regenerated from the target;
    the body holds the range's merged pull requests, so its list cannot drift from the range.
 8. `llms-full.txt` equals `site/llms-full.txt` at the target, each zip tools/_archives.py lists
-   (the skill zip and the plugin zip) equals a rebuild from `git archive` of the target's
-   `plugin/` (built twice, and the two must agree), `SHA256SUMS` equals its rebuild and verifies
+   for the release's version (the skill zip, the flat skill zip and the plugin zip) equals a
+   rebuild from `git archive` of the target's `plugin/` (built twice, and the two must agree), `SHA256SUMS` equals its rebuild and verifies
    every asset, and `assets/` holds nothing else. No asset name ends in `-latest.zip`: a latest
    link is a 302 redirect with no bytes of its own, so `SHA256SUMS` lists only versioned files.
 9. Only when 1 to 8 pass: tools/run_all_checks.sh, run in a `git worktree` of the target,
@@ -103,9 +104,11 @@ exists only on GitHub, so the procedure fetches `main` and the `v*` tags first, 
 check that a mention of a pull request in a section is that pull request's own entry.
 
 THE RELEASE DIRECTORY: --build writes it into a new directory: `body.md`, the release body, and
-`assets/` with `llms-full.txt`, `secureconfig-<X.Y.Z>.zip`, `secureconfig-plugin-<X.Y.Z>.zip`,
-`RELEASE-NOTES-v<X.Y.Z>.md` and `SHA256SUMS`, which lists the other four in that order. It
-refuses when any of checks 1 to 6 fails or a zip cannot be built, and it does not run the suite.
+`assets/` with `llms-full.txt`, `secureconfig-<X.Y.Z>.zip`, `secureconfig-flat-<X.Y.Z>.zip`,
+`secureconfig-plugin-<X.Y.Z>.zip`, `RELEASE-NOTES-v<X.Y.Z>.md` and `SHA256SUMS`, which lists
+the other five in that order (a release before tools/_archives.py's FLAT_SINCE has no flat zip
+and lists four). It refuses when any of checks 1 to 6 fails or a zip cannot be built, and it
+does not run the suite.
 The notes are a heading and one paragraph, then each dated section in the range, newest first,
 from its heading to its last non-empty line, separated by one empty line. Every legacy pull
 request reference reads `legacy PR N` in every section: each `#N` that PR_REFERENCE matches, and
@@ -115,7 +118,7 @@ dated on or after it, so the two numberings never share a label. Anchors such as
 and character references such as `&#124;` are copied unchanged. A `#N` left in the notes after
 that is printed as a `warn` line, which changes no exit status. The zips are built by
 tools/_archives.py from `git archive --format=tar` of `plugin` with tar.umask 0002; that
-module's docstring gives their layout, the chat skill upload's limits on the skill zip, and the
+module's docstring gives their layout, the chat skill upload's limits on both skill zips, and the
 fixed dates, modes and order that make their bytes repeat for one git, Python and zlib.
 `git archive` applies export-ignore and export-subst attributes; .gitattributes sets neither
 today.
@@ -197,8 +200,8 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _archives import (ARCHIVES, LATEST_SUFFIX, SOURCE, VERSION_SHAPE,  # noqa: E402
-                       ArchiveError, archive_name, build_all)
+from _archives import (LATEST_SUFFIX, SOURCE, VERSION_SHAPE,  # noqa: E402
+                       ArchiveError, archive_name, build_all, kinds)
 from check_changelog_format import HEADING, check as format_findings  # noqa: E402
 import _pr_namespaces as ns  # noqa: E402
 
@@ -361,11 +364,12 @@ def pr_groups(legacy, development):
 
 
 def names(tag):
-    """The asset names, in SHA256SUMS order: `llms-full.txt`, each zip ARCHIVES lists, the notes
-    and `SHA256SUMS`. archive_name() refuses a latest zip name first; the check below refuses a
-    latest name among them again, in case a later name does not come from it."""
+    """The asset names, in SHA256SUMS order: `llms-full.txt`, each zip ARCHIVES lists that the
+    tag's version carries (kinds()), the notes and `SHA256SUMS`. archive_name() refuses a latest
+    zip name first; the check below refuses a latest name among them again, in case a later name
+    does not come from it."""
     try:
-        zips = tuple(archive_name(kind, tag[1:]) for kind in ARCHIVES)
+        zips = tuple(archive_name(kind, tag[1:]) for kind in kinds(tag[1:]))
     except ArchiveError as exc:
         raise CannotCheck(f"the release's zip names cannot be formed: {exc}") from exc
     found = ("llms-full.txt", *zips, f"RELEASE-NOTES-{tag}.md", "SHA256SUMS")
@@ -401,7 +405,8 @@ def dated_sections(lines):
 
 
 def archives(root, target, tag):
-    """[(name, bytes)] for each zip ARCHIVES lists, from the target's `plugin/`. ArchiveError
+    """[(name, bytes)] for each zip ARCHIVES lists that the tag's version carries, from the
+    target's `plugin/`. ArchiveError
     when a zip cannot be built."""
     stream = git(root, "-c", "tar.umask=0002", "archive", "--format=tar", target, SOURCE,
                  binary=True)
@@ -982,7 +987,7 @@ def examine(root, main_ref, target, tag, previous, gates_run):
             f"unchanged. Its repository links point at `main`, not at this tag, so they follow "
             f"the moving branch.\n"
             + "".join(f"- The `{name}` asset is {kind.description}.\n"
-                      for name, kind in zip(zip_names, ARCHIVES)) +
+                      for name, kind in zip(zip_names, kinds(tag[1:]))) +
             f"- `{sums_name}` covers each of the other assets; check a download with "
             f"`sha256sum -c {sums_name}`.\n")
     try:

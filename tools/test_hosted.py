@@ -2,8 +2,9 @@
 """Cases for tools/gen_hosted.py and tools/check_hosted.py, the hosted install surface.
 
 Each case builds a throwaway root under TMPDIR, with a plugin/plugin.json, the cumulative
-release record releases/SHA256SUMS (the four asset lines of each release together, newest
-release first, as the release's SHA256SUMS asset lists them), staged
+release record releases/SHA256SUMS (the asset lines of each release together, four before
+FLAT_SINCE and five from it on, newest release first, as the release's SHA256SUMS asset lists
+them), staged
 archives under site/downloads/ and, in most cases, the generated site/marketplace.json and
 site/_redirects, then runs the generator or the gate on it by path, so nothing touches this
 checkout. The accepted roots are a root with no record, no zip and no generated file (what
@@ -11,8 +12,9 @@ checkout. The accepted roots are a root with no record, no zip and no generated 
 generator run twice, whose outputs are byte-equal. Two more are accepted: a generated root with
 two releases in one record, newest first and both staged, and a generated root whose aged-out
 release's zips are redirected to their own release assets by allowlist entries. The refusals
-cover each half of the gate. The drift half: a generated file with no recorded release behind it (the catalog and a
-latest link), a missing generated file with a record behind it, an edited catalog digest, a
+cover each half of the gate. The drift half: a generated file with no recorded release behind
+it (the catalog and a latest link), a missing generated file with a record behind it, an
+edited catalog digest, a
 latest link edited to 301, and an extra redirect appended. Both generated files are compared
 as bytes, so the cases also rewrite each file with CRLF line endings and put a lone CR in
 place of the header's LF and between the two latest links. The record half: a staged zip whose
@@ -27,9 +29,14 @@ of the record and a lone CR in it (the record is read as bytes), a skill zip lin
 release archive's name, a release's block repeated after another release's (a duplicate
 version), an out-of-order record with the older release first, and a stray entry under
 releases/. One case (check_step9) copies a release's SHA256SUMS asset byte for byte, written as
-tools/check_release.py writes it with llms-full.txt, the two zips and the notes, and runs
+tools/check_release.py writes it with llms-full.txt, the zips and the notes, and runs
 gen_hosted.py, check_hosted.py and scripts/build-site.py --check on that root, each passing:
-the documented records procedure of CONTRIBUTING.md Releasing's records pull request. The allowlist half: an asset redirect naming a
+the records pull request that CONTRIBUTING.md "Releasing" documents. It runs for a release
+before FLAT_SINCE, with two zips, and for one at FLAT_SINCE, with the flat zip between the two
+others, whose generated site/_redirects holds the flat latest link. The generator's own cases
+also hold a root whose release is at FLAT_SINCE to the header and the three latest links, the
+flat one between the two others, and run check_draft.py on it.
+The allowlist half: an asset redirect naming a
 zip no record names, an asset redirect for a recorded zip that is still staged, an allowlist
 entry without a reason, an entry whose reason is U+200B alone, an entry whose source a second
 entry repeats, and an entry with a raw U+FEFF in its source. The rest: a plugin zip whose root
@@ -89,6 +96,13 @@ ASSET = ("/downloads/secureconfig-{0}.zip https://github.com/jposluns/secureconf
          "download/v{0}/secureconfig-{0}.zip 302\taged out\n"
          "/downloads/secureconfig-plugin-{0}.zip https://github.com/jposluns/secureconfig/"
          "releases/download/v{0}/secureconfig-plugin-{0}.zip 302\taged out\n")
+FLAT_ASSET = ("/downloads/secureconfig-flat-{0}.zip https://github.com/jposluns/secureconfig/"
+              "releases/download/v{0}/secureconfig-flat-{0}.zip 302\taged out\n")
+# The flat skill zip is carried from FLAT_SINCE on; the versions either side of that edge.
+FLAT_SINCE = gen_hosted.FLAT_SINCE
+PRE_FLAT_VERSION = gen_hosted.PRE_FLAT
+FLAT_VERSION = FLAT_SINCE
+FLAT_NEXT = "1.1.1"
 # Valid JSON nested far past gen_hosted.MAX_JSON_DEPTH, which json_object refuses before parsing,
 # whether or not json.loads could parse it on this interpreter.
 NESTED = "[" * 100000 + "]" * 100000 + "\n"
@@ -211,23 +225,26 @@ def run(tool, d):
 
 def fixture(d, versions=("1.0.7",), stage=None, generate=True, allow=None, zip_version=None,
             zip_data=None):
-    """A root with plugin/plugin.json, the cumulative record releases/SHA256SUMS holding the
-    four asset lines of each version (llms-full.txt, the two zips, then the notes, as the
-    release's SHA256SUMS asset lists them), newest release first, the zips of the stage
-    versions (every version when stage is None) staged in site/downloads/, an optional
-    allowlist, and the generated files; the plugin zips carry zip_version (their own version
-    when None) in their root plugin.json, or are the bytes zip_data, recorded as they are, when
-    it is given."""
+    """A root with plugin/plugin.json and the cumulative record releases/SHA256SUMS, newest
+    release first. The record holds the asset lines of each version: llms-full.txt, the zips
+    (the flat one only from FLAT_SINCE on), then the notes, as the release's SHA256SUMS asset
+    lists them. The root also has the zips of the stage versions (every version when stage is
+    None) staged in site/downloads/, an optional allowlist, and the generated files. The plugin
+    zips carry zip_version (their own version when None) in their root plugin.json, or are the
+    bytes zip_data, recorded as they are, when it is given."""
     write(d, "plugin/plugin.json", json.dumps(MANIFEST))
     if allow is not None:
         write(d, "tools/redirects_allowlist.txt", allow)
     archives = {}
     for version in versions:
+        flat = ({f"secureconfig-flat-{version}.zip": b"flat " + version.encode()}
+                if gen_hosted.version_key(version) >= gen_hosted.version_key(FLAT_SINCE) else {})
         archives[version] = {f"secureconfig-{version}.zip": b"skill " + version.encode(),
+                             **flat,
                              f"secureconfig-plugin-{version}.zip":
                                  zip_data or plugin_zip(zip_version or version)}
     lines = []
-    for version in sorted(versions, key=lambda v: tuple(map(int, v.split("."))), reverse=True):
+    for version in sorted(versions, key=gen_hosted.version_key, reverse=True):
         assets = {"llms-full.txt": b"corpus " + version.encode(),
                   **archives[version],
                   f"RELEASE-NOTES-v{version}.md": b"notes " + version.encode()}
@@ -317,7 +334,32 @@ CASES = (
      "not secureconfig-plugin-1.0.7.zip", 1),
     ("a record holding only a release's first two asset lines",
      lambda d: (fixture(d), write_record(d, record_lines(d)[:2])),
-     "not a multiple of four", 1),
+     "has 2 of its 4 lines", 1),
+    ("a record holding only a release's first asset line",
+     lambda d: (fixture(d), write_record(d, record_lines(d)[:1])),
+     "ending in a block of one line", 1),
+    ("a release from FLAT_SINCE on with its flat zip recorded and staged",
+     lambda d: fixture(d, versions=(FLAT_VERSION,)), "1 recorded release", 0),
+    ("a release before FLAT_SINCE and one from it on in one record (4 and 5 lines)",
+     lambda d: fixture(d, versions=(PRE_FLAT_VERSION, FLAT_VERSION)), "2 recorded release", 0),
+    ("a release from FLAT_SINCE on whose record has no flat zip line",
+     lambda d: (fixture(d, versions=(FLAT_VERSION,)),
+                write_record(d, [line for line in record_lines(d) if "-flat-" not in line])),
+     "has 4 of its 5 lines", 1),
+    ("a release before FLAT_SINCE whose record adds a flat zip line",
+     lambda d: (fixture(d, versions=(PRE_FLAT_VERSION,)),
+                write_record(d, [*record_lines(d)[:2],
+                                 f"{'0' * 64}  secureconfig-flat-{PRE_FLAT_VERSION}.zip",
+                                 *record_lines(d)[2:]])),
+     f"not secureconfig-plugin-{PRE_FLAT_VERSION}.zip", 1),
+    ("a missing staged flat zip for the newest record",
+     lambda d: (fixture(d, versions=(FLAT_VERSION,)),
+                (d / f"site/downloads/secureconfig-flat-{FLAT_VERSION}.zip").unlink()),
+     "the newest record's zips", 1),
+    ("an aged-out flat zip redirected to its own release asset",
+     lambda d: fixture(d, versions=(FLAT_VERSION, FLAT_NEXT), stage=(FLAT_NEXT,),
+                       allow=ASSET.format(FLAT_VERSION) + FLAT_ASSET.format(FLAT_VERSION)),
+     "2 recorded release", 0),
     ("a stray entry under releases/",
      lambda d: (fixture(d), (d / "releases" / "v1.0.9").mkdir()),
      "is not the cumulative release record", 1),
@@ -605,6 +647,30 @@ def check_generator(failures):
             failures.append(f"check_draft.py reports the generated site/_redirects: {out!r}")
     finally:
         shutil.rmtree(d, ignore_errors=True)
+    d = Path(tempfile.mkdtemp())
+    try:
+        # From FLAT_SINCE on the newest release carries the flat skill zip, so the generator
+        # writes three latest links, the flat one between the two others, and check_draft.py
+        # accepts that shape.
+        fixture(d, versions=(FLAT_VERSION,))
+        lines = (d / "site/_redirects").read_text(encoding="utf-8").split("\n")
+        count += 1
+        if lines != [gen_hosted.HEADER,
+                     f"/downloads/secureconfig-latest.zip "
+                     f"/downloads/secureconfig-{FLAT_VERSION}.zip 302",
+                     f"/downloads/secureconfig-flat-latest.zip "
+                     f"/downloads/secureconfig-flat-{FLAT_VERSION}.zip 302",
+                     f"/downloads/secureconfig-plugin-latest.zip "
+                     f"/downloads/secureconfig-plugin-{FLAT_VERSION}.zip 302", ""]:
+            failures.append(f"site/_redirects at FLAT_SINCE is not the header and the three "
+                            f"newest latest links: {lines!r}")
+        rc, out = run("check_draft.py", d)
+        count += 1
+        if "site/_redirects" in out:
+            failures.append(f"check_draft.py reports the generated site/_redirects at "
+                            f"FLAT_SINCE: {out!r}")
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
     count += 1
     if gen_hosted.HEADER != check_draft.REDIRECTS_HEADER:
         failures.append("gen_hosted.HEADER and check_draft.REDIRECTS_HEADER differ; the gate "
@@ -613,55 +679,72 @@ def check_generator(failures):
 
 
 def check_step9(failures):
-    """The records procedure of CONTRIBUTING.md Releasing's records pull request on a real asset's bytes: the
-    release's SHA256SUMS asset lists llms-full.txt, the two zips and the notes, in that order,
-    exactly as tools/check_release.py sums() writes it; a byte copy of it is the whole record,
-    the zips are staged, and gen_hosted.py, check_hosted.py and scripts/build-site.py --check
-    each pass. The site build writes its pages into the fixture's site/ first, so its --check
-    reads the record, the staged zips and the generated files beside them."""
+    """The records pull request of CONTRIBUTING.md "Releasing" on a real asset's bytes, for a
+    release before FLAT_SINCE and one at it. The release's SHA256SUMS asset lists llms-full.txt,
+    the zips (the flat one only at FLAT_SINCE, between the two others) and the notes, in that
+    order, exactly as tools/check_release.py sums() writes it. A byte copy of it is the whole
+    record and the zips are staged in this records root, and gen_hosted.py, check_hosted.py and
+    scripts/build-site.py --check each pass. The site build writes its pages into the
+    fixture's site/ first, so its
+    --check reads the record, the staged zips and the generated files beside them. At
+    FLAT_SINCE the generated site/_redirects also holds the flat latest link."""
     count = 0
-    d = Path(tempfile.mkdtemp())
-    try:
-        write(d, "plugin/plugin.json", json.dumps(MANIFEST))
-        version = "1.0.7"
-        staged = {f"secureconfig-{version}.zip": b"skill " + version.encode(),
-                  f"secureconfig-plugin-{version}.zip": plugin_zip(version)}
-        files = [("llms-full.txt", b"corpus\n"), *staged.items(),
-                 (f"RELEASE-NOTES-v{version}.md", b"# notes\n")]
-        # The asset's bytes as tools/check_release.py sums() writes them for names() minus the
-        # asset itself, which lists the other four.
-        asset = "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n"
-                        for name, data in files).encode("ascii")
-        write(d, "releases/SHA256SUMS", asset)
-        for name, data in staged.items():
-            write(d, f"site/downloads/{name}", data)
-        count += 1
-        if (d / "releases/SHA256SUMS").read_bytes() != asset:
-            failures.append("the record is not the asset's bytes, so no byte copy was tested")
-        rc, out = run("gen_hosted.py", d)
-        count += 1
-        if rc != 0:
-            failures.append(f"gen_hosted.py refused a record that is a byte copy of a release's "
-                            f"SHA256SUMS asset: {rc}, {out!r}")
-        rc, out = run("check_hosted.py", d)
-        count += 1
-        if rc != 0 or "1 recorded release" not in out:
-            failures.append(f"check_hosted.py refused the step 9 root: {rc}, {out!r}")
-        build = TOOLS.parent / "scripts" / "build-site.py"
-        built = subprocess.run([sys.executable, "-I", "-B", str(build), "--out",
-                                str(d / "site")], capture_output=True, text=True, timeout=300)
-        count += 1
-        if built.returncode != 0:
-            failures.append(f"the site build into the step 9 root failed: "
-                            f"{(built.stdout + built.stderr).strip()!r}")
-        checked = subprocess.run([sys.executable, "-I", "-B", str(build), "--check", "--out",
-                                  str(d / "site")], capture_output=True, text=True, timeout=300)
-        count += 1
-        if checked.returncode != 0:
-            failures.append(f"build-site.py --check refused the step 9 root: "
-                            f"{(checked.stdout + checked.stderr).strip()!r}")
-    finally:
-        shutil.rmtree(d, ignore_errors=True)
+    for version in ("1.0.7", FLAT_VERSION):
+        d = Path(tempfile.mkdtemp())
+        try:
+            write(d, "plugin/plugin.json", json.dumps(MANIFEST))
+            flat = ({f"secureconfig-flat-{version}.zip": b"flat " + version.encode()}
+                    if version == FLAT_VERSION else {})
+            staged = {f"secureconfig-{version}.zip": b"skill " + version.encode(), **flat,
+                      f"secureconfig-plugin-{version}.zip": plugin_zip(version)}
+            files = [("llms-full.txt", b"corpus\n"), *staged.items(),
+                     (f"RELEASE-NOTES-v{version}.md", b"# notes\n")]
+            # The asset's bytes as tools/check_release.py sums() writes them for names() minus
+            # the asset itself, which lists the other four, or five from FLAT_SINCE on.
+            asset = "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n"
+                            for name, data in files).encode("ascii")
+            write(d, "releases/SHA256SUMS", asset)
+            for name, data in staged.items():
+                write(d, f"site/downloads/{name}", data)
+            count += 1
+            if (d / "releases/SHA256SUMS").read_bytes() != asset:
+                failures.append(f"{version}: the record is not the asset's bytes, so no byte "
+                                f"copy was tested")
+            rc, out = run("gen_hosted.py", d)
+            count += 1
+            if rc != 0:
+                failures.append(f"{version}: gen_hosted.py refused a record that is a byte copy "
+                                f"of a release's SHA256SUMS asset: {rc}, {out!r}")
+            if flat:
+                redirects = ((d / "site/_redirects").read_text(encoding="utf-8")
+                             if (d / "site/_redirects").is_file() else "")
+                count += 1
+                if (f"/downloads/secureconfig-flat-latest.zip "
+                        f"/downloads/secureconfig-flat-{version}.zip 302\n") not in redirects:
+                    failures.append(f"{version}: the records root's site/_redirects has no flat "
+                                    f"latest link: {redirects!r}")
+            rc, out = run("check_hosted.py", d)
+            count += 1
+            if rc != 0 or "1 recorded release" not in out:
+                failures.append(f"{version}: check_hosted.py refused the records root: "
+                                f"{rc}, {out!r}")
+            build = TOOLS.parent / "scripts" / "build-site.py"
+            built = subprocess.run([sys.executable, "-I", "-B", str(build), "--out",
+                                    str(d / "site")], capture_output=True, text=True,
+                                   timeout=300)
+            count += 1
+            if built.returncode != 0:
+                failures.append(f"{version}: the site build into the records root failed: "
+                                f"{(built.stdout + built.stderr).strip()!r}")
+            checked = subprocess.run([sys.executable, "-I", "-B", str(build), "--check",
+                                      "--out", str(d / "site")], capture_output=True, text=True,
+                                     timeout=300)
+            count += 1
+            if checked.returncode != 0:
+                failures.append(f"{version}: build-site.py --check refused the records root: "
+                                f"{(checked.stdout + checked.stderr).strip()!r}")
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
     return count
 
 
@@ -822,9 +905,11 @@ def check_version_forms(failures):
         if list(records) != ["1.1.0", "1.0.1604"] or gen_hosted.newest(records) != "1.1.0":
             failures.append(f"a record of 1.1.0 above 1.0.1604 read as {list(records)!r}, newest "
                             f"{gen_hosted.newest(records)!r}")
+        # The 1.1.0 block has five lines, the flat zip among them, and the 1.0.1604 block four.
         text = (d / "releases" / "SHA256SUMS").read_text(encoding="utf-8").split("\n")
-        (d / "releases" / "SHA256SUMS").write_text("\n".join(text[4:8] + text[:4]) + "\n",
-                                                   encoding="utf-8")
+        size = len(gen_hosted.asset_names("1.1.0"))
+        (d / "releases" / "SHA256SUMS").write_text("\n".join(text[size:size + 4] + text[:size])
+                                                   + "\n", encoding="utf-8")
         count += 1
         try:
             gen_hosted.read_records(d)
