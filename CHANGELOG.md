@@ -34,6 +34,7 @@ drops is not archived; it stays in git history and pull request bodies.
 - The release check's `--build` refuses any existing destination and builds the release directory in a staging directory beside it. It fsyncs the files, then renames the directory into place in one step without replacing anything. A build that stops with an error before that rename completes creates no destination (PR 12)
 - The changelog coverage gate takes `--require-pr N`, which checks that `CHANGELOG.md` holds `PR N` in a section dated on or after 2026-12-11. It reads no git history and refuses a malformed N with exit 2 (PR 13)
 - Every pull request must now carry a `CHANGELOG.md` entry for its own number: CI runs `tools/check_changelog_prs.py --require-pr` with that number and fails without one (PR 14)
+- The release check's `--build` refusal for an existing destination, an unsupported platform or file system, or a failed write or rename is one line. That refusal prints no warn lines and names a file system that cannot do the one-step rename as the cause. The release check accepts the test suite's SKIP line for that file system only, not for a platform without the rename (PR 15)
 
 ## 2026-12-11
 

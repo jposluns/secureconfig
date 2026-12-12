@@ -96,15 +96,23 @@ stops --build with no_rename() and nothing left; a TypeError through the entry p
 one line. On win32 or plan9, or with a parent that cannot be opened for fsync(), --build stops
 before the staging directory is made or any file written; on a simulated Windows, where opening a
 directory fails, the entry point prints the no_rename() line, not a permission error. Each
-refusal through the entry point is exactly one stdout line with nothing on stderr. A rename failing with ENOSYS, EINVAL, ENOTSUP or EOPNOTSUPP (also macOS's own number)
-stops the same way, and EACCES stays an OSError. renameat2() and renamex_np() are called with
-argtypes and restype set. Each file, assets/ and the staging directory are fsynced before the
+refusal through the entry point is exactly one stdout line with nothing on stderr, also when the
+release notes warn, and a build whose notes warn prints the warn lines before its built line. A
+rename failing with ENOSYS, EINVAL, ENOTSUP or EOPNOTSUPP (also macOS's own number) stops the
+same way, and EACCES stays an OSError; the last three name the file system and suggest a local
+one, not another platform. renameat2() and renamex_np() are called with argtypes and restype set,
+once, source then destination, with AT_FDCWD and RENAME_NOREPLACE or with RENAME_EXCL. A staging
+name too long for the file system (ENAMETOOLONG) stops --build with one line asking for a
+shorter --dir name. Each file, assets/ and the staging directory are fsynced before the
 rename and the parent after it. A destination that appears as an empty directory or a file during
 the write, a symlink to a directory and a dangling symlink are refused and left as they were, in
 process and through the entry point. A failed write whose staging directory cannot be removed is
 exit 2 and one line naming it. A parent whose fsync() fails after the rename is exit 2 and one
 line saying the complete directory is in place but not confirmed durable. The real one-step rename
-case prints a SKIP line when the host's temporary file system has no such rename.
+case prints a fixed SKIP line only when the host's temporary file system refuses that rename
+(no_file_system_rename()); the release check's suite step accepts that line exactly, and still
+refuses an unknown SKIP beside it. A platform or C library without the rename (no_rename())
+prints a different SKIP naming the cause, which the suite step refuses.
 """
 import contextlib
 import io
@@ -176,6 +184,34 @@ NEAR_MISS_SUITE = ('#!/usr/bin/env bash\n'
 UNAVAILABLE_SUITE = ('#!/usr/bin/env bash\n'
                      'echo "  SKIP  Python version comparison unavailable: python3 did not '
                      'complete"\necho\necho "All gates passed."\n')
+# The SKIP install_cases() prints when the temporary directory's file system has no rename that
+# refuses an existing destination, in its exact wording, which a release accepts; the suite that
+# prints it passes, and with a SKIP no release accepts it still refuses the release.
+RENAME_SKIP = ("  SKIP  the one-step rename against an existing empty directory: the file system "
+               "of this host's temporary directory has no rename that refuses an existing "
+               "destination")
+# The start of the SKIP printed when the platform or C library has no such rename; the cause
+# follows it, so no release accepts it.
+RENAME_PLATFORM_SKIP = ("  SKIP  the one-step rename against an existing empty directory did not "
+                        "run: ")
+
+
+def rename_skip(exc):
+    """The SKIP line for a CannotCheck from the real one-step rename: RENAME_SKIP only when the
+    file system refused it (no_file_system_rename()), else one naming the cause."""
+    if isinstance(exc, check_release.NoFileSystemRename):
+        return RENAME_SKIP
+    return f"{RENAME_PLATFORM_SKIP}{exc}"
+RENAME_SKIP_SUITE = ('#!/usr/bin/env bash\n' + SHELL_OK.format("0.11.0") +
+                     f'echo "{RENAME_SKIP}"\n' + PASSING_LINES)
+RENAME_AND_UNKNOWN_SKIP_SUITE = ('#!/usr/bin/env bash\n' + SHELL_OK.format("0.11.0") +
+                                 f'echo "{RENAME_SKIP}"\n'
+                                 'echo "  SKIP  an unknown gate was not run"\n' + PASSING_LINES)
+# A platform refusal, as install_cases() would print it on win32: no release accepts it.
+PLATFORM_NO_RENAME = check_release.no_rename("this platform (win32) offers no rename that "
+                                             "refuses an existing destination")
+RENAME_PLATFORM_SKIP_SUITE = ('#!/usr/bin/env bash\n' + SHELL_OK.format("0.11.0") +
+                              f'echo "{rename_skip(PLATFORM_NO_RENAME)}"\n' + PASSING_LINES)
 PYTHON_NOTE = ("Local python3 3.14.4 differed from CI's pinned PYTHON_VERSION 3.14.7, so CI's "
                "pinned Python is covered by the online gates check on the target, which the "
                "procedure records.")
@@ -1209,14 +1245,16 @@ STAGING_KEPT = (FSYNC_HOOK
 
 class FakeRename:
     """A stand-in for renameat2() or renamex_np(): it records the argtypes and restype set on it
-    when called, and fails with errno code, or succeeds when code is 0."""
+    when called, and the arguments of each call, and fails with errno code, or succeeds when code
+    is 0."""
 
     def __init__(self, code):
-        self.code, self.argtypes, self.restype, self.seen = code, None, None, []
+        self.code, self.argtypes, self.restype, self.seen, self.calls = code, None, None, [], []
 
     def __call__(self, *args):
         import ctypes
         self.seen.append((self.argtypes, self.restype))
+        self.calls.append(args)
         if self.code:
             ctypes.set_errno(self.code)
             return -1
@@ -1384,8 +1422,27 @@ def install_fix_cases(tmp, repo, target):
             errno.EOPNOTSUPP = saved
         ok = (isinstance(raised, check_release.CannotCheck) and one_step in str(raised)
               and len(rename.seen) == 1 and not left)
-        expect(f"a rename failing with {name} stops --build with no_rename() and leaves nothing",
-               (0 if ok else 1, f"{raised!r}; left {left}"), 0)
+        made = "no_rename()" if name == "ENOSYS" else "no_file_system_rename()"
+        kind = (not isinstance(raised, check_release.NoFileSystemRename) if name == "ENOSYS"
+                else isinstance(raised, check_release.NoFileSystemRename))
+        expect(f"a rename failing with {name} stops --build with {made} and leaves nothing",
+               (0 if ok and kind else 1, f"{raised!r}; left {left}"), 0)
+        if name == "ENOSYS":
+            # The C library has the rename, so the kernel or a sandbox refused it; no_rename()
+            # names another platform, which the file-system refusals below must not.
+            expect("a rename failing with ENOSYS names the kernel and another platform, not the "
+                   "C library or a file system", (0, str(raised)), 0,
+                   "the kernel here", "(ENOSYS)", "build it on Linux or macOS",
+                   absent=("glibc", "file system"))
+        else:
+            # The platform has the rename; the file system holding the destination does not.
+            # Where EOPNOTSUPP and ENOTSUP are one number, the message names it ENOTSUP.
+            spelled = "ENOTSUP" if name == "EOPNOTSUPP" and host_same else name.split()[0]
+            expect(f"a rename failing with {name} names the file system and a local one, not "
+                   "another platform", (0, str(raised)), 0,
+                   f"the file system holding {tmp / folder} cannot do the rename",
+                   f"({spelled})", "build it on a local file system",
+                   absent=("Linux or macOS", "ENETRESET"))
     rename = FakeRename(errno.EACCES)
     raised, left = install_outcome(tmp / "errno-EACCES", None, fake_libc(rename))
     ok = (isinstance(raised, OSError) and raised.errno == errno.EACCES
@@ -1407,6 +1464,39 @@ def install_fix_cases(tmp, repo, target):
         except Exception as exc:  # noqa: BLE001
             got = (1, f"{type(exc).__name__}: {exc}")
         expect(f"the {platform} rename is called with its argtypes and restype set", got, 0)
+        src, dst = os.fsencode(parent / "src"), os.fsencode(parent / "dst")
+        # The C headers' values, written out so a changed constant fails here too.
+        wanted = ((-100, src, -100, dst, 1) if platform == "linux" else (src, dst, 0x4))
+        expect(f"the {platform} rename is called once, source then destination, with its flag "
+               + ("RENAME_NOREPLACE and AT_FDCWD" if platform == "linux" else "RENAME_EXCL"),
+               (0 if rename.calls == [wanted] else 1, f"calls {rename.calls}; wanted {wanted}"),
+               0)
+
+    parent = tmp / "nametoolong"
+    parent.mkdir()
+    real_mkdir = os.mkdir
+
+    def too_long(path, *args, **kwargs):
+        if ".staging-" in os.path.basename(path):
+            raise OSError(errno.ENAMETOOLONG, "File name too long (simulated)", path)
+        return real_mkdir(path, *args, **kwargs)
+
+    try:
+        os.mkdir = too_long
+        check_release.install(parent / "out", FAKE_RELEASE)
+        got = (1, "install() returned after the staging name was too long")
+    except check_release.CannotCheck as exc:
+        left = sorted(os.listdir(parent))
+        ok = ("staging directory name '.out.staging-" in str(exc)
+              and "26 characters longer than 'out', is too long here" in str(exc)
+              and "use a shorter --dir name" in str(exc) and "\n" not in str(exc) and not left)
+        got = (0 if ok else 1, f"{exc}; left {left}")
+    except Exception as exc:  # noqa: BLE001
+        got = (1, f"{type(exc).__name__}: {exc}")
+    finally:
+        os.mkdir = real_mkdir
+    expect("a staging directory name too long for the file system (ENAMETOOLONG) stops --build "
+           "with one line asking for a shorter --dir name, and leaves nothing", got, 0)
 
     parent = tmp / "fsync"
     parent.mkdir()
@@ -1572,9 +1662,11 @@ def install_cases(tmp, repo, target, built):
         kept = (parent / "src" / "new.txt").is_file() and not os.listdir(parent / "dst")
         got = (0 if kept else 1, str(exc))
     except check_release.CannotCheck as exc:
-        # This host or its temporary file system has no such rename; nothing here to test.
+        # Nothing here to test. Only a file system refusal prints the fixed line the release
+        # check's suite step accepts (ALLOWED_SKIPS); a platform or C library refusal prints a
+        # SKIP naming the cause, which it refuses.
         got = None
-        print(f"  SKIP  the one-step rename against an existing empty directory: {exc}")
+        print(rename_skip(exc))
     except Exception as exc:  # noqa: BLE001
         got = (1, f"{type(exc).__name__}: {exc}")
     if got is not None:
@@ -2375,6 +2467,14 @@ def cases(tmp):
          "SKIP  Python version comparison unavailable"),
         ("a suite with no shell-block pass line refuses the release", UNLINTED_SUITE,
          "printed no shell-block pass line naming a shellcheck version"),
+        ("the accepted one-step rename SKIP does not excuse an unknown SKIP",
+         RENAME_AND_UNKNOWN_SKIP_SUITE,
+         "exited 0 with 1 FAIL or SKIP lines, last line 'All gates passed.': SKIP  an unknown "
+         "gate was not run"),
+        ("the SKIP for a platform with no one-step rename refuses the release",
+         RENAME_PLATFORM_SKIP_SUITE,
+         "exited 0 with 1 FAIL or SKIP lines, last line 'All gates passed.': SKIP  the one-step "
+         "rename against an existing empty directory did not run: this platform (win32)"),
     ]:
         repo = tmp / f"suite{COUNT[0]}"
         c = build(repo, suite=suite)
@@ -2385,6 +2485,29 @@ def cases(tmp):
     expect("the suite's advisory Python SKIP passes, and the pass line says CI's Python is "
            "covered online", release(repo, c[11], "v1.0.11", None, tmp / "python-out"), 0, OK,
            PYTHON_NOTE, RECORDED, absent=("FAIL",))
+    expect("the one-step rename SKIP test_release.py prints is one a release accepts, exactly",
+           (0 if RENAME_SKIP in check_release.ALLOWED_SKIPS else 1,
+            repr(check_release.ALLOWED_SKIPS)), 0)
+    fs_refusal = check_release.no_file_system_rename("EINVAL", tmp / "nfs" / "out")
+    expect("only a file system refusal (no_file_system_rename()) prints the accepted rename SKIP",
+           (0 if rename_skip(fs_refusal) == RENAME_SKIP else 1, rename_skip(fs_refusal)), 0)
+    for label, refusal in [
+            ("win32", PLATFORM_NO_RENAME),
+            ("a C library without renameat2()",
+             check_release.no_rename("the C library here has no renameat2()")),
+            ("ENOSYS", check_release.no_rename("the rename that refuses an existing destination "
+                                               "failed with ENOSYS here"))]:
+        line = rename_skip(refusal)
+        accepted = (line.rstrip() in check_release.ALLOWED_SKIPS
+                    or check_release.PYTHON_SKIP.fullmatch(line.rstrip()))
+        expect(f"a no_rename() refusal for {label} prints a SKIP naming its cause, which no "
+               "release accepts", (1 if accepted or line == RENAME_SKIP else 0, line), 0,
+               RENAME_PLATFORM_SKIP, str(refusal))
+    repo = tmp / "renameskip"
+    c = build(repo, suite=RENAME_SKIP_SUITE)
+    expect("a suite that prints the one-step rename SKIP passes the suite step",
+           release(repo, c[11], "v1.0.11", None, tmp / "renameskip-out"), 0, OK, RECORDED,
+           absent=("FAIL",))
     repo = tmp / "othershellcheck"
     c = build(repo, suite=OTHER_SHELLCHECK_SUITE)
     expect("a shellcheck other than CI's pin passes, and the pass line names it uncompared",
@@ -2620,6 +2743,21 @@ def reference_cases(tmp):
     expect("its notes reword `[PR #450](...)` and `pull request #7` and keep the other shapes",
            (0, text), 0, f"- Change 12 (PR 12).{SHAPES_NOTES}\n", REWORDED,
            absent=("PR PR", "PR #450", "pull request #7", "(#12)"))
+    # Those notes warn, and a --build refusal still prints its FAIL line alone.
+    got = gate(repo, c[13], "v1.0.13", "v1.0.11", out, "--build")
+    lines = got[1].splitlines()
+    expect("a --build refused for an existing destination, whose notes warn, prints exactly one "
+           "line, the FAIL line, and no warn line",
+           (got[0] if len(lines) == 1 and lines[0].startswith("  FAIL  ") else 99, got[1]), 2,
+           "already exists; --build writes only a new release directory", absent=("warn",))
+    got = gate(repo, c[13], "v1.0.13", "v1.0.11", tmp / "shapes-again", "--build")
+    lines = got[1].splitlines()
+    shaped = (len(lines) >= 2 and all(line.startswith("  warn  ") for line in lines[:-1])
+              and lines[-1].startswith("  ok    built"))
+    expect("a --build whose notes warn still prints each warn line, then the built line last",
+           (got[0] if shaped else 99, got[1]), 0,
+           "  warn  RELEASE-NOTES-v1.0.13.md line 7 keeps '#12' as written",
+           "into " + str(tmp / "shapes-again") + ": ")
     repo = tmp / "plain"
     c = build(repo)
     git(repo, "tag", "v1.0.11", c[11])
@@ -2851,6 +2989,36 @@ def git_file_cases(tmp, r, head, home, user, marker):
             repr(check_release.git_environment().get("GIT_ATTR_NOSYSTEM"))), 0)
 
     owner_cases(tmp, r, head, local)
+    git_stderr_cases(tmp, r, head)
+
+
+def git_stderr_cases(tmp, r, head):
+    """A git failure whose stderr holds several lines: git() names only the first, so a --build
+    refused by it prints exactly one stdout line."""
+    said = b"fatal: planted first line\nhint: planted second line\nhint: planted third line\n"
+
+    def failing(root, args):
+        return subprocess.CompletedProcess(["git", *args], 128, b"", said)
+
+    kept = check_release.run_git
+    check_release.run_git = failing
+    try:
+        raised = hardened(lambda: check_release.git(r, "rev-parse", "HEAD"))
+        out = tmp / "gitenv-stderr-out"
+        got = entry_point(["--repo", str(r), "--target", head, "--tag", "v1.0.1", "--first",
+                           "--gates-check-run", RUN, "--dir", str(out), "--build"])
+    finally:
+        check_release.run_git = kept
+    expect("git() names only the first line of a multi-line git stderr",
+           (0 if isinstance(raised, str) and raised.startswith("CannotCheck(") else 1, raised),
+           0, "git rev-parse HEAD failed: fatal: planted first line", absent=("hint:", "\\n"))
+    lines = got[1].splitlines()
+    expect("a --build refused by git with a multi-line stderr prints exactly one stdout line and "
+           "writes nothing",
+           (got[0] if len(lines) == 1 and lines[0].startswith("  FAIL  ")
+            and not out.exists() else 99, got[1]), 2,
+           "cannot check the release candidate: git ", "fatal: planted first line",
+           absent=("hint:", "planted second", "planted third"))
 
 
 def entry_point(argv):

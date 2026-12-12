@@ -68,18 +68,21 @@ release's tag (or --first) and a release directory holding `body.md` and `assets
    link is a 302 redirect with no bytes of its own, so `SHA256SUMS` lists only versioned files.
 9. Only when 1 to 8 pass: tools/run_all_checks.sh, run in a `git worktree` of the target,
    exits 0, ends with "All gates passed.", prints the shell-block gate's pass line, and prints
-   no line beginning `  FAIL  ` and no line beginning `  SKIP  ` but two. A line is read as a
-   FAIL or a SKIP only by that prefix. A SKIP means a lint or comparison did not run as CI
-   runs it, such as a missing shellcheck, so it is refused here. The first accepted is
-   tools/gen_aiqt_settings.py's line for an absent .claude/settings.json, which is untracked,
-   so every checkout prints it. The second is the suite's advisory line saying the local
-   python3 differs from CI's pinned PYTHON_VERSION: CI's pinned Python is then covered by the
-   online `gates` check on the target, which the procedure records, and the pass line says
-   so. Every other SKIP, including a Python comparison that could not run, is refused. The pass
-   line names the shellcheck version the shell-block gate reported, which this check does not
-   compare with CI's pinned SHELLCHECK_VERSION, so CI's pinned shellcheck, like its Python, is
-   covered by the online `gates` check on the target. This whole-corpus run is the release's
-   explicit need and is not repeated per review round.
+   no line beginning `  FAIL  ` and no line beginning `  SKIP  ` but three, each matched in its
+   exact wording. A line is read as a FAIL or a SKIP only by that prefix. A SKIP means a lint or
+   comparison did not run as CI runs it, such as a missing shellcheck, so it is refused here.
+   The first accepted is tools/gen_aiqt_settings.py's line for an absent .claude/settings.json,
+   which is untracked, so every checkout prints it. The second is tools/test_release.py's line
+   for a temporary directory whose file system refuses the one-step rename (THE RELEASE
+   DIRECTORY), which skips that one case only. The third is the suite's advisory line saying the
+   local python3 differs from CI's pinned PYTHON_VERSION: CI's pinned Python is then covered by
+   the online `gates` check on the target, which the procedure records, and the pass line says
+   so. Every other SKIP, including a Python comparison that could not run and a platform or C
+   library without the one-step rename, is refused. The pass line names the shellcheck version
+   the shell-block gate reported, which this check does not compare with CI's pinned
+   SHELLCHECK_VERSION, so CI's pinned shellcheck, like its Python, is covered by the online
+   `gates` check on the target. This whole-corpus run is the release's explicit need and is not
+   repeated per review round.
 
 WHAT IT CANNOT CHECK: anything about the online `gates` run, since it does not reach the network.
 Every release dispatches: no run starts on a push to `main`, and workflow_dispatch runs on a
@@ -119,7 +122,9 @@ removal fails too, the one line names the staging directory to remove by hand. B
 directory is made, --build finds that rename in the C library and opens the parent as a directory,
 as fsync() needs; where either fails, as on Windows and every platform but Linux and macOS, it
 stops with exit 2 and one line saying so, having written nothing. A file system that refuses the
-rename is found only at the rename, which stops the same way and leaves neither directory.
+rename (EINVAL, ENOTSUP or EOPNOTSUPP, as NFS or FUSE can) is found only at the rename, which
+stops the same way, with a line naming that file system and suggesting a local one, and leaves
+neither directory.
 os.rename() is not used, since it would replace an empty directory. Each file and the staging
 directory are fsynced before the rename and the parent after it, so on Linux a crash or power loss
 after --build reports success cannot leave empty or truncated files. On macOS fsync() does not
@@ -135,12 +140,15 @@ request reference reads `legacy PR N` in every section: each `#N` that PR_REFERE
 a section dated before BOUNDARY_DATE, and stays `PR N`, a development pull request, in a section
 dated on or after it, so the two numberings never share a label. Anchors such as `md#4-bound`
 and character references such as `&#124;` are copied unchanged. A `#N` left in the notes after
-that is printed as a `warn` line, which changes no exit status. The zips are built by
-tools/_archives.py from `git archive --format=tar` of `plugin` with tar.umask 0002; that
-module's docstring gives their layout, the chat skill upload's limits on both skill zips, and the
-fixed dates, modes and order that make their bytes repeat for one git, Python and zlib.
-`git archive` applies export-ignore and export-subst attributes; .gitattributes sets neither
-today.
+that is printed as a `warn` line, which changes no exit status; --build prints those lines only
+when the write, the rename and the parent's fsync have all succeeded, just before its built line.
+So when the write or publication fails, NotDurable included, --build prints its one FAIL line
+alone, even though after NotDurable the directory is in place; the run without --build prints
+the warn lines. The zips are built by tools/_archives.py from `git archive --format=tar` of
+`plugin` with tar.umask 0002; that module's docstring gives their layout, the chat skill
+upload's limits on both skill zips, and the fixed dates, modes and order that make their bytes
+repeat for one git, Python and zlib. `git archive` applies export-ignore and export-subst
+attributes; .gitattributes sets neither today.
 
 THE DISPATCH TRIGGER: check 1 uses only the standard library, so it reads the workflow with its
 own strict line model, written for this check alone. The model is not a YAML parser: it accepts
@@ -262,8 +270,16 @@ SUITE = "tools/run_all_checks.sh"
 SUITE_PASS = "All gates passed."
 # The SKIPs a release accepts. .claude/settings.json is untracked, so every checkout, including
 # CI's, prints the first, and CLAUDE.md records those hooks as inert here (backlog row 3.6).
-ALLOWED_SKIPS = ("  SKIP  .claude/settings.json absent; AIQT hooks are not activated",)
-# The second is the suite's advisory Python comparison, in its exact wording: CI's pinned Python
+# tools/test_release.py prints the second, in this exact wording, only when the file system of
+# its temporary directory cannot do the one-step rename (a NoFileSystemRename; THE RELEASE
+# DIRECTORY): that host cannot run that one case, and every other case still runs. A platform or
+# C library without that rename prints a different SKIP, which is refused. PYTHON_SKIP below is
+# the third line a release accepts.
+ALLOWED_SKIPS = ("  SKIP  .claude/settings.json absent; AIQT hooks are not activated",
+                 "  SKIP  the one-step rename against an existing empty directory: the file "
+                 "system of this host's temporary directory has no rename that refuses an "
+                 "existing destination")
+# The suite's advisory Python comparison is also accepted, in its exact wording: CI's pinned Python
 # is covered by the online `gates` check on the target, which the procedure records.
 PYTHON_SKIP = re.compile(r"  SKIP  python3 ([0-9]+\.[0-9]+\.[0-9]+) differs from CI's pinned "
                          r"PYTHON_VERSION ([0-9]+\.[0-9]+\.[0-9]+); html\.parser behaviour may "
@@ -355,6 +371,11 @@ class CannotCheck(Exception):
     """A git step failed, so the candidate was not checked."""
 
 
+class NoFileSystemRename(CannotCheck):
+    """The platform has the one-step rename, but the file system holding the destination refuses
+    it (EINVAL, ENOTSUP or EOPNOTSUPP); no_file_system_rename() builds it."""
+
+
 class NotDurable(Exception):
     """--build renamed the release directory into place, complete, but could not fsync its parent,
     so the directory is not confirmed durable; main() prints the message alone and exits 2."""
@@ -417,10 +438,13 @@ def git_environment():
 
 
 def git(root, *args, binary=False):
-    """Run git in root as run_git() does, and return its standard output."""
+    """Run git in root as run_git() does, and return its standard output. A failure raises
+    CannotCheck naming only the first line of git's stderr, so a refused --build prints one line
+    even when git adds more, such as hint: lines."""
     done = run_git(root, args)
     if done.returncode:
-        detail = done.stderr.decode("utf-8", "replace").strip() or f"exit {done.returncode}"
+        said = done.stderr.decode("utf-8", "replace").strip().splitlines()
+        detail = (said[0].strip() if said else "") or f"exit {done.returncode}"
         raise CannotCheck(f"git {' '.join(args[:2])} failed: {detail}")
     return done.stdout if binary else done.stdout.decode("utf-8")
 
@@ -1154,7 +1178,19 @@ def examine(root, main_ref, target, tag, previous, gates_run):
 def no_rename(why):
     """The CannotCheck for a platform that cannot publish the release directory in one step."""
     return CannotCheck(f"{why}, so --build cannot publish the release directory in one step "
-                       "without replacing an existing entry; build it on Linux or macOS")
+                       "without replacing an existing entry; build it on Linux or macOS, where "
+                       "the kernel and the C library offer that rename")
+
+
+def no_file_system_rename(code, destination):
+    """The NoFileSystemRename for a file system that refuses the one-step rename with errno name
+    code (EINVAL, ENOTSUP or EOPNOTSUPP): the platform has the rename, but the file system holding
+    destination (NFS, FUSE or another network or user-space one) cannot do it."""
+    return NoFileSystemRename(f"the file system holding {destination.parent} cannot do the rename "
+                              f"that refuses an existing destination ({code}), so --build cannot "
+                              "publish the release directory in one step without replacing an "
+                              "existing entry; build it on a local file system, such as ext4, "
+                              "XFS, Btrfs or APFS")
 
 
 def rename_function():
@@ -1184,8 +1220,9 @@ def rename_function():
 def rename_noreplace(source, destination, found=None):
     """Rename source to destination in one step, refusing any existing destination, an empty
     directory included, with found, or rename_function() when found is None. os.rename() would
-    replace an empty directory, so it is not used. A file system without that rename makes the
-    call fail with one of the errno values below, which raises no_rename()."""
+    replace an empty directory, so it is not used. A kernel without that rename makes the call
+    fail with ENOSYS, which raises no_rename(); a file system without it makes the call fail with
+    EINVAL, ENOTSUP or EOPNOTSUPP, which raises no_file_system_rename()."""
     name, function = found or rename_function()
     import ctypes
     function.restype = ctypes.c_int
@@ -1199,9 +1236,15 @@ def rename_noreplace(source, destination, found=None):
         done = function(src, dst, RENAME_EXCL)
     if done != 0:
         code = ctypes.get_errno()
-        if code in (errno.ENOSYS, errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP):
-            raise no_rename(f"the rename that refuses an existing destination failed with "
-                            f"{errno.errorcode.get(code, code)} here")
+        if code == errno.ENOSYS:
+            # The C library has the function, so the kernel or a sandbox refused the system call.
+            raise no_rename("the kernel here, or a sandbox around this process, refused the "
+                            "rename that refuses an existing destination (ENOSYS)")
+        # Read at call time, and named here, since macOS numbers EOPNOTSUPP apart from ENOTSUP.
+        unsupported = [spelled for spelled in ("EINVAL", "ENOTSUP", "EOPNOTSUPP")
+                       if getattr(errno, spelled) == code]
+        if unsupported:
+            raise no_file_system_rename(unsupported[0], Path(destination))
         raise OSError(code, os.strerror(code), str(destination))
 
 
@@ -1385,15 +1428,20 @@ def main(argv=None):
     try:
         findings, release = examine(root, args.main, args.target, args.tag, args.previous,
                                     args.gates_check_run)
-        for warning in (release or {}).get("warnings", []):
-            print(f"  warn  {warning}")
+        warnings = [f"  warn  {warning}" for warning in (release or {}).get("warnings", [])]
         if not findings and args.build:
             directory = args.dir
             install(directory, release)
+            # Only after install() returns: when it raises, NotDurable included, --build prints
+            # its one FAIL line and nothing else.
+            for line in warnings:
+                print(line)
             print(f"  ok    built {args.tag} at {args.target[:12]} into {directory}: "
                   f"{len(release['prs'])} pull requests; checks 1 to 6 passed, and the release "
                   "is not yet checked: run again without --build")
             return 0
+        for line in warnings:
+            print(line)
         if not findings:
             findings = compare(args.dir, release)
         suite_ran = False
