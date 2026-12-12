@@ -2947,6 +2947,15 @@ echo "== the export gate refuses every mutation and prints no protected term =="
 # term, no private-list line and no private path.
 run_gate test_export_gate.py python3 -I -B tools/test_export_gate.py
 
+# section: export-site-tests
+echo "== the site export copies a clean commit of main's site/ byte for byte, or refuses =="
+# scripts/export-site.py copies the site/ tree of one commit on main, clean and checked out, into a
+# new folder with an EXPORTED_FROM record of that commit beside site/, for an export pull request.
+# It runs only when an export is made, so this section runs its cases: tools/test_export_site.py
+# builds throwaway git repositories under TMPDIR, never this checkout's site/ or history, and holds
+# the export to the commit's file list and bytes and every refusal to writing nothing.
+run_gate test_export_site.py python3 -I -B tools/test_export_site.py
+
 # section: check-updates-tests
 echo "== the skill's version-currency check and guide updater, tested offline =="
 # tools/test_check_updates.py runs plugin/skills/secureconfig/scripts/check-updates.py on fixture
