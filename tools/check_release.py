@@ -109,6 +109,25 @@ THE RELEASE DIRECTORY: --build writes it into a new directory: `body.md`, the re
 the other five in that order (a release before tools/_archives.py's FLAT_SINCE has no flat zip
 and lists four). It refuses when any of checks 1 to 6 fails or a zip cannot be built, and it
 does not run the suite.
+The write is all or nothing. An existing --dir of any kind, an empty directory included, is
+refused with exit 2 and left exactly as it was. The files are written into a new staging
+directory beside --dir, in the same parent, named `.<name>.staging-` and 16 hex digits. That
+directory is then renamed to --dir in one step by a rename that refuses any existing destination:
+renameat2() with RENAME_NOREPLACE on Linux, renamex_np() with RENAME_EXCL on macOS. If a write or
+the rename fails, the staging directory is removed, so neither it nor --dir is left; if that
+removal fails too, the one line names the staging directory to remove by hand. Before the staging
+directory is made, --build finds that rename in the C library and opens the parent as a directory,
+as fsync() needs; where either fails, as on Windows and every platform but Linux and macOS, it
+stops with exit 2 and one line saying so, having written nothing. A file system that refuses the
+rename is found only at the rename, which stops the same way and leaves neither directory.
+os.rename() is not used, since it would replace an empty directory. Each file and the staging
+directory are fsynced before the rename and the parent after it, so on Linux a crash or power loss
+after --build reports success cannot leave empty or truncated files. On macOS fsync() does not
+flush the drive's own write cache (no F_FULLFSYNC is issued), so that is not assured there. If
+the parent cannot be fsynced after the rename, --dir is in place and complete but not confirmed
+durable: --build says so in one line and exits 2, and a rerun refuses the existing --dir. A
+SIGKILL, a crash or a power loss during the write can leave the staging directory, never a
+partial --dir.
 The notes are a heading and one paragraph, then each dated section in the range, newest first,
 from its heading to its last non-empty line, separated by one empty line. Every legacy pull
 request reference reads `legacy PR N` in every section: each `#N` that PR_REFERENCE matches, and
@@ -214,14 +233,18 @@ command they name would run as the caller, so git refuses the repository. git() 
 then stop the check with exit 2 and one line that names the repository and its owner and says to
 run the check as that user; a --repo that is a subdirectory of the repository stops the same way.
 
-Exit 0 is a pass, 1 a finding, and 2 a candidate that could not be checked.
+Exit 0 is a pass, 1 a finding, and 2 a candidate that could not be checked, or a --build that
+stopped with an error, including one whose --dir is in place but not confirmed durable.
 """
 import argparse
 import datetime
+import errno
 import hashlib
 import json
 import os
 import re
+import secrets
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -308,6 +331,11 @@ GIT_LOCALE = {"LC_ALL": "C"}
 # How git, in the C locale, starts its refusal of a repository owned by another user; the
 # repository's top-level path follows, up to the next quote.
 DUBIOUS_OWNER = "detected dubious ownership in repository at '"
+# THE RELEASE DIRECTORY: the flags of the one-step rename that refuses an existing destination,
+# renameat2()'s on Linux and renamex_np()'s on macOS, from their C headers.
+AT_FDCWD = -100
+RENAME_NOREPLACE = 1
+RENAME_EXCL = 0x00000004
 
 
 def suite_environment(tree):
@@ -325,6 +353,11 @@ def suite_environment(tree):
 
 class CannotCheck(Exception):
     """A git step failed, so the candidate was not checked."""
+
+
+class NotDurable(Exception):
+    """--build renamed the release directory into place, complete, but could not fsync its parent,
+    so the directory is not confirmed durable; main() prints the message alone and exits 2."""
 
 
 def owner_refusal(root, stderr):
@@ -1118,6 +1151,145 @@ def examine(root, main_ref, target, tag, previous, gates_run):
     return [], release
 
 
+def no_rename(why):
+    """The CannotCheck for a platform that cannot publish the release directory in one step."""
+    return CannotCheck(f"{why}, so --build cannot publish the release directory in one step "
+                       "without replacing an existing entry; build it on Linux or macOS")
+
+
+def rename_function():
+    """(name, function): the C library's rename that refuses an existing destination, renameat2()
+    on Linux and renamex_np() on macOS, or no_rename() raised. The platform is decided before
+    ctypes is imported or the C library is loaded, so Windows and every other platform stop with
+    no_rename(), and so does a failed import or load of any kind (on Windows ctypes.CDLL(None)
+    raises TypeError, not OSError). install() calls this before it writes anything."""
+    if sys.platform.startswith("linux"):
+        name = "renameat2"
+    elif sys.platform == "darwin":
+        name = "renamex_np"
+    else:
+        raise no_rename(f"this platform ({sys.platform}) offers no rename that refuses an "
+                        "existing destination")
+    try:
+        import ctypes
+        libc = ctypes.CDLL(None, use_errno=True)
+        function = getattr(libc, name)
+    except AttributeError:
+        raise no_rename(f"the C library here has no {name}()") from None
+    except Exception as exc:  # noqa: BLE001 - ImportError, OSError, TypeError and the like
+        raise no_rename(f"the C library cannot be loaded ({type(exc).__name__}: {exc})") from None
+    return name, function
+
+
+def rename_noreplace(source, destination, found=None):
+    """Rename source to destination in one step, refusing any existing destination, an empty
+    directory included, with found, or rename_function() when found is None. os.rename() would
+    replace an empty directory, so it is not used. A file system without that rename makes the
+    call fail with one of the errno values below, which raises no_rename()."""
+    name, function = found or rename_function()
+    import ctypes
+    function.restype = ctypes.c_int
+    src, dst = os.fsencode(source), os.fsencode(destination)
+    if name == "renameat2":
+        function.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p,
+                             ctypes.c_uint)
+        done = function(AT_FDCWD, src, AT_FDCWD, dst, RENAME_NOREPLACE)
+    else:
+        function.argtypes = (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint)
+        done = function(src, dst, RENAME_EXCL)
+    if done != 0:
+        code = ctypes.get_errno()
+        if code in (errno.ENOSYS, errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP):
+            raise no_rename(f"the rename that refuses an existing destination failed with "
+                            f"{errno.errorcode.get(code, code)} here")
+        raise OSError(code, os.strerror(code), str(destination))
+
+
+def sync_directory(path):
+    """fsync() a directory, so the entries made in it so far survive a crash or power loss."""
+    descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def check_syncable(path):
+    """Open the directory path as sync_directory() does and close it again, writing nothing, so a
+    platform or directory that cannot be opened for fsync() stops --build before it writes."""
+    try:
+        os.close(os.open(path, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)))
+    except OSError as exc:
+        raise CannotCheck(f"{path} cannot be opened as a directory to fsync it ({exc}), so "
+                          "--build cannot make the release directory durable; nothing was "
+                          "written") from None
+
+
+def write_file(path, data):
+    """Write one file of the release directory and fsync() it; install() calls this for each
+    file."""
+    with open(path, "xb") as stream:
+        stream.write(data)
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
+def install(directory, release):
+    """Write the release directory all or nothing (THE RELEASE DIRECTORY).
+
+    Covered: the rename is found and the parent opened as a directory before anything is
+    written, so a platform without them stops with nothing written; an exception during a write
+    or the rename removes the staging directory, and the destination only ever appears complete,
+    through one rename that refuses an existing entry. Each file and the staging directory are
+    fsynced before that rename and the parent after it, so on Linux a crash or power loss after a
+    reported success cannot leave empty or truncated files. A parent that cannot be fsynced after
+    the rename raises NotDurable, with the complete destination left in place.
+    Not covered: a SIGKILL, a default SIGTERM, a crash or a power loss during the write can leave
+    the staging directory behind (never a partial destination), and no later run removes it.
+    On macOS fsync() does not flush the drive's own write cache (no F_FULLFSYNC is issued)."""
+    if os.path.lexists(directory):
+        raise CannotCheck(f"{directory} already exists; --build writes only a new release "
+                          "directory and has left the existing entry as it was")
+    parent = directory.parent
+    found = rename_function()
+    check_syncable(parent)
+    for _ in range(100):
+        staging = parent / f".{directory.name}.staging-{secrets.token_hex(8)}"
+        try:
+            staging.mkdir()
+            break
+        except FileExistsError:
+            continue
+        except OSError as exc:
+            if exc.errno == errno.ENAMETOOLONG:
+                raise CannotCheck(f"the staging directory name {staging.name!r}, 26 characters "
+                                  f"longer than {directory.name!r}, is too long here; use a "
+                                  "shorter --dir name") from None
+            raise
+    else:
+        raise CannotCheck(f"no unused staging directory name was found in {parent}")
+    try:
+        (staging / "assets").mkdir()
+        write_file(staging / "body.md", release["body"])
+        for name, data in release["files"]:
+            write_file(staging / "assets" / name, data)
+        sync_directory(staging / "assets")
+        sync_directory(staging)
+        rename_noreplace(staging, directory, found)
+    except BaseException as exc:
+        shutil.rmtree(staging, ignore_errors=True)
+        if isinstance(exc, Exception) and os.path.lexists(staging):
+            raise CannotCheck(f"{exc}; the staging directory {staging} could not be removed "
+                              "either, so remove it by hand") from exc
+        raise
+    try:
+        sync_directory(parent)
+    except OSError as exc:
+        raise NotDurable(f"{directory} is in place and complete, but its parent could not be "
+                         f"fsynced ({exc}), so it is not confirmed durable; a crash now could "
+                         "still lose it") from None
+
+
 def compare(directory, release):
     """Findings for checks 7 and 8: the release directory against the regenerated release."""
     findings = []
@@ -1217,11 +1389,7 @@ def main(argv=None):
             print(f"  warn  {warning}")
         if not findings and args.build:
             directory = args.dir
-            directory.mkdir()
-            (directory / "assets").mkdir()
-            (directory / "body.md").write_bytes(release["body"])
-            for name, data in release["files"]:
-                (directory / "assets" / name).write_bytes(data)
+            install(directory, release)
             print(f"  ok    built {args.tag} at {args.target[:12]} into {directory}: "
                   f"{len(release['prs'])} pull requests; checks 1 to 6 passed, and the release "
                   "is not yet checked: run again without --build")
@@ -1233,6 +1401,9 @@ def main(argv=None):
         if not findings and not args.build:
             findings, python, shellcheck = suite(root, args.target)
             suite_ran = True
+    except NotDurable as exc:
+        print(f"  FAIL  {exc}")
+        return 2
     except (CannotCheck, OSError, UnicodeError) as exc:
         print(f"  FAIL  cannot check the release candidate: {exc}")
         return 2

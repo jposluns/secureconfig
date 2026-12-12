@@ -84,6 +84,27 @@ treats as owned by another user is refused: git() and succeeds() raise CannotChe
 owner, and the repository's own smudge filter does not run. Given that repository's top level or
 a subdirectory, the entry point stops with exit 2 and one line saying to run it as the owner.
 Each case first shows that plain git is affected, so it can fail.
+
+--build is all or nothing. An existing destination that is a file, an empty directory or a
+non-empty directory is refused with exit 2 and left exactly as it was. A write stopped after two
+files, simulated in-process, leaves neither the destination nor a staging directory. So does a
+platform with no rename that refuses an existing entry, which stops with exit 2 and one line. The
+one-step rename refuses an existing empty directory, which os.rename() would replace. A build
+writes body.md and assets/ as before, with no staging directory left.
+On win32 the C library is not loaded at all, and a load raising TypeError or OSError, simulated,
+stops --build with no_rename() and nothing left; a TypeError through the entry point is exit 2 and
+one line. On win32 or plan9, or with a parent that cannot be opened for fsync(), --build stops
+before the staging directory is made or any file written; on a simulated Windows, where opening a
+directory fails, the entry point prints the no_rename() line, not a permission error. Each
+refusal through the entry point is exactly one stdout line with nothing on stderr. A rename failing with ENOSYS, EINVAL, ENOTSUP or EOPNOTSUPP (also macOS's own number)
+stops the same way, and EACCES stays an OSError. renameat2() and renamex_np() are called with
+argtypes and restype set. Each file, assets/ and the staging directory are fsynced before the
+rename and the parent after it. A destination that appears as an empty directory or a file during
+the write, a symlink to a directory and a dangling symlink are refused and left as they were, in
+process and through the entry point. A failed write whose staging directory cannot be removed is
+exit 2 and one line naming it. A parent whose fsync() fails after the rename is exit 2 and one
+line saying the complete directory is in place but not confirmed durable. The real one-step rename
+case prints a SKIP line when the host's temporary file system has no such rename.
 """
 import contextlib
 import io
@@ -1108,6 +1129,577 @@ def flat_release_cases(tmp):
            "was not run because an earlier check failed")
 
 
+def snapshot(path):
+    """What path holds, to show a refused --build left it exactly as it was: its kind, mode and
+    modification time, and for a directory each entry's relative path, kind and bytes."""
+    info = path.lstat()
+    if not path.is_dir():
+        return ("file", info.st_mode, info.st_mtime_ns, path.read_bytes())
+    entries = {str(p.relative_to(path)): (p.read_bytes() if p.is_file() else None)
+               for p in sorted(path.rglob("*"))}
+    return ("directory", info.st_mode, info.st_mtime_ns, entries)
+
+
+def tree_files(path):
+    """{relative path: bytes} for each file under path, and each directory's relative path."""
+    return {str(p.relative_to(path)): (p.read_bytes() if p.is_file() else None)
+            for p in sorted(path.rglob("*"))}
+
+
+# A release, as examine() returns it, for the in-process cases of install().
+FAKE_RELEASE = {"body": b"body\n", "files": [("one.txt", b"1\n"), ("two.txt", b"2\n"),
+                                             ("SHA256SUMS", b"sums\n")]}
+# The entry point with sys.platform set to one that has no rename refusing an existing entry.
+NO_RENAME = PINNED.replace("runpy.run_path", "sys.platform = 'plan9'; runpy.run_path")
+# The entry point with ctypes.CDLL replaced by None, so loading the C library raises TypeError,
+# as ctypes.CDLL(None) does on Windows.
+LOAD_TYPEERROR = PINNED.replace("runpy.run_path", "import ctypes; ctypes.CDLL = None; "
+                                "runpy.run_path")
+# The entry point on a simulated Windows: sys.platform is win32, set after the standard library
+# modules the check imports are loaded (subprocess and shutil read it once, at import), and
+# os.open() of a directory raises PermissionError, as it does there.
+WINDOWS = ("import argparse, dataclasses, datetime, errno, hashlib, io, json, os, pathlib, re\n"
+           "import secrets, shutil, stat, subprocess, sys, tarfile, tempfile, time, zipfile\n"
+           "real_open = os.open\n"
+           "def windows_open(path, flags, *args, **kwargs):\n"
+           "    if os.path.isdir(path):\n"
+           "        raise PermissionError(13, 'Permission denied (simulated)', path)\n"
+           "    return real_open(path, flags, *args, **kwargs)\n"
+           "os.open = windows_open\n"
+           "sys.platform = 'win32'\n" + PINNED)
+# The entry point with os.fsync() patched: DEST is the --dir argument, and STEP(descriptor) runs
+# before each real fsync(); FILES counts the regular files fsynced so far.
+FSYNC_HOOK = ("import os, shutil, stat, sys\n"
+              "DEST = sys.argv[sys.argv.index('--dir') + 1]\n"
+              "PARENT = os.stat(os.path.dirname(DEST))\n"
+              "FILES = []\n"
+              "real_fsync = os.fsync\n"
+              "def hooked(descriptor):\n"
+              "    info = os.fstat(descriptor)\n"
+              "    if stat.S_ISREG(info.st_mode):\n"
+              "        FILES.append(descriptor)\n"
+              "    STEP(info)\n"
+              "    return real_fsync(descriptor)\n"
+              "os.fsync = hooked\n")
+# The parent's fsync after the rename fails with EIO.
+PARENT_EIO = (FSYNC_HOOK
+              + "def STEP(info):\n"
+                "    if (info.st_dev, info.st_ino) == (PARENT.st_dev, PARENT.st_ino):\n"
+                "        raise OSError(5, 'Input/output error (simulated)')\n" + PINNED)
+# A destination appears, as an empty directory or a file, after two files are written.
+RACE = (FSYNC_HOOK
+        + "def STEP(info):\n"
+          "    if len(FILES) == 2 and not os.path.lexists(DEST):\n"
+          "        if os.environ.get('RACE_KIND') == 'file':\n"
+          "            with open(DEST, 'xb') as stream:\n"
+          "                stream.write(b'theirs\\n')\n"
+          "        else:\n"
+          "            os.mkdir(DEST)\n" + PINNED)
+# The third file's fsync fails with ENOSPC, and removing the staging directory does nothing.
+STAGING_KEPT = (FSYNC_HOOK
+                + "def STEP(info):\n"
+                  "    if len(FILES) == 3:\n"
+                  "        raise OSError(28, 'No space left on device (simulated)')\n"
+                  "real_rmtree = shutil.rmtree\n"
+                  "def kept(path, *args, **kwargs):\n"
+                  "    if '.staging-' not in os.path.basename(path):\n"
+                  "        return real_rmtree(path, *args, **kwargs)\n"
+                  "shutil.rmtree = kept\n" + PINNED)
+
+
+class FakeRename:
+    """A stand-in for renameat2() or renamex_np(): it records the argtypes and restype set on it
+    when called, and fails with errno code, or succeeds when code is 0."""
+
+    def __init__(self, code):
+        self.code, self.argtypes, self.restype, self.seen = code, None, None, []
+
+    def __call__(self, *args):
+        import ctypes
+        self.seen.append((self.argtypes, self.restype))
+        if self.code:
+            ctypes.set_errno(self.code)
+            return -1
+        return 0
+
+
+@contextlib.contextmanager
+def patched(platform=None, load=None):
+    """sys.platform and ctypes.CDLL replaced for one in-process case, then restored."""
+    import ctypes
+    saved = sys.platform, ctypes.CDLL
+    try:
+        if platform is not None:
+            sys.platform = platform
+        if load is not None:
+            ctypes.CDLL = load
+        yield
+    finally:
+        sys.platform, ctypes.CDLL = saved
+
+
+def fake_libc(rename):
+    """A ctypes.CDLL replacement whose C library offers rename as renameat2 and renamex_np."""
+    def load(*args, **kwargs):
+        return type("FakeLibc", (), {"renameat2": rename, "renamex_np": rename})()
+    return load
+
+
+def raising(error, loads):
+    """A ctypes.CDLL replacement that records the platform it was called on, then raises."""
+    def load(*args, **kwargs):
+        loads.append(sys.platform)
+        raise error
+    return load
+
+
+def build_with(repo, target, out, program, extra_env=None):
+    """The finished --build of the first release into out, run through the entry point with
+    program in place of PINNED."""
+    command = pinned(repo)
+    command[command.index(PINNED)] = program
+    env = environment(repo)
+    env.update(extra_env or {})
+    return subprocess.run([*command, "--repo", str(repo), "--target", target, "--tag", "v1.0.11",
+                           "--first", "--gates-check-run", RUN, "--dir", str(out), "--build"],
+                          cwd=repo, capture_output=True, text=True, env=env, timeout=600)
+
+
+def one_line(done, *needles):
+    """(0 when done printed exactly one stdout line, a FAIL line holding every needle, and nothing
+    on stderr, else 1, and what it printed)."""
+    lines = done.stdout.splitlines()
+    ok = (len(lines) == 1 and lines[0].startswith("  FAIL  ")
+          and all(n in lines[0] for n in needles) and not done.stderr)
+    return 0 if ok else 1, f"stdout {done.stdout!r}; stderr {done.stderr!r}"
+
+
+def install_outcome(parent, platform=None, load=None):
+    """(the exception install() raised into parent/out under the patches, or None, and the
+    entries then left in parent)."""
+    parent.mkdir()
+    try:
+        with patched(platform, load):
+            check_release.install(parent / "out", FAKE_RELEASE)
+        raised = None
+    except Exception as exc:  # noqa: BLE001
+        raised = exc
+    return raised, sorted(os.listdir(parent))
+
+
+def install_fix_cases(tmp, repo, target):
+    """The review fixes: the platform is decided before the C library is loaded, and a load that
+    raises TypeError or OSError stops with no_rename(); each errno that means the file system has
+    no such rename stops with no_rename(), another stays an OSError; the rename function gets
+    argtypes and restype; every file, the staging directory and the parent are fsynced; and a
+    destination that appears during the write, or is a symlink, is refused and left as it was."""
+    one_step = "cannot publish the release directory in one step"
+    loads = []
+    for number, (platform, error) in enumerate((
+            ("win32", TypeError("no library named None (simulated)")),
+            (None, TypeError("no library named None (simulated)")),
+            (None, OSError(2, "no C library (simulated)")),
+            ("darwin", OSError(2, "no C library (simulated)")))):
+        del loads[:]
+        raised, left = install_outcome(tmp / f"load-{number}", platform, raising(error, loads))
+        named = platform or sys.platform
+        ok = (isinstance(raised, check_release.CannotCheck) and one_step in str(raised)
+              and "\n" not in str(raised) and not left
+              and loads == ([] if named == "win32" else [named]))
+        expect(f"on {named} a C library load raising {type(error).__name__} stops --build with "
+               "no_rename() and leaves nothing", (0 if ok else 1,
+                                                 f"{raised!r}; loads {loads}; left {left}"), 0)
+
+    parent = tmp / "load-typeerror"
+    parent.mkdir()
+    command = pinned(repo)
+    command[command.index(PINNED)] = LOAD_TYPEERROR
+    done = subprocess.run([*command, "--repo", str(repo), "--target", target, "--tag", "v1.0.11",
+                           "--first", "--gates-check-run", RUN, "--dir", str(parent / "out"),
+                           "--build"], cwd=repo, capture_output=True, text=True,
+                          env=environment(repo), timeout=600)
+    left = sorted(os.listdir(parent))
+    expect("a C library load raising TypeError stops --build with exit 2 and no traceback",
+           (done.returncode, done.stdout + done.stderr), 2, one_step, "TypeError",
+           absent=("  ok    built", "Traceback"))
+    got = one_line(done, one_step)
+    expect("that refusal is one stdout line, nothing on stderr, and leaves nothing",
+           (got[0] or (1 if left else 0), f"{got[1]}; left {left}"), 0)
+
+    # The platform and the directory fsync are decided before the staging directory is made.
+    made, wrote = [], []
+    real_mkdir, real_write = os.mkdir, check_release.write_file
+    for number, (platform, denied) in enumerate((("win32", False), ("plan9", False),
+                                                 (None, True))):
+        del made[:], wrote[:]
+        real_open = os.open
+
+        def refusing_open(path, flags, *args, **kwargs):
+            if denied and os.path.isdir(path):
+                raise PermissionError(13, "Permission denied (simulated)", path)
+            return real_open(path, flags, *args, **kwargs)
+
+        try:
+            os.mkdir = lambda path, *args, **kwargs: (made.append(path),
+                                                      real_mkdir(path, *args, **kwargs))
+            check_release.write_file = lambda path, data: (wrote.append(path),
+                                                           real_write(path, data))
+            os.open = refusing_open
+            raised, left = install_outcome(tmp / f"early-{number}", platform)
+        finally:
+            os.mkdir, check_release.write_file, os.open = real_mkdir, real_write, real_open
+        needle = "cannot be opened as a directory to fsync it" if denied else one_step
+        ok = (isinstance(raised, check_release.CannotCheck) and needle in str(raised)
+              and "\n" not in str(raised) and not made[1:] and not wrote and not left)
+        what = ("a parent that cannot be opened for fsync()" if denied
+                else f"the platform {platform}")
+        expect(f"{what} stops --build before the staging directory is made or anything written",
+               (0 if ok else 1, f"{raised!r}; made {made}; wrote {wrote}; left {left}"), 0)
+
+    parent = tmp / "windows"
+    parent.mkdir()
+    done = build_with(repo, target, parent / "out", WINDOWS)
+    left = sorted(os.listdir(parent))
+    expect("on simulated Windows, where a directory cannot be opened, --build stops with exit 2 "
+           "and the no_rename() line, not a permission error",
+           (done.returncode, done.stdout + done.stderr), 2, one_step, "(win32)",
+           absent=("  ok    built", "Traceback", "Permission denied"))
+    got = one_line(done, one_step)
+    expect("that refusal is one stdout line, nothing on stderr, and writes nothing",
+           (got[0] or (1 if left else 0), f"{got[1]}; left {left}"), 0)
+
+    import ctypes
+    import errno
+    host_same = errno.EOPNOTSUPP == errno.ENOTSUP
+    for name in ("ENOSYS", "EINVAL", "ENOTSUP", "EOPNOTSUPP", "EOPNOTSUPP on macOS"):
+        rename = FakeRename(102 if name == "EOPNOTSUPP on macOS" else getattr(errno, name))
+        saved = errno.EOPNOTSUPP
+        try:
+            if name == "EOPNOTSUPP on macOS" and host_same:
+                # macOS numbers EOPNOTSUPP 102 and ENOTSUP 45; here both are one number.
+                errno.EOPNOTSUPP = 102
+            folder = f"errno-{name.split()[0]}" + ("-macos" if " " in name else "")
+            raised, left = install_outcome(tmp / folder, None, fake_libc(rename))
+        finally:
+            errno.EOPNOTSUPP = saved
+        ok = (isinstance(raised, check_release.CannotCheck) and one_step in str(raised)
+              and len(rename.seen) == 1 and not left)
+        expect(f"a rename failing with {name} stops --build with no_rename() and leaves nothing",
+               (0 if ok else 1, f"{raised!r}; left {left}"), 0)
+    rename = FakeRename(errno.EACCES)
+    raised, left = install_outcome(tmp / "errno-EACCES", None, fake_libc(rename))
+    ok = (isinstance(raised, OSError) and raised.errno == errno.EACCES
+          and not isinstance(raised, check_release.CannotCheck) and not left)
+    expect("a rename failing with another errno raises that OSError and leaves nothing",
+           (0 if ok else 1, f"{raised!r}; left {left}"), 0)
+
+    for platform, argtypes in (("linux", (ctypes.c_int, ctypes.c_char_p, ctypes.c_int,
+                                          ctypes.c_char_p, ctypes.c_uint)),
+                               ("darwin", (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint))):
+        rename = FakeRename(0)
+        parent = tmp / f"argtypes-{platform}"
+        parent.mkdir()
+        try:
+            with patched(platform, fake_libc(rename)):
+                check_release.rename_noreplace(parent / "src", parent / "dst")
+            got = (0 if rename.seen and tuple(rename.seen[0][0] or ()) == argtypes
+                   and rename.seen[0][1] is ctypes.c_int else 1, str(rename.seen))
+        except Exception as exc:  # noqa: BLE001
+            got = (1, f"{type(exc).__name__}: {exc}")
+        expect(f"the {platform} rename is called with its argtypes and restype set", got, 0)
+
+    parent = tmp / "fsync"
+    parent.mkdir()
+    out = parent / "out"
+    synced = []
+    original = os.fsync
+
+    def recording(descriptor):
+        info = os.fstat(descriptor)
+        synced.append(((info.st_dev, info.st_ino), os.path.lexists(out)))
+        return original(descriptor)
+
+    try:
+        os.fsync = recording
+        check_release.install(out, FAKE_RELEASE)
+        got = None
+    except Exception as exc:  # noqa: BLE001
+        got = (1, f"{type(exc).__name__}: {exc}")
+    finally:
+        os.fsync = original
+    if got is None:
+        def key(path):
+            info = path.lstat()
+            return info.st_dev, info.st_ino
+        before = {key(p) for p in [out, *out.rglob("*")]}
+        early = {node for node, published in synced if not published}
+        ok = (early == before and len(synced) == len(before) + 1
+              and synced[-1] == (key(parent), True))
+        got = (0 if ok else 1, f"synced {synced}; expected {sorted(before)} then the parent")
+    expect("a --build fsyncs each file, assets/ and the staging directory before the rename, and "
+           "the parent after it", got, 0)
+
+    for kind in ("an empty directory", "a file"):
+        parent = tmp / f"race-{kind.split()[-1]}"
+        parent.mkdir()
+        out = parent / "out"
+        written = []
+        state = {}
+        original = check_release.write_file
+
+        def racing(path, data):
+            if len(written) == 2:
+                if kind == "a file":
+                    out.write_bytes(b"theirs\n")
+                else:
+                    out.mkdir()
+                state["before"] = snapshot(out)
+            original(path, data)
+            written.append(path.name)
+
+        try:
+            check_release.write_file = racing
+            check_release.install(out, FAKE_RELEASE)
+            got = (1, "install() replaced or wrote over the entry that appeared")
+        except FileExistsError as exc:
+            left = sorted(os.listdir(parent))
+            ok = snapshot(out) == state.get("before") and left == ["out"]
+            got = (0 if ok else 1, f"{exc}; left {left}")
+        except Exception as exc:  # noqa: BLE001
+            got = (1, f"{type(exc).__name__}: {exc}")
+        finally:
+            check_release.write_file = original
+        expect(f"a destination that appears as {kind} during the write is refused, left as it "
+               "was, and no staging directory is left", got, 0)
+
+    for kind in ("a symlink to a directory", "a dangling symlink"):
+        parent = tmp / f"symlink-{kind.split()[1]}"
+        parent.mkdir()
+        (parent / "elsewhere").mkdir()
+        out = parent / "out"
+        out.symlink_to("elsewhere" if kind == "a symlink to a directory" else "missing")
+        before = (os.readlink(out), sorted(os.listdir(parent)), os.listdir(parent / "elsewhere"))
+        try:
+            check_release.install(out, FAKE_RELEASE)
+            got = (1, "install() wrote through or over the symlink")
+        except check_release.CannotCheck as exc:
+            after = (os.readlink(out), sorted(os.listdir(parent)),
+                     os.listdir(parent / "elsewhere"))
+            got = (0 if "already exists" in str(exc) and after == before else 1,
+                   f"{exc}; {after}")
+        except Exception as exc:  # noqa: BLE001
+            got = (1, f"{type(exc).__name__}: {exc}")
+        expect(f"a destination that is {kind} is refused and left as it was", got, 0)
+
+
+def install_cases(tmp, repo, target, built):
+    """--build is all or nothing: an existing destination of any kind is refused and left as it
+    was, a write stopped partway and a platform without the one-step rename leave neither the
+    destination nor a staging directory, and a build writes the files it wrote before."""
+    for number, kind in enumerate(("a file", "an empty directory", "a non-empty directory")):
+        parent = tmp / f"existing-{number}"
+        parent.mkdir()
+        out = parent / "out"
+        if kind == "a file":
+            out.write_bytes(b"kept\n")
+        else:
+            out.mkdir()
+            if kind == "a non-empty directory":
+                (out / "keep.txt").write_bytes(b"kept\n")
+        before, listing = snapshot(out), sorted(os.listdir(parent))
+        expect(f"--build refuses an existing destination that is {kind}, with exit 2",
+               gate(repo, target, "v1.0.11", None, out, "--build"), 2,
+               "cannot check", "already exists; --build writes only a new release directory",
+               absent=("  ok    built",))
+        after = sorted(os.listdir(parent))
+        expect(f"a refused --build leaves {kind} exactly as it was, and no staging directory",
+               (0 if snapshot(out) == before and after == listing else 1, str(after)), 0)
+
+    parent = tmp / "partway"
+    parent.mkdir()
+    written = []
+    original = getattr(check_release, "write_file", None)
+
+    def failing(path, data):
+        if len(written) == 2:
+            raise OSError(28, "No space left on device (simulated)", str(path))
+        path.write_bytes(data)
+        written.append(path.name)
+
+    try:
+        check_release.write_file = failing
+        check_release.install(parent / "out", FAKE_RELEASE)
+        got = (1, "install() returned after a failed write")
+    except OSError as exc:
+        got = (0 if "simulated" in str(exc) and len(written) == 2 else 1,
+               f"{exc}; written {written}")
+    except Exception as exc:  # noqa: BLE001
+        got = (1, f"{type(exc).__name__}: {exc}")
+    finally:
+        check_release.write_file = original
+    left = sorted(os.listdir(parent))
+    expect("a --build write stopped after two files leaves neither the destination nor a "
+           "staging directory", (got[0] or (1 if left else 0), f"{got[1]}; left {left}"), 0)
+
+    parent = tmp / "no-rename"
+    parent.mkdir()
+    out = parent / "out"
+    command = pinned(repo)
+    command[command.index(PINNED)] = NO_RENAME
+    done = subprocess.run([*command, "--repo", str(repo), "--target", target, "--tag", "v1.0.11",
+                           "--first", "--gates-check-run", RUN, "--dir", str(out), "--build"],
+                          cwd=repo, capture_output=True, text=True, env=environment(repo),
+                          timeout=600)
+    left = sorted(os.listdir(parent))
+    expect("a platform with no rename refusing an existing entry stops --build with exit 2, one "
+           "line and nothing left", (done.returncode, done.stdout + done.stderr), 2,
+           "cannot publish the release directory in one step",
+           absent=("  ok    built",))
+    got = one_line(done, "cannot publish the release directory in one step")
+    expect("that refusal is one stdout line, nothing on stderr, and leaves neither the "
+           "destination nor a staging directory",
+           (got[0] or (1 if left else 0), f"{got[1]}; left {left}"), 0)
+
+    parent = tmp / "rename"
+    parent.mkdir()
+    (parent / "src").mkdir()
+    (parent / "src" / "new.txt").write_bytes(b"new\n")
+    (parent / "dst").mkdir()
+    try:
+        check_release.rename_noreplace(parent / "src", parent / "dst")
+        got = (1, "an existing empty directory was replaced")
+    except FileExistsError as exc:
+        kept = (parent / "src" / "new.txt").is_file() and not os.listdir(parent / "dst")
+        got = (0 if kept else 1, str(exc))
+    except check_release.CannotCheck as exc:
+        # This host or its temporary file system has no such rename; nothing here to test.
+        got = None
+        print(f"  SKIP  the one-step rename against an existing empty directory: {exc}")
+    except Exception as exc:  # noqa: BLE001
+        got = (1, f"{type(exc).__name__}: {exc}")
+    if got is not None:
+        expect("the one-step rename refuses an existing empty directory, which os.rename() "
+               "replaces", got, 0)
+
+    parent = tmp / "fresh"
+    parent.mkdir()
+    out = parent / "out"
+    expect("a --build into a new directory passes",
+           gate(repo, target, "v1.0.11", None, out, "--build"), 0, "checks 1 to 6 passed")
+    left = sorted(os.listdir(parent))
+    same = tree_files(out) == tree_files(built) if out.is_dir() else False
+    expect("a --build writes the same files, byte for byte, as the first release's build, and no "
+           "staging directory is left", (0 if same and left == ["out"] else 1, f"left {left}"), 0)
+    try:
+        parent = tmp / "in-process"
+        parent.mkdir()
+        check_release.install(parent / "out", FAKE_RELEASE)
+        expected = {"assets": None, "body.md": b"body\n", "assets/one.txt": b"1\n",
+                    "assets/two.txt": b"2\n", "assets/SHA256SUMS": b"sums\n"}
+        found = tree_files(parent / "out")
+        got = (0 if found == expected and os.listdir(parent) == ["out"] else 1, str(found))
+    except Exception as exc:  # noqa: BLE001
+        got = (1, f"{type(exc).__name__}: {exc}")
+    expect("install() writes body.md and each asset under assets/, and only the destination",
+           got, 0)
+    install_fix_cases(tmp, repo, target)
+    install_entry_cases(tmp, repo, target, built)
+
+
+def install_entry_cases(tmp, repo, target, built):
+    """Through the entry point: a destination that appears during the write, a symlink
+    destination, a staging directory that cannot be removed, and a parent that cannot be fsynced
+    after the rename each stop --build with exit 2, one stdout line and nothing on stderr."""
+    for kind in ("an empty directory", "a file"):
+        parent = tmp / f"entry-race-{kind.split()[-1]}"
+        parent.mkdir()
+        out = parent / "out"
+        done = build_with(repo, target, out, RACE,
+                          {"RACE_KIND": "file" if kind == "a file" else "directory"})
+        left = sorted(os.listdir(parent))
+        expected = (out.read_bytes() == b"theirs\n" if kind == "a file"
+                    else out.is_dir() and not out.is_symlink() and not os.listdir(out))
+        got = one_line(done, "cannot check the release candidate", "File exists", str(out))
+        expect(f"through the entry point, a destination that appears as {kind} during the write "
+               "stops --build with exit 2 and one line, and is left as it was",
+               (got[0] or (0 if done.returncode == 2 and expected and left == ["out"] else 1),
+                f"exit {done.returncode}; {got[1]}; left {left}"), 0)
+
+    for kind in ("a symlink to a directory", "a dangling symlink"):
+        parent = tmp / f"entry-symlink-{kind.split()[1]}"
+        parent.mkdir()
+        (parent / "elsewhere").mkdir()
+        out = parent / "out"
+        out.symlink_to("elsewhere" if kind == "a symlink to a directory" else "missing")
+        before = (os.readlink(out), sorted(os.listdir(parent)), os.listdir(parent / "elsewhere"))
+        done = build_with(repo, target, out, PINNED)
+        after = (os.readlink(out), sorted(os.listdir(parent)), os.listdir(parent / "elsewhere"))
+        got = one_line(done, "already exists; --build writes only a new release directory")
+        expect(f"through the entry point, a destination that is {kind} stops --build with exit 2 "
+               "and one line, and is left as it was",
+               (got[0] or (0 if done.returncode == 2 and after == before else 1),
+                f"exit {done.returncode}; {got[1]}; {after}"), 0)
+
+    parent = tmp / "entry-staging-kept"
+    parent.mkdir()
+    done = build_with(repo, target, parent / "out", STAGING_KEPT)
+    left = sorted(os.listdir(parent))
+    staging = [name for name in left if name.startswith(".out.staging-")]
+    got = one_line(done, "No space left on device (simulated)",
+                   "could not be removed either, so remove it by hand",
+                   *(str(parent / name) for name in staging))
+    expect("through the entry point, a failed write whose staging directory cannot be removed "
+           "stops --build with exit 2 and one line naming it, and leaves no destination",
+           (got[0] or (0 if done.returncode == 2 and left == staging and len(staging) == 1
+                       else 1), f"exit {done.returncode}; {got[1]}; left {left}"), 0)
+
+    parent = tmp / "entry-parent-eio"
+    parent.mkdir()
+    out = parent / "out"
+    done = build_with(repo, target, out, PARENT_EIO)
+    left = sorted(os.listdir(parent))
+    same = tree_files(out) == tree_files(built) if out.is_dir() else False
+    got = one_line(done, f"{out} is in place and complete", "could not be fsynced",
+                   "Input/output error (simulated)", "not confirmed durable")
+    expect("through the entry point, a parent that cannot be fsynced after the rename stops "
+           "--build with exit 2 and one line saying the complete release directory is in place "
+           "but not confirmed durable",
+           (got[0] or (0 if done.returncode == 2 and same and left == ["out"] else 1),
+            f"exit {done.returncode}; {got[1]}; left {left}; same {same}"), 0)
+    expect("that line does not say the candidate could not be checked",
+           (done.returncode, done.stdout + done.stderr), 2,
+           absent=("cannot check the release candidate", "Traceback", "  ok    built"))
+
+    parent = tmp / "parent-eio"
+    parent.mkdir()
+    out = parent / "out"
+    original = os.fsync
+    home = parent.stat()
+
+    def failing(descriptor):
+        info = os.fstat(descriptor)
+        if (info.st_dev, info.st_ino) == (home.st_dev, home.st_ino):
+            raise OSError(5, "Input/output error (simulated)")
+        return original(descriptor)
+
+    try:
+        os.fsync = failing
+        check_release.install(out, FAKE_RELEASE)
+        got = (1, "install() returned after the parent's fsync failed")
+    except check_release.NotDurable as exc:
+        expected = {"assets": None, "body.md": b"body\n", "assets/one.txt": b"1\n",
+                    "assets/two.txt": b"2\n", "assets/SHA256SUMS": b"sums\n"}
+        ok = (tree_files(out) == expected and os.listdir(parent) == ["out"]
+              and "\n" not in str(exc) and "not confirmed durable" in str(exc))
+        got = (0 if ok else 1, f"{exc}; left {os.listdir(parent)}")
+    except Exception as exc:  # noqa: BLE001
+        got = (1, f"{type(exc).__name__}: {exc}")
+    finally:
+        os.fsync = original
+    expect("a parent fsync failing after the rename raises NotDurable and leaves the complete "
+           "destination in place", got, 0)
+
+
 def cases(tmp):
     # The two clean releases, which every finding case below differs from by one thing.
     repo = tmp / "clean"
@@ -1138,6 +1730,7 @@ def cases(tmp):
            absent=("release-check.",))
     expect("the release directory must be new for --build",
            gate(repo, c[11], "v1.0.11", None, first, "--build"), 2, "cannot check")
+    install_cases(tmp, repo, c[11], first)
 
     git(repo, "tag", "v1.0.11", c[11])
     later = tmp / "later"
