@@ -119,8 +119,15 @@ repository keeps finding, so an unusable history is an error, not a skip. The wo
 sets `fetch-depth: 0` to make the history available. It fails on structure alone: a directory
 that is not in a git checkout, a shallow clone, no `main` ref, no history to read, or F missing;
 no wrongly worded subject causes these. Each prints one `FAIL` line and exits 1. When git cannot
-say whether the directory is in a checkout, that line ends in the first line of git's stderr, and
-it says "not in a git checkout" only when git says the directory is not a git repository.
+say whether the directory is in a checkout, that line ends in git's reason, as git_reason() picks
+it: the first non-blank stderr line that does not start with `warning:` or `hint:`, else the first
+non-blank line, else `exit N`. A line is judged as git wrote it, so a later line of a multi-line
+warning, which has no prefix of its own, counts as the reason. It says "not in a git checkout"
+only when that reason holds "not a git repository". A git command that fails while the history is
+read ends its line in git's reason the same way. A git that cannot start and an owner refusal
+have their own lines, and a failed probe of a ref in MAIN_REFS counts as that ref missing, with no
+git reason. Git's output is read as
+UTF-8 with any other byte replaced, so a commit subject that is not UTF-8 gives no traceback.
 
 THE GIT ENVIRONMENT: every git this gate starts, through git_process(), runs as
 tools/check_release.py runs its own, with the pieces imported from that module so the two cannot
@@ -217,23 +224,34 @@ def git_process(args, root):
     return done
 
 
+def git_reason(done):
+    """Git's reason for the failed process `done`, on one line: the first non-blank line of its
+    stderr that does not start with `warning:` or `hint:`, else the first non-blank line, else
+    `exit N`. A warning such as an unreadable attributes file can come before git's real error.
+    Each line is judged as git wrote it, so a later line of a multi-line warning, which has no
+    prefix of its own, is taken as the reason."""
+    said = [line for line in done.stderr.decode("utf-8", "replace").splitlines() if line.strip()]
+    reasons = [line for line in said if not line.startswith(("warning:", "hint:"))]
+    if reasons or said:
+        return (reasons or said)[0].strip()
+    return f"exit {done.returncode}"
+
+
 def run(args, root):
-    """The standard output of the git command `args` in root. CannotRead when it fails."""
+    """The standard output of the git command `args` in root, with any byte that is not UTF-8
+    read as U+FFFD. CannotRead, ending in git_reason(), when it fails."""
     done = git_process(args, root)
     if done.returncode:
-        said = done.stderr.decode("utf-8", "replace").strip().splitlines()
-        detail = said[0] if said else f"exit {done.returncode}"
-        raise CannotRead(f"git {' '.join(args[1:3])} failed in {root}: {detail}")
-    return done.stdout.decode("utf-8")
+        raise CannotRead(f"git {' '.join(args[1:3])} failed in {root}: {git_reason(done)}")
+    return done.stdout.decode("utf-8", "replace")
 
 
 def outside_message(root, done):
     """The one-line reason for the failed `git rev-parse --is-inside-work-tree` process `done` in
-    root, ending in the first line of git's stderr. It says root is not in a git checkout only
-    when git says so; any other failure, such as a corrupt or unreadable repository, is named as
-    the failed command. git_process() has already turned an owner refusal into CannotRead."""
-    said = done.stderr.decode("utf-8", "replace").strip().splitlines()
-    detail = said[0] if said else f"exit {done.returncode}"
+    root, ending in git_reason(). It says root is not in a git checkout only when git says so; any
+    other failure, such as a corrupt or unreadable repository, is named as the failed command.
+    git_process() has already turned an owner refusal into CannotRead."""
+    detail = git_reason(done)
     if NOT_A_REPOSITORY in detail:
         return f"{root} is not in a git checkout, so the merge history cannot be read: {detail}"
     return (f"git rev-parse --is-inside-work-tree failed in {root}, so the merge history cannot "

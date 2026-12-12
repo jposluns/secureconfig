@@ -909,10 +909,14 @@ def run_namespaced(tmp, i, case_):
     return [f"{name}: {p}\n        output: {out.strip()[:400]}" for p in problems[:1]]
 
 
-def fed_git_failure(stderr):
+def fed_git_failure(stderr, inside=False):
     """(exit, output) of the gate's main(), run in this process with every git it starts answering
-    exit 128 and the bytes `stderr`, as git does when it refuses or cannot read a repository."""
+    exit 128 and the bytes `stderr`, as git does when it refuses or cannot read a repository. With
+    `inside`, `git rev-parse --is-inside-work-tree` instead answers `true`, so the failure reaches
+    the gate's run()."""
     def failing(args, **kwargs):
+        if inside and args[-1] == "--is-inside-work-tree":
+            return subprocess.CompletedProcess(args, 0, b"true\n", b"")
         return subprocess.CompletedProcess(args, 128, b"", stderr)
     out = io.StringIO()
     with unittest.mock.patch.object(gate.subprocess, "run", failing), \
@@ -1000,7 +1004,7 @@ REQUIRED = (
     # Refused headings fail in this mode too, and the loose forms reference nothing.
     ("an impossible dated heading fails",
      "# Changelog\n\n## 2026-13-45\n\n- Fix (PR 7).\n", ["--require-pr", "7"], 1,
-     ("not a calendar date",), ()),
+     ("CHANGELOG.md:3: `## 2026-13-45` is not a calendar date", "(1 refused line in all)"), ()),
     ("a fenced block fails, naming its opening line and counting both fence lines",
      f"# Changelog\n\n{DEVELOPMENT_HEADING}\n\n```\n- Fix (PR 7).\n```\n", ["--require-pr", "7"],
      1, ("CHANGELOG.md:5: this line starts with a code fence marker", "(2 refused lines in all)"),
@@ -1147,10 +1151,12 @@ def gates_job(text):
     """The `gates` job of workflow text `text`, as (header, steps), or None when it has no such job
     with a `steps:` key. `header` is every job line outside `steps:`, both before it and after the
     steps block ends at a line outside a comment at indent 4 or less, so a job key placed after the
-    steps is still read. `steps` is a list of steps, each the list of its lines, starting with its
-    `      - ` line. A step runs up to the next step or the end of the steps block, so a comment, at
-    any indent, never ends a step: YAML ignores comments, and a key after one still belongs to the
-    step."""
+    steps is still read. Lines nested under a later job key, such as `services:` or `env:`, are
+    kept in `header` too, but workflow_problems() reads job keys only at indent 4, so they are not
+    read as the job's own keys. `steps` is a list of steps, each the list of its lines, starting
+    with its `      - ` line. A step runs up to the next step or the end of the steps block, so a
+    comment, at any indent, never ends a step: YAML ignores comments, and a key after one still
+    belongs to the step."""
     lines = text.splitlines()
     if GATES_JOB not in lines:
         return None
@@ -1186,16 +1192,17 @@ def workflow_problems(text):
     job's actions/checkout and pinned-Python assertion steps and before its gate suite's step. Every
     line of the step outside a comment is checked: none may hold continue-on-error or an `if:` other
     than REQUIRE_STEP's event check, and the step may hold no line outside a comment beyond
-    REQUIRE_STEP's. The job's own lines outside `steps:`, before it and after the steps block, must
-    hold GATES_IF as their only `if:` and no continue-on-error. The step's run line must be the only
-    line outside a comment that names --require-pr."""
+    REQUIRE_STEP's. The job's own keys, its lines outside `steps:` at exactly indent 4, before it
+    and after the steps block, must hold GATES_IF as their only `if:` and no continue-on-error; a
+    line nested under another job key is not read. The step's run line must be the only line
+    outside a comment that names --require-pr."""
     if text.count(REQUIRE_STEP) != 1:
         return ["checks.yml does not hold the --require-pr step exactly once, as REQUIRE_STEP"]
     parsed = gates_job(text)
     if parsed is None:
         return ["checks.yml has no gates job with steps"]
     header, steps = parsed
-    header_code = [line for line in header if is_code(line)]
+    header_code = [line for line in header if is_code(line) and indent(line) == 4]
     if any("continue-on-error" in line for line in header_code):
         return ["the gates job carries continue-on-error"]
     job_ifs = [line for line in header_code if IF_KEY.match(line.lstrip(" "))]
@@ -1318,7 +1325,7 @@ WORKFLOW_MUTATIONS = (
 
 
 # The widest comment line checks.yml may hold, the width its comments are wrapped to.
-COMMENT_WIDTH = 102
+COMMENT_WIDTH = 100
 
 
 INLINE_COMMENT = re.compile(r"[ \t]#")
@@ -1326,7 +1333,10 @@ INLINE_COMMENT = re.compile(r"[ \t]#")
 
 def long_comments(text):
     """The one-based numbers of the lines of `text` that hold a comment, as a whole line after
-    spaces or tabs or after a space or tab and `#` on a line, and are wider than COMMENT_WIDTH."""
+    spaces or tabs or after a space or tab and `#` anywhere on a line, and are wider than
+    COMMENT_WIDTH. Quote marks are not read: in a plain YAML value they are ordinary characters
+    and a space and `#` still starts a comment, and a `#` inside a quoted YAML value is counted
+    too, so the check errs toward reporting a line."""
     return [k for k, line in enumerate(text.splitlines(), 1)
             if (line.lstrip(" \t").startswith("#") or INLINE_COMMENT.search(line))
             and len(line) > COMMENT_WIDTH]
@@ -1336,12 +1346,26 @@ def long_comments(text):
 LATER_JOB = ("  later:\n    runs-on: ubuntu-latest\n    if: always()\n    continue-on-error: true\n"
              "    steps:\n      - run: true\n")
 # Comment lines one wider than COMMENT_WIDTH allows, each of which long_comments() must find.
-WIDE_COMMENTS = ("      # " + "x" * COMMENT_WIDTH, "\t# " + "x" * COMMENT_WIDTH,
-                 "      - run: true  # " + "x" * COMMENT_WIDTH,
-                 "      - run: true\t# " + "x" * COMMENT_WIDTH)
+WIDE_COMMENTS = tuple(prefix + "x" * (COMMENT_WIDTH + 1 - len(prefix))
+                      for prefix in ("      # ", "\t# ", "      - run: true  # ",
+                                     "      - run: true\t# "))
+# A comment line exactly COMMENT_WIDTH wide, which long_comments() must not find.
+EXACT_COMMENT = "      # " + "x" * (COMMENT_WIDTH - len("      # "))
+# A long line whose plain YAML value holds ` #` between quote marks. YAML reads that ` #` as a
+# comment, as PyYAML does (`run: echo "a #b" x` gives `echo "a`), so long_comments() must find it.
+QUOTED_HASH = '      - run: echo "a #b" ' + "x" * COMMENT_WIDTH
+# The limit itself, as literal widths that do not follow COMMENT_WIDTH: a 101-character comment
+# must be found and a 100-character one must not, so a COMMENT_WIDTH other than 100 fails.
+PINNED_WIDE = "      # " + "x" * 93
+PINNED_FIT = "      # " + "x" * 92
+# A later job key of the gates job, after its steps, whose nested lines hold continue-on-error;
+# they are no job key of gates, so workflow_problems() must not read them as its own.
+NESTED_KEYS = ("    services:\n      probe:\n        image: busybox\n        env:\n"
+               "          continue-on-error: \"true\"\n")
 # The checks workflow_cases() makes besides WIDE_COMMENTS and WORKFLOW_MUTATIONS: the real file,
-# its comment widths and the later job.
-WORKFLOW_FIXED_CHECKS = 3
+# its comment widths, the later job, EXACT_COMMENT, QUOTED_HASH, NESTED_KEYS and the two PINNED_
+# lines.
+WORKFLOW_FIXED_CHECKS = 8
 
 
 def workflow_cases():
@@ -1359,9 +1383,24 @@ def workflow_cases():
     if workflow_problems(text + LATER_JOB):
         failures.append(f"a later job's if: and continue-on-error are read as the gates job's: "
                         f"{workflow_problems(text + LATER_JOB)!r}")
+    added = len(text.splitlines()) + 1
     for wide in WIDE_COMMENTS:
-        if long_comments(text + wide + "\n") != [len(text.splitlines()) + 1]:
-            failures.append(f"a comment line wider than {COMMENT_WIDTH} is not found: {wide!r}")
+        if len(wide) != COMMENT_WIDTH + 1 or long_comments(text + wide + "\n") != [added]:
+            failures.append(f"a comment line one wider than {COMMENT_WIDTH} ({len(wide)} "
+                            f"characters) is not found: {wide!r}")
+    if len(EXACT_COMMENT) != COMMENT_WIDTH or long_comments(text + EXACT_COMMENT + "\n"):
+        failures.append(f"a comment line exactly {COMMENT_WIDTH} wide is reported: "
+                        f"{EXACT_COMMENT!r}")
+    if added not in long_comments(text + QUOTED_HASH + "\n"):
+        failures.append(f"a ` #` between quote marks in a plain value is not read as a comment: "
+                        f"{QUOTED_HASH!r}")
+    if len(PINNED_WIDE) != 101 or long_comments(text + PINNED_WIDE + "\n") != [added]:
+        failures.append(f"a 101-character comment line is not found: {PINNED_WIDE!r}")
+    if len(PINNED_FIT) != 100 or long_comments(text + PINNED_FIT + "\n"):
+        failures.append(f"a 100-character comment line is reported: {PINNED_FIT!r}")
+    if workflow_problems(at_gates_end(text, NESTED_KEYS)):
+        failures.append(f"a nested line under a later key of the gates job is read as the job's "
+                        f"own key: {workflow_problems(at_gates_end(text, NESTED_KEYS))!r}")
     for name, mutate, want in WORKFLOW_MUTATIONS:
         mutated = mutate(text)
         problems = workflow_problems(mutated)
@@ -1567,7 +1606,7 @@ def main():
             failures += 1
 
         # Any other git failure is not reported as "not in a git checkout": the one FAIL line
-        # names the failed command and quotes the first line of git's stderr.
+        # names the failed command and quotes git's reason, here its first stderr line, error:.
         corrupt = "error: object file .git/objects/01/23 is empty"
         code, out = fed_git_failure(f"{corrupt}\nfatal: bad object HEAD\n".encode())
         run += 1
@@ -1577,6 +1616,108 @@ def main():
             print(f"  FAIL  a git failure other than no repository must give one FAIL line quoting "
                   f"git and exit 1, got exit {code}: {out.strip()[:300]}")
             failures += 1
+
+        # git's reason is its first stderr line that is not a warning: or hint: line, so a
+        # warning before "not a git repository" still says the directory is not in a checkout.
+        warning = b"warning: unable to access '/x/.config/git/attributes': Permission denied\n"
+        code, out = fed_git_failure(
+            warning + b"fatal: not a git repository (or any of the parent directories): .git\n")
+        run += 1
+        lines = out.splitlines()
+        if (code != 1 or len(lines) != 1 or not lines[0].startswith("  FAIL  ")
+                or "is not in a git checkout" not in out or "fatal: not a git repository" not in out
+                or "warning:" in out):
+            print(f"  FAIL  a warning before git's not-a-repository line must give one FAIL line "
+                  f"saying not in a git checkout, quoting the fatal: line, and exit 1, got exit "
+                  f"{code}: {out.strip()[:300]}")
+            failures += 1
+
+        # The same rule in run(): a later git command's warning is not given as its reason.
+        code, out = fed_git_failure(warning + b"fatal: bad object HEAD\n", inside=True)
+        run += 1
+        lines = out.splitlines()
+        if (code != 1 or len(lines) != 1 or not lines[0].startswith("  FAIL  ")
+                or "fatal: bad object HEAD" not in out or "warning:" in out):
+            print(f"  FAIL  a warning before a failed git command's fatal: line must give one FAIL "
+                  f"line quoting the fatal: line, and exit 1, got exit {code}: {out.strip()[:300]}")
+            failures += 1
+
+        # A hint: line is skipped like a warning: line.
+        code, out = fed_git_failure(
+            b"hint: see git help\nfatal: not a git repository (or any of the parent directories)\n")
+        run += 1
+        if (code != 1 or len(out.splitlines()) != 1 or "is not in a git checkout" not in out
+                or "hint:" in out):
+            print(f"  FAIL  a hint: before git's not-a-repository line must give one FAIL line "
+                  f"saying not in a git checkout, and exit 1, got exit {code}: {out.strip()[:300]}")
+            failures += 1
+
+        # When every non-blank line is a warning, the first one is git's reason.
+        code, out = fed_git_failure(b"\nwarning: first\nwarning: second\n")
+        run += 1
+        if (code != 1 or len(out.splitlines()) != 1 or not out.rstrip().endswith("warning: first")
+                or "exit 128" in out):
+            print(f"  FAIL  all-warning stderr must end the one FAIL line in its first warning, "
+                  f"got exit {code}: {out.strip()[:300]}")
+            failures += 1
+
+        # Empty or blank stderr gives git's exit status as the reason.
+        for stderr in (b"", b"\n \t\n"):
+            code, out = fed_git_failure(stderr)
+            run += 1
+            if code != 1 or len(out.splitlines()) != 1 or not out.rstrip().endswith(": exit 128"):
+                print(f"  FAIL  stderr {stderr!r} must end the one FAIL line in exit 128, got exit "
+                      f"{code}: {out.strip()[:300]}")
+                failures += 1
+
+        # In a bare repository `git rev-parse --is-inside-work-tree` prints false and exits 0,
+        # and the gate must say so rather than go on to look for main.
+        bare = Path(tmp) / "bare"
+        install(bare, "# Changelog\n\n- A (#10).\n")
+        git(bare, "init", "-q", "--bare")
+        probe = subprocess.run(["git", "rev-parse", "--is-inside-work-tree"], cwd=bare,
+                               capture_output=True, text=True, timeout=30)
+        code, out = run_gate(bare, boundary=ns.BOUNDARY)
+        run += 1
+        lines = out.splitlines()
+        if probe.returncode != 0 or probe.stdout.strip() != "false":
+            print(f"  FAIL  git does not call {bare} outside a work tree, so the bare-repository "
+                  f"case cannot run: exit {probe.returncode}, {probe.stdout.strip()!r}")
+            failures += 1
+        elif (code != 1 or len(lines) != 1 or not lines[0].startswith("  FAIL  ")
+              or "is not in a git work tree" not in out):
+            print(f"  FAIL  in a bare repository the gate must print one FAIL line saying it is "
+                  f"not in a git work tree, and exit 1, got exit {code}: {out.strip()[:300]}")
+            failures += 1
+
+        # A commit subject that is not UTF-8 is read with U+FFFD in place of the bad byte, so its
+        # (#N) still counts and the gate gives no traceback. The commit object is written whole
+        # with hash-object, since git() is text mode and commit-tree re-encodes a non-UTF-8 message.
+        latin = build(Path(tmp) / "latin", ["A (#10)"],
+                      "# Changelog\n\n- A (#10).\n- B (#11).\n- C (#12).\n")
+        people = [row for row in git(latin, "cat-file", "commit", "HEAD").split("\n\n")[0]
+                  .splitlines() if row.startswith(("author ", "committer "))]
+        raw = "\n".join([f"tree {git(latin, 'rev-parse', 'HEAD^{tree}')}",
+                         f"parent {git(latin, 'rev-parse', 'HEAD')}", *people]).encode()
+        made = subprocess.run(["git", "hash-object", "-t", "commit", "-w", "--stdin"],
+                              cwd=latin, input=raw + b"\n\nCaf\xe9 (#11)\n", check=True,
+                              capture_output=True, timeout=30)
+        git(latin, "update-ref", "refs/heads/main", made.stdout.decode("ascii").strip())
+        commit(latin, "C (#12)")
+        subjects = subprocess.run(["git", "log", "--format=%s"], cwd=latin, check=True,
+                                  capture_output=True, timeout=30).stdout
+        code, out = run_gate(latin)
+        run += 1
+        try:
+            subjects.decode("utf-8")
+            print("  FAIL  git log gave the non-UTF-8 subject as UTF-8, so the case cannot run")
+            failures += 1
+        except UnicodeDecodeError:
+            if (code != 0 or "Traceback" in out
+                    or not out.startswith("  ok    all 3 merged pull requests are referenced")):
+                print(f"  FAIL  a non-UTF-8 commit subject must be read and pass, got exit {code}: "
+                      f"{out.strip()[-300:]}")
+                failures += 1
 
         # The --require-pr N mode reads only CHANGELOG.md. NO_HISTORY shows that whether or not
         # TMPDIR is inside a checkout, so a TMPDIR inside one is counted once, above, not again.

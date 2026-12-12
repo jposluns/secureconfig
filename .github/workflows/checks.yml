@@ -111,8 +111,8 @@ jobs:
       SHELLCHECK_VERSION: "0.11.0"
       SHELLCHECK_SHA256: "8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198"
       # The exact Python the gates run under. 3.14.7 is what "3.14" resolved to on this workflow's
-      # 2026-09-25 runs (the setup-python log: "Successfully set up CPython (3.14.7)"), so pinning it
-      # changes nothing today; a bump is now a reviewed change.
+      # 2026-09-25 runs (the setup-python log: "Successfully set up CPython (3.14.7)"), so pinning
+      # it changes nothing today; a bump is now a reviewed change.
       PYTHON_VERSION: "3.14.7"
     steps:
       # Actions are pinned to full commit SHAs, because a tag is a pointer its owner can move. The
@@ -125,12 +125,12 @@ jobs:
           # No gate pushes or fetches, so the token is not left in .git/config for later steps.
           persist-credentials: false
       # The gate suite parses HTML with html.parser, whose rawtext edge behaviour has shifted
-      # across Python releases, while `ubuntu-latest` floats its system Python. Pin the exact release,
-      # and assert it below, so neither a runner image update nor a new patch release can change which
-      # Python the gates run under without a reviewed bump. The image's other tools (bash, grep, diff,
-      # git) still float with it. A failed first attempt is retried once, after 30 seconds, by the
-      # same pinned action with the same input, and only then fails the job; the assertion below
-      # checks whichever attempt installed Python.
+      # across Python releases, while `ubuntu-latest` floats its system Python. Pin the exact
+      # release, and assert it below, so neither a runner image update nor a new patch release can
+      # change which Python the gates run under without a reviewed bump. The image's other tools
+      # (bash, grep, diff, git) still float with it. A failed first attempt is retried once, after
+      # 30 seconds, by the same pinned action with the same input, and only then fails the job; the
+      # assertion below checks whichever attempt installed Python.
       - id: setup_python_1
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
         continue-on-error: true
@@ -198,8 +198,8 @@ jobs:
       # Every pull request carries a CHANGELOG.md entry for its own number (the orchestrator
       # decision of 2026-12-12 in DECISIONS.md, awaiting the maintainer's review). This step runs
       # tools/check_changelog_prs.py --require-pr with the pull request's own number, which is its
-      # development number, whatever the pull request changes; it fails
-      # unless CHANGELOG.md holds a plain `PR N` under a heading dated on or after the boundary date,
+      # development number, whatever the pull request changes; it fails unless
+      # CHANGELOG.md holds a plain `PR N` under a heading dated on or after the boundary date,
       # and no pull request is exempt. The number reaches the shell only through PR_NUMBER and is
       # never interpolated into the script; the gate refuses anything but a positive decimal integer
       # with exit 2. The step runs on every pull_request event whose `gates` job runs, whatever the
@@ -247,13 +247,13 @@ jobs:
       # tools/overflow/package-lock.json pins playwright 1.64.1 and playwright-core 1.64.1 by npm
       # integrity hash, and `npm ci` refuses a tarball that does not match it; --ignore-scripts runs
       # no install script. Both are installed in a copy under the runner's temporary folder, so no
-      # node_modules lands in the checkout; the secrets scan reads only tracked files. Chromium comes
-      # from `playwright install`, whose download playwright-core 1.64.1 checks only for an HTTP
-      # 200 and, when the response is not chunked, a byte count equal to its Content-Length, not
-      # against any digest; --with-deps also installs Chromium's system libraries with apt. `npm ci`
-      # and `playwright install` are each tried at most 3 times, 15 seconds apart. Every attempt
-      # runs the same command with the same options, so `npm ci` still refuses a tarball that does
-      # not match the lock and no attempt skips a check the first attempt makes.
+      # node_modules lands in the checkout; the secrets scan reads only tracked files. Chromium
+      # comes from `playwright install`, whose download playwright-core 1.64.1 checks only for an
+      # HTTP 200 and, when the response is not chunked, a byte count equal to its Content-Length,
+      # not against any digest; --with-deps also installs Chromium's system libraries with apt.
+      # `npm ci` and `playwright install` are each tried at most 3 times, 15 seconds apart. Every
+      # attempt runs the same command with the same options, so `npm ci` still refuses a tarball
+      # that does not match the lock and no attempt skips a check the first attempt makes.
       - name: Install the pinned playwright and its Chromium
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/overflow/browsers
