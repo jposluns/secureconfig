@@ -71,9 +71,24 @@ the sections they copy, `[PR #450](...)` and `pull request #N` included, never a
 keep anchors and character references; a kept `#N` is a `warn` line with exit 0. The body lists
 the range's merges in two groups labelled by namespace, legacy merges and development merges,
 and leaves out an empty group.
+
+The check's git calls are called in-process with a hostile caller environment: planted GIT_DIR,
+GIT_INDEX_FILE, GIT_OBJECT_DIRECTORY and other GIT_ variables, a refs/replace/ ref, and a user
+configuration whose tar.umask is 0777 and whose core.hooksPath holds a post-checkout hook change
+no result of git(), succeeds() or suite(), and the suite inherits no GIT_ variable from the
+caller. User attributes and global excludes files, and the repository's own core.attributesFile,
+core.excludesFile, post-checkout hook and core.fsmonitor, change neither git()'s archive, its
+worktree add nor its status, and the suite's git reads no user attributes or excludes.
+GIT_ATTR_NOSYSTEM is set. No git the check starts gets a safe.directory, so a repository that git
+treats as owned by another user is refused: git() and succeeds() raise CannotCheck naming its
+owner, and the repository's own smudge filter does not run. Given that repository's top level or
+a subdirectory, the entry point stops with exit 2 and one line saying to run it as the owner.
+Each case first shows that plain git is affected, so it can fail.
 """
+import contextlib
 import io
 import os
+import pwd
 import subprocess
 import sys
 import tarfile
@@ -928,7 +943,8 @@ def interface_problems(text):
 def skill_listing(repo):
     """(0, {path: (mode, bytes)}) for the files git tracks under SKILL_DIR in repo, or (1, a
     one-line message naming the git failure) when `git ls-files` fails or matches no file, as
-    outside a git work tree. Discovery stops at repo, so an enclosing repository is not used."""
+    outside a git work tree or in one owned by another user, which git refuses since no
+    safe.directory is given. Discovery stops at repo, so an enclosing repository is not used."""
     command = ["git", "-C", str(repo), "ls-files", "-z", "--error-unmatch", "--", SKILL_DIR]
     try:
         listed = subprocess.run(command, capture_output=True, env=environment(repo), timeout=60)
@@ -2058,11 +2074,405 @@ def subprocess_result(repo, target, run_id):
     return done.returncode, done.stdout + done.stderr
 
 
+# Inherited variables that would redirect or reconfigure an unhardened git read; GIT_DIR is set
+# per case. GIT_PLANTED_MARKER stands for any other GIT_ variable a caller might hold.
+PLANTED_GIT = {"GIT_INDEX_FILE": "/nonexistent/index", "GIT_OBJECT_DIRECTORY": "/nonexistent",
+               "GIT_ALTERNATE_OBJECT_DIRECTORIES": "/nonexistent",
+               "GIT_CONFIG_PARAMETERS": "'tar.umask'='0777'", "GIT_PLANTED_MARKER": "1"}
+# A suite that passes only when no planted GIT_ variable reached it and its own git read of
+# VERSION gets the committed blob, not its replacement.
+ENV_SUITE = ('#!/usr/bin/env bash\n'
+             'leaked=$(env | grep -E "^GIT_(DIR|INDEX_FILE|OBJECT_DIRECTORY|'
+             'ALTERNATE_OBJECT_DIRECTORIES|CONFIG_PARAMETERS|PLANTED_MARKER)=")\n'
+             'if [ -z "$leaked" ] && [ "$(git cat-file blob HEAD:VERSION)" = real ] '
+             '&& [ -z "$(git check-attr -a -- VERSION)" ] && ! git check-ignore -q leaked.secret; '
+             'then\n'
+             + SHELL_OK.format("0.11.0") + PASSING_LINES +
+             'else\necho "  FAIL  the suite saw $leaked or a replaced VERSION"\n'
+             'echo\necho "One or more gates failed."\nexit 1\nfi\n')
+
+
+class Planted:
+    """Set environment variables in this process for a with block, then restore them."""
+
+    def __init__(self, **values):
+        self.values = values
+        self.saved = {}
+
+    def __enter__(self):
+        self.saved = {name: os.environ.get(name) for name in self.values}
+        os.environ.update(self.values)
+
+    def __exit__(self, *exc):
+        for name, value in self.saved.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+
+
+def plain_git(root, env, *args):
+    """git with exactly env, as an unhardened call would run it; (exit, stdout bytes)."""
+    done = subprocess.run(["git", *args], cwd=root, capture_output=True, env=env, timeout=60)
+    return done.returncode, done.stdout
+
+
+def archive_modes(data):
+    """{name: mode} of the regular files in a tar stream."""
+    with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+        return {m.name: m.mode for m in tar.getmembers() if m.isfile()}
+
+
+# Attributes that drop the fixture's script from `git archive` and check VERSION out with CRLF,
+# and an excludes pattern that hides an untracked file from `git status`.
+PLANTED_ATTRIBUTES = "**/update.sh export-ignore\nVERSION text eol=crlf\n"
+PLANTED_IGNORE = "*.secret\n"
+LEAKED = "leaked.secret"
+
+
+def hardened(call):
+    """call()'s result, or the CannotCheck it raised as text."""
+    try:
+        return call()
+    except check_release.CannotCheck as exc:
+        return repr(exc)
+
+
+def archived(data):
+    """The regular file names in a tar stream, or the text given instead of one."""
+    return sorted(archive_modes(data)) if isinstance(data, bytes) else data
+
+
+def checked_out(r, run, tree, head):
+    """VERSION's bytes in a worktree that run(*args) adds at tree, which is then removed."""
+    try:
+        run("worktree", "add", "--detach", "--quiet", str(tree), head)
+        found = (tree / "VERSION").read_bytes() if (tree / "VERSION").is_file() else b""
+    except check_release.CannotCheck as exc:
+        found = repr(exc)
+    plain_git(r, environment(r), "worktree", "remove", "--force", str(tree))
+    git(r, "worktree", "prune")
+    return found
+
+
+def git_file_cases(tmp, r, head, home, user, marker):
+    """The attributes, excludes, hook and fsmonitor protections of git() and succeeds(), against
+    the user's files and the repository's own configuration alike, and their refusal of a
+    repository owned by another user (owner_cases()); each case first shows that plain git is
+    affected, so the case can fail."""
+    xdg = home / ".config" / "git"
+    xdg.mkdir(parents=True, exist_ok=True)
+    (xdg / "attributes").write_text(PLANTED_ATTRIBUTES, encoding="utf-8")
+    (xdg / "ignore").write_text(PLANTED_IGNORE, encoding="utf-8")
+    repo_attributes = tmp / "gitenv-attributes"
+    repo_attributes.write_text(PLANTED_ATTRIBUTES, encoding="utf-8")
+    repo_ignore = tmp / "gitenv-ignore"
+    repo_ignore.write_text(PLANTED_IGNORE, encoding="utf-8")
+    (r / LEAKED).write_text("x\n", encoding="utf-8")
+    local = environment(r)
+    planted_home = {"HOME": str(home), "XDG_CONFIG_HOME": str(home / ".config")}
+
+    def plain(env):
+        return lambda *args: plain_git(r, env, *args)
+
+    def through(*args):
+        return check_release.git(r, *args, binary=True)
+
+    for where, env, setting in (("the user's", user, None),
+                                ("the repository's core.attributesFile", local,
+                                 ("core.attributesFile", repo_attributes))):
+        if setting:
+            git(r, "config", setting[0], str(setting[1]))
+        got = plain(env)("archive", "--format=tar", head, "plugin")
+        expect(f"plain git archive reads {where} attributes, so the case can fail",
+               (0 if got[0] == 0 and SCRIPT not in archived(got[1]) else 1, repr(got[0])), 0)
+        # Plain git also follows the refs/replace/ ref, so only the line ending is compared.
+        vers = checked_out(r, plain(env), tmp / "gitenv-attr-plain", head)
+        if marker.exists():
+            marker.unlink()
+        expect(f"plain git worktree add checks VERSION out with CRLF from {where} attributes, so "
+               "the case can fail",
+               (0 if isinstance(vers, bytes) and vers.endswith(b"\r\n") else 1, repr(vers)), 0)
+        with Planted(**planted_home):
+            names = archived(hardened(lambda: through("-c", "tar.umask=0002", "archive",
+                                                      "--format=tar", head, "plugin")))
+            vers = checked_out(r, through, tmp / "gitenv-attr-tree", head)
+        expect(f"{where} attributes change no member of git()'s archive",
+               (0 if isinstance(names, list) and SCRIPT in names else 1, repr(names)), 0)
+        expect(f"{where} attributes do not reach git()'s worktree add",
+               (0 if vers == b"real\n" else 1, repr(vers)), 0)
+        if setting:
+            git(r, "config", "--unset", setting[0])
+
+    for where, env, setting in (("the user's global excludes file", user, None),
+                                ("the repository's core.excludesFile", local,
+                                 ("core.excludesFile", repo_ignore))):
+        if setting:
+            git(r, "config", setting[0], str(setting[1]))
+        got = plain(env)("status", "--porcelain", "--untracked-files=all")
+        expect(f"plain git status hides {LEAKED} by {where}, so the case can fail",
+               (0 if got[0] == 0 and LEAKED not in got[1].decode() else 1, repr(got)), 0)
+        with Planted(**planted_home):
+            shown = hardened(lambda: check_release.git(r, "status", "--porcelain",
+                                                       "--untracked-files=all"))
+        expect(f"{where} hides nothing from git()",
+               (0 if f"?? {LEAKED}" in shown else 1, shown), 0)
+        if setting:
+            git(r, "config", "--unset", setting[0])
+    (r / LEAKED).unlink()
+
+    # The repository's own post-checkout hook and core.fsmonitor command.
+    ran = tmp / "gitenv-local-hook-ran"
+    hook = r / ".git" / "hooks" / "post-checkout"
+    hook.parent.mkdir(parents=True, exist_ok=True)
+    hook.write_text(f"#!/bin/sh\necho ran >> '{ran}'\n", encoding="utf-8")
+    hook.chmod(0o755)
+    checked_out(r, plain(local), tmp / "gitenv-hook-plain", head)
+    expect("plain git worktree add runs the repository's post-checkout hook, so the case can fail",
+           (0 if ran.exists() else 1, ""), 0)
+    if ran.exists():
+        ran.unlink()
+    vers = checked_out(r, through, tmp / "gitenv-hook-tree", head)
+    expect("git()'s worktree add runs no hook in the repository's .git/hooks",
+           (0 if vers == b"real\n" and not ran.exists() else 1, repr(vers)), 0)
+    hook.unlink()
+    monitor = tmp / "gitenv-fsmonitor"
+    monitor.write_text(f"#!/bin/sh\necho ran >> '{ran}'\nexit 1\n", encoding="utf-8")
+    monitor.chmod(0o755)
+    git(r, "config", "core.fsmonitor", str(monitor))
+    plain_git(r, local, "status", "--porcelain")
+    expect("plain git status runs the repository's core.fsmonitor command, so the case can fail",
+           (0 if ran.exists() else 1, ""), 0)
+    if ran.exists():
+        ran.unlink()
+    shown = hardened(lambda: check_release.git(r, "status", "--porcelain"))
+    expect("git() runs no core.fsmonitor command from the repository's configuration",
+           (0 if isinstance(shown, str) and not shown.startswith("CannotCheck")
+            and not ran.exists() else 1, shown), 0)
+    git(r, "config", "--unset", "core.fsmonitor")
+
+    # The system attributes file sits at a fixed path the run cannot write, so the variable that
+    # keeps it out is checked as set.
+    expect("git_environment() sets GIT_ATTR_NOSYSTEM=1, so no system attributes file is read",
+           (0 if check_release.git_environment().get("GIT_ATTR_NOSYSTEM") == "1" else 1,
+            repr(check_release.git_environment().get("GIT_ATTR_NOSYSTEM"))), 0)
+
+    owner_cases(tmp, r, head, local)
+
+
+def entry_point(argv):
+    """check_release.main(argv) run in-process: (its exit status, what it printed)."""
+    printed = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(printed):
+            code = check_release.main(argv)
+    except SystemExit as exc:
+        code = exc.code
+    return code, printed.getvalue()
+
+
+def owner_cases(tmp, r, head, local):
+    """THE OWNER in check_release.py's docstring. git's GIT_TEST_ASSUME_DIFFERENT_OWNER makes
+    every repository look owned by another user; the check drops inherited GIT_ variables, so
+    these cases add it to check_release.GIT_ENV. The repository plants a smudge filter in its own
+    .git/config and .git/info/attributes, as another user who owns it could."""
+    other_owner = {"GIT_TEST_ASSUME_DIFFERENT_OWNER": "1"}
+    top = r.resolve()
+    keys = [value.lower() for key, value in check_release.suite_environment(r).items()
+            if key.startswith("GIT_CONFIG_KEY_")]
+    options = " ".join(check_release.GIT_OPTIONS).lower()
+    expect("no git the check starts gets a safe.directory: GIT_OPTIONS and the suite's settings "
+           "hold none", (0 if "safe.directory" not in options and "safe.directory" not in keys
+                         else 1, f"{options}; {keys}"), 0)
+    smudged = tmp / "gitenv-smudge-ran"
+    smudge = tmp / "gitenv-smudge"
+    smudge.write_text(f"#!/bin/sh\necho ran >> '{smudged}'\ncat\n", encoding="utf-8")
+    smudge.chmod(0o755)
+    attributes = r / ".git" / "info" / "attributes"
+    attributes.parent.mkdir(parents=True, exist_ok=True)
+    attributes.write_text("VERSION filter=planted\n", encoding="utf-8")
+    git(r, "config", "filter.planted.smudge", str(smudge))
+    foreign = dict(local, **other_owner)
+    got = plain_git(r, foreign, "rev-parse", "HEAD")
+    expect("plain git refuses a repository owned by another user, so the case can fail",
+           (0 if got[0] != 0 else 1, repr(got)), 0)
+    # A safe.directory naming the repository, as the check passed before, lets its filter run.
+    # Plain git also follows the refs/replace/ ref, so only the checkout and the filter count.
+    trusted = checked_out(r, lambda *args: plain_git(r, foreign, "-c", f"safe.directory={top}",
+                                                     *args), tmp / "gitenv-owner-plain", head)
+    expect("plain git given a safe.directory for that repository runs its smudge filter in "
+           "worktree add, so the case can fail",
+           (0 if isinstance(trusted, bytes) and trusted and smudged.exists() else 1,
+            repr(trusted)), 0)
+    if smudged.exists():
+        smudged.unlink()
+    try:
+        owner = pwd.getpwuid(os.stat(top).st_uid).pw_name
+    except KeyError:
+        owner = f"uid {os.stat(top).st_uid}"
+    said = (f"the repository at {top} is owned by another user, {owner}, so git refuses to read "
+            "it as the current user, and this check adds no safe.directory to trust it; run the "
+            f"check as {owner} with the same arguments")
+    kept = check_release.GIT_ENV
+    check_release.GIT_ENV = dict(kept, **other_owner)
+    try:
+        refusals = [hardened(lambda: check_release.git(r, "rev-parse", "HEAD")),
+                    hardened(lambda: check_release.succeeds(r, "cat-file", "-e",
+                                                            f"{head}^{{commit}}")),
+                    hardened(lambda: check_release.git(r, "archive", "--format=tar", head,
+                                                       "VERSION", binary=True))]
+        tree = checked_out(r, lambda *args: check_release.git(r, *args),
+                           tmp / "gitenv-owner-tree", head)
+        runs = [entry_point(["--repo", str(repo), "--target", head, "--tag", "v1.0.1", "--first",
+                             "--gates-check-run", RUN, "--dir", str(tmp / "gitenv-owner-out")])
+                for repo in (r, r / "tools")]
+    finally:
+        check_release.GIT_ENV = kept
+    expect("git() and succeeds() refuse a repository owned by another user, naming its owner",
+           (0 if all(isinstance(got, str) and got.startswith("CannotCheck(") and said in got
+                     for got in refusals) else 1, repr(refusals)), 0)
+    expect("git()'s worktree add of a repository owned by another user stops before its smudge "
+           "filter runs",
+           (0 if isinstance(tree, str) and said in tree and not smudged.exists() else 1,
+            repr(tree)), 0)
+    for (code, out), where in zip(runs, ("its top level", "a subdirectory")):
+        lines = out.splitlines()
+        expect(f"the check of a repository owned by another user, given {where} as --repo, stops "
+               "with exit 2 and one line saying to run it as the owner",
+               (code if len(lines) == 1 else 1, out), 2,
+               f"  FAIL  cannot check the release candidate: {said}, for example by putting ")
+    if smudged.exists():
+        smudged.unlink()
+    git(r, "config", "--unset", "filter.planted.smudge")
+    attributes.unlink()
+
+
+def git_environment_cases(tmp):
+    """THE GIT ENVIRONMENT in check_release.py's docstring: planted GIT_ variables, a
+    refs/replace/ ref and a user configuration's tar.umask and core.hooksPath change no result of
+    git(), succeeds() or suite(), and the suite inherits no GIT_ variable from the caller. Each
+    case first shows that plain git is affected, so the case can fail."""
+    r = tmp / "gitenv"
+    r.mkdir()
+    git(r, "init", "-q")
+    write(r, "tools/run_all_checks.sh", ENV_SUITE)
+    write(r, "VERSION", "real\n")
+    write(r, SCRIPT, "#!/bin/sh\nexit 0\n")
+    (r / SCRIPT).chmod(0o755)
+    git(r, "add", "-A")
+    git(r, "commit", "-q", "-m", "Env (#1)", when="2026-10-01T00:00:00Z")
+    head = git(r, "rev-parse", "HEAD")
+    other = tmp / "gitenv-other"
+    other.mkdir()
+    git(other, "init", "-q")
+    write(other, "VERSION", "other\n")
+    git(other, "add", "-A")
+    git(other, "commit", "-q", "-m", "Other (#2)", when="2026-10-02T00:00:00Z")
+    other_head = git(other, "rev-parse", "HEAD")
+
+    # Planted GIT_DIR, GIT_INDEX_FILE, GIT_OBJECT_DIRECTORY and the rest.
+    planted = dict(PLANTED_GIT, GIT_DIR=str(other / ".git"))
+    env = environment(r)
+    env.update(planted)
+    got = plain_git(r, env, "rev-parse", "HEAD")
+    expect("plain git with planted GIT_ variables does not read the repository, so the case "
+           "can fail", (0 if got[1].decode().strip() != head else 1, repr(got)), 0)
+    with Planted(**planted):
+        try:
+            read = (check_release.git(r, "rev-parse", "HEAD").strip(),
+                    check_release.git(r, "cat-file", "blob", f"{head}:VERSION"),
+                    check_release.git(r, "ls-files", "--", "VERSION").strip(),
+                    check_release.succeeds(r, "cat-file", "-e", f"{head}^{{commit}}"),
+                    check_release.succeeds(r, "cat-file", "-e", f"{other_head}^{{commit}}"))
+        except check_release.CannotCheck as exc:
+            read = repr(exc)
+    expect("git() and succeeds() read the repository itself under planted GIT_DIR, "
+           "GIT_INDEX_FILE and GIT_OBJECT_DIRECTORY",
+           (0 if read == (head, "real\n", "VERSION", True, False) else 1, repr(read)), 0)
+
+    # A refs/replace/ ref for the committed VERSION blob.
+    real = git(r, "rev-parse", f"{head}:VERSION")
+    swap = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=r, input=b"replaced\n",
+                          capture_output=True, env=environment(r), timeout=60)
+    git(r, "replace", real, swap.stdout.decode().strip())
+    got = plain_git(r, environment(r), "cat-file", "blob", f"{head}:VERSION")
+    expect("plain git follows the replacement, so the case can fail",
+           (got[0], got[1].decode()), 0, "replaced")
+    try:
+        read = check_release.git(r, "cat-file", "blob", f"{head}:VERSION")
+    except check_release.CannotCheck as exc:
+        read = repr(exc)
+    expect("git() ignores a refs/replace/ ref", (0 if read == "real\n" else 1, read), 0)
+
+    # A user configuration with tar.umask 0777 and a core.hooksPath whose post-checkout hook
+    # leaves a marker, read from HOME and XDG_CONFIG_HOME.
+    home = tmp / "gitenv-home"
+    hooks = home / "hooks"
+    hooks.mkdir(parents=True)
+    marker = tmp / "gitenv-hook-ran"
+    (hooks / "post-checkout").write_text(f"#!/bin/sh\necho ran >> '{marker}'\n",
+                                         encoding="utf-8")
+    (hooks / "post-checkout").chmod(0o755)
+    (home / ".gitconfig").write_text(f"[tar]\n\tumask = 0777\n[core]\n\thooksPath = {hooks}\n",
+                                     encoding="utf-8")
+    user = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    user.update(HOME=str(home), XDG_CONFIG_HOME=str(home / ".config"))
+    got = plain_git(r, user, "archive", "--format=tar", head, "plugin")
+    modes = archive_modes(got[1]) if got[0] == 0 else {}
+    expect("plain git reads the user's tar.umask, so the case can fail",
+           (0 if modes.get(SCRIPT) == 0 else 1, repr(modes)), 0)
+    probe = tmp / "gitenv-probe"
+    plain_git(r, user, "worktree", "add", "--detach", "--quiet", str(probe), head)
+    ran = marker.exists()
+    git(r, "worktree", "remove", "--force", str(probe))
+    if marker.exists():
+        marker.unlink()
+    expect("plain git worktree add runs the user's core.hooksPath hook, so the case can fail",
+           (0 if ran else 1, ""), 0)
+    with Planted(HOME=str(home), XDG_CONFIG_HOME=str(home / ".config")):
+        try:
+            modes = archive_modes(check_release.git(r, "archive", "--format=tar", head, "plugin",
+                                                    binary=True))
+        except check_release.CannotCheck as exc:
+            modes = repr(exc)
+        # 0775 is the script's 0755 under git's own default tar.umask of 0002.
+        expect("a user configuration's tar.umask does not reach git()",
+               (0 if isinstance(modes, dict) and modes.get(SCRIPT) == 0o775 else 1,
+                repr(modes)), 0)
+        tree = tmp / "gitenv-tree"
+        try:
+            check_release.git(r, "worktree", "add", "--detach", "--quiet", str(tree), head)
+            check_release.git(r, "worktree", "remove", "--force", str(tree))
+            done = ""
+        except check_release.CannotCheck as exc:
+            done = repr(exc)
+        expect("a user configuration's core.hooksPath runs no hook from git()",
+               (0 if not done and not marker.exists() else 1, done), 0)
+    git_file_cases(tmp, r, head, home, user, marker)
+
+    # The suite, with planted GIT_ variables, the user configuration, the user's attributes and
+    # excludes files and the replacement.
+    with Planted(HOME=str(home), XDG_CONFIG_HOME=str(home / ".config"), **planted):
+        hardened = check_release.git_environment()
+        try:
+            findings = check_release.suite(r, head)[0]
+        except check_release.CannotCheck as exc:
+            findings = [repr(exc)]
+    leaked = sorted(key for key in hardened if key.startswith("GIT_")
+                    and key not in check_release.GIT_ENV)
+    expect("git_environment() keeps no GIT_ variable from the caller",
+           (0 if not leaked else 1, repr(leaked)), 0)
+    expect("the suite's environment has no GIT_ variable from the caller, its git ignores the "
+           "replacement and no user hook runs",
+           (0 if not findings and not marker.exists() else 1, "; ".join(findings)), 0)
+
+
 def main():
     icon_cases()
     with tempfile.TemporaryDirectory() as directory:
         cases(Path(directory))
         reference_cases(Path(directory))
+        git_environment_cases(Path(directory))
     if FAILURES:
         print(f"  FAIL  {len(FAILURES)} of {COUNT[0]} recorded cases for the release check")
         return 1

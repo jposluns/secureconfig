@@ -29,6 +29,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 - Four test host names no longer use real registrable domains, and both dated records say they were replaced or described on 2026-12-11 without a rerun. Two `cloudflare.md` redirect targets became `https://app.example.com.evil.example.net/` and `https://app.example.com@evil.example.net/`, and one `self-hosted-idp.md` name became `example.com.evil.test`. The other `self-hosted-idp.md` name is now described as a `.com` name ending in `example.com` with no dot before it (PR 8)
 - Release `v1.1.0` targets `114ca86210cd043749524b705ff438ce4cc13870`, the merge of PR 7, and was published 2026-12-12T00:09:29Z. It covers 183 pull requests: 2026-11-27 after release `v1.0.1422`'s target, through 2026-12-11 up to and including its own target (PR 9)
+- The release check starts git without inherited `GIT_` variables or the system and user configuration, attributes and global excludes files. Its own git commands also skip hooks and replace refs. It stops with one line when another user owns the repository (PR 10)
 
 ## 2026-12-11
 

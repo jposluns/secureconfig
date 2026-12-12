@@ -187,12 +187,40 @@ sequence; and `workflow_dispatch` that appears only as a key nested deeper or ou
 `on:`, or only in a comment or a scalar. A refusal names the reason, and the line where there is
 one.
 
+THE GIT ENVIRONMENT: every git this check starts, through git() and succeeds(), and the suite of
+check 9 get git_environment(): the caller's environment without any inherited GIT_ variable, so
+GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, GIT_OBJECT_DIRECTORY, GIT_ALTERNATE_OBJECT_DIRECTORIES,
+GIT_CONFIG_PARAMETERS and the like cannot redirect or reconfigure a read. It then sets
+GIT_CONFIG_NOSYSTEM=1 and GIT_CONFIG_GLOBAL to the empty file os.devnull, so no system or user
+configuration (a tar.umask, a core.hooksPath, a log.showSignature) is read. It also sets
+GIT_ATTR_NOSYSTEM=1, so the system attributes file is not read, and GIT_NO_REPLACE_OBJECTS=1, so
+a refs/replace/ ref cannot stand in for an object the target names; it also turns off lazy
+fetching and terminal prompts. git() and succeeds() add GIT_OPTIONS: --no-replace-objects,
+core.hooksPath set to os.devnull and core.fsmonitor set to false, so `git worktree add` runs no
+hook. They also set core.attributesFile and core.excludesFile to the empty file os.devnull, so
+the user's attributes file (such as ~/.config/git/attributes) changes neither `git archive` nor
+`git worktree add`, and the global excludes file (such as ~/.config/git/ignore) hides no file
+from `git status`. These are command scope, which outranks the repository's own configuration.
+They also run git in the C locale, so its messages are not translated and a refusal can be read.
+The suite gets suite_environment(): GIT_CONFIG_COUNT adds the same attributes and excludes
+settings, and it otherwise keeps the repository's configuration, as CI's run does. The
+repository's .gitattributes, .git/info/attributes and other repository-local configuration still
+apply; reading the target in a fresh repository is a separate design this check does not have.
+
+THE OWNER: no git this check starts gets a safe.directory, and none of the caller's is read, so
+git's protection against a repository owned by another user stays on. Such a repository's
+.git/config and .git/info/attributes are not fixed by the target commit, and a filter or other
+command they name would run as the caller, so git refuses the repository. git() and succeeds()
+then stop the check with exit 2 and one line that names the repository and its owner and says to
+run the check as that user; a --repo that is a subdirectory of the repository stops the same way.
+
 Exit 0 is a pass, 1 a finding, and 2 a candidate that could not be checked.
 """
 import argparse
 import datetime
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -260,22 +288,104 @@ FLOW_MAPPING = "{}"
 # plain ASCII.
 UNREAD_CHARS = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f" + chr(0x2028) + chr(0x2029)
                           + chr(0xFEFF) + chr(0xFFFE) + chr(0xFFFF) + "]")
+# THE GIT ENVIRONMENT in the module docstring. Every inherited variable whose name starts with
+# GIT_ENV_DROPPED_PREFIX is removed before GIT_ENV is set.
+GIT_ENV_DROPPED_PREFIX = "GIT_"
+GIT_ENV = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+           "GIT_ATTR_NOSYSTEM": "1", "GIT_NO_REPLACE_OBJECTS": "1", "GIT_NO_LAZY_FETCH": "1",
+           "GIT_TERMINAL_PROMPT": "0"}
+# The command-scope settings that keep the user's attributes and global excludes file out (the
+# system attributes file is kept out by GIT_ATTR_NOSYSTEM): each file is pointed at the empty
+# file os.devnull, which also outranks a setting in the repository's own configuration.
+GIT_FILE_SETTINGS = (f"core.attributesFile={os.devnull}", f"core.excludesFile={os.devnull}")
+# Options git() and succeeds() put before every git subcommand. A -c setting is command scope,
+# which outranks repository-local configuration. No safe.directory is among them (THE OWNER).
+GIT_OPTIONS = ("--no-replace-objects", "-c", f"core.hooksPath={os.devnull}",
+               "-c", "core.fsmonitor=false",
+               *(part for setting in GIT_FILE_SETTINGS for part in ("-c", setting)))
+# The locale git() and succeeds() run git in, so the refusal below is never translated.
+GIT_LOCALE = {"LC_ALL": "C"}
+# How git, in the C locale, starts its refusal of a repository owned by another user; the
+# repository's top-level path follows, up to the next quote.
+DUBIOUS_OWNER = "detected dubious ownership in repository at '"
+
+
+def suite_environment(tree):
+    """git_environment() for the suite of check 9, run in the worktree tree: GIT_CONFIG_COUNT
+    adds GIT_FILE_SETTINGS at command scope, so the suite's own git reads no user or system
+    attributes and no global excludes file. It sets no safe.directory (THE OWNER)."""
+    env = git_environment()
+    env["GIT_CONFIG_COUNT"] = str(len(GIT_FILE_SETTINGS))
+    for number, setting in enumerate(GIT_FILE_SETTINGS):
+        key, _, value = setting.partition("=")
+        env[f"GIT_CONFIG_KEY_{number}"] = key
+        env[f"GIT_CONFIG_VALUE_{number}"] = value
+    return env
 
 
 class CannotCheck(Exception):
     """A git step failed, so the candidate was not checked."""
 
 
+def owner_refusal(root, stderr):
+    """THE OWNER: the one-line reason to stop when git's stderr bytes refuse root's repository as
+    owned by another user, else None. The owner is read from the path git names."""
+    said = stderr.decode("utf-8", "replace")
+    start = said.find(DUBIOUS_OWNER)
+    if start < 0:
+        return None
+    start += len(DUBIOUS_OWNER)
+    end = said.find("'", start)
+    where = said[start:end] if end > start else str(root)
+    try:
+        uid = os.stat(where).st_uid
+    except OSError:
+        owner = "the user that owns it"
+    else:
+        try:
+            import pwd
+            owner = pwd.getpwuid(uid).pw_name
+        except (ImportError, KeyError):
+            owner = f"uid {uid}"
+    run_as = (f"`sudo -u {owner}`" if not owner.startswith(("uid ", "the "))
+              else "a command such as `sudo -u <owner>`")
+    return (f"the repository at {where} is owned by another user, {owner}, so git refuses to read "
+            "it as the current user, and this check adds no safe.directory to trust it; run the "
+            f"check as {owner} with the same arguments, for example by putting {run_as} before "
+            "the command")
+
+
+def run_git(root, args):
+    """git with GIT_OPTIONS and args in root, with git_environment() in the C locale; the
+    finished process. CannotCheck when git cannot start or refuses root's owner (THE OWNER)."""
+    try:
+        done = subprocess.run(["git", *GIT_OPTIONS, *args], cwd=root, capture_output=True,
+                              env={**git_environment(), **GIT_LOCALE}, timeout=600)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise CannotCheck(f"git {args[0]} could not run: {exc}") from exc
+    if done.returncode:
+        refusal = owner_refusal(root, done.stderr)
+        if refusal:
+            raise CannotCheck(refusal)
+    return done
+
+
 class OutsideModel(Exception):
     """A workflow line in a form check 1's line model does not list; the message says why."""
 
 
+def git_environment():
+    """THE GIT ENVIRONMENT in the module docstring: the caller's environment without any
+    inherited GIT_ variable, with GIT_ENV set."""
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(GIT_ENV_DROPPED_PREFIX)}
+    env.update(GIT_ENV)
+    return env
+
+
 def git(root, *args, binary=False):
-    """Run git in root and return its standard output."""
-    try:
-        done = subprocess.run(["git", *args], cwd=root, capture_output=True, timeout=600)
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise CannotCheck(f"git {args[0]} could not run: {exc}") from exc
+    """Run git in root as run_git() does, and return its standard output."""
+    done = run_git(root, args)
     if done.returncode:
         detail = done.stderr.decode("utf-8", "replace").strip() or f"exit {done.returncode}"
         raise CannotCheck(f"git {' '.join(args[:2])} failed: {detail}")
@@ -283,12 +393,9 @@ def git(root, *args, binary=False):
 
 
 def succeeds(root, *args):
-    """Whether a git command exits 0."""
-    try:
-        done = subprocess.run(["git", *args], cwd=root, capture_output=True, timeout=600)
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise CannotCheck(f"git {args[0]} could not run: {exc}") from exc
-    return done.returncode == 0
+    """Whether a git command, run as git() runs it, exits 0; a refusal of root's owner raises
+    CannotCheck rather than reading as a failed command."""
+    return run_git(root, args).returncode == 0
 
 
 def utc_date(seconds):
@@ -1056,7 +1163,7 @@ def suite(root, target):
             # One stream, in the order written, so the last line is the suite's last line.
             done = subprocess.run(["bash", SUITE], cwd=tree, stdout=subprocess.PIPE,
                                   stderr=subprocess.STDOUT, text=True, errors="replace",
-                                  timeout=7200)
+                                  env=suite_environment(tree), timeout=7200)
         except (OSError, subprocess.SubprocessError) as exc:
             return [f"{SUITE} could not run in a worktree of the target: {exc}"], None, None
         finally:
