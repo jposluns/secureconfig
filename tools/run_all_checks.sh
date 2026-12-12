@@ -2666,11 +2666,72 @@ echo "== no committed secrets =="
 # A guide that must show sample key output will trip this; allowlist it here
 # rather than widening the guides' exposure.
 secret_re='BEGIN (RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}|xox[baprs]-[A-Za-z0-9-]{10,}'
-hits=$(grep -rnIE "$secret_re" --exclude-dir=.git . 2>&1)
-secret_rc=$?
+# The scan reads the tracked regular files, as `git ls-files -z -s` lists them, passing each to
+# grep as ./PATH so a file named - or -e is read as a file. Untracked and ignored files are
+# deliberately not scanned, so a file another section creates, renames or removes while it runs
+# (such as a .pyc under __pycache__) cannot fail it. grep reads each listed path's working copy.
+# A tracked symlink (mode 120000) or submodule entry (mode 160000) is skipped and named: a symlink's
+# blob is only a target name, following it could read outside the checkout, and a submodule is its
+# own repository. A tracked regular file grep cannot read, or one missing from disk, fails closed.
+# The scan also fails when git is missing, when the suite root is not the top level of its own work
+# tree (a copy without its own .git inside another checkout lists nothing), when the listing fails
+# (with git's message) and when no tracked regular file is left to read. git's message and exit
+# status follow the listing as two final NUL-terminated entries, so a failed listing is not
+# mistaken for an empty one.
+secret_entries=()
+secret_files=()
+secret_skipped=()
+secret_rc=""
+if ! command -v git > /dev/null 2>&1; then
+  bad "cannot complete secrets scan: git is not installed, so there are no tracked files to read"
+elif ! secret_git=$(git rev-parse --show-toplevel 2>&1); then
+  bad "cannot complete secrets scan: not inside a git checkout, so there are no tracked files to read:"
+  printf '%s\n' "$secret_git" | sed '/^[[:space:]]*$/d; s/^/          /'
+elif [ "$secret_git" != "$(pwd -P)" ]; then
+  bad "cannot complete secrets scan: the suite root is not the top level of its own git checkout:"
+  printf '          suite root:    %s\n          git top level: %s\n' "$(pwd -P)" "$secret_git"
+else
+  mapfile -d '' -t secret_entries < <(
+    { secret_ls_err=$(git ls-files -z -s 2>&1 >&3 3>&-); secret_ls_status=$?
+      printf '%s\0%s\0' "$secret_ls_err" "$secret_ls_status"; } 3>&1)
+  secret_ls_rc=missing
+  secret_ls_err=""
+  secret_n=${#secret_entries[@]}
+  if [ "$secret_n" -ge 2 ]; then
+    secret_ls_rc=${secret_entries[secret_n-1]}
+    secret_ls_err=${secret_entries[secret_n-2]}
+    secret_entries=("${secret_entries[@]:0:secret_n-2}")
+  fi
+  if [ "$secret_ls_rc" != 0 ]; then
+    bad "cannot complete secrets scan: git ls-files exited $secret_ls_rc:"
+    printf '%s\n' "$secret_ls_err" | sed '/^[[:space:]]*$/d; s/^/          /'
+  else
+    # Each entry is "MODE OBJECT STAGE<TAB>PATH".
+    for secret_entry in "${secret_entries[@]}"; do
+      secret_path=${secret_entry#*$'\t'}
+      case "${secret_entry%% *}" in
+        120000) secret_skipped+=("symlink $secret_path") ;;
+        160000) secret_skipped+=("submodule $secret_path") ;;
+        *) secret_files+=("./$secret_path") ;;
+      esac
+    done
+    if [ "${#secret_skipped[@]}" -gt 0 ]; then
+      printf '          skipped tracked %s (not a regular file)\n' "${secret_skipped[@]}"
+    fi
+    if [ "${#secret_files[@]}" -eq 0 ]; then
+      bad "cannot complete secrets scan: git ls-files lists no tracked regular file to read"
+    else
+      # -H names the file even when only one is tracked.
+      hits=$(grep -HnIE "$secret_re" -- "${secret_files[@]}" < /dev/null 2>&1)
+      secret_rc=$?
+    fi
+  fi
+fi
 case "$secret_rc" in
+  "")
+    ;;
   0)
-    bad "possible credential material in the working tree:"
+    bad "possible credential material in a tracked file:"
     printf '%s\n' "$hits" | sed 's/^/          /'
     ;;
   1)

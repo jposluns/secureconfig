@@ -25,7 +25,7 @@ path.
 
 THE MAP is MAP below, the one place it is written: a path takes the sections of the first pattern
 it matches, and a path that matches no pattern takes every section. Every scoped path also takes
-ANY_PATH, the sections that read every file (the secrets scan), resolve links to any path (a
+ANY_PATH, the sections that read every tracked regular file (secrets), resolve links to any path (a
 removed or renamed file can break a link elsewhere) or hold every tracked path to the export
 allowlist (an added, removed or renamed file can leave a path unlisted or a line matching
 nothing). A pattern's `*` matches within one path segment, `**/` any number of whole segments,
@@ -68,8 +68,8 @@ SECTION = re.compile(r"^# section: ([a-z0-9-]+)$", re.M)
 DEPENDS_LINE = re.compile(r"# depends: ([a-z0-9-]+): ([a-z0-9-]+(?: [a-z0-9-]+)*)")
 
 ALL = "ALL"
-# Every scoped path: the secrets scan reads every file, the two link gates resolve links to any
-# path in the checkout, and the export-lists check holds every tracked path to the allowlist.
+# Every scoped path: secrets reads each tracked regular file, the two link gates resolve links to
+# any path in the checkout, and the export-lists check holds every tracked path to the allowlist.
 ANY_PATH = ("secrets", "local-links", "llms-full-links", "export-lists")
 # The gates that read Markdown wherever it is tracked (each skips some directories of its own).
 MARKDOWN = ("bare-urls", "verify-tls", "guard-conventions", "unfiltered-ss", "listener-scheme",
