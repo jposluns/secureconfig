@@ -7,18 +7,25 @@ describes is restored: every case below is run in BOTH states where that is mean
 the broken one expecting a non-zero exit and the fixed one expecting zero.
 """
 
+import contextlib
+import io
 import os
 import subprocess
 import sys
 import tempfile
+import unittest.mock
 from pathlib import Path
 
 # `python3 -I` leaves the script's folder off sys.path, so put tools/ there for _walk.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _walk import isolated_git_environment  # noqa: E402
+import check_changelog_prs as gate  # noqa: E402
 
 GATE = Path(__file__).resolve().parent / "check_changelog_prs.py"
 NAMESPACES = GATE.parent / "_pr_namespaces.py"
+# The gate imports its git environment from check_release.py, which imports these two, so each
+# fixture gets a copy of all three beside the gate.
+SHARED = ("check_release.py", "_archives.py", "check_changelog_format.py")
 import _pr_namespaces as ns  # noqa: E402
 
 # Each fixture pins its own boundary commit F in its copy of tools/_pr_namespaces.py, with
@@ -52,13 +59,20 @@ def build(repo, subjects, changelog):
     git(repo, "init", "-q", "-b", "main")
     git(repo, "config", "user.email", "t@example.com")
     git(repo, "config", "user.name", "t")
-    (repo / "tools").mkdir(exist_ok=True)
-    (repo / "tools" / GATE.name).write_text(GATE.read_text(encoding="utf-8"), encoding="utf-8")
-    pin(repo, ns.BOUNDARY)
-    (repo / "CHANGELOG.md").write_text(changelog, encoding="utf-8")
+    install(repo, changelog)
     for subject in subjects:
         commit(repo, subject)
     return repo
+
+
+def install(repo, changelog):
+    """Put the gate, the modules it imports and the given CHANGELOG.md into repo."""
+    (repo / "tools").mkdir(parents=True, exist_ok=True)
+    for name in (GATE.name, *SHARED):
+        source = GATE.parent / name
+        (repo / "tools" / name).write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+    pin(repo, ns.BOUNDARY)
+    (repo / "CHANGELOG.md").write_text(changelog, encoding="utf-8")
 
 
 def pin(repo, boundary):
@@ -90,13 +104,15 @@ def commit(repo, subject, name="f.txt"):
     git(repo, "commit", "-q", "-m", subject, when=when)
 
 
-def run_gate(repo, boundary=None):
+def run_gate(repo, boundary=None, planted=None):
     """Run the gate in `repo`, with F pinned at `boundary`, by default main's tip, so every
-    commit on main is legacy, as in the history before the boundary."""
+    commit on main is legacy, as in the history before the boundary. `planted`, if given, adds
+    variables to the environment the gate is started with."""
     pin(repo, boundary or main_tip(repo))
     r = subprocess.run(
         [sys.executable, str(repo / "tools" / GATE.name)],
         cwd=repo, capture_output=True, text=True, timeout=60,
+        env={**os.environ, **planted} if planted else None,
     )
     return r.returncode, (r.stdout + r.stderr)
 
@@ -821,6 +837,18 @@ def run_namespaced(tmp, i, case_):
     return [f"{name}: {p}\n        output: {out.strip()[:400]}" for p in problems[:1]]
 
 
+def fed_git_failure(stderr):
+    """(exit, output) of the gate's main(), run in this process with every git it starts answering
+    exit 128 and the bytes `stderr`, as git does when it refuses or cannot read a repository."""
+    def failing(args, **kwargs):
+        return subprocess.CompletedProcess(args, 128, b"", stderr)
+    out = io.StringIO()
+    with unittest.mock.patch.object(gate.subprocess, "run", failing), \
+            contextlib.redirect_stdout(out):
+        code = gate.main()
+    return code, out.getvalue()
+
+
 @isolated_git_environment()
 def main():
     failures = 0
@@ -883,6 +911,95 @@ def main():
         run += 1
         if code == 0 or "shallow clone" not in out:
             print(f"  FAIL  a shallow clone must fail closed, got exit {code}: {out.strip()[:200]}")
+            failures += 1
+
+        # A GIT_DIR in the caller's environment must not point the gate at another history. The
+        # gate reads here's CHANGELOG.md from disk either way, but `there` commits a different
+        # CHANGELOG.md, so its commits have other SHAs and its history lacks the F pinned at
+        # here's tip: a gate that read it fails on the missing boundary commit.
+        here = build(Path(tmp) / "here", ["A (#10)", "B (#11)", "C (#12)"],
+                     "# Changelog\n\n- A (#10).\n- B (#11).\n")
+        there = build(Path(tmp) / "there", ["A (#10)", "B (#11)", "C (#12)"],
+                      "# Changelog\n\n- A (#10).\n")
+        clean = run_gate(here)
+        planted = run_gate(here, planted={"GIT_DIR": str(there / ".git")})
+        run += 1
+        if clean[0] != 0 or planted != clean:
+            print(f"  FAIL  a planted GIT_DIR changed the result: exit {clean[0]} without it, "
+                  f"exit {planted[0]} with it: {planted[1].strip()[:300]}")
+            failures += 1
+
+        # A GIT_CONFIG_PARAMETERS in the caller's environment must not reconfigure the gate's
+        # reads. This one has git log write subjects in UTF-16, so a gate that kept it cannot read
+        # them as the UTF-8 it expects.
+        planted = run_gate(
+            here, planted={"GIT_CONFIG_PARAMETERS": "'i18n.logoutputencoding'='UTF-16'"})
+        run += 1
+        if clean[0] != 0 or planted != clean:
+            print(f"  FAIL  a planted GIT_CONFIG_PARAMETERS changed the result: exit {clean[0]} "
+                  f"without it, exit {planted[0]} with it: {planted[1].strip()[:300]}")
+            failures += 1
+
+        # A refs/replace/ ref must not stand in for a commit the gate reads. It replaces B (#11)
+        # with a commit of the same tree and parent whose subject has no (#N), so a gate that
+        # honoured it would fail that subject, as every legacy commit here is squash-landed.
+        replaced = build(Path(tmp) / "replaced", ["A (#10)", "B (#11)", "C (#12)"],
+                         "# Changelog\n\n- A (#10).\n- B (#11).\n")
+        clean = run_gate(replaced)
+        stand_in = git(replaced, "commit-tree", "HEAD~1^{tree}", "-p", "HEAD~2",
+                       "-m", "B landed without its number")
+        git(replaced, "replace", git(replaced, "rev-parse", "HEAD~1"), stand_in)
+        swapped = run_gate(replaced)
+        run += 1
+        if clean[0] != 0 or swapped != clean:
+            print(f"  FAIL  a refs/replace/ ref changed the result: exit {clean[0]} without it, "
+                  f"exit {swapped[0]} with it: {swapped[1].strip()[:300]}")
+            failures += 1
+
+        # Outside a git checkout the gate fails with one FAIL line, not a traceback.
+        plain = Path(tmp) / "plain"
+        install(plain, "# Changelog\n\n- A (#10).\n")
+        probe = subprocess.run(["git", "rev-parse", "--is-inside-work-tree"], cwd=plain,
+                               capture_output=True, text=True, timeout=30)
+        code, out = run_gate(plain, boundary=ns.BOUNDARY)
+        run += 1
+        lines = out.splitlines()
+        if probe.returncode == 0:
+            print(f"  FAIL  {plain} is inside a git checkout, so the case outside one cannot run; "
+                  "set TMPDIR to a directory outside any checkout")
+            failures += 1
+        elif (code != 1 or len(lines) != 1 or not lines[0].startswith("  FAIL")
+              or "is not in a git checkout" not in out or "not a git repository" not in out):
+            print(f"  FAIL  outside a git checkout the gate must print one FAIL line that says so "
+                  f"and quotes git, and exit 1, got exit {code}: {out.strip()[:300]}")
+            failures += 1
+
+        # A repository owned by another user cannot be made here, so git's refusal of one is fed
+        # to the gate: its one FAIL line is owner_refusal()'s, naming the repository git names.
+        refused = Path(tmp) / "refused"
+        refused.mkdir()
+        code, out = fed_git_failure(
+            f"fatal: detected dubious ownership in repository at '{refused}'\n"
+            "To add an exception for this directory, call:\n\n"
+            f"\tgit config --global --add safe.directory {refused}\n".encode())
+        run += 1
+        lines = out.splitlines()
+        if (code != 1 or len(lines) != 1 or not lines[0].startswith("  FAIL  ")
+                or f"the repository at {refused} is owned by another user" not in out):
+            print(f"  FAIL  git's owner refusal must give one FAIL line naming the owner and exit 1, "
+                  f"got exit {code}: {out.strip()[:300]}")
+            failures += 1
+
+        # Any other git failure is not reported as "not in a git checkout": the one FAIL line
+        # names the failed command and quotes the first line of git's stderr.
+        corrupt = "error: object file .git/objects/01/23 is empty"
+        code, out = fed_git_failure(f"{corrupt}\nfatal: bad object HEAD\n".encode())
+        run += 1
+        lines = out.splitlines()
+        if (code != 1 or len(lines) != 1 or not lines[0].startswith("  FAIL  ")
+                or corrupt not in out or "not in a git checkout" in out):
+            print(f"  FAIL  a git failure other than no repository must give one FAIL line quoting "
+                  f"git and exit 1, got exit {code}: {out.strip()[:300]}")
             failures += 1
 
     if failures:

@@ -104,8 +104,21 @@ WHY IT FAILS ON A SHALLOW CLONE rather than skipping: `actions/checkout` fetches
 commit by default, and with one commit this gate would find nothing missing and report a
 pass. A check whose failure is indistinguishable from its success is the defect this
 repository keeps finding, so an unusable history is an error, not a skip. The workflow
-sets `fetch-depth: 0` to make the history available. It fails on structure alone: a shallow
-clone, no `main` ref, no history to read, or F missing; no wrongly worded subject causes these.
+sets `fetch-depth: 0` to make the history available. It fails on structure alone: a directory
+that is not in a git checkout, a shallow clone, no `main` ref, no history to read, or F missing;
+no wrongly worded subject causes these. Each prints one `FAIL` line and exits 1. When git cannot
+say whether the directory is in a checkout, that line ends in the first line of git's stderr, and
+it says "not in a git checkout" only when git says the directory is not a git repository.
+
+THE GIT ENVIRONMENT: every git this gate starts, through git_process(), runs as
+tools/check_release.py runs its own, with the pieces imported from that module so the two cannot
+drift: git_environment() drops every inherited GIT_ variable, so a caller's GIT_DIR,
+GIT_WORK_TREE, GIT_INDEX_FILE, GIT_OBJECT_DIRECTORY or GIT_CONFIG_PARAMETERS cannot point the gate
+at another history or reconfigure a read, and keeps out the system and user configuration and
+refs/replace/; GIT_OPTIONS adds the same command-scope settings; GIT_LOCALE runs git in the C
+locale. That module's docstring, THE GIT ENVIRONMENT, lists each setting. No safe.directory is
+added, so a repository owned by another user is refused, and the gate prints that module's
+owner_refusal() line (THE OWNER there) as its one `FAIL` line. So does any other git failure.
 
 This gate is deterministic and offline: it reads the local git history and one file.
 """
@@ -117,6 +130,8 @@ from pathlib import Path
 # `python3 -I` leaves the script's folder off sys.path, so put tools/ there for the module.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _pr_namespaces as ns  # noqa: E402
+from check_release import (GIT_LOCALE, GIT_OPTIONS, git_environment,  # noqa: E402
+                           owner_refusal)
 
 CHANGELOG = "CHANGELOG.md"
 
@@ -128,19 +143,59 @@ MERGE_COMMIT = ns.MERGE_COMMIT
 # has the remote-tracking ref; a fresh local repository may have only the branch.
 MAIN_REFS = ("refs/remotes/origin/main", "refs/heads/main")
 
+# How git, in the C locale (GIT_LOCALE), says a directory is in no repository at all.
+NOT_A_REPOSITORY = "not a git repository"
+
+
+class CannotRead(Exception):
+    """A git command could not read the history; the message says why, on one line."""
+
+
+def git_process(args, root):
+    """The finished process of `args`, a git command, run in root as THE GIT ENVIRONMENT in the
+    module docstring says. CannotRead when git cannot start or refuses root's owner."""
+    try:
+        done = subprocess.run(
+            [args[0], *GIT_OPTIONS, *args[1:]], cwd=root, capture_output=True,
+            env={**git_environment(), **GIT_LOCALE}, timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise CannotRead(f"git {args[1]} could not run in {root}: {exc}") from exc
+    if done.returncode:
+        refusal = owner_refusal(root, done.stderr)
+        if refusal:
+            raise CannotRead(refusal)
+    return done
+
 
 def run(args, root):
-    return subprocess.run(
-        args, cwd=root, check=True, capture_output=True, text=True, timeout=30
-    ).stdout
+    """The standard output of the git command `args` in root. CannotRead when it fails."""
+    done = git_process(args, root)
+    if done.returncode:
+        said = done.stderr.decode("utf-8", "replace").strip().splitlines()
+        detail = said[0] if said else f"exit {done.returncode}"
+        raise CannotRead(f"git {' '.join(args[1:3])} failed in {root}: {detail}")
+    return done.stdout.decode("utf-8")
+
+
+def outside_message(root, done):
+    """The one-line reason for the failed `git rev-parse --is-inside-work-tree` process `done` in
+    root, ending in the first line of git's stderr. It says root is not in a git checkout only
+    when git says so; any other failure, such as a corrupt or unreadable repository, is named as
+    the failed command. git_process() has already turned an owner refusal into CannotRead."""
+    said = done.stderr.decode("utf-8", "replace").strip().splitlines()
+    detail = said[0] if said else f"exit {done.returncode}"
+    if NOT_A_REPOSITORY in detail:
+        return f"{root} is not in a git checkout, so the merge history cannot be read: {detail}"
+    return (f"git rev-parse --is-inside-work-tree failed in {root}, so the merge history cannot "
+            f"be read: {detail}")
 
 
 def main_ref(root):
     """The first ref in MAIN_REFS that names a commit, or None."""
     for ref in MAIN_REFS:
-        probe = subprocess.run(
-            ["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"],
-            cwd=root, capture_output=True, text=True, timeout=30,
+        probe = git_process(
+            ["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], root
         )
         if probe.returncode == 0:
             return ref
@@ -229,9 +284,26 @@ def changelog_lines(text):
 
 
 def main():
+    """Run the gate on the repository holding this file; a git failure is one `FAIL` line."""
     root = Path(__file__).resolve().parent.parent
+    try:
+        return check(root)
+    except CannotRead as exc:
+        print(f"  FAIL  {exc}")
+        return 1
+
+
+def check(root):
     findings, warnings = [], []
     boundary = ns.BOUNDARY
+
+    inside = git_process(["git", "rev-parse", "--is-inside-work-tree"], root)
+    if inside.returncode:
+        print(f"  FAIL  {outside_message(root, inside)}")
+        return 1
+    if inside.stdout.decode("utf-8", "replace").strip() != "true":
+        print(f"  FAIL  {root} is not in a git work tree, so the merge history cannot be read")
+        return 1
 
     shallow = run(["git", "rev-parse", "--is-shallow-repository"], root).strip()
     if shallow == "true":
