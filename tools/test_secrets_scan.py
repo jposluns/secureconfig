@@ -11,17 +11,19 @@ symlinked directory or is not a regular file on disk (a FIFO or a directory) fai
 being read; a skip-worktree entry is skipped and named only when lstat fails with ENOENT or ENOTDIR,
 so one under a mode-000 directory (EACCES) or one python3 cannot check is read and fails closed,
 and one present on disk is scanned; grep runs in batches (the batch cases lower the batch limit to
-1 byte, and a Linux-only case passes a file list past a 128 KiB exec limit); outside a checkout, in
-a nested copy, without git, when git ls-files fails or its status trailer is missing, and when no
-tracked regular file is listed the block prints one FAIL line and no ok line. Shim cases define
-bash functions before the block that shadow printf, python3 or grep, to truncate the listing, to
-make the lstat check fail, or to change files after the listing and before grep reads them. Every
-case runs and each failing case is reported, so a run against an older suite names every case it
-fails. When the test runs as root, only the case for a skip-worktree entry under a mode-000
-directory is skipped, with a line saying so; the other cases that set a fixture to mode 000 still
-run, and fail, because that mode does not stop root.
+1 byte and count grep's calls and paths through a grep shim, and one case at the shipped limit
+expects a single call, and a Linux-only case passes a file list past a 128 KiB exec limit); outside
+a checkout, in a nested copy, without git, when git ls-files fails or its status trailer is
+missing, and when no tracked regular file is listed the block prints one FAIL line and no ok line.
+Shim cases define bash functions before the block that shadow printf, python3 or grep, to truncate
+the listing, to make the lstat check fail, or to change files after the listing and before grep
+reads them. Every case runs and each failing case is reported, so a run against an older suite
+names every case it fails. When the test runs as root, only the case for a skip-worktree entry
+under a mode-000 directory is skipped, with a line saying so; the other cases that set a fixture to
+mode 000 still run, and fail, because that mode does not stop root.
 """
 import os
+import shlex
 import shutil
 import signal
 import subprocess
@@ -136,6 +138,31 @@ def run_case(case, reporting, block):
                     pass
                 else:
                     raise AssertionError(f"fixture is still readable: {name}")
+            prelude = extra.get("prelude", "")
+            calls_log = ceiling / "grep-calls.log"
+            if "grep_calls" in extra:
+                # Log each grep call's path count: its arguments after the first --, whatever
+                # options come before it, or no-separator when there is no --. Defined after the
+                # case's prelude, it wraps a grep function the prelude defined, renamed, rather
+                # than being replaced by it.
+                prelude += (f"secret_test_log={shlex.quote(str(calls_log))}\n"
+                            "if declare -F grep > /dev/null; then\n"
+                            '  eval "secret_test_$(declare -f grep)"\n'
+                            "else\n"
+                            '  secret_test_grep() { command grep "$@"; }\n'
+                            "fi\n"
+                            "grep() {\n"
+                            "  local secret_test_arg secret_test_paths=no-separator\n"
+                            '  for secret_test_arg in "$@"; do\n'
+                            '    if [ "$secret_test_paths" != no-separator ]; then\n'
+                            "      secret_test_paths=$((secret_test_paths + 1))\n"
+                            '    elif [ "$secret_test_arg" = -- ]; then\n'
+                            "      secret_test_paths=0\n"
+                            "    fi\n"
+                            "  done\n"
+                            "  builtin printf '%s\\n' \"$secret_test_paths\" >> \"$secret_test_log\"\n"
+                            '  secret_test_grep "$@"\n'
+                            "}\n")
             run_env = dict(env)
             bash = "bash"
             if extra.get("no_git"):
@@ -146,7 +173,7 @@ def run_case(case, reporting, block):
                 run_env["PATH"] = str(empty)
             for initial in (0, 1):
                 script = (f"set -uo pipefail\n{extra.get('ulimit', '')}fail={initial}\n"
-                          + reporting + extra.get("prelude", "") + block + '\nexit "$fail"\n')
+                          + reporting + prelude + block + '\nexit "$fail"\n')
                 # A new session, so a timeout kills grep too, even one blocked opening a FIFO.
                 with subprocess.Popen([bash, "-c", script], cwd=root, env=run_env,
                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
@@ -168,6 +195,10 @@ def run_case(case, reporting, block):
                 assert (READ_ERROR in output) == read_error, (label, output)
                 if fails:
                     assert output.count("  FAIL  ") == 1, (label, output)
+                if "grep_calls" in extra:
+                    calls = calls_log.read_text(encoding="utf-8").splitlines()
+                    calls_log.unlink()
+                    assert calls == list(extra["grep_calls"]), (label, "grep calls", calls)
                 runs += 1
         finally:
             for path, mode in reversed(modes):
@@ -291,20 +322,32 @@ def main():
          ("./gone.txt: No such file or directory",), True,
          {"prelude": 'grep() { rm -f gone.txt; command grep "$@"; }\n'}),
         ("batched hits", {"a": token, "b": token}, ("a", "b"), (), (), "checkout", True,
-         ("./a:1:", "./b:1:"), False, {"batch_max": 1}),
+         ("./a:1:", "./b:1:"), False, {"batch_max": 1, "grep_calls": ("1", "1")}),
         # git ls-files sorts gone.txt before key.txt, so the read error comes first here.
         ("batched read error then hit", {"key.txt": token, "gone.txt": "clean\n"},
          ("key.txt", "gone.txt"), ("gone.txt",), (), "checkout", True,
-         ("./key.txt:1:", "./gone.txt: No such file or directory"), True, {"batch_max": 1}),
+         ("./key.txt:1:", "./gone.txt: No such file or directory"), True,
+         {"batch_max": 1, "grep_calls": ("1", "1")}),
         ("batched hit then read error", {"a.txt": token, "b.txt": "clean\n"},
          ("a.txt", "b.txt"), ("b.txt",), (), "checkout", True,
-         ("./a.txt:1:", "./b.txt: No such file or directory"), True, {"batch_max": 1}),
+         ("./a.txt:1:", "./b.txt: No such file or directory"), True,
+         {"batch_max": 1, "grep_calls": ("1", "1")}),
+        # The prelude's own grep and the counting shim together: both must run on every call.
+        ("batched, tracked file removed before the second batch's grep",
+         {"clean.txt": "clean\n", "gone.txt": "clean\n"}, ("clean.txt", "gone.txt"), (), (),
+         "checkout", True, ("./gone.txt: No such file or directory",), True,
+         {"prelude": 'grep() { rm -f gone.txt; command grep "$@"; }\n', "batch_max": 1,
+          "grep_calls": ("1", "1")}),
         ("tracked file replaced by a directory", {"a.txt": "clean\n", "b.txt": "clean\n"},
          ("a.txt", "b.txt"), (), (), "checkout", True,
          (UNSAFE, "./a.txt (not a regular file on disk)"), False,
          {"replace": {"a.txt": ("dir",)}}),
         ("batched clean", {"a": "clean\n", "b": "clean\n", "c": "clean\n"}, ("a", "b", "c"), (),
-         (), "checkout", False, ("no private keys",), False, {"batch_max": 1}),
+         (), "checkout", False, ("no private keys",), False,
+         {"batch_max": 1, "grep_calls": ("1", "1", "1")}),
+        ("unbatched clean at the default limit", {"a": "clean\n", "b": "clean\n", "c": "clean\n"},
+         ("a", "b", "c"), (), (), "checkout", False, ("no private keys",), False,
+         {"grep_calls": ("3",)}),
     ]
     if sys.platform.startswith("linux"):
         # A 512 KiB stack limit sets the exec limit to Linux's 128 KiB floor; about 170 KB of

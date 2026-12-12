@@ -36,6 +36,11 @@ import _pr_namespaces as ns  # noqa: E402
 BOUNDARY_DAY = "2026-10-15"
 LEGACY_HEADING = "## 2026-10-01"
 DEVELOPMENT_HEADING = "## 2026-11-01"
+# Every character str.splitlines() breaks a line at, other than LF, which is git's own line end:
+# CR, the C0 controls VT, FF, FS, GS and RS, U+0085, U+2028 and U+2029. Worked out from
+# splitlines() itself, so a Python that breaks at more characters adds cases rather than skips them.
+SPLIT_AT = tuple(char for char in map(chr, range(0x110000))
+                 if char != "\n" and len(f"a{char}b".splitlines()) > 1)
 
 
 def git(repo, *args, when=None):
@@ -1661,6 +1666,34 @@ def main():
                   f"got exit {code}: {out.strip()[:300]}")
             failures += 1
 
+        # A later line of a multi-line warning has no prefix of its own, so it is taken as the
+        # reason (git_reason() says why); this pins that choice. The reason must be that line
+        # alone, so a git_reason() that skipped it as part of the warning, quoted the fatal: line,
+        # or quoted the warning with it fails here.
+        code, out = fed_git_failure(b"warning: first\nsecond line of that warning\nfatal: real\n")
+        run += 1
+        if (code != 1 or len(out.splitlines()) != 1
+                or not out.rstrip().endswith(": second line of that warning")
+                or "fatal: real" in out or "warning: first" in out):
+            print(f"  FAIL  a warning's unprefixed continuation line alone must end the one FAIL "
+                  f"line, got exit {code}: {out.strip()[:300]}")
+            failures += 1
+
+        # git's stderr is split at LF alone too: a character str.splitlines() breaks at, in a
+        # path a warning names, must not cut the warning in two and leave its unprefixed tail to
+        # be taken as the reason in place of the fatal: line.
+        for char in SPLIT_AT:
+            code, out = fed_git_failure(
+                f"warning: unable to access '/x/a{char}tail/attributes': Permission denied\n"
+                "fatal: not a git repository (or any of the parent directories): .git\n".encode())
+            run += 1
+            if (code != 1 or len(out.splitlines()) != 1 or "is not in a git checkout" not in out
+                    or "fatal: not a git repository" not in out or "tail/attributes" in out):
+                print(f"  FAIL  a warning naming a path that holds U+{ord(char):04X} must not "
+                      f"split, so the one FAIL line quotes the fatal: line, got exit {code}: "
+                      f"{out.strip()[:300]!r}")
+                failures += 1
+
         # Empty or blank stderr gives git's exit status as the reason.
         for stderr in (b"", b"\n \t\n"):
             code, out = fed_git_failure(stderr)
@@ -1717,6 +1750,40 @@ def main():
                     or not out.startswith("  ok    all 3 merged pull requests are referenced")):
                 print(f"  FAIL  a non-UTF-8 commit subject must be read and pass, got exit {code}: "
                       f"{out.strip()[-300:]}")
+                failures += 1
+
+        # A subject holding any character str.splitlines() breaks at (SPLIT_AT) keeps its (#N):
+        # git's output is split at LF alone. Built as the case above. The last case is a Latin-1
+        # commit with an encoding header, whose byte 0x85 git log gives as U+0085 in UTF-8.
+        odd_cases = [(f"U+{ord(char):04X}", [], f"B{char}more (#11)".encode())
+                     for char in SPLIT_AT]
+        odd_cases.append(("Latin-1 0x85", [b"encoding ISO-8859-1"], b"B\x85more (#11)"))
+        for index, (kind, headers, message) in enumerate(odd_cases):
+            middle = message.decode("latin-1").encode() if headers else message
+            odd = build(Path(tmp) / f"odd-{index}", ["A (#10)"],
+                        "# Changelog\n\n- A (#10).\n- B (#11).\n- C (#12).\n")
+            people = [row for row in git(odd, "cat-file", "commit", "HEAD").split("\n\n")[0]
+                      .splitlines() if row.startswith(("author ", "committer "))]
+            raw = b"\n".join([f"tree {git(odd, 'rev-parse', 'HEAD^{tree}')}".encode(),
+                              f"parent {git(odd, 'rev-parse', 'HEAD')}".encode(),
+                              *(row.encode() for row in people), *headers])
+            made = subprocess.run(["git", "hash-object", "-t", "commit", "-w", "--stdin"],
+                                  cwd=odd, input=raw + b"\n\n" + message + b"\n", check=True,
+                                  capture_output=True, timeout=30)
+            git(odd, "update-ref", "refs/heads/main", made.stdout.decode("ascii").strip())
+            commit(odd, "C (#12)")
+            subjects = subprocess.run(["git", "log", "--format=%s"], cwd=odd, check=True,
+                                      capture_output=True, timeout=30).stdout
+            code, out = run_gate(odd)
+            run += 1
+            if middle + b"\n" not in subjects:
+                print(f"  FAIL  git log did not give the {kind} subject intact, so the case cannot "
+                      f"run: {subjects!r}")
+                failures += 1
+            elif (code != 0 or "Traceback" in out
+                    or not out.startswith("  ok    all 3 merged pull requests are referenced")):
+                print(f"  FAIL  a commit subject holding a {kind} must keep its number and pass, "
+                      f"got exit {code}: {out.strip()[-300:]}")
                 failures += 1
 
         # The --require-pr N mode reads only CHANGELOG.md. NO_HISTORY shows that whether or not

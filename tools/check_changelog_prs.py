@@ -122,12 +122,16 @@ no wrongly worded subject causes these. Each prints one `FAIL` line and exits 1.
 say whether the directory is in a checkout, that line ends in git's reason, as git_reason() picks
 it: the first non-blank stderr line that does not start with `warning:` or `hint:`, else the first
 non-blank line, else `exit N`. A line is judged as git wrote it, so a later line of a multi-line
-warning, which has no prefix of its own, counts as the reason. It says "not in a git checkout"
+warning, which has no prefix of its own, counts as the reason. That line cannot be told from an
+unprefixed error line by its text, so the gate quotes a line git wrote rather than guess; the
+choice changes only the FAIL line's wording, never the exit status. It says "not in a git checkout"
 only when that reason holds "not a git repository". A git command that fails while the history is
 read ends its line in git's reason the same way. A git that cannot start and an owner refusal
 have their own lines, and a failed probe of a ref in MAIN_REFS counts as that ref missing, with no
-git reason. Git's output is read as
-UTF-8 with any other byte replaced, so a commit subject that is not UTF-8 gives no traceback.
+git reason. Git's output and error output are read as UTF-8 with any other byte replaced and split
+into lines at LF alone, so a commit subject that is not UTF-8, or holds another line-break
+character, gives no traceback and keeps its number, and such a character in a path that a
+`warning:` line names cannot split that line.
 
 THE GIT ENVIRONMENT: every git this gate starts, through git_process(), runs as
 tools/check_release.py runs its own, with the pieces imported from that module so the two cannot
@@ -229,8 +233,12 @@ def git_reason(done):
     stderr that does not start with `warning:` or `hint:`, else the first non-blank line, else
     `exit N`. A warning such as an unreadable attributes file can come before git's real error.
     Each line is judged as git wrote it, so a later line of a multi-line warning, which has no
-    prefix of its own, is taken as the reason."""
-    said = [line for line in done.stderr.decode("utf-8", "replace").splitlines() if line.strip()]
+    prefix of its own, is taken as the reason. That line cannot be told from an unprefixed error
+    line by its text, so the gate quotes a line git wrote rather than guess; the choice changes
+    only the FAIL line's wording, never the exit status. The stderr is split at LF alone, as in
+    first_parent_walk(), so a form feed, CR or U+2028 in a path git names cannot cut a `warning:`
+    line in two and leave its unprefixed tail to be taken as the reason."""
+    said = [line for line in done.stderr.decode("utf-8", "replace").split("\n") if line.strip()]
     reasons = [line for line in said if not line.startswith(("warning:", "hint:"))]
     if reasons or said:
         return (reasons or said)[0].strip()
@@ -270,10 +278,12 @@ def main_ref(root):
 
 
 def first_parent_walk(root, ref):
-    """[(sha, subject)] of `ref`'s first-parent commits that HEAD's history holds, newest first."""
+    """[(sha, subject)] of `ref`'s first-parent commits that HEAD's history holds, newest first.
+    git's output is split at LF alone, since str.splitlines() also breaks at characters a subject
+    can hold, such as a form feed or U+2028."""
     in_head = set(run(["git", "rev-list", "HEAD"], root).split())
     on_main = []
-    for row in run(["git", "log", "--first-parent", "--format=%H %s", ref], root).splitlines():
+    for row in run(["git", "log", "--first-parent", "--format=%H %s", ref], root).split("\n"):
         sha, _, subject = row.partition(" ")
         if sha in in_head:
             on_main.append((sha, subject.strip()))
