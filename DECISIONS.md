@@ -2474,19 +2474,21 @@ this section was set by the orchestrator alone, with no vote, and awaits that re
   maintainer's review: a different ruling replaces the CONTRIBUTING.md paragraph this change adds, and any renaming
   that ruling calls for goes in a records pull request.
 - **Orchestrator decision of 2026-12-12 that every pull request carries its own `CHANGELOG.md` entry, for the
-  maintainer's later review (PR 14).** Set by the orchestrator alone, with no vote. The maintainer did not rule on
-  this directly. Every pull request must carry a `CHANGELOG.md` entry for its own number, enforced in CI by
-  `tools/check_changelog_prs.py --require-pr`. The pull request number CI reads is the development number. A release
-  records pull request lands by ordinary pull request with its own entry, so it is not excluded, and no pull request
-  is exempt. The check runs for every pull request, whatever its base branch: in this repository every pull request
-  targets `main`, and one with another base must carry its entry too, so a pull request retargeted to `main` cannot
-  have skipped it. The whole-suite changelog gate keeps its exemption for the newest merge. Its effect, applied in
-  this change: `.github/workflows/checks.yml` runs `tools/check_changelog_prs.py --require-pr "$PR_NUMBER"` in the
-  `gates` job whenever the event is `pull_request`, with `PR_NUMBER` set from the event's pull request number.
-  Scheduled and manual runs skip that step, and so does a draft, whose `gates` job is skipped. `CONTRIBUTING.md` and
-  the gate's docstring describe the step. This decision is not a maintainer ruling and awaits the maintainer's
-  ratification. The revert path is the maintainer's review: a different ruling replaces this decision and the step it
-  adds.
+  maintainer's later review (PR 14).** Set by the orchestrator alone, with no vote. The maintainer has not ruled on
+  the requirement this decision sets. Rulings row 3.10 says the changelog coverage gate "must exempt the newest
+  reference, or run against the merge commit, because a pull request cannot reference its own number before it is
+  opened"; this decision goes beyond it by requiring each pull request to carry its own entry. Every pull request must
+  carry a `CHANGELOG.md` entry for its own number, enforced in CI by `tools/check_changelog_prs.py --require-pr`. The
+  pull request number CI reads is the development number. A release records pull request lands by ordinary pull
+  request with its own entry, so it is not excluded, and no pull request is exempt. The check runs for every pull
+  request, whatever its base branch: in this repository every pull request targets `main`, and one with another base
+  must carry its entry too, so a pull request retargeted to `main` cannot have skipped it. The whole-suite changelog
+  gate keeps its exemption for the newest merge. Its effect, applied in this change: `.github/workflows/checks.yml`
+  runs `tools/check_changelog_prs.py --require-pr "$PR_NUMBER"` in the `gates` job whenever the event is
+  `pull_request`, with `PR_NUMBER` set from the event's pull request number. Scheduled and manual runs skip that step,
+  and so does a draft, whose `gates` job is skipped. `CONTRIBUTING.md` and the gate's docstring describe the step.
+  This decision is not a maintainer ruling and awaits the maintainer's ratification. The revert path is the
+  maintainer's review: a different ruling replaces this decision and the step it adds.
 
 ## Profile: predicting these rulings
 

@@ -36,6 +36,7 @@ drops is not archived; it stays in git history and pull request bodies.
 - Every pull request must now carry a `CHANGELOG.md` entry for its own number: CI runs `tools/check_changelog_prs.py --require-pr` with that number and fails without one (PR 14)
 - The release check's `--build` refusal for an existing destination, an unsupported platform or file system, or a failed write or rename is one line. That refusal prints no warn lines and names a file system that cannot do the one-step rename as the cause. The release check accepts the test suite's SKIP line for that file system only, not for a platform without the rename (PR 15)
 - The release check refuses a symlinked `body.md`, `SHA256SUMS`, asset or `assets/`, even a dangling one, as one finding, reading nothing through it. A `body.md` or asset that is missing or not a regular file, or a missing or non-directory `--dir` or `assets/`, is one finding. `--dir` may be a symlink; any other error examining, listing or reading them, such as EACCES, exits 2 (PR 16)
+- The changelog coverage gate prints FAIL for impossible dated headings and for lines starting with three backticks or tildes after optional indentation and bullet. Loose forms such as `PR 07` and `PR 7.5` reference nothing without a warning, and `LEGACY PR N` never satisfies `--require-pr N`. Release notes no longer reword them, the usage line says integer, and the workflow test checks the `gates` job's keys after its steps (PR 17)
 
 ## 2026-12-11
 

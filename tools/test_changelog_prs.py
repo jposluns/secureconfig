@@ -582,6 +582,19 @@ namespaced(
     absent=("  warn  ",),
 )
 namespaced(
+    "the same passing history fails once the changelog adds an impossible dated heading",
+    ["A (#1)", "B (#2)"], ["C (PR 1)", "D (PR 2)"],
+    log("- A (#1). B (#2).", "- C (PR 1). D (PR 2).") + "\n## 2026-13-45\n", True,
+    ("not a calendar date",),
+)
+namespaced(
+    "the passing history fails once the changelog adds a fenced block, naming both fence lines",
+    ["A (#1)", "B (#2)"], ["C (PR 1)", "D (PR 2)"],
+    log("- A (#1). B (#2).", "- C (PR 1). D (PR 2).\n\n```\n- E (PR 3).\n```"), True,
+    ("CHANGELOG.md:7: this line starts with a code fence marker",
+     "CHANGELOG.md:9: this line starts with a code fence marker"),
+)
+namespaced(
     "a development PR 1 does not reference legacy #1",
     ["A (#1)", "B (#2)"], ["C (PR 1)"],
     log("- B (#2).", "- C (PR 1)."), True,
@@ -801,6 +814,25 @@ READING = (
     ("2026-12-12", "Reverts the legacy PR 1602 change (PR 3).",
      {ns.legacy(1602), ns.development(3)}, []),
     ("2026-12-10", "#5, PR 6 and legacy PR 7.", {ns.legacy(5), ns.legacy(6), ns.legacy(7)}, []),
+    # The strict forms: no leading zero, no decimal part, and "legacy" in any letter case.
+    ("2026-12-12", "PR 07", set(), []),
+    ("2026-12-12", "PR 7.5 fix", set(), []),
+    ("2026-12-12", "LEGACY PR 7", {ns.legacy(7)}, []),
+    ("2026-12-12", "Reverts legacy PR 07.", set(), []),
+    ("2026-12-12", "Reverts legacy PR 7.5 here.", set(), []),
+    ("2026-12-12", "Fixed in PR 7.", {ns.development(7)}, []),
+    # "legacy" only as a whole word makes a legacy reference, and a `PR N` right after "legacy"
+    # and a space as part of a longer word is no plain `PR N` either, so it references nothing.
+    ("2026-12-12", "NONLEGACY PR 7 and pre-legacy PR 8.", set(), []),
+    ("2026-12-10", "NONLEGACY PR 7 and pre-legacy PR 8.", set(), []),
+    # A `#N` reads its ASCII digits only: `#٧` is nothing, and `#7٧` is legacy 7, not 77.
+    ("2026-12-12", "See #٧.", set(), []),
+    ("2026-12-12", "See #7٧.", {ns.legacy(7)}, []),
+    # The ASCII `#N` forms read as before PR 17: unlike `PR N`, `#07` and `#7.5` are legacy 7.
+    ("2026-12-12", "See #07 and #7.5.", {ns.legacy(7)}, [7, 7]),
+    ("2026-12-10", "See #07 and #7.5.", {ns.legacy(7)}, []),
+    # A section whose date is not a calendar date references nothing and gives no R3 token.
+    ("2026-13-45", "Fix (PR 7), #8 and legacy PR 9.", set(), []),
 )
 
 
@@ -813,6 +845,45 @@ def reading_cases():
         tokens = [n for _, n in ns.r3_tokens([f"## {date}", text], "2026-12-11")]
         if tokens != r3:
             failures.append(f"{date} {text!r} gives R3 tokens {tokens}, not {r3}")
+    return failures
+
+
+# The fence-line rule (FENCE LINES in tools/_pr_namespaces.py): (line, refused).
+FENCE_LINES = (
+    ("```", True),
+    ("~~~", True),
+    ("```python", True),
+    ("   ~~~", True),
+    ("    ```", True),
+    ("\t~~~", True),
+    ("- ```", True),
+    ("  * ~~~", True),
+    ("+\t```sh", True),
+    ("```foo``` is inline code here, refused all the same", True),
+    ("``", False),
+    ("~~", False),
+    ("-```", False),
+    ("- Uses ``` later in the line.", False),
+    ("Text ~~~", False),
+    # No other container is modelled: ordered-list and blockquote fences are not refused.
+    ("1. ```", False),
+    ("> ```", False),
+    ("> ~~~", False),
+)
+
+
+def fence_cases():
+    """Each FENCE_LINES line is refused or accepted as listed, and an opening and a closing fence
+    line are each named once, by line number."""
+    failures = []
+    for line, refused in FENCE_LINES:
+        got = [n for n, _ in ns.heading_problems(["## 2026-12-12", line])]
+        if got != ([2] if refused else []):
+            failures.append(f"fence line {line!r} gives problems on lines {got}, not "
+                            f"{'[2]' if refused else '[]'}")
+    got = [n for n, _ in ns.heading_problems(["## 2026-12-12", "~~~", "- Fix (PR 7).", "~~~"])]
+    if got != [2, 4]:
+        failures.append(f"a tilde fence block gives problems on lines {got}, not [2, 4]")
     return failures
 
 
@@ -919,6 +990,37 @@ REQUIRED = (
     ("a differently cased flag exits 2", NUMBERED, ["--Require-PR", "7"], 2, ("usage",), ()),
     ("a short flag -r exits 2", NUMBERED, ["-r", "7"], 2, ("usage",), ()),
     ("--help exits 2", NUMBERED, ["--help"], 2, ("usage",), ()),
+    # Pins only: these pass today, and fail if someone loosened REQUIRED_NUMBER with .strip().
+    ("an empty N exits 2", NUMBERED, ["--require-pr", ""], 2, ("usage",), ()),
+    ("a space before N exits 2", NUMBERED, ["--require-pr", " 7"], 2, ("usage",), ()),
+    ("a space after N exits 2", NUMBERED, ["--require-pr", "7 "], 2, ("usage",), ()),
+    ("a tab before N exits 2", NUMBERED, ["--require-pr", "\t7"], 2, ("usage",), ()),
+    ("the usage line says integer", NUMBERED, ["--require-pr", "x"], 2,
+     ("a positive decimal integer",), ("decimal number",)),
+    # Refused headings fail in this mode too, and the loose forms reference nothing.
+    ("an impossible dated heading fails",
+     "# Changelog\n\n## 2026-13-45\n\n- Fix (PR 7).\n", ["--require-pr", "7"], 1,
+     ("not a calendar date",), ()),
+    ("a fenced block fails, naming its opening line and counting both fence lines",
+     f"# Changelog\n\n{DEVELOPMENT_HEADING}\n\n```\n- Fix (PR 7).\n```\n", ["--require-pr", "7"],
+     1, ("CHANGELOG.md:5: this line starts with a code fence marker", "(2 refused lines in all)"),
+     ("CHANGELOG.md:7", "references PR 7")),
+    ("an indented tilde fence in a bullet fails",
+     f"# Changelog\n\n{DEVELOPMENT_HEADING}\n\n- Example:\n\n    ~~~\n    - Fix (PR 7).\n    ~~~\n",
+     ["--require-pr", "7"], 1, ("CHANGELOG.md:7: this line starts with a code fence marker",
+                                "(2 refused lines in all)"), ()),
+    ("PR 07 is no reference",
+     f"# Changelog\n\n{DEVELOPMENT_HEADING}\n\n- Fix (PR 07).\n", ["--require-pr", "7"], 1,
+     (NO_DEVELOPMENT,), ()),
+    ("PR 7.5 is no reference",
+     f"# Changelog\n\n{DEVELOPMENT_HEADING}\n\n- Fix (PR 7.5).\n", ["--require-pr", "7"], 1,
+     (NO_DEVELOPMENT,), ()),
+    ("LEGACY PR N in capitals reads as legacy",
+     f"# Changelog\n\n{DEVELOPMENT_HEADING}\n\n- Reverts LEGACY PR 7.\n", ["--require-pr", "7"], 1,
+     (NO_DEVELOPMENT, LEGACY_CONTEXT), ()),
+    ("a non-ASCII #N is no legacy reference",
+     f"# Changelog\n\n{DEVELOPMENT_HEADING}\n\n- See #٧.\n", ["--require-pr", "7"], 1,
+     (NO_DEVELOPMENT,), (LEGACY_CONTEXT,)),
 )
 WORD = {0: "  ok    ", 1: "  FAIL  ", 2: "  FAIL  "}
 
@@ -1043,10 +1145,12 @@ def indent(line):
 
 def gates_job(text):
     """The `gates` job of workflow text `text`, as (header, steps), or None when it has no such job
-    with a `steps:` key. `header` is the job's lines before `steps:`; `steps` is a list of steps, each
-    the list of its lines, starting with its `      - ` line. A step runs up to the next step or the
-    end of the job, so a comment, at any indent, never ends a step: YAML ignores comments, and a key
-    after one still belongs to the step."""
+    with a `steps:` key. `header` is every job line outside `steps:`, both before it and after the
+    steps block ends at a line outside a comment at indent 4 or less, so a job key placed after the
+    steps is still read. `steps` is a list of steps, each the list of its lines, starting with its
+    `      - ` line. A step runs up to the next step or the end of the steps block, so a comment, at
+    any indent, never ends a step: YAML ignores comments, and a key after one still belongs to the
+    step."""
     lines = text.splitlines()
     if GATES_JOB not in lines:
         return None
@@ -1059,14 +1163,15 @@ def gates_job(text):
         return None
     at = job.index("    steps:")
     steps = []
+    after = []
     for line in job[at + 1:]:
-        if is_code(line) and indent(line) <= 4:
-            break
-        if line.startswith("      - "):
+        if after or (is_code(line) and indent(line) <= 4):
+            after.append(line)
+        elif line.startswith("      - "):
             steps.append([line])
         elif steps:
             steps[-1].append(line)
-    return job[:at], steps
+    return job[:at] + after, steps
 
 
 def first_step(steps, want):
@@ -1081,9 +1186,9 @@ def workflow_problems(text):
     job's actions/checkout and pinned-Python assertion steps and before its gate suite's step. Every
     line of the step outside a comment is checked: none may hold continue-on-error or an `if:` other
     than REQUIRE_STEP's event check, and the step may hold no line outside a comment beyond
-    REQUIRE_STEP's. The job's own lines before `steps:` must hold GATES_IF as their only `if:` and no
-    continue-on-error. The step's run line must be the only line outside a comment that names
-    --require-pr."""
+    REQUIRE_STEP's. The job's own lines outside `steps:`, before it and after the steps block, must
+    hold GATES_IF as their only `if:` and no continue-on-error. The step's run line must be the only
+    line outside a comment that names --require-pr."""
     if text.count(REQUIRE_STEP) != 1:
         return ["checks.yml does not hold the --require-pr step exactly once, as REQUIRE_STEP"]
     parsed = gates_job(text)
@@ -1123,6 +1228,19 @@ def workflow_problems(text):
     if calls != [REQUIRE_STEP.splitlines()[-1]]:
         return [f"lines outside comments naming --require-pr are {calls!r}, not the step's run line"]
     return []
+
+
+def at_gates_end(text, extra):
+    """`text` with `extra` inserted where the gates job ends: before the first line outside a
+    comment at indent 2 or less after GATES_JOB, or at the end of the text. So a mutation lands
+    after the gates job's steps whether or not another job follows it."""
+    lines = text.splitlines(keepends=True)
+    start = next((k for k, line in enumerate(lines) if line.rstrip("\n") == GATES_JOB), None)
+    if start is None:
+        return text
+    end = next((k for k in range(start + 1, len(lines))
+                if is_code(lines[k].rstrip("\n")) and indent(lines[k]) <= 2), len(lines))
+    return "".join(lines[:end]) + extra + "".join(lines[end:])
 
 
 RUN_LINE = REQUIRE_STEP.splitlines()[-1] + "\n"
@@ -1185,19 +1303,65 @@ WORKFLOW_MUTATIONS = (
     ("the gates job's if: also skipping ready pull requests",
      lambda t: t.replace(GATES_IF + "\n", "    if: github.event_name != 'pull_request'\n", 1),
      "the gates job's if:"),
+    ("continue-on-error added at the gates job's level after its steps",
+     lambda t: at_gates_end(t, "    continue-on-error: true\n"),
+     "the gates job carries continue-on-error"),
+    ("an if: added at the gates job's level after its steps",
+     lambda t: at_gates_end(t, "    if: always()\n"), "the gates job's if:"),
+    ("an if: added after the gates job's steps, with another job after gates",
+     lambda t: at_gates_end(t, "    if: always()\n") + "  later:\n    runs-on: ubuntu-latest\n"
+     "    steps:\n      - run: true\n", "the gates job's if:"),
     ("a second call with an interpolated number",
      lambda t: t + "      - run: python3 tools/check_changelog_prs.py --require-pr "
                    "${{ github.event.number }}\n", "not the step's run line"),
 )
 
 
+# The widest comment line checks.yml may hold, the width its comments are wrapped to.
+COMMENT_WIDTH = 102
+
+
+INLINE_COMMENT = re.compile(r"[ \t]#")
+
+
+def long_comments(text):
+    """The one-based numbers of the lines of `text` that hold a comment, as a whole line after
+    spaces or tabs or after a space or tab and `#` on a line, and are wider than COMMENT_WIDTH."""
+    return [k for k, line in enumerate(text.splitlines(), 1)
+            if (line.lstrip(" \t").startswith("#") or INLINE_COMMENT.search(line))
+            and len(line) > COMMENT_WIDTH]
+
+
+# A later job whose own if: and continue-on-error must not be read as the gates job's.
+LATER_JOB = ("  later:\n    runs-on: ubuntu-latest\n    if: always()\n    continue-on-error: true\n"
+             "    steps:\n      - run: true\n")
+# Comment lines one wider than COMMENT_WIDTH allows, each of which long_comments() must find.
+WIDE_COMMENTS = ("      # " + "x" * COMMENT_WIDTH, "\t# " + "x" * COMMENT_WIDTH,
+                 "      - run: true  # " + "x" * COMMENT_WIDTH,
+                 "      - run: true\t# " + "x" * COMMENT_WIDTH)
+# The checks workflow_cases() makes besides WIDE_COMMENTS and WORKFLOW_MUTATIONS: the real file,
+# its comment widths and the later job.
+WORKFLOW_FIXED_CHECKS = 3
+
+
 def workflow_cases():
-    """The real checks.yml passes workflow_problems(), and each mutation of it fails there."""
+    """The real checks.yml passes workflow_problems(), each mutation of it fails there, no
+    comment line of it is wider than COMMENT_WIDTH, a wider comment would be found, and the keys
+    of a job after gates are not read as the gates job's."""
     try:
         text = WORKFLOW.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:
         return [f"cannot read {WORKFLOW}: {exc}"]
     failures = [f"the real checks.yml: {p}" for p in workflow_problems(text)]
+    if long_comments(text):
+        failures.append(f"checks.yml comment lines over {COMMENT_WIDTH} characters: "
+                        f"{long_comments(text)!r}")
+    if workflow_problems(text + LATER_JOB):
+        failures.append(f"a later job's if: and continue-on-error are read as the gates job's: "
+                        f"{workflow_problems(text + LATER_JOB)!r}")
+    for wide in WIDE_COMMENTS:
+        if long_comments(text + wide + "\n") != [len(text.splitlines()) + 1]:
+            failures.append(f"a comment line wider than {COMMENT_WIDTH} is not found: {wide!r}")
     for name, mutate, want in WORKFLOW_MUTATIONS:
         mutated = mutate(text)
         problems = workflow_problems(mutated)
@@ -1265,10 +1429,14 @@ def main():
         print(f"  FAIL  {problem}")
         failures += 1
     run += len(READING)
+    for problem in fence_cases():
+        print(f"  FAIL  {problem}")
+        failures += 1
+    run += len(FENCE_LINES) + 1
     for problem in workflow_cases():
         print(f"  FAIL  {problem}")
         failures += 1
-    run += 1 + len(WORKFLOW_MUTATIONS)
+    run += WORKFLOW_FIXED_CHECKS + len(WIDE_COMMENTS) + len(WORKFLOW_MUTATIONS)
     with tempfile.TemporaryDirectory() as tmp:
         for i, case_ in enumerate(NAMESPACED):
             run += 1

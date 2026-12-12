@@ -20,6 +20,24 @@ the release notes use, and reads as legacy; a plain `PR N` there is a developmen
 `#N` there still reads as legacy, but it is the R3 warning case. So a development merge on the
 boundary day is referenced by `PR N` under that day's section.
 
+The forms are strict. In `PR N` and `legacy PR N` ("legacy" in any letter case), N is ASCII with
+no leading zero and is followed by no word character, `-`, or `.` plus a digit, so `PR 07` and
+`PR 7.5` reference nothing, while `PR 7.` ending a sentence reads as PR 7. A plain `PR N` right
+after "legacy" and a space, in any letter case, is never plain, so `pre-legacy PR 8` and
+`NONLEGACY PR 7` reference nothing. `#N` stays broad, but reads ASCII digits only, so `#٧`
+references nothing. A section whose dated heading is not a calendar date references nothing and
+gives no R3 token.
+
+FENCE LINES are refused, not modelled. The rule, chosen to be simple rather than CommonMark: a
+line is refused when, after optional spaces or tabs and an optional `-`, `*` or `+` bullet marker
+followed by one or more spaces or tabs, it starts with three backticks or three tildes. So an
+opening and a closing fence line are each refused, at any indent, and so is a line that only
+starts with a triple-backtick inline code span. heading_problems() names every refused line.
+The rule knows no other container: a fence after an ordered-list marker, such as `1. ````, or
+after a blockquote marker, such as `> ````, is not refused, and the references inside such a
+block count. tools/check_changelog_bullets.py has its own FENCE, which takes only a `-` bullet
+marker, so the two gates can read a line such as `* ```` differently.
+
 No merge date is refused: by the maintainer's ruling of 2026-12-11 at 17:34 UTC, a development
 merge on any UTC day, the boundary day included, needs no waiting. A rewrite of an older bullet
 stays in its own section. Before BOUNDARY_DATE its `PR N` stays a legacy reference; in a section
@@ -29,6 +47,7 @@ A constant cannot move, so no later commit subject or changelog edit can reclass
 F missing from the history read is a failure of structure, never a reason to skip a check.
 """
 
+import datetime
 import re
 import time
 from dataclasses import dataclass
@@ -48,13 +67,24 @@ MERGE_COMMIT = re.compile(r"^Merge pull request #(\d+) from ")
 # A development squash merge's suffix, written by the subject template.
 PR_SUFFIX = re.compile(r"\(PR (\d+)\)$")
 
-# Any `#N` in a dated section is a legacy reference, as before.
-HASH_REFERENCE = re.compile(r"#(\d+)")
-# A `legacy PR N` (or `Legacy PR N`) is a legacy reference in every section; the notes use it.
-LEGACY_PR_REFERENCE = re.compile(r"(?<![\w-])[Ll]egacy PR ([0-9]+)(?![\w-])")
-# A plain `PR N`, not part of a `legacy PR N`: legacy in a section dated before BOUNDARY_DATE,
-# development on or after it.
-PR_REFERENCE = re.compile(r"(?<![\w-])(?<![Ll]egacy )PR ([0-9]+)(?![\w-])")
+# Any `#N` in a dated section is a legacy reference, as before; its digits are ASCII only.
+HASH_REFERENCE = re.compile(r"#([0-9]+)")
+# A `legacy PR N`, with "legacy" in any letter case, is a legacy reference in every section; the
+# notes use it. N is ASCII with no leading zero, and no word character, `-` or `.` plus a digit
+# follows it, so `legacy PR 07` and `legacy PR 7.5` reference nothing.
+LEGACY_PR_REFERENCE = re.compile(
+    r"(?<![\w-])[Ll][Ee][Gg][Aa][Cc][Yy] PR ([1-9][0-9]*)(?![\w-]|\.[0-9])")
+# A plain `PR N`, not right after "legacy" and a space in any letter case, read as strictly:
+# legacy in a section dated before BOUNDARY_DATE, development on or after it. So
+# `NONLEGACY PR 7` and `pre-legacy PR 7` are no plain `PR 7`, and reference nothing. Before
+# PR 17 the lookbehind matched only a lowercase "egacy", so `pre-legacy PR 7` referenced nothing
+# then too, but `NONLEGACY PR 7` read as a plain `PR 7`; the any-case lookbehind ends that.
+# Each lookbehind is fixed-width.
+PR_REFERENCE = re.compile(
+    r"(?<![\w-])(?<![Ll][Ee][Gg][Aa][Cc][Yy] )PR ([1-9][0-9]*)(?![\w-]|\.[0-9])")
+# A refused fence line (FENCE LINES above): optional spaces or tabs, an optional `-`, `*` or `+`
+# bullet marker with one or more spaces or tabs after it, then three backticks or three tildes.
+FENCE = re.compile(r"[ \t]*(?:[-*+][ \t]+)?(?:```|~~~)")
 # The R3 pattern (plan section 3c): a `#N` that reads as a pull request reference. In a section
 # dated on or after BOUNDARY_DATE it is a legacy reference, and the changelog gate warns on each
 # one, since a legacy reference there writes `legacy PR N` and a development one `PR N`.
@@ -153,6 +183,31 @@ def sections(lines):
             for k, (i, date) in enumerate(starts)]
 
 
+def is_calendar_date(date):
+    """True when `date`, a `YYYY-MM-DD` string, names a real calendar date."""
+    try:
+        datetime.date.fromisoformat(date)
+    except ValueError:
+        return False
+    return True
+
+
+def heading_problems(lines):
+    """[(line, message)], with one-based line numbers, for each dated heading that is not a
+    calendar date and for each line FENCE matches (FENCE LINES above), opening and closing
+    lines alike. The gate refuses these lines rather than model fences."""
+    problems = []
+    for i, line in enumerate(lines, 1):
+        m = DATED_HEADING.fullmatch(line)
+        if m and not is_calendar_date(m.group(1)):
+            problems.append((i, f"`## {m.group(1)}` is not a calendar date, so its section "
+                                "references nothing"))
+        elif FENCE.match(line):
+            problems.append((i, "this line starts with a code fence marker (``` or ~~~), which "
+                                "the gate refuses"))
+    return problems
+
+
 def is_development_section(date, boundary_date=None):
     """True when a section dated `date` reads `PR N` as a development reference."""
     boundary_date = BOUNDARY_DATE if boundary_date is None else boundary_date
@@ -163,8 +218,11 @@ def section_references(date, text, boundary_date=None):
     """The set of PullRequest one section's text references.
 
     `#N` and `legacy PR N` are legacy in every section. A plain `PR N` is legacy before
-    BOUNDARY_DATE and development on or after it.
+    BOUNDARY_DATE and development on or after it. A section whose date is not a calendar date
+    references nothing.
     """
+    if not is_calendar_date(date):
+        return set()
     found = {legacy(int(n)) for n in HASH_REFERENCE.findall(text)}
     found |= {legacy(int(n)) for n in LEGACY_PR_REFERENCE.findall(text)}
     numbers = {int(n) for n in PR_REFERENCE.findall(text)}
@@ -185,7 +243,8 @@ def references(lines, boundary_date=None):
 
 
 def r3_tokens(lines, boundary_date=None):
-    """[(date, number)] for each R3 `#N` in a section dated on or after BOUNDARY_DATE."""
+    """[(date, number)] for each R3 `#N` in a section dated on or after BOUNDARY_DATE. A section
+    whose date is not a calendar date references nothing, so it gives no token."""
     return [(date, int(n)) for date, body in sections(lines)
-            if is_development_section(date, boundary_date)
+            if is_calendar_date(date) and is_development_section(date, boundary_date)
             for n in R3_REFERENCE.findall("\n".join(body))]

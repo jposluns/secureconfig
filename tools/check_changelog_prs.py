@@ -32,7 +32,9 @@ request in one of two shapes, and the gate reads both:
 
 Each legacy merge must appear in a dated `CHANGELOG.md` section: as `#N`, `PR N` or
 `legacy PR N` in a section dated before BOUNDARY_DATE, or as `legacy PR N` in a later one. Text
-before the first dated heading is no section and references nothing.
+before the first dated heading is no section and references nothing. The forms are strict: in
+`PR N` and `legacy PR N` ("legacy" in any letter case) N is ASCII with no leading zero and is not
+followed by a word character, `-`, or `.` plus a digit, so `PR 07` and `PR 7.5` reference nothing.
 
 A merge of one branch into another, such as
 `Merge remote-tracking branch 'origin/main' into ...`, is neither shape and does not
@@ -51,6 +53,13 @@ request is written `legacy PR N`, the label the release notes use, and reads as 
 referenced by `PR N` under that day's section. By the maintainer's ruling of 2026-12-11 at 17:34
 UTC no merge date is refused. A rewrite of an older bullet stays in its own section: before
 BOUNDARY_DATE its `PR N` stays legacy, and on or after it the rewrite writes `legacy PR N`.
+
+REFUSED HEADINGS: a dated heading that is not a calendar date, such as `## 2026-13-45`, and any
+fence line are refused. A fence line, after optional spaces or tabs and an optional `-`, `*` or
+`+` bullet marker with spaces or tabs after it, starts with three backticks or three tildes, so an
+opening and a closing line are each refused (FENCE LINES in tools/_pr_namespaces.py). The whole
+gate prints a `FAIL` line with its line number for each one; --require-pr mode prints one `FAIL`
+line naming the first and the count. Text under an impossible heading references nothing.
 
 THE R3 WARNING (plan section 3c): every R3 `#N` in a section dated on or after BOUNDARY_DATE
 still reads as legacy #N, and prints a `warn` line, on the branch that adds it as well as after
@@ -131,13 +140,14 @@ variable; a scheduled or manual run skips that step, and so does a draft, whose 
 skipped. In this repository every pull request targets `main`, and one with another base must
 carry its entry too. No pull request is exempt (the orchestrator decision of 2026-12-12 in
 DECISIONS.md, awaiting the maintainer's review). It reads no git
-history, only CHANGELOG.md, through ns.references() as above. It passes, with one `ok` line and
-exit 0, when the changelog holds `PR N` read as a development reference: a plain `PR N` in a
+history, only CHANGELOG.md, through ns.references() as above. A refused heading (REFUSED HEADINGS
+above) fails it first, with one `FAIL` line naming the first problem and the count. It passes,
+with one `ok` line and exit 0, when the changelog holds `PR N` read as a development reference: a plain `PR N` in a
 section dated on or after BOUNDARY_DATE. Otherwise it
 fails, with one `FAIL` line and exit 1, saying only what the mode did not find: a plain `PR N`
 under a dated heading on or after BOUNDARY_DATE. Text the mode reads as legacy number N (`#N`,
-`legacy PR N` or `Legacy PR N`, or a `PR N` in a section dated before BOUNDARY_DATE) never
-satisfies the mode. When such text exists, the line notes that the changelog has one of those
+`legacy PR N` with "legacy" in any letter case, or a `PR N` in a section dated before
+BOUNDARY_DATE) never satisfies the mode. When such text exists, the line notes that the changelog has one of those
 forms, read as legacy; it does not say the text is a pull request, or a different one. `#N` also
 matches an HTML entity such as `&#7;` or a page anchor such as `guide.md#7`, and an R3 `#N` dated
 on or after BOUNDARY_DATE may be meant as development PR N. Text before the first dated heading
@@ -146,7 +156,8 @@ line and exits 1.
 
 N is read strictly: a positive ASCII decimal integer with no leading zero, so `0`, `01`, `+1`,
 `1.0` and non-ASCII digits are refused. Any argument list other than exactly `--require-pr N`,
-including an extra argument, prints one `FAIL` line naming the usage and exits 2. With no
+including an extra argument, prints one `FAIL` line naming the usage, which says "N a positive
+decimal integer, no leading 0", and exits 2. With no
 argument the gate runs as described above.
 
 This gate is deterministic and offline: it reads the local git history and one file, and in
@@ -181,7 +192,8 @@ NOT_A_REPOSITORY = "not a git repository"
 # [0-9] in a str pattern is ASCII only, and fullmatch() refuses a trailing newline.
 REQUIRE_PR = "--require-pr"
 REQUIRED_NUMBER = re.compile(r"[1-9][0-9]*")
-USAGE = f"usage: check_changelog_prs.py [{REQUIRE_PR} N], N a positive decimal number, no leading 0"
+USAGE = (f"usage: check_changelog_prs.py [{REQUIRE_PR} N], "
+         "N a positive decimal integer, no leading 0")
 
 
 class CannotRead(Exception):
@@ -349,7 +361,14 @@ def require_pr(root, number):
         detail = " ".join(str(exc).split())
         print(f"  FAIL  {CHANGELOG} cannot be read, so PR {number} cannot be checked: {detail}")
         return 1
-    refs = ns.references(changelog_lines(text))
+    lines = changelog_lines(text)
+    problems = ns.heading_problems(lines)
+    if problems:
+        line, message = problems[0]
+        print(f"  FAIL  {CHANGELOG}:{line}: {message}, so PR {number} cannot be checked "
+              f"({len(problems)} refused line{'' if len(problems) == 1 else 's'} in all)")
+        return 1
+    refs = ns.references(lines)
     if ns.development(number) in refs:
         print(f"  ok    {CHANGELOG} references PR {number} in a section dated on or after "
               f"{ns.BOUNDARY_DATE}")
@@ -445,6 +464,8 @@ def check(root):
     warnings += dev_warnings
 
     lines = changelog_lines(changelog.read_text(encoding="utf-8"))
+    for line, message in ns.heading_problems(lines):
+        findings.append(f"{CHANGELOG}:{line}: {message}")
     refs = ns.references(lines)
     # The R3 warning (plan section 3c): a `#N` on or after BOUNDARY_DATE reads as legacy #N, and
     # every one warns, so an author sees it on the branch that adds it, before the merge.

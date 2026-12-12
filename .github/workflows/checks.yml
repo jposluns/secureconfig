@@ -45,7 +45,8 @@ name: Checks
 # LICENSE, VERSION and any path the selector's map does not name; so does an empty list. Apart
 # from those sections, every pull request run whose `gates` job is not skipped as a draft runs the
 # --require-pr step below, which checks the pull request's own CHANGELOG.md entry (the
-# orchestrator decision of 2026-12-12 in DECISIONS.md, awaiting the maintainer's review). No run starts on a push to main. The whole suite runs with no argument weekly on
+# orchestrator decision of 2026-12-12 in DECISIONS.md, awaiting the maintainer's review). No run
+# starts on a push to main. The whole suite runs with no argument weekly on
 # Mondays at 06:00 UTC, on the default branch, and on demand from the Actions tab
 # (workflow_dispatch), which a release requires on its target, so a release targets the merge of
 # #1194 or a later one. A local run can do either. tools/run_all_checks.sh also has an opt-in
@@ -195,11 +196,12 @@ jobs:
           fi
           echo "$got at $(command -v python3)"
       # Every pull request carries a CHANGELOG.md entry for its own number (the orchestrator
-      # decision of 2026-12-12 in DECISIONS.md, awaiting the maintainer's review). This step runs tools/check_changelog_prs.py --require-pr with the pull request's
-      # own number, which is its development number, whatever the pull request changes; it fails
+      # decision of 2026-12-12 in DECISIONS.md, awaiting the maintainer's review). This step runs
+      # tools/check_changelog_prs.py --require-pr with the pull request's own number, which is its
+      # development number, whatever the pull request changes; it fails
       # unless CHANGELOG.md holds a plain `PR N` under a heading dated on or after the boundary date,
       # and no pull request is exempt. The number reaches the shell only through PR_NUMBER and is
-      # never interpolated into the script; the gate refuses anything but a positive decimal number
+      # never interpolated into the script; the gate refuses anything but a positive decimal integer
       # with exit 2. The step runs on every pull_request event whose `gates` job runs, whatever the
       # base branch: in this repository every pull request targets main, and a pull request with
       # another base must carry its entry too, so retargeting one to main cannot skip the step. A

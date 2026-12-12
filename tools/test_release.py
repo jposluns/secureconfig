@@ -3132,6 +3132,13 @@ def namespace_cases(tmp):
         expect(f"notes dated {date} keep `legacy PR N` and reword `legacy #N` once",
                (0, kept), 0, "Legacy PR 5, legacy PR 6 and legacy PR 7.",
                absent=("legacy legacy", "egacy Legacy", "#"))
+    # Forms the strict patterns read as no plain `PR N` are left as written before BOUNDARY_DATE:
+    # a reworder that loosened them would write `legacy PR 07` or `legacy LEGACY PR 7`.
+    loose = "- See PR 07, PR 7.5, LEGACY PR 7, pre-legacy PR 8 and NONLEGACY PR 9."
+    expect("notes before the boundary date leave PR 07, PR 7.5 and LEGACY PR N as written",
+           (0, check_release.reword_references(loose, "2026-12-10")), 0, loose,
+           absent=("legacy PR 07", "legacy PR 7.5", "legacy LEGACY", "legacy legacy",
+                   "legacy NONLEGACY", "NONLEGACY legacy"))
     # The check reads references by the same rule (tools/_pr_namespaces.py).
     legacy_day = ns.section_references("2026-11-26", "PR 1 of the guide's fix wave (#1409).")
     boundary_day = ns.section_references(ns.BOUNDARY_DATE, "X (PR 1). Late note (#1409).")
