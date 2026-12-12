@@ -845,8 +845,210 @@ def fed_git_failure(stderr):
     out = io.StringIO()
     with unittest.mock.patch.object(gate.subprocess, "run", failing), \
             contextlib.redirect_stdout(out):
-        code = gate.main()
+        # An explicit empty list: with no argument main() would read this test runner's own
+        # sys.argv[1:], and any argument given to it would send these cases down the usage path.
+        code = gate.main([])
     return code, out.getvalue()
+
+
+# The --require-pr N mode: (name, changelog, arguments, exit, texts, absent). The changelog is
+# text, raw bytes, or None for no CHANGELOG.md at all. A case passes when the gate exits as
+# expected and prints exactly one line, on stdout, holding every text and none of the absent ones,
+# with nothing on stderr. That the mode reads no git history is shown by NO_HISTORY below.
+# NUMBERED references PR 0, 1, 7, 8 and 10 as development, so a lenient parser that accepted 0,
+# 01, 1.0, 1_0, +7, a trailing newline or a non-ASCII 7 would exit 0, and one that ignored the flag
+# name would exit 0 on PR 7. One that accepted -7 would exit 1, and one that handed int() a missing
+# or over-long N would crash; each of these is refused with exit 2 and one usage line instead.
+NUMBERED = f"# Changelog\n\n{DEVELOPMENT_HEADING}\n\n- Things (PR 0, PR 1, PR 7, PR 8, PR 10).\n"
+NO_DEVELOPMENT = "has no development reference PR 7"
+LEGACY_CONTEXT = "with N = 7, which this mode reads as legacy and never counts"
+REQUIRED = (
+    ("PR N on or after the boundary date passes",
+     f"# Changelog\n\n{DEVELOPMENT_HEADING}\n\n- Fix (PR 7).\n\n{LEGACY_HEADING}\n\n- Old (#7).\n",
+     ["--require-pr", "7"], 0, ("references PR 7",), ()),
+    ("PR N under the boundary day's own heading passes",
+     f"# Changelog\n\n## {BOUNDARY_DAY}\n\n- Fix (PR 7).\n", ["--require-pr", "7"], 0,
+     ("references PR 7",), ()),
+    ("only #N on or after the boundary date fails",
+     f"# Changelog\n\n{DEVELOPMENT_HEADING}\n\n- Fix (#7).\n", ["--require-pr", "7"], 1,
+     (NO_DEVELOPMENT, LEGACY_CONTEXT), ()),
+    ("only legacy PR N on or after the boundary date fails",
+     f"# Changelog\n\n{DEVELOPMENT_HEADING}\n\n- Reverts the legacy PR 7 change.\n",
+     ["--require-pr", "7"], 1, (NO_DEVELOPMENT, LEGACY_CONTEXT), ()),
+    ("only Legacy PR N, capital L, on or after the boundary date fails",
+     f"# Changelog\n\n{DEVELOPMENT_HEADING}\n\n- Legacy PR 7 is reverted.\n",
+     ["--require-pr", "7"], 1, (NO_DEVELOPMENT, LEGACY_CONTEXT), ()),
+    ("PR N only in an earlier-dated section fails",
+     f"# Changelog\n\n{DEVELOPMENT_HEADING}\n\n- Other (PR 8).\n\n{LEGACY_HEADING}\n\n"
+     "- Fix (PR 7).\n", ["--require-pr", "7"], 1, (NO_DEVELOPMENT, LEGACY_CONTEXT), ()),
+    # Round 1 LOW 1: an unrelated old #7 is context, never named as the cause of the failure.
+    # Round 2 NEW-1: nor is it called a pull request, or a different one; REQUIRED_EXACT pins it.
+    ("an unrelated old #N is not given as the cause when PR N was never written",
+     f"# Changelog\n\n{DEVELOPMENT_HEADING}\n\n- Other (PR 8).\n\n{LEGACY_HEADING}\n\n"
+     "- Old fix (#7).\n", ["--require-pr", "7"], 1, (NO_DEVELOPMENT, LEGACY_CONTEXT),
+     ("only as a legacy", "pull request", "different")),
+    ("a missing reference fails, and PR 17 or PR 70 is not PR 7",
+     f"# Changelog\n\n{DEVELOPMENT_HEADING}\n\n- Others (PR 17, PR 70, PR 8).\n",
+     ["--require-pr", "7"], 1, (NO_DEVELOPMENT,), ("legacy",)),
+    ("PR N before the first dated heading is no reference",
+     f"# Changelog\n\nPR 7 is coming.\n\n{DEVELOPMENT_HEADING}\n\n- Other (PR 8).\n",
+     ["--require-pr", "7"], 1, (NO_DEVELOPMENT,), ("legacy",)),
+    ("a missing CHANGELOG.md fails", None, ["--require-pr", "7"], 1,
+     ("CHANGELOG.md cannot be read, so PR 7 cannot be checked",), ()),
+    # It references PR 7, so a reader that replaced the bad byte would pass it.
+    ("a CHANGELOG.md that is not UTF-8 fails",
+     f"# Changelog\n\n{DEVELOPMENT_HEADING}\n\n- Fix (PR 7) \xff.\n".encode("latin-1"),
+     ["--require-pr", "7"], 1, ("CHANGELOG.md cannot be read, so PR 7 cannot be checked",), ()),
+    ("N 0 exits 2", NUMBERED, ["--require-pr", "0"], 2, ("usage",), ()),
+    ("N 01 exits 2", NUMBERED, ["--require-pr", "01"], 2, ("usage",), ()),
+    ("N 1.0 exits 2", NUMBERED, ["--require-pr", "1.0"], 2, ("usage",), ()),
+    ("N 1_0 exits 2", NUMBERED, ["--require-pr", "1_0"], 2, ("usage",), ()),
+    ("N -7 exits 2", NUMBERED, ["--require-pr", "-7"], 2, ("usage",), ()),
+    # Longer than int()'s default limit of 4300 digits, so int() alone would raise ValueError.
+    ("an N too long for int() exits 2", NUMBERED, ["--require-pr", "1" + "0" * 5000], 2,
+     ("usage",), ()),
+    ("a non-ASCII digit exits 2", NUMBERED, ["--require-pr", "٧"], 2, ("usage",), ()),
+    ("a fullwidth digit exits 2", NUMBERED, ["--require-pr", "７"], 2, ("usage",), ()),
+    ("+7 exits 2", NUMBERED, ["--require-pr", "+7"], 2, ("usage",), ()),
+    ("a trailing newline exits 2", NUMBERED, ["--require-pr", "7\n"], 2, ("usage",), ()),
+    ("an extra argument exits 2", NUMBERED, ["--require-pr", "7", "8"], 2, ("usage",), ()),
+    ("a missing N exits 2", NUMBERED, ["--require-pr"], 2, ("usage",), ()),
+    ("--require-pr=7 exits 2", NUMBERED, ["--require-pr=7"], 2, ("usage",), ()),
+    ("an unknown flag --required-pr exits 2", NUMBERED, ["--required-pr", "7"], 2, ("usage",), ()),
+    ("a differently cased flag exits 2", NUMBERED, ["--Require-PR", "7"], 2, ("usage",), ()),
+    ("a short flag -r exits 2", NUMBERED, ["-r", "7"], 2, ("usage",), ()),
+    ("--help exits 2", NUMBERED, ["--help"], 2, ("usage",), ()),
+)
+WORD = {0: "  ok    ", 1: "  FAIL  ", 2: "  FAIL  "}
+
+
+def required_install(plain, changelog):
+    """install() the gate in plain, then give it `changelog`: text, raw bytes, or None for none."""
+    install(plain, "")
+    if changelog is None:
+        (plain / "CHANGELOG.md").unlink()
+    elif isinstance(changelog, bytes):
+        (plain / "CHANGELOG.md").write_bytes(changelog)
+    else:
+        (plain / "CHANGELOG.md").write_text(changelog, encoding="utf-8")
+
+
+def required_run(plain, args, env=None):
+    """The finished `check_changelog_prs.py args` process for plain's copy of the gate."""
+    return subprocess.run([sys.executable, "-I", "-B", str(plain / "tools" / GATE.name), *args],
+                          cwd=plain, capture_output=True, text=True, timeout=60, env=env)
+
+
+def one_line(r, want, texts, absent=()):
+    """A problem with process r's result, or None: it must exit `want` and print exactly one line,
+    on stdout, holding every text and no absent one, and nothing at all on stderr."""
+    lines = r.stdout.splitlines()
+    if (r.returncode != want or len(lines) != 1 or not lines[0].startswith(WORD[want])
+            or r.stderr or any(t not in r.stdout for t in texts)
+            or any(t in r.stdout for t in absent)):
+        return (f"expected exit {want} with one stdout line holding {list(texts)!r} and none of "
+                f"{list(absent)!r}, and no stderr; got exit {r.returncode}, stdout "
+                f"{r.stdout.strip()[:300]!r}, stderr {r.stderr.strip()[:200]!r}")
+    return None
+
+
+def required_cases(tmp):
+    """Run each REQUIRED case on its own copy of the gate."""
+    failures = []
+    for i, (name, changelog, args, want, texts, absent) in enumerate(REQUIRED):
+        plain = Path(tmp) / f"required{i}"
+        required_install(plain, changelog)
+        problem = one_line(required_run(plain, args), want, texts, absent)
+        if problem:
+            failures.append(f"--require-pr: {name}: {problem}")
+    return failures
+
+
+# Round 2 NEW-1 and NEW-2: the FAIL line asserts nothing that can be false. `#N` also matches an
+# HTML entity and a page anchor, which are no pull request, and a `legacy PR N` in a later section
+# is visible text, so the line must not say there is no PR N there. Each case is (name,
+# changelog, the exact stdout); the case passes on exit 1, that stdout and nothing on stderr.
+FAIL_7 = (f"  FAIL  CHANGELOG.md has no development reference PR 7: this mode finds no plain PR 7 "
+          f"under a heading dated on or after {BOUNDARY_DAY}; write PR 7 there")
+NOTE_7 = (f" (the changelog also has #N, legacy PR N or PR N dated before {BOUNDARY_DAY}, "
+          "with N = 7, which this mode reads as legacy and never counts)")
+REQUIRED_EXACT = (
+    ("an &#N; HTML entity is noted only as text read as legacy",
+     f"# Changelog\n\n{DEVELOPMENT_HEADING}\n\n- Escapes the bell character as &#7; (PR 8).\n",
+     f"{FAIL_7}{NOTE_7}\n"),
+    ("a guide.md#N page anchor is noted only as text read as legacy",
+     f"# Changelog\n\n{DEVELOPMENT_HEADING}\n\n- Links to guide.md#7 from the index (PR 8).\n",
+     f"{FAIL_7}{NOTE_7}\n"),
+    ("legacy PR N in a later section is not denied, only noted as read as legacy",
+     f"# Changelog\n\n{DEVELOPMENT_HEADING}\n\n- Reverts the legacy PR 7 change (PR 8).\n\n"
+     f"{LEGACY_HEADING}\n\n- Old (#1).\n",
+     f"{FAIL_7}{NOTE_7}\n"),
+    ("an R3 #N in a later section, perhaps meant as PR N, is noted only as read as legacy",
+     f"# Changelog\n\n{DEVELOPMENT_HEADING}\n\n- Fix (#7).\n", f"{FAIL_7}{NOTE_7}\n"),
+    ("no text read as legacy 7 gives the line with no note",
+     f"# Changelog\n\n{DEVELOPMENT_HEADING}\n\n- Others (PR 17, PR 70, PR 8, #70).\n",
+     f"{FAIL_7}\n"),
+)
+
+
+def required_exact_cases(tmp):
+    """Run each REQUIRED_EXACT case on its own copy of the gate with `--require-pr 7`."""
+    failures = []
+    for i, (name, changelog, want) in enumerate(REQUIRED_EXACT):
+        plain = Path(tmp) / f"required-exact{i}"
+        required_install(plain, changelog)
+        r = required_run(plain, ["--require-pr", "7"])
+        if r.returncode != 1 or r.stdout != want or r.stderr:
+            failures.append(f"--require-pr: {name}: expected exit 1, stdout {want!r} and no "
+                            f"stderr; got exit {r.returncode}, stdout {r.stdout[:400]!r}, "
+                            f"stderr {r.stderr.strip()[:200]!r}")
+    return failures
+
+
+# The --require-pr mode reads no git history. A mode that tried git and fell back to the
+# changelog when git failed would still pass every REQUIRED case outside a checkout, so these two
+# cases put the gate where reading history would change the result.
+PR7 = f"# Changelog\n\n{DEVELOPMENT_HEADING}\n\n- Fix (PR 7).\n"
+NO_HISTORY = 2
+
+
+def no_history_cases(tmp):
+    """The --require-pr mode passes inside a checkout whose history lacks the boundary commit F,
+    where the whole gate fails, and it starts no git at all when git is a failing program. Each
+    of the NO_HISTORY cases reports at most one problem, so one cause is counted once."""
+    lacking_problems, failing_problems = [], []
+    # A checkout lacking F: install() pins the real F, which this fixture's history never holds.
+    lacking = build(Path(tmp) / "lacking", ["A (#10)", "B (#11)"], PR7)
+    problem = one_line(required_run(lacking, ["--require-pr", "7"]), 0, ("references PR 7",))
+    if problem:
+        lacking_problems.append(f"--require-pr in a checkout lacking F: {problem}")
+    whole = required_run(lacking, [])
+    if whole.returncode != 1 or "is not a first-parent commit" not in whole.stdout:
+        lacking_problems.append(f"the whole gate must fail on a checkout lacking F, so the case "
+                                f"means something; got exit {whole.returncode}: "
+                                f"{whole.stdout.strip()[:300]}")
+
+    # A failing git first on PATH, which records every call: the mode must never start it.
+    plain = Path(tmp) / "failing-git"
+    required_install(plain, PR7)
+    bin_dir = Path(tmp) / "failing-git-bin"
+    bin_dir.mkdir()
+    called = Path(tmp) / "failing-git-called"
+    fake = bin_dir / "git"
+    fake.write_text(f"#!/bin/sh\necho called >> '{called}'\nexit 128\n", encoding="utf-8")
+    fake.chmod(0o755)
+    env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"}
+    problem = one_line(required_run(plain, ["--require-pr", "7"], env), 0, ("references PR 7",))
+    if problem or called.exists():
+        failing_problems.append(f"--require-pr with a failing git on PATH must pass without "
+                                f"starting it: {problem or 'it started git'}")
+    # The whole gate does start that git, so the fake is the git a reader of history would find.
+    whole = required_run(plain, [], env)
+    if whole.returncode != 1 or not called.exists():
+        failing_problems.append(f"the whole gate must start the failing git on PATH and exit 1, "
+                                f"so the case means something; got exit {whole.returncode}, "
+                                f"started {called.exists()}: {whole.stdout.strip()[:300]}")
+    return [problems[0] for problems in (lacking_problems, failing_problems) if problems]
 
 
 @isolated_git_environment()
@@ -1001,6 +1203,21 @@ def main():
             print(f"  FAIL  a git failure other than no repository must give one FAIL line quoting "
                   f"git and exit 1, got exit {code}: {out.strip()[:300]}")
             failures += 1
+
+        # The --require-pr N mode reads only CHANGELOG.md. NO_HISTORY shows that whether or not
+        # TMPDIR is inside a checkout, so a TMPDIR inside one is counted once, above, not again.
+        for problem in no_history_cases(tmp):
+            print(f"  FAIL  {problem}")
+            failures += 1
+        run += NO_HISTORY
+        for problem in required_cases(tmp):
+            print(f"  FAIL  {problem}")
+            failures += 1
+        run += len(REQUIRED)
+        for problem in required_exact_cases(tmp):
+            print(f"  FAIL  {problem}")
+            failures += 1
+        run += len(REQUIRED_EXACT)
 
     if failures:
         print(f"  FAIL  {failures} of {run} recorded cases for the changelog-coverage gate")

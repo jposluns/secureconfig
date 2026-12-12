@@ -32,6 +32,7 @@ drops is not archived; it stays in git history and pull request bodies.
 - The release check starts git without inherited `GIT_` variables or the system and user configuration, attributes and global excludes files. Its own git commands also skip hooks and replace refs. It stops with one line when another user owns the repository (PR 10)
 - The changelog coverage gate starts git in the same controlled environment as the release check. Outside a git checkout it prints one `FAIL` line quoting git's reason and exits 1 (PR 11)
 - The release check's `--build` refuses any existing destination and builds the release directory in a staging directory beside it. It fsyncs the files, then renames the directory into place in one step without replacing anything. A build that stops with an error before that rename completes creates no destination (PR 12)
+- The changelog coverage gate takes `--require-pr N`, which checks that `CHANGELOG.md` holds `PR N` in a section dated on or after 2026-12-11. It reads no git history and refuses a malformed N with exit 2 (PR 13)
 
 ## 2026-12-11
 

@@ -120,9 +120,32 @@ locale. That module's docstring, THE GIT ENVIRONMENT, lists each setting. No saf
 added, so a repository owned by another user is refused, and the gate prints that module's
 owner_refusal() line (THE OWNER there) as its one `FAIL` line. So does any other git failure.
 
-This gate is deterministic and offline: it reads the local git history and one file.
+THE --require-pr N MODE: `check_changelog_prs.py --require-pr N` checks one development pull
+request before it merges. It is meant to close the gap the exemption above leaves open for the
+newest merge, but it closes it only once CI runs it for each pull request; nothing in this
+repository calls it yet. It reads no git history, only CHANGELOG.md, through ns.references() as
+above. It passes, with one `ok` line and exit 0, when the changelog holds `PR N` read as a
+development reference: a plain `PR N` in a section dated on or after BOUNDARY_DATE. Otherwise it
+fails, with one `FAIL` line and exit 1, saying only what the mode did not find: a plain `PR N`
+under a dated heading on or after BOUNDARY_DATE. Text the mode reads as legacy number N (`#N`,
+`legacy PR N` or `Legacy PR N`, or a `PR N` in a section dated before BOUNDARY_DATE) never
+satisfies the mode. When such text exists, the line notes that the changelog has one of those
+forms, read as legacy; it does not say the text is a pull request, or a different one. `#N` also
+matches an HTML entity such as `&#7;` or a page anchor such as `guide.md#7`, and an R3 `#N` dated
+on or after BOUNDARY_DATE may be meant as development PR N. Text before the first dated heading
+references nothing. A CHANGELOG.md that is missing, unreadable or not UTF-8 also prints one `FAIL`
+line and exits 1.
+
+N is read strictly: a positive ASCII decimal integer with no leading zero, so `0`, `01`, `+1`,
+`1.0` and non-ASCII digits are refused. Any argument list other than exactly `--require-pr N`,
+including an extra argument, prints one `FAIL` line naming the usage and exits 2. With no
+argument the gate runs as described above.
+
+This gate is deterministic and offline: it reads the local git history and one file, and in
+--require-pr mode only that file.
 """
 
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -145,6 +168,12 @@ MAIN_REFS = ("refs/remotes/origin/main", "refs/heads/main")
 
 # How git, in the C locale (GIT_LOCALE), says a directory is in no repository at all.
 NOT_A_REPOSITORY = "not a git repository"
+
+# The --require-pr mode's flag, and its N: a positive ASCII decimal integer with no leading zero.
+# [0-9] in a str pattern is ASCII only, and fullmatch() refuses a trailing newline.
+REQUIRE_PR = "--require-pr"
+REQUIRED_NUMBER = re.compile(r"[1-9][0-9]*")
+USAGE = f"usage: check_changelog_prs.py [{REQUIRE_PR} N], N a positive decimal number, no leading 0"
 
 
 class CannotRead(Exception):
@@ -283,9 +312,67 @@ def changelog_lines(text):
     return lines
 
 
-def main():
-    """Run the gate on the repository holding this file; a git failure is one `FAIL` line."""
+def required_number(args):
+    """The N of an argument list that is exactly `--require-pr N`, or None for any other list.
+
+    N must be a positive ASCII decimal integer with no leading zero; a number too long for int()
+    is refused too, so the caller exits 2 rather than raising.
+    """
+    if len(args) != 2 or args[0] != REQUIRE_PR or not REQUIRED_NUMBER.fullmatch(args[1]):
+        return None
+    try:
+        return int(args[1])
+    except ValueError:
+        return None
+
+
+def require_pr(root, number):
+    """The --require-pr mode: exit 0 with one `ok` line when root's CHANGELOG.md references
+    ns.development(number), else exit 1 with one `FAIL` line. It reads no git history.
+
+    The FAIL line says that the mode found no plain PR N under a dated heading on or after
+    BOUNDARY_DATE. Text read as legacy number N never satisfies the mode, so it is never given as
+    the cause; when the changelog holds some, a note in brackets names the forms read as legacy
+    without saying that the text is a pull request, or a different one (the module docstring)."""
+    changelog = root / CHANGELOG
+    try:
+        text = changelog.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        detail = " ".join(str(exc).split())
+        print(f"  FAIL  {CHANGELOG} cannot be read, so PR {number} cannot be checked: {detail}")
+        return 1
+    refs = ns.references(changelog_lines(text))
+    if ns.development(number) in refs:
+        print(f"  ok    {CHANGELOG} references PR {number} in a section dated on or after "
+              f"{ns.BOUNDARY_DATE}")
+        return 0
+    # The note asserts only how the mode reads the text: a `#N` match may be an HTML entity or a
+    # page anchor, and an R3 `#N` after the boundary may have been meant as development PR N.
+    context = ""
+    if ns.legacy(number) in refs:
+        context = (f" (the changelog also has #N, legacy PR N or PR N dated before "
+                   f"{ns.BOUNDARY_DATE}, with N = {number}, which this mode reads as legacy and "
+                   "never counts)")
+    print(f"  FAIL  {CHANGELOG} has no development reference PR {number}: this mode finds no "
+          f"plain PR {number} under a heading dated on or after {ns.BOUNDARY_DATE}; write "
+          f"PR {number} there{context}")
+    return 1
+
+
+def main(argv=None):
+    """Run the gate on the repository holding this file; a git failure is one `FAIL` line.
+
+    `argv`, by default sys.argv[1:], is empty for the whole gate or exactly `--require-pr N` for
+    that mode; any other list prints one `FAIL` usage line and exits 2.
+    """
+    args = sys.argv[1:] if argv is None else list(argv)
     root = Path(__file__).resolve().parent.parent
+    if args:
+        number = required_number(args)
+        if number is None:
+            print(f"  FAIL  {USAGE}; got {ascii(args)[:200]}")
+            return 2
+        return require_pr(root, number)
     try:
         return check(root)
     except CannotRead as exc:
