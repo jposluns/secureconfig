@@ -51,8 +51,9 @@ drops is not archived; it stays in git history and pull request bodies.
 - CI now runs the whole gate suite on every pull request in parallel mode, printing the section selector's choice only as advisory data. The contributor instructions name Maintainer Prime and add a review-families clause until the AIQT pin reaches 1.1.1. The contributing guide and the disclosure page now say every pull request runs the whole suite (PR 29)
 - A new `scripts/export-site.py` copies `site/` byte for byte from a clean commit on the remote-tracking main's first-parent history, recording that commit beside it. It refuses a commit other than HEAD, a local main ahead or diverged, a dirty tree, a draft tree, a symbolic link or special file. It checks only where the commit sits, so whoever exports must first confirm the gates passed on that commit; the gate suite runs its tests (PR 30)
 - Comments, docstrings and messages in tools, scripts and workflows now use the title Maintainer Prime, as fleet rule 12 requires. References to other parties, such as file or repository owners, are unchanged. The introduction each guide carries keeps its current wording (PR 31)
-- The Install and For AI assistants pages now show only the shared catalogue `jposluns/plugins` route. The home page, About page and llms.txt now describe that one route. The README keeps this repository's own marketplace route as a backup (PR 32)
+- The Install and For AI assistants pages now show the shared catalogue `jposluns/plugins` as the only marketplace route. The home page, About page and llms.txt now describe that one route. The README keeps this repository's own marketplace route as a backup (PR 32)
 - This pull request raises the patch part of the version, for a patch release of everything merged since the previous release. Those merges changed guides, release records, site pages, contributor instructions, CI, the gates, the release check and other tools and scripts (PR 33)
+- The release body names the first merge with the `workflow_dispatch` trigger as `legacy PR 1194`, matching how the notes write legacy pull requests. Its test now requires that wording (PR 34)
 
 ## 2026-12-11
 

@@ -1270,7 +1270,7 @@ def examine(root, main_ref, target, tag, previous, gates_run):
             f"of {own}.\n\n"
             f"- Tag `{tag}`. `VERSION` and the plugin version at the target are both "
             f"`{version}`.\n"
-            f"- A release targets a commit at or after the merge of PR 1194, the "
+            f"- A release targets a commit at or after the merge of legacy PR 1194, the "
             f"first merge on `main` whose `.github/workflows/checks.yml` has the "
             f"`workflow_dispatch` trigger. Before the release was cut, the publisher confirmed "
             f"online that check run {gates_run}, a gates check in the project's development "

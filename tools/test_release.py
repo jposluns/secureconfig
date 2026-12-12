@@ -258,7 +258,7 @@ PYTHON_NOTE = ("Local python3 3.14.4 differed from CI's pinned PYTHON_VERSION 3.
                "procedure records.")
 
 # The body's statement of the run every release dispatches, and of the targets that can have one.
-SINCE_1194 = ("A release targets a commit at or after the merge of PR 1194, the first "
+SINCE_1194 = ("A release targets a commit at or after the merge of legacy PR 1194, the first "
               "merge on `main` whose `.github/workflows/checks.yml` has the `workflow_dispatch` "
               "trigger.")
 DISPATCH_BODY = ("the publisher confirmed online that check run 4242, a gates check in the "
@@ -2886,7 +2886,8 @@ def cases(tmp):
            "This is the first tagged release.", "/blob/v1.0.11/CHANGELOG.md",
            "follow the moving branch", SINCE_1194, DISPATCH_BODY,
            "a temporary branch pushed at the target and deleted afterwards", CONFIRMED,
-           absent=("#12", "PR 12", "push to `main`", "pull request #", "#9", "#11"))
+           absent=("#12", "PR 12", "push to `main`", "pull request #", "#9", "#11",
+                   "merge of PR 1194"))
     expect("the first release's notes extract no sections and point to CHANGELOG.md at the tag",
            (0, notes), 0, "first tagged release", "/blob/v1.0.11/CHANGELOG.md",
            absent=("## 2026-",))
