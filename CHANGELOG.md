@@ -55,6 +55,7 @@ drops is not archived; it stays in git history and pull request bodies.
 - This pull request raises the patch part of the version, for a patch release of everything merged since the previous release. Those merges changed guides, release records, site pages, contributor instructions, CI, the gates, the release check and other tools and scripts (PR 33)
 - The release body names the first merge with the `workflow_dispatch` trigger as `legacy PR 1194`, matching how the notes write legacy pull requests. Its test now requires that wording (PR 34)
 - Every guide header now says to reach Maintainer Prime, a title the contributing guide now defines. A new `tools/version_basis.py --reheader` mode rewrote only that clause in the guides; their body digests, review dates and claim counts are unchanged. The usual builds regenerated the plugin references, their manifest and `site/llms-full.txt` (PR 35)
+- Release `v1.1.1` targets `f56be8cea5f4ca4f844df7eb4ff602d6a27b69ee`, the merge of PR 34, and was published 2026-12-12T22:05:33Z. It covers 27 pull requests merged after release `v1.1.0`'s target, up to and including its own target (PR 36)
 
 ## 2026-12-11
 
