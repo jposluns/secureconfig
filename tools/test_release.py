@@ -61,8 +61,12 @@ a version with a leading zero or another form, and takes any major.minor.patch v
 version_key() sorts versions part by part, 1.1.0 above 1.0.1604, and TAG_SHAPE reads only `v`
 plus such a version. Under `python3 -I -B`, `--asset-names v1.1.0` prints the six names and
 `--asset-names v1.0.1422` the five pre-flat names, each exactly names() one per LF-ended line,
-with exit 0; the tags `1.1.0`, `v1.1` and `v01.1.0` and an extra argument each give exit 2, one
-stderr line and nothing on stdout. In the tar stream, a symbolic or hard link, an
+with exit 0; the tags `1.1.0`, `V1.1.0`, `vv1.1.0`, `v01.1.0`, `v1.1`, `v1.1.0x` and `v1.1.0`
+plus a newline, an extra argument, and the `--asset-names=TAG` form, alone or with another option,
+each give exit 2, one stderr line and nothing on stdout. So does a version part of 4301 digits,
+past int()'s limit, for which names() also raises CannotCheck in-process, and a stdout pipe whose
+reader has gone or a closed stdout gives exit 2, one stderr line and no traceback. In the tar
+stream, a symbolic or hard link, an
 absolute path, an empty, `.` or `..` component, a path given twice, and bytes that are not a tar
 stream or are cut short are refused.
 The chat limits are also called in-process, the file count at 200 and 201 files, and the plugin
@@ -3488,13 +3492,19 @@ def cases(tmp):
            "reference), not under any section dated from the previous release's 2026-10-02",
            absent=("never referenced",))
     # A legacy bullet ending in `(PR #N)`, a form CHANGELOG.md holds, is that pull request's own
-    # entry. Every merge here is legacy, F being #13.
+    # entry. Every merge here is legacy, F being #13. #12's only such bullet is dated before the
+    # window and a passing `#12` sits in the window, so the release is refused for that date:
+    # reading any mention as an entry would pass it, and missing the `(PR #12)` form would
+    # call #12 only mentioned.
     repo = tmp / "prhash"
-    c = build(repo, omit=(12,), boundary_pr=13, tails={13: "\n- Change 12 (PR #12)."})
+    c = build(repo, omit=(12,), boundary_pr=13,
+              tails={10: "\n- Change 12 (PR #12).", 13: "\n- A follow-up to #12 (#13)."})
     git(repo, "tag", "v1.0.11", c[11])
-    expect("a legacy bullet ending in `(PR #12)` is #12's own entry",
-           release(repo, c[13], "v1.0.13", "v1.0.11", tmp / "ph", boundary=c[13]), 0, OK,
-           RECORDED, absent=("only mentioned",))
+    expect("a legacy bullet ending in `(PR #12)` is #12's own entry, so one dated before the "
+           "window is refused even with a passing `#12` in it",
+           release(repo, c[13], "v1.0.13", "v1.0.11", tmp / "ph", boundary=c[13]), 1,
+           "#12 (", "has its own entry only under `## 2026-10-01`, not under any section "
+           "dated from the previous release's 2026-10-02", absent=("only mentioned",))
     repo = tmp / "midnight"
     c = build(repo, history=[*HISTORY[:3], (13, "2026-10-03T23:30:00Z", "2026-10-02"),
                              HISTORY[4]])
@@ -4318,10 +4328,31 @@ def asset_names_run(tmp, *arguments):
     return done.returncode, done.stdout, done.stderr
 
 
+def asset_names_unwritable(tmp, closed):
+    """The shipped entry point under `python3 -I -B` with `--asset-names v1.1.0`, in tmp, whose
+    stdout is a pipe with its read end closed before the run, or, when closed, whose descriptor 1
+    is closed before Python starts: (its exit status, its stderr bytes)."""
+    command = [sys.executable, "-I", "-B", str(GATE), "--asset-names", "v1.1.0"]
+    if closed:
+        done = subprocess.run(command, cwd=tmp, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                              preexec_fn=lambda: os.close(1), timeout=60)
+        return done.returncode, done.stderr
+    reader, writer = os.pipe()
+    os.close(reader)
+    try:
+        done = subprocess.run(command, cwd=tmp, stdin=subprocess.DEVNULL, stdout=writer,
+                              stderr=subprocess.PIPE, timeout=60)
+    finally:
+        os.close(writer)
+    return done.returncode, done.stderr
+
+
 def asset_names_cases(tmp):
     """THE ASSET NAMES in check_release.py's docstring: `--asset-names v<X.Y.Z>` alone prints
-    names() one per LF-ended line and exits 0; a malformed tag or an extra argument prints one
-    line on stderr, nothing on stdout, and exits 2."""
+    names() one per LF-ended line and exits 0; a malformed tag, an extra argument, the
+    `--asset-names=TAG` form, a version part too long for int() and a stdout that is closed or
+    whose reader has gone each print one line on stderr, nothing on stdout, and exit 2."""
     printed = {
         "v1.1.0": ("llms-full.txt", "secureconfig-1.1.0.zip", "secureconfig-flat-1.1.0.zip",
                    "secureconfig-plugin-1.1.0.zip", "RELEASE-NOTES-v1.1.0.md", "SHA256SUMS"),
@@ -4339,17 +4370,45 @@ def asset_names_cases(tmp):
         names = "".join(f"{name}\n" for name in check_release.names(tag)).encode("ascii")
         expect(f"--asset-names {tag} prints exactly names({tag!r})",
                (code if code != 0 or out == names else 1, f"stdout {out!r}; names {names!r}"), 0)
+    huge = "v1.0." + "9" * 4301
     refusals = ((("--asset-names", "1.1.0"), "is not v plus major.minor.patch"),
+                (("--asset-names", "V1.1.0"), "is not v plus major.minor.patch"),
+                (("--asset-names", "vv1.1.0"), "is not v plus major.minor.patch"),
                 (("--asset-names", "v1.1"), "is not v plus major.minor.patch"),
                 (("--asset-names", "v01.1.0"), "is not v plus major.minor.patch"),
-                (("--asset-names", "v1.1.0", "extra"), "with no other argument"))
+                (("--asset-names", "v1.1.0x"), "is not v plus major.minor.patch"),
+                (("--asset-names", "v1.1.0\n"), "is not v plus major.minor.patch"),
+                (("--asset-names", "v1.1.0", "extra"), "with no other argument"),
+                (("--asset-names=v1.1.0",), "with no other argument"),
+                (("--asset-names=v1.1.0", "--tag", "v1.1.0"), "with no other argument"),
+                (("--asset-names", huge), "too long to read as an integer"))
     for arguments, needle in refusals:
         code, out, err = asset_names_run(tmp, *arguments)
         text = err.decode("utf-8", "replace")
         one_line = text.endswith("\n") and text.count("\n") == 1
-        expect(f"{' '.join(arguments)} exits 2 with one stderr line and nothing on stdout",
+        shown = " ".join(arguments).replace(huge, "v1.0. plus 4301 nines")
+        expect(f"{shown!r} exits 2 with one stderr line and nothing on stdout",
                (code if out == b"" and one_line else 1, f"stdout {out!r}; stderr {text}"), 2,
-               needle)
+               needle, absent=("Traceback",))
+    try:
+        check_release.names(huge)
+        raised = "no exception"
+    except check_release.CannotCheck as exc:
+        raised = f"CannotCheck: {exc}"
+    except Exception as exc:  # noqa: BLE001 - the case reports whatever else is raised
+        raised = f"{type(exc).__name__}: {exc}"
+    expect("names() raises CannotCheck for a version part longer than int() reads",
+           (0 if raised.startswith("CannotCheck: ") else 1, raised), 0,
+           "too long to read as an integer")
+    for closed, how in ((False, "a stdout pipe whose reader has gone"),
+                        (True, "a closed stdout")):
+        code, err = asset_names_unwritable(tmp, closed)
+        text = err.decode("utf-8", "replace")
+        one_line = (text.endswith("\n") and text.count("\n") == 1
+                    and text.startswith("cannot write the asset names to stdout:"))
+        expect(f"--asset-names v1.1.0 with {how} exits 2 with one stderr line",
+               (code if one_line else 1, f"stderr {text}"), 2,
+               absent=("Traceback", "Exception ignored"))
 
 
 def owner_cases(tmp, r, head, local):

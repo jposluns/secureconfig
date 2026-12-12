@@ -271,17 +271,22 @@ command they name would run as the caller, so git refuses the repository. git() 
 then stop the check with exit 2 and one line that names the repository and its owner and says to
 run the check as that user; a --repo that is a subdirectory of the repository stops the same way.
 
-THE ASSET NAMES: `check_release.py --asset-names v<X.Y.Z>`, with exactly those two arguments,
-prints the release's asset names as names() gives them, in SHA256SUMS order, one per LF-ended
-line, with nothing else on stdout, and exits 0. main() handles it before its parser, since the
-parser requires other options. Any other argument list holding `--asset-names` or an argument
-starting `--asset-names=`, a tag that TAG_SHAPE does not fully match, and a CannotCheck from
-names() each print one line on stderr and nothing on stdout, and exit 2. Its code reads no git
+THE ASSET NAMES: `check_release.py --asset-names v<X.Y.Z>`, with exactly those two arguments, a
+tag TAG_SHAPE fully matches, names() succeeding and a stdout that takes the write, prints the
+release's asset names as names() gives them, in SHA256SUMS order, one per LF-ended line, with
+nothing else on stdout, and exits 0. main() handles it before its parser, since the parser
+requires other options. Any other argument list holding `--asset-names` or an argument starting
+`--asset-names=`, a tag that TAG_SHAPE does not fully match, a CannotCheck from names(),
+including a version part too long for int(), and a stdout that is closed or that refuses the
+write each print one line on stderr and nothing on stdout, and exit 2. Its code reads no git
 object, no environment variable and no repository file outside `tools/`, starts no process,
-uses no network and writes only to stdout or stderr.
+uses no network and writes only to stdout or stderr, and after a failed stdout write points
+stdout's descriptor at os.devnull so the exit flush cannot fail again.
 
 Exit 0 is a pass, 1 a finding, and 2 a candidate that could not be checked, or a --build that
-stopped with an error, including one whose --dir is in place but not confirmed durable.
+stopped with an error, including one whose --dir is in place but not confirmed durable. In THE
+ASSET NAMES mode, exit 0 is the names printed and 2 each refusal or failure that paragraph
+names; that mode has no findings, so it has no exit 1 of its own.
 """
 import argparse
 import datetime
@@ -590,11 +595,18 @@ def names(tag):
     """The asset names, in SHA256SUMS order: `llms-full.txt`, each zip ARCHIVES lists that the
     tag's version carries (kinds()), the notes and `SHA256SUMS`. archive_name() refuses a latest
     zip name first; the check below refuses a latest name among them again, in case a later name
-    does not come from it."""
+    does not come from it. CannotCheck also when a part of the version is longer than int()
+    reads (4300 digits by default)."""
     try:
         zips = tuple(archive_name(kind, tag[1:]) for kind in kinds(tag[1:]))
     except ArchiveError as exc:
         raise CannotCheck(f"the release's zip names cannot be formed: {exc}") from exc
+    except ValueError as exc:
+        # kinds() refuses any version VERSION_SHAPE does not match with an ArchiveError, so the
+        # one other ValueError is int()'s limit on the digits of a version part. The message
+        # leaves the version out, since it can be thousands of digits long.
+        raise CannotCheck("the release's zip names cannot be formed: a part of the version is "
+                          f"too long to read as an integer: {exc}") from exc
     found = ("llms-full.txt", *zips, f"RELEASE-NOTES-{tag}.md", "SHA256SUMS")
     latest = [name for name in found if name.endswith(LATEST_SUFFIX)]
     if latest:
@@ -627,9 +639,11 @@ def dated_sections(lines):
     return sections
 
 
-# A bullet's trailing reference, as tools/check_changelog_bullets.py reads one, with `PR #N`
-# and `legacy PR N` too: `(#N)`, `(PR #N)`, `(PR N)` or `(legacy PR N)`, or several joined by
-# commas, ending the bullet's joined text, with one optional `.` after it.
+# A bullet's trailing reference: `(#N)`, `(PR #N)`, `(PR N)` or `(legacy PR N)`, "legacy" in any
+# letter case, or several of these in any mix joined by commas, ending the bullet's joined text,
+# with one optional `.` after it. This reads more than TRAILING_REF in
+# tools/check_changelog_bullets.py, which takes only `(#N)` or `(PR N)`, or several of one of
+# those two forms joined by commas.
 OWN_ONE = r"(?:#[0-9]+|PR #[0-9]+|(?:[Ll][Ee][Gg][Aa][Cc][Yy] )?PR [0-9]+)"
 OWN_REFERENCE = re.compile(rf"\(({OWN_ONE}(?:,\s*{OWN_ONE})*)\)\.?\Z")
 # An ATX heading line, which ends a bullet.
@@ -641,9 +655,12 @@ def own_entries(date, body):
     namespace: the pull requests its trailing reference (OWN_REFERENCE) names.
 
     `body` is the section's lines from its heading on. A bullet is a line starting `- ` plus
-    each following line up to the next such line, a blank line or a heading, joined with one
-    space, as tools/check_changelog_bullets.py reads it. A mention anywhere else in a bullet is
-    not that pull request's entry.
+    each following line up to the next such line, a blank line or an ATX heading, each stripped
+    and joined with one space; other lines outside a bullet are skipped. That differs from
+    tools/check_changelog_bullets.py, which also ends a bullet at a fence line, drops a nested
+    item's `- ` marker from a following line, and reports a fence line or a line outside a
+    bullet as a finding; none of that is done here. A mention anywhere else in a bullet is not
+    that pull request's entry.
     """
     found, bullet = set(), []
     for line in [*body[1:], ""]:
@@ -1462,9 +1479,11 @@ def install(directory, release):
     # entry at directory that its own rename did not put there.
     progress = {}
     try:
-        # SIGINT is blocked from each mkdir() until its outcome is known, so an interrupt lands
-        # before that mkdir() or after it, and staging names only a directory made here. A
-        # SIGINT during a slow mkdir() waits until it returns and the mask is restored.
+        # SIGINT is blocked in this thread, the only one the check runs, from just before each
+        # mkdir() until that mkdir() has returned or failed and, when it made the directory,
+        # staging records it; the finally then restores the old mask. A SIGINT sent meanwhile
+        # stays pending until that restore, so KeyboardInterrupt comes before the mkdir() or
+        # after staging is set, never between, and staging names only a directory made here.
         unheld = signal.pthread_sigmask(signal.SIG_BLOCK, ())
         for _ in range(100):
             candidate = parent / f".{directory.name}.staging-{secrets.token_hex(8)}"
@@ -1774,7 +1793,8 @@ def suite(root, target):
 
 def asset_names(arguments):
     """THE ASSET NAMES in the module docstring: arguments is the whole argument list, which must be
-    exactly `--asset-names` and a tag of TAG_SHAPE; the exit status."""
+    exactly `--asset-names` and a tag TAG_SHAPE fully matches, so trailing text or a newline is
+    refused; the exit status."""
     if len(arguments) != 2 or arguments[0] != ASSET_NAMES:
         print(f"usage: check_release.py {ASSET_NAMES} v<X.Y.Z>, with no other argument",
               file=sys.stderr)
@@ -1790,13 +1810,32 @@ def asset_names(arguments):
         print(f"cannot give the asset names: {exc}", file=sys.stderr)
         return 2
     data = "".join(f"{name}\n" for name in found)
-    binary = getattr(sys.stdout, "buffer", None)
-    if binary is None:
-        sys.stdout.write(data)
-    else:
-        sys.stdout.flush()
-        binary.write(data.encode("ascii"))
-        binary.flush()
+    try:
+        if sys.stdout is None:
+            # Python sets sys.stdout to None when it starts with descriptor 1 closed.
+            raise OSError(errno.EBADF, "stdout is closed")
+        binary = getattr(sys.stdout, "buffer", None)
+        if binary is None:
+            sys.stdout.write(data)
+            sys.stdout.flush()
+        else:
+            sys.stdout.flush()
+            binary.write(data.encode("ascii"))
+            binary.flush()
+    except OSError as exc:
+        print(f"cannot write the asset names to stdout: {exc}", file=sys.stderr)
+        if sys.stdout is not None:
+            # As Python's signal documentation advises for EPIPE: bytes left in the buffer would
+            # fail again at the exit flush, so point the descriptor at os.devnull first.
+            try:
+                devnull = os.open(os.devnull, os.O_WRONLY)
+                try:
+                    os.dup2(devnull, sys.stdout.fileno())
+                finally:
+                    os.close(devnull)
+            except (OSError, ValueError):
+                pass
+        return 2
     return 0
 
 
