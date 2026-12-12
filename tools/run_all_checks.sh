@@ -2666,13 +2666,29 @@ echo "== no committed secrets =="
 # A guide that must show sample key output will trip this; allowlist it here
 # rather than widening the guides' exposure.
 secret_re='BEGIN (RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}|xox[baprs]-[A-Za-z0-9-]{10,}'
-# The scan reads the tracked regular files, as `git ls-files -z -s` lists them, passing each to
+# The scan reads the tracked regular files, as `git ls-files -z -s -t` lists them, passing each to
 # grep as ./PATH so a file named - or -e is read as a file. Untracked and ignored files are
 # deliberately not scanned, so a file another section creates, renames or removes while it runs
 # (such as a .pyc under __pycache__) cannot fail it. grep reads each listed path's working copy.
 # A tracked symlink (mode 120000) or submodule entry (mode 160000) is skipped and named: a symlink's
 # blob is only a target name, following it could read outside the checkout, and a submodule is its
-# own repository. A tracked regular file grep cannot read, or one missing from disk, fails closed.
+# own repository. A tracked regular file grep cannot read, or one missing from disk, fails closed
+# unless it is a skip-worktree entry (tag S, as a sparse checkout leaves) that is truly absent:
+# lstat of it fails with ENOENT, or with ENOTDIR because a leading component is not a directory.
+# Such an entry is skipped and named. bash's tests cannot tell ENOENT from EACCES, so one python3
+# call lstats each skip-worktree entry bash cannot find; any other result, such as EACCES under an
+# unsearchable directory, or a python3 that is missing or fails, sends the entry to grep, so its
+# read error fails the scan. A skip-worktree entry present on disk is scanned.
+# A tracked regular file that is a symlink on disk, lies beyond a symlinked directory or is not a
+# regular file on disk (such as a FIFO or a directory) fails closed and is named. When any such
+# entry is found, grep runs on no file at all, so a credential in another file goes unreported
+# until that entry is fixed.
+# These checks run before grep opens the file, so a symlink swapped in between the check and grep
+# is still followed: a race that needs something writing to the checkout during the run.
+# grep runs in batches whose paths count at most secret_batch_max (64 KiB) bytes, at 4 bytes per
+# character plus 16 for the pointer and terminator, unless one path alone is longer. That is half
+# of Linux's 128 KiB minimum exec limit, which also counts the environment and grep's other
+# arguments, so an environment over about 64 KiB can still make a batch fail closed (exit 126).
 # The scan also fails when git is missing, when the suite root is not the top level of its own work
 # tree (a copy without its own .git inside another checkout lists nothing), when the listing fails
 # (with git's message) and when no tracked regular file is left to read. git's message and exit
@@ -2681,6 +2697,9 @@ secret_re='BEGIN (RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY|AKIA[0-9A-Z]{16}|ghp_
 secret_entries=()
 secret_files=()
 secret_skipped=()
+secret_sparse=()
+secret_unsafe=()
+secret_maybe=()
 secret_rc=""
 if ! command -v git > /dev/null 2>&1; then
   bad "cannot complete secrets scan: git is not installed, so there are no tracked files to read"
@@ -2692,7 +2711,7 @@ elif [ "$secret_git" != "$(pwd -P)" ]; then
   printf '          suite root:    %s\n          git top level: %s\n' "$(pwd -P)" "$secret_git"
 else
   mapfile -d '' -t secret_entries < <(
-    { secret_ls_err=$(git ls-files -z -s 2>&1 >&3 3>&-); secret_ls_status=$?
+    { secret_ls_err=$(git ls-files -z -s -t 2>&1 >&3 3>&-); secret_ls_status=$?
       printf '%s\0%s\0' "$secret_ls_err" "$secret_ls_status"; } 3>&1)
   secret_ls_rc=missing
   secret_ls_err=""
@@ -2706,24 +2725,104 @@ else
     bad "cannot complete secrets scan: git ls-files exited $secret_ls_rc:"
     printf '%s\n' "$secret_ls_err" | sed '/^[[:space:]]*$/d; s/^/          /'
   else
-    # Each entry is "MODE OBJECT STAGE<TAB>PATH".
+    # Each entry is "TAG MODE OBJECT STAGE<TAB>PATH"; tag S marks a skip-worktree entry.
     for secret_entry in "${secret_entries[@]}"; do
       secret_path=${secret_entry#*$'\t'}
-      case "${secret_entry%% *}" in
-        120000) secret_skipped+=("symlink $secret_path") ;;
-        160000) secret_skipped+=("submodule $secret_path") ;;
-        *) secret_files+=("./$secret_path") ;;
+      secret_meta=${secret_entry%%$'\t'*}
+      secret_tag=${secret_meta%% *}
+      secret_mode=${secret_meta#* }
+      secret_mode=${secret_mode%% *}
+      case "$secret_mode" in
+        120000) secret_skipped+=("symlink $secret_path"); continue ;;
+        160000) secret_skipped+=("submodule $secret_path"); continue ;;
       esac
+      # Test each leading component and the path itself with lstat, never following a link.
+      secret_rest=$secret_path
+      secret_at=.
+      secret_link=""
+      while :; do
+        secret_at+="/${secret_rest%%/*}"
+        if [ -L "$secret_at" ]; then secret_link=$secret_at; break; fi
+        case "$secret_rest" in */*) secret_rest=${secret_rest#*/} ;; *) break ;; esac
+      done
+      if [ -n "$secret_link" ]; then
+        secret_unsafe+=("./$secret_path (symlink on disk: $secret_link)")
+      elif [ "$secret_tag" = S ] && ! [ -e "./$secret_path" ]; then
+        # Read like any tracked file unless the lstat below finds it truly absent.
+        secret_maybe+=("${#secret_files[@]}")
+        secret_files+=("./$secret_path")
+      elif [ -e "./$secret_path" ] && ! [ -f "./$secret_path" ]; then
+        secret_unsafe+=("./$secret_path (not a regular file on disk)")
+      else
+        secret_files+=("./$secret_path")
+      fi
     done
+    if [ "${#secret_maybe[@]}" -gt 0 ]; then
+      # One letter per path, in order: A when lstat fails with ENOENT or ENOTDIR, else -. A path
+      # with no letter (python3 missing or failed) stays in the list grep reads.
+      secret_lstat=$(for secret_i in "${secret_maybe[@]}"; do
+          printf '%s\0' "${secret_files[secret_i]}"
+        done | python3 -I -B -c '
+import errno, os, sys
+for path in sys.stdin.buffer.read().split(b"\0")[:-1]:
+    try:
+        os.lstat(path)
+        sys.stdout.write("-")
+    except OSError as exc:
+        sys.stdout.write("A" if exc.errno in (errno.ENOENT, errno.ENOTDIR) else "-")
+')
+      secret_j=0
+      for secret_i in "${secret_maybe[@]}"; do
+        if [ "${secret_lstat:secret_j:1}" = A ]; then
+          secret_sparse+=("${secret_files[secret_i]#./}")
+          unset 'secret_files[secret_i]'
+        fi
+        secret_j=$((secret_j + 1))
+      done
+      secret_files=("${secret_files[@]}")
+    fi
     if [ "${#secret_skipped[@]}" -gt 0 ]; then
       printf '          skipped tracked %s (not a regular file)\n' "${secret_skipped[@]}"
     fi
-    if [ "${#secret_files[@]}" -eq 0 ]; then
+    if [ "${#secret_sparse[@]}" -gt 0 ]; then
+      printf '          skipped tracked %s (skip-worktree, not on disk)\n' "${secret_sparse[@]}"
+    fi
+    if [ "${#secret_unsafe[@]}" -gt 0 ]; then
+      bad "cannot complete secrets scan: a tracked regular file is not a regular file on disk, so it is not read:"
+      printf '          %s\n' "${secret_unsafe[@]}"
+    elif [ "${#secret_files[@]}" -eq 0 ]; then
       bad "cannot complete secrets scan: git ls-files lists no tracked regular file to read"
     else
-      # -H names the file even when only one is tracked.
-      hits=$(grep -HnIE "$secret_re" -- "${secret_files[@]}" < /dev/null 2>&1)
-      secret_rc=$?
+      # Each batch's paths count at most secret_batch_max, at 4 bytes per character plus 16; a
+      # longer path is a batch of its own. The exec limit also counts the environment (see the
+      # comment above). Any exit of 2 or more wins (the first seen), else 0 if any batch matched,
+      # else 1.
+      secret_batch_max=65536
+      secret_rc=1
+      hits=""
+      secret_i=0
+      while [ "$secret_i" -lt "${#secret_files[@]}" ]; do
+        secret_batch=()
+        secret_size=0
+        while [ "$secret_i" -lt "${#secret_files[@]}" ]; do
+          secret_cost=$((4 * ${#secret_files[secret_i]} + 16))
+          if [ "${#secret_batch[@]}" -gt 0 ] && [ $((secret_size + secret_cost)) -gt "$secret_batch_max" ]; then
+            break
+          fi
+          secret_batch+=("${secret_files[secret_i]}")
+          secret_size=$((secret_size + secret_cost))
+          secret_i=$((secret_i + 1))
+        done
+        # -H names the file even when a batch holds one path.
+        secret_out=$(grep -HnIE "$secret_re" -- "${secret_batch[@]}" < /dev/null 2>&1)
+        secret_batch_rc=$?
+        if [ -n "$secret_out" ]; then hits+="${hits:+$'\n'}$secret_out"; fi
+        if [ "$secret_batch_rc" -ge 2 ]; then
+          if [ "$secret_rc" -le 1 ]; then secret_rc=$secret_batch_rc; fi
+        elif [ "$secret_batch_rc" -eq 0 ] && [ "$secret_rc" -eq 1 ]; then
+          secret_rc=0
+        fi
+      done
     fi
   fi
 fi

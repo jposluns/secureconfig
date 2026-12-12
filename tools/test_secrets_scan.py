@@ -1,16 +1,29 @@
 #!/usr/bin/env python3
 """Exercise the suite's actual secrets block against tracked, untracked and denied paths.
 
-The block reads the tracked regular files `git ls-files -z -s` lists, each passed to grep as
+The block reads the tracked regular files `git ls-files -z -s -t` lists, each passed to grep as
 ./PATH. Each case builds a fresh git checkout (or a directory outside any checkout, or a copy with
 no .git of its own nested inside another checkout) and runs the block with the suite's own
 reporting functions. Untracked files, even unreadable ones, are never read; a tracked symlink or
 submodule entry is skipped and named; a tracked regular file grep cannot read, or one missing from
-the working tree, fails closed; outside a checkout, in a nested copy, when git ls-files fails and
-when no tracked regular file is listed the block prints one FAIL line and no ok line. Every case
-runs and each failing case is reported, so a run against an older suite names every case it fails.
+the working tree, fails closed; a tracked regular file that is a symlink on disk, lies beyond a
+symlinked directory or is not a regular file on disk (a FIFO or a directory) fails closed without
+being read; a skip-worktree entry is skipped and named only when lstat fails with ENOENT or ENOTDIR,
+so one under a mode-000 directory (EACCES) or one python3 cannot check is read and fails closed,
+and one present on disk is scanned; grep runs in batches (the batch cases lower the batch limit to
+1 byte, and a Linux-only case passes a file list past a 128 KiB exec limit); outside a checkout, in
+a nested copy, without git, when git ls-files fails or its status trailer is missing, and when no
+tracked regular file is listed the block prints one FAIL line and no ok line. Shim cases define
+bash functions before the block that shadow printf, python3 or grep, to truncate the listing, to
+make the lstat check fail, or to change files after the listing and before grep reads them. Every
+case runs and each failing case is reported, so a run against an older suite names every case it
+fails. When the test runs as root, only the case for a skip-worktree entry under a mode-000
+directory is skipped, with a line saying so; the other cases that set a fixture to mode 000 still
+run, and fail, because that mode does not stop root.
 """
 import os
+import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -25,6 +38,14 @@ NOT_TOP = ("cannot complete secrets scan: the suite root is not the top level of
            " checkout:")
 EMPTY = "cannot complete secrets scan: git ls-files lists no tracked regular file to read"
 LS_FAILED = "cannot complete secrets scan: git ls-files exited 128:"
+LS_TRUNCATED = "cannot complete secrets scan: git ls-files exited missing:"
+NO_GIT = "cannot complete secrets scan: git is not installed"
+UNSAFE = ("cannot complete secrets scan: a tracked regular file is not a regular file on disk, so"
+          " it is not read:")
+BATCH_MAX = "secret_batch_max=65536"
+# Drop the status trailer the block appends to the listing, as a truncated listing would.
+TRUNCATE = ("printf() { if [ \"$1\" = '%s\\0%s\\0' ]; then return 0; fi;"
+            " builtin printf \"$@\"; }\n")
 # Any commit-shaped object name serves for a gitlink entry; git does not look the object up.
 GITLINK = "1" * 40
 
@@ -45,6 +66,9 @@ def run_case(case, reporting, block):
     """Run one case with fail=0 and fail=1; return the number of runs. Raises AssertionError."""
     (label, files, tracked, removed, blocked, layout, fails, needles, read_error) = case[:9]
     extra = case[9] if len(case) > 9 else {}
+    if "batch_max" in extra:
+        assert block.count(BATCH_MAX) == 1, (label, f"{BATCH_MAX} is not in the block once")
+        block = block.replace(BATCH_MAX, f"secret_batch_max={extra['batch_max']}")
     runs = 0
     with tempfile.TemporaryDirectory() as directory:
         ceiling = Path(directory)
@@ -66,6 +90,7 @@ def run_case(case, reporting, block):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content, encoding="utf-8")
         for name, content in extra.get("outside", {}).items():
+            (ceiling / name).parent.mkdir(parents=True, exist_ok=True)
             (ceiling / name).write_text(content, encoding="utf-8")
         for name, target in extra.get("symlinks", {}).items():
             os.symlink(target, root / name)
@@ -73,10 +98,29 @@ def run_case(case, reporting, block):
             git(["add", "--", *tracked], root, env)
         for name in extra.get("gitlinks", ()):
             git(["update-index", "--add", "--cacheinfo", f"160000,{GITLINK},{name}"], root, env)
+        for name in extra.get("skip_worktree", ()):
+            git(["update-index", "--skip-worktree", "--", name], root, env)
         if extra.get("corrupt_index"):
             (root / ".git/index").write_bytes(b"not an index\n")
         for name in removed:
             (root / name).unlink()
+        # Change what is on disk after tracking: an unstaged type change.
+        for name, (kind, *target) in extra.get("replace", {}).items():
+            path = root / name
+            if path.is_dir() and not path.is_symlink():
+                shutil.rmtree(path)
+            else:
+                path.unlink()
+            if kind == "symlink":
+                os.symlink(target[0], path)
+            elif kind == "fifo":
+                os.mkfifo(path)
+            elif kind == "dir":
+                path.mkdir()
+            elif kind == "file":
+                path.write_text("clean\n", encoding="utf-8")
+            else:
+                raise AssertionError((label, f"unknown replace kind {kind}"))
         modes = []
         try:
             for name in blocked:
@@ -92,14 +136,29 @@ def run_case(case, reporting, block):
                     pass
                 else:
                     raise AssertionError(f"fixture is still readable: {name}")
+            run_env = dict(env)
+            bash = "bash"
+            if extra.get("no_git"):
+                # Builtins only: no command, git included, is on PATH.
+                bash = shutil.which("bash")
+                empty = ceiling / "empty-path"
+                empty.mkdir()
+                run_env["PATH"] = str(empty)
             for initial in (0, 1):
-                result = subprocess.run(
-                    ["bash", "-c", f"set -uo pipefail\nfail={initial}\n"
-                     + reporting + block + '\nexit "$fail"\n'],
-                    cwd=root, capture_output=True, text=True, timeout=30, env=env,
-                )
-                output = result.stdout + result.stderr
-                assert result.returncode == int(fails or initial), (label, output)
+                script = (f"set -uo pipefail\n{extra.get('ulimit', '')}fail={initial}\n"
+                          + reporting + extra.get("prelude", "") + block + '\nexit "$fail"\n')
+                # A new session, so a timeout kills grep too, even one blocked opening a FIFO.
+                with subprocess.Popen([bash, "-c", script], cwd=root, env=run_env,
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                      start_new_session=True) as proc:
+                    try:
+                        stdout, stderr = proc.communicate(timeout=30)
+                    except subprocess.TimeoutExpired:
+                        os.killpg(proc.pid, signal.SIGKILL)
+                        proc.communicate()
+                        raise
+                output = stdout + stderr
+                assert proc.returncode == int(fails or initial), (label, output)
                 for needle in needles:
                     assert needle in output, (label, needle, output)
                 for needle in extra.get("absent", ()):
@@ -186,10 +245,82 @@ def main():
         ("not a checkout", {"key.txt": token}, (), (), (), "none", True, (NO_CHECKOUT,), False),
         ("nested copy inside another checkout", {"key.txt": token}, (), (), (), "nested", True,
          (NOT_TOP, "git top level:"), False),
+        ("tracked file replaced by a symlink", {"a.txt": "clean\n"}, ("a.txt",), (), (),
+         "checkout", True, (UNSAFE, "\n          ./a.txt (symlink on disk: ./a.txt)\n"), False,
+         {"replace": {"a.txt": ("symlink", "../outside.txt")},
+          "outside": {"outside.txt": token}, "absent": ("ghp_",)}),
+        ("tracked file beyond a symlinked directory", {"dir/f.txt": "clean\n"}, ("dir/f.txt",),
+         (), (), "checkout", True, (UNSAFE, "./dir/f.txt (symlink on disk: ./dir)"), False,
+         {"replace": {"dir": ("symlink", "../outdir")}, "outside": {"outdir/f.txt": token},
+          "absent": ("ghp_",)}),
+        ("tracked file replaced by a FIFO", {"a.txt": "clean\n", "b.txt": "clean\n"},
+         ("a.txt", "b.txt"), (), (), "checkout", True,
+         (UNSAFE, "./a.txt (not a regular file on disk)"), False,
+         {"replace": {"a.txt": ("fifo",)}}),
+        ("sparse entry absent", {"a.txt": "clean\n", "far/f.txt": "clean\n"},
+         ("a.txt", "far/f.txt"), ("far/f.txt",), (), "checkout", False,
+         ("no private keys", "skipped tracked far/f.txt (skip-worktree, not on disk)"), False,
+         {"skip_worktree": ("far/f.txt",)}),
+        ("skip-worktree entry present is scanned", {"key.txt": token}, ("key.txt",), (), (),
+         "checkout", True, ("./key.txt:1:",), False,
+         {"skip_worktree": ("key.txt",), "absent": ("skip-worktree",)}),
+        ("skip-worktree entry under a mode-000 directory is read",
+         {"a.txt": "clean\n", "locked/key": token}, ("a.txt", "locked/key"), (), ("locked",),
+         "checkout", True, ("./locked/key: Permission denied",), True,
+         {"skip_worktree": ("locked/key",), "absent": ("skip-worktree",), "not_root": True}),
+        ("skip-worktree entry under a file is absent", {"a.txt": "clean\n", "far/f.txt": "clean\n"},
+         ("a.txt", "far/f.txt"), (), (), "checkout", False,
+         ("no private keys", "skipped tracked far/f.txt (skip-worktree, not on disk)"), False,
+         {"skip_worktree": ("far/f.txt",), "replace": {"far": ("file",)}}),
+        ("absent skip-worktree entry is read when python3 fails",
+         {"a.txt": "clean\n", "far/f.txt": "clean\n"}, ("a.txt", "far/f.txt"), ("far/f.txt",), (),
+         "checkout", True, ("./far/f.txt: No such file or directory",), True,
+         {"skip_worktree": ("far/f.txt",), "prelude": "python3() { return 127; }\n",
+          "absent": ("skip-worktree",)}),
+        ("git missing", {"key.txt": token}, ("key.txt",), (), (), "checkout", True, (NO_GIT,),
+         False, {"no_git": True}),
+        ("truncated listing", {"key.txt": token}, ("key.txt",), (), (), "checkout", True,
+         (LS_TRUNCATED,), False, {"prelude": TRUNCATE}),
+        ("untracked files change after the listing, before grep",
+         {"clean.txt": "clean\n", "__pycache__/x.pyc": "clean\n"}, ("clean.txt",), (), (),
+         "checkout", False, ("no private keys",), False,
+         {"prelude": "grep() { rm -f __pycache__/x.pyc; : > __pycache__/y.pyc;"
+                     ' command grep "$@"; }\n'}),
+        ("tracked file removed after the listing, before grep", {"clean.txt": "clean\n", "gone.txt": "clean\n"},
+         ("clean.txt", "gone.txt"), (), (), "checkout", True,
+         ("./gone.txt: No such file or directory",), True,
+         {"prelude": 'grep() { rm -f gone.txt; command grep "$@"; }\n'}),
+        ("batched hits", {"a": token, "b": token}, ("a", "b"), (), (), "checkout", True,
+         ("./a:1:", "./b:1:"), False, {"batch_max": 1}),
+        # git ls-files sorts gone.txt before key.txt, so the read error comes first here.
+        ("batched read error then hit", {"key.txt": token, "gone.txt": "clean\n"},
+         ("key.txt", "gone.txt"), ("gone.txt",), (), "checkout", True,
+         ("./key.txt:1:", "./gone.txt: No such file or directory"), True, {"batch_max": 1}),
+        ("batched hit then read error", {"a.txt": token, "b.txt": "clean\n"},
+         ("a.txt", "b.txt"), ("b.txt",), (), "checkout", True,
+         ("./a.txt:1:", "./b.txt: No such file or directory"), True, {"batch_max": 1}),
+        ("tracked file replaced by a directory", {"a.txt": "clean\n", "b.txt": "clean\n"},
+         ("a.txt", "b.txt"), (), (), "checkout", True,
+         (UNSAFE, "./a.txt (not a regular file on disk)"), False,
+         {"replace": {"a.txt": ("dir",)}}),
+        ("batched clean", {"a": "clean\n", "b": "clean\n", "c": "clean\n"}, ("a", "b", "c"), (),
+         (), "checkout", False, ("no private keys",), False, {"batch_max": 1}),
     ]
+    if sys.platform.startswith("linux"):
+        # A 512 KiB stack limit sets the exec limit to Linux's 128 KiB floor; about 170 KB of
+        # names exceeds it in one grep, so only a batched scan passes.
+        many = {f"{index:03d}" + "n" * 237: "clean\n" for index in range(700)}
+        many["key.txt"] = token
+        cases.append(("argv past the exec limit", many, tuple(many), (), (), "checkout", True,
+                      ("./key.txt:1:",), False, {"ulimit": "ulimit -s 512\n"}))
     count = 0
     failures = []
+    as_root = hasattr(os, "geteuid") and os.geteuid() == 0
     for case in cases:
+        if as_root and len(case) > 9 and case[9].get("not_root"):
+            print(f"  skip  secrets scan case {case[0]}: running as root, which a mode-000"
+                  " directory does not stop")
+            continue
         try:
             count += run_case(case, reporting, block)
         except (AssertionError, OSError, subprocess.SubprocessError) as exc:

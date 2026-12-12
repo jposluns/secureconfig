@@ -247,13 +247,15 @@ jobs:
       # tools/overflow/package-lock.json pins playwright 1.64.1 and playwright-core 1.64.1 by npm
       # integrity hash, and `npm ci` refuses a tarball that does not match it; --ignore-scripts runs
       # no install script. Both are installed in a copy under the runner's temporary folder, so no
-      # node_modules lands in the checkout; the secrets scan reads only tracked files. Chromium
-      # comes from `playwright install`, whose download playwright-core 1.64.1 checks only for an
-      # HTTP 200 and, when the response is not chunked, a byte count equal to its Content-Length,
-      # not against any digest; --with-deps also installs Chromium's system libraries with apt.
-      # `npm ci` and `playwright install` are each tried at most 3 times, 15 seconds apart. Every
-      # attempt runs the same command with the same options, so `npm ci` still refuses a tarball
-      # that does not match the lock and no attempt skips a check the first attempt makes.
+      # untracked node_modules lands in the checkout: an untracked file makes `git status` unclean,
+      # and tools/check_generated_committed.py then rebuilds the export instead of skipping it. (The
+      # secrets scan reads only tracked files either way.) Chromium comes from `playwright install`,
+      # whose download playwright-core 1.64.1 checks only for an HTTP 200 and, when the response is
+      # not chunked, a byte count equal to its Content-Length, not against any digest; --with-deps
+      # also installs Chromium's system libraries with apt. `npm ci` and `playwright install` are
+      # each tried at most 3 times, 15 seconds apart. Every attempt runs the same command with the
+      # same options, so `npm ci` still refuses a tarball that does not match the lock and no
+      # attempt skips a check the first attempt makes.
       - name: Install the pinned playwright and its Chromium
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/overflow/browsers
