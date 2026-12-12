@@ -515,6 +515,12 @@ def release(root, target, tag, previous, out, *extra, boundary=None):
     return gate(root, target, tag, previous, out, *extra, boundary=boundary)
 
 
+def window_notes(out):
+    """The notes asset --build wrote under out, or "" when it wrote none (a refused release)."""
+    notes = list((out / "assets").glob("RELEASE-NOTES-*.md")) if out.is_dir() else []
+    return notes[0].read_text(encoding="utf-8") if len(notes) == 1 else ""
+
+
 def tree_at(root, target, folder):
     """{path under folder: (mode, bytes)} for each file git records under folder at target."""
     found = {}
@@ -960,7 +966,7 @@ def switch_cases(tmp):
     later = tmp / "switch-later"
     expect("a later release from a merge-commit tag to a squash-landed target passes",
            release(repo, c[13], "v1.0.13", "v1.0.11", later), 0, OK, RECORDED,
-           "each one referenced under its UTC merge date")
+           "each one with its own entry in a section dated within the release's window")
     notes = built(later / "assets" / "RELEASE-NOTES-v1.0.13.md")
     expect("its notes name the squash-landed target and take the range's merge and squash dates",
            (0, notes), 0, "the merge of PR 13.",
@@ -2891,7 +2897,7 @@ def cases(tmp):
     later = tmp / "later"
     expect("a later release from the previous tag passes",
            release(repo, c[13], "v1.0.13", "v1.0.11", later), 0, OK, RECORDED,
-           "each one referenced under its UTC merge date")
+           "each one with its own entry in a section dated within the release's window")
     notes = (later / "assets" / "RELEASE-NOTES-v1.0.13.md").read_text(encoding="utf-8")
     expect("the later notes hold exactly the sections after the previous release's date",
            (0, notes), 0, "## 2026-10-03\n\n- Change 12 (PR 12).\n- Change 13 (PR 13).\n",
@@ -3364,9 +3370,9 @@ def cases(tmp):
     c = build(repo, history=[*HISTORY[:3], (13, "2026-10-03T23:30:00Z", "2026-10-04"),
                              HISTORY[4]])
     git(repo, "tag", "v1.0.11", c[11])
-    expect("an entry under a date other than its UTC merge date is refused",
+    expect("an entry dated after the target's UTC date is refused",
            release(repo, c[13], "v1.0.13", "v1.0.11", tmp / "d"), 1,
-           "PR 13 (","merged on 2026-10-03 UTC but is not referenced under `## 2026-10-03`")
+           "PR 13 (","has its own entry only under `## 2026-10-04`")
     repo = tmp / "format"
     c = build(repo, broken=13)
     git(repo, "tag", "v1.0.11", c[11])
@@ -3375,7 +3381,7 @@ def cases(tmp):
            "at the target: `## 2026-10-03` is not followed by a blank line")
     # A previous release that was the last merge of its UTC date when cut, with #12 merging
     # after it on that date: the later release must cover #12, take that date's section and say
-    # so, and refuse when #12's entry is missing or filed under another date.
+    # so, refuse when #12's entry is missing, and pass with it filed under a later window date.
     sameday = [HISTORY[0], HISTORY[1], (12, "2026-10-02T10:00:00Z", "2026-10-02"),
                HISTORY[3], HISTORY[4]]
     repo = tmp / "sameday"
@@ -3392,13 +3398,16 @@ def cases(tmp):
            (0, notes), 0, "## 2026-10-02\n\n- Change 11 (PR 11).\n- Change 12 (PR 12).\n",
            "## 2026-10-03\n\n- Change 13 (PR 13).\n",
            "It also takes 2026-10-02 itself, because merges after the previous target landed on "
-           "that date and the previous release did not cover them",
+           "that date and the previous release did not cover them; that section also holds "
+           "entries the previous release covered.\n",
            "A merge after the target on 2026-10-03 belongs to the next release.",
            absent=("## 2026-10-04",))
     body = (sd / "body.md").read_text(encoding="utf-8")
     expect("the body lists the later same-date merge and says the date is taken again",
            (0, body), 0, f"Pull requests merged in that range (2). {DEVELOPED}PR 12, PR 13.\n",
-           "2026-10-03 only up to the target", "It also takes 2026-10-02 itself")
+           "2026-10-03 only up to the target", "It also takes 2026-10-02 itself, because merges "
+           "after the previous target landed on that date and the previous release did not "
+           "cover them; that section also holds entries the previous release covered.\n")
     repo = tmp / "samedayomit"
     c = build(repo, history=sameday, omit=(12,))
     git(repo, "tag", "v1.0.11", c[11])
@@ -3409,9 +3418,13 @@ def cases(tmp):
     c = build(repo, history=[HISTORY[0], HISTORY[1], (12, "2026-10-02T10:00:00Z", "2026-10-03"),
                              HISTORY[3], HISTORY[4]])
     git(repo, "tag", "v1.0.11", c[11])
-    expect("a later same-date merge filed under another date is refused by the next release",
-           release(repo, c[13], "v1.0.13", "v1.0.11", tmp / "sdm"), 1,
-           "PR 12 (","merged on 2026-10-02 UTC but is not referenced under `## 2026-10-02`")
+    sdm = tmp / "sdm"
+    expect("a later same-date merge filed under a later date in the window passes",
+           release(repo, c[13], "v1.0.13", "v1.0.11", sdm), 0, OK, RECORDED)
+    notes = window_notes(sdm)
+    expect("its notes still take the previous date, where it merged, and hold its entry",
+           (0, notes), 0, "It also takes 2026-10-02 itself, because merges after the previous "
+           "target landed on that date", "- Change 12 (PR 12).\n")
     repo = tmp / "samedaybefore"
     c = build(repo, history=[HISTORY[0], HISTORY[1], (12, "2026-10-01T20:00:00Z", "2026-10-01"),
                              HISTORY[3], HISTORY[4]])
@@ -3419,7 +3432,155 @@ def cases(tmp):
     expect("a range pull request merged before the previous release's UTC date is refused, "
            "even with its entry under its own date",
            release(repo, c[13], "v1.0.13", "v1.0.11", tmp / "sdb"), 1,
-           "PR 12 (","not on or after the previous release's 2026-10-02")
+           "PR 12 (","not on or after the previous release's 2026-10-02",
+           "on or before the target's 2026-10-03, so the range's merge dates are out of order")
+    # Check 6 accepts an entry under any date from the previous release's UTC date through the
+    # target's (the ruling of 2026-12-12), and the notes still hold every range pull request.
+    repo = tmp / "toronto"
+    c = build(repo, history=[HISTORY[0], HISTORY[1], (12, "2026-10-03T01:30:00Z", "2026-10-02"),
+                             HISTORY[3], HISTORY[4]])
+    git(repo, "tag", "v1.0.11", c[11])
+    out = tmp / "tor"
+    expect("a merge after UTC midnight filed under the previous UTC date in the window passes",
+           release(repo, c[13], "v1.0.13", "v1.0.11", out), 0, OK, RECORDED)
+    expect("its notes take the previous release's date, say why, and hold its entry",
+           (0, window_notes(out)), 0, "## 2026-10-02\n\n", "- Change 12 (PR 12).\n",
+           "because the entry of a pull request in this range is filed under that date",
+           "## 2026-10-03\n\n- Change 13 (PR 13).\n")
+    repo = tmp / "beforewindow"
+    c = build(repo, history=[HISTORY[0], HISTORY[1], (12, "2026-10-03T10:00:00Z", "2026-10-01"),
+                             HISTORY[3], HISTORY[4]])
+    git(repo, "tag", "v1.0.11", c[11])
+    expect("an entry dated before the previous release's UTC date is refused",
+           release(repo, c[13], "v1.0.13", "v1.0.11", tmp / "bw"), 1,
+           "PR 12 (", "has its own entry only under `## 2026-10-01`",
+           "from the previous release's 2026-10-02 through the target's 2026-10-03")
+    # Only a pull request's own bullet, the one ending in its reference, is its entry: a passing
+    # mention in PR 13's bullet neither places PR 12 in the window nor keeps its own entry, under
+    # the previous release's date, out of the notes.
+    follow_up = {13: "\n- A follow-up to PR 12 (PR 13)."}
+    repo = tmp / "mentioned"
+    c = build(repo, history=[HISTORY[0], HISTORY[1], (12, "2026-10-03T01:30:00Z", "2026-10-02"),
+                             HISTORY[3], HISTORY[4]], tails=follow_up)
+    git(repo, "tag", "v1.0.11", c[11])
+    out = tmp / "men"
+    got = release(repo, c[13], "v1.0.13", "v1.0.11", out)
+    expect("an entry under the previous date, mentioned again under a later one, passes, and "
+           "the notes take the previous date and hold the pull request's own entry",
+           (got[0], got[1] + window_notes(out)), 0, OK, RECORDED, "## 2026-10-02\n\n",
+           "- Change 12 (PR 12).\n",
+           "because the entry of a pull request in this range is filed under that date",
+           "## 2026-10-03\n\n- Change 13 (PR 13).\n- A follow-up to PR 12 (PR 13).\n")
+    repo = tmp / "mentionedbefore"
+    c = build(repo, history=[HISTORY[0], HISTORY[1], (12, "2026-10-03T10:00:00Z", "2026-10-01"),
+                             HISTORY[3], HISTORY[4]], tails=follow_up)
+    git(repo, "tag", "v1.0.11", c[11])
+    expect("a passing mention in the window does not stand in for an entry dated before it",
+           release(repo, c[13], "v1.0.13", "v1.0.11", tmp / "mb"), 1,
+           "PR 12 (", "has its own entry only under `## 2026-10-01`, not under any section "
+           "dated from the previous release's 2026-10-02")
+    repo = tmp / "mentionedonly"
+    c = build(repo, omit=(12,), tails=follow_up)
+    git(repo, "tag", "v1.0.11", c[11])
+    expect("a pull request only mentioned in another bullet has no entry and is refused",
+           release(repo, c[13], "v1.0.13", "v1.0.11", tmp / "mo"), 1,
+           "PR 12 (", "is only mentioned, with no entry of its own (a bullet ending in its "
+           "reference), not under any section dated from the previous release's 2026-10-02",
+           absent=("never referenced",))
+    # A legacy bullet ending in `(PR #N)`, a form CHANGELOG.md holds, is that pull request's own
+    # entry. Every merge here is legacy, F being #13.
+    repo = tmp / "prhash"
+    c = build(repo, omit=(12,), boundary_pr=13, tails={13: "\n- Change 12 (PR #12)."})
+    git(repo, "tag", "v1.0.11", c[11])
+    expect("a legacy bullet ending in `(PR #12)` is #12's own entry",
+           release(repo, c[13], "v1.0.13", "v1.0.11", tmp / "ph", boundary=c[13]), 0, OK,
+           RECORDED, absent=("only mentioned",))
+    repo = tmp / "midnight"
+    c = build(repo, history=[*HISTORY[:3], (13, "2026-10-03T23:30:00Z", "2026-10-02"),
+                             HISTORY[4]])
+    git(repo, "tag", "v1.0.11", c[11])
+    out = tmp / "mid"
+    expect("the target's own entry filed under an earlier date in the window passes",
+           release(repo, c[13], "v1.0.13", "v1.0.11", out), 0, OK, RECORDED)
+    expect("its notes take the previous release's date with the target's entry",
+           (0, window_notes(out)), 0, "- Change 13 (PR 13).\n",
+           "It also takes 2026-10-02 itself, because the entry of a pull request in this range "
+           "is filed under that date")
+    expect("the ok line of a release whose previous date is taken only for an entry starts "
+           "after that date", release(repo, c[13], "v1.0.13", "v1.0.11", tmp / "mid2"), 0,
+           "after 2026-10-02 UTC up to 2026-10-03 UTC",
+           absent=("from 2026-10-02 UTC after the previous target",))
+    # A range merge on the previous release's date and an entry filed only under it: the notes
+    # give both reasons for taking that date.
+    repo = tmp / "bothreasons"
+    c = build(repo, history=[*HISTORY[:2], (12, "2026-10-02T10:00:00Z", "2026-10-03"),
+                             (13, "2026-10-03T23:30:00Z", "2026-10-02")])
+    git(repo, "tag", "v1.0.11", c[11])
+    out = tmp / "both"
+    expect("a merge on the previous date and an entry filed only under it pass",
+           release(repo, c[13], "v1.0.13", "v1.0.11", out), 0, OK, RECORDED)
+    expect("its notes give both reasons for taking the previous date",
+           (0, window_notes(out)), 0, "It also takes 2026-10-02 itself, because merges after "
+           "the previous target landed on that date and the previous release did not cover "
+           "them, and the entry of a pull request in this range is filed under that date; that "
+           "section also holds entries the previous release covered.")
+    # A previous release dated after the target: only the date-order finding, with no dating
+    # finding per merge.
+    repo = tmp / "previousafter"
+    c = build(repo, history=[HISTORY[0], (11, "2026-10-04T09:00:00Z", "2026-10-04"),
+                             (12, "2026-10-03T10:00:00Z", "2026-10-03"),
+                             (13, "2026-10-03T23:30:00Z", "2026-10-03")])
+    git(repo, "tag", "v1.0.11", c[11])
+    expect("a previous release dated after the target gets only the date-order finding",
+           gate(repo, c[13], "v1.0.13", "v1.0.11", tmp / "pa"), 1,
+           "the target's UTC date 2026-10-03 is not after the previous release's 2026-10-04",
+           absent=("own entry only", "only mentioned", "out of order", "not on or after"))
+    # PR 13's only entry is under a repeated `## 2026-10-03` heading, which check 5 refuses;
+    # check 6 names that, not an empty list of dates.
+    repo = tmp / "repeated"
+    c = build(repo, omit=(13,), tails={11: "\n\n## 2026-10-03\n\n- Change 13 (PR 13)."})
+    git(repo, "tag", "v1.0.11", c[11])
+    expect("an entry only under a repeated dated heading is refused with a whole message",
+           gate(repo, c[13], "v1.0.13", "v1.0.11", tmp / "rep"), 1,
+           "PR 13 (", "has its own entry only in a repeated dated section, which check 5 refuses",
+           absent=("only under ,",))
+    # A plain `PR N` in a section dated before BOUNDARY_DATE is legacy and never names a
+    # development merge. F is #11 at 2026-10-02T00:30:00Z, so BOUNDARY_DATE is 2026-10-02, and
+    # development PR 12 merges an hour later with its entry under 2026-10-04, after the target,
+    # while a bullet under 2026-10-01, in the window, ends in an old legacy `(PR 12)`: the
+    # release is refused, not passed on that legacy bullet.
+    misread = [HISTORY[0], (11, "2026-10-02T00:30:00Z", "2026-10-02"),
+               (12, "2026-10-02T01:30:00Z", "2026-10-04"), HISTORY[3]]
+    repo = tmp / "misread"
+    c = build(repo, history=misread, landing={12: "pr", 13: "pr"}, boundary_pr=11,
+              tails={10: "\n- Old output (PR 12)."})
+    git(repo, "tag", "v1.0.10", c[10])
+    expect("a legacy `(PR 12)` bullet before BOUNDARY_DATE is never development PR 12's entry",
+           release(repo, c[13], "v1.0.13", "v1.0.10", tmp / "misread-out", boundary=c[11]), 1,
+           "PR 12 (", "merged 2026-10-02 UTC) has its own entry only under `## 2026-10-04`, not "
+           "under any section dated from the previous release's 2026-10-01",
+           absent=("`## 2026-10-01`,", "never referenced"))
+    # The shape CHANGELOG.md has: the day before BOUNDARY_DATE holds only `#N` references, and
+    # every development entry sits under BOUNDARY_DATE or later. F is legacy #12, its entry
+    # under BOUNDARY_DATE 2026-10-02 as legacy PR 1604's is; PR 13 merges early that UTC day and
+    # PR 14 after UTC midnight, both filed under 2026-10-02.
+    shape = [HISTORY[0], (11, "2026-10-01T20:00:00Z", "2026-10-01"),
+             (12, "2026-10-02T00:30:00Z", "2026-10-02"),
+             (13, "2026-10-02T01:30:00Z", "2026-10-02"),
+             (14, "2026-10-03T01:30:00Z", "2026-10-02")]
+    repo = tmp / "shape"
+    c = build(repo, history=shape, landing={13: "pr", 14: "pr"}, boundary_pr=12)
+    git(repo, "tag", "v1.0.10", c[10])
+    out = tmp / "shape-out"
+    expect("the current CHANGELOG.md shape around BOUNDARY_DATE passes",
+           release(repo, c[14], "v1.0.14", "v1.0.10", out, boundary=c[12]), 0, OK, RECORDED,
+           absent=("never referenced", "own entry only", "only mentioned"))
+    expect("its notes read the day before as legacy and keep each development `PR N`",
+           (0, window_notes(out)), 0,
+           "## 2026-10-02\n\n- Change 12 (legacy PR 12).\n- Change 13 (PR 13).\n"
+           "- Change 14 (PR 14).\n",
+           "## 2026-10-01\n\n- Change 10 (legacy PR 10).\n- Change 11 (legacy PR 11).\n",
+           absent=("(#", "legacy PR 13", "legacy PR 14", "Toronto evening"))
     repo = tmp / "sameday"
     expect("a target whose UTC date is not after the previous release's is refused",
            release(repo, sameday_commits[12], "v1.0.12", "v1.0.11", tmp / "sd12"), 1,
@@ -3821,8 +3982,9 @@ def reference_cases(tmp):
            (0, groups([4], [])), 0, "Legacy merges: PR 4.",
            absent=("Development merges",))
 
+    # The tail ends in `(PR 12)` again, so the bullet stays PR 12's own entry for check 6.
     repo = tmp / "shapes"
-    c = build(repo, tails={12: SHAPES})
+    c = build(repo, tails={12: SHAPES + " (PR 12)"})
     git(repo, "tag", "v1.0.11", c[11])
     out = tmp / "shapes-out"
     result = release(repo, c[13], "v1.0.13", "v1.0.11", out)
@@ -3835,7 +3997,7 @@ def reference_cases(tmp):
     notes = out / "assets" / "RELEASE-NOTES-v1.0.13.md"
     text = notes.read_text(encoding="utf-8") if notes.is_file() else ""
     expect("its notes reword `[PR #450](...)` and `pull request #7` and keep the other shapes",
-           (0, text), 0, f"- Change 12 (PR 12).{SHAPES_NOTES}\n", REWORDED,
+           (0, text), 0, f"- Change 12 (PR 12).{SHAPES_NOTES} (PR 12)\n", REWORDED,
            absent=("PR PR", "PR #450", "pull request #7", "(#12)"))
     # Those notes warn, and a --build refusal still prints its FAIL line alone.
     got = gate(repo, c[13], "v1.0.13", "v1.0.11", out, "--build")

@@ -12,7 +12,7 @@ tools/test_release.py, runs in tools/run_all_checks.sh so the shipped rule is te
 
 WHAT THIS CATCHES: a release whose tag, notes or assets do not match the commit it names. A
 tag one number off, a week whose only merges are out of order and so share a `VERSION`, an
-entry filed under the wrong date that would put a change in the wrong release's notes, a
+entry dated outside the release's window that would put a change in the wrong release's notes, a
 target whose own entry is missing, or an asset rebuilt from a working tree rather than the
 commit would each be published unnoticed, and a published tag is never moved.
 
@@ -50,15 +50,20 @@ release's tag (or --first) and a release directory holding `body.md` and `assets
    pull request merged on the first-parent range from the previous tag (the whole chain for a
    first release) to the target is referenced, with no newest-PR exemption, so a target whose
    own entry is missing is refused.
-6. With --previous, each pull request merged in the range is referenced under the dated
-   heading equal to its merge's UTC committer date, a merge commit's or a squash commit's, and
-   that date is on or after the previous release's UTC date and on or before the target's. A
-   merge on the previous release's own date came after its target, so the previous release
-   did not cover it; the
-   notes then also take that date's section, which also holds entries the previous release
-   covered. The notes otherwise take only the dates after the previous release's and up to the
-   target's, so they leave none of the range out. A first release extracts no sections, so
-   this is not applied to it.
+6. With --previous, each pull request merged in the range has its own entry, a bullet whose
+   trailing reference such as `(PR N)` names it, under at least one dated section from the
+   previous release's UTC date through the target's, and its merge's UTC committer date is in
+   that window too. A passing mention in another bullet is not its entry. A plain `PR N` in a
+   section dated before BOUNDARY_DATE is legacy and is never matched to a development merge,
+   so a development merge whose only entry is filed under such a date is refused, even inside
+   the window.
+   A previous release dated after the target gets only the date-order finding. The notes take
+   the dates after the previous release's up to the target's. They also take the previous
+   release's date when a range merge landed on it after the previous target, or when a range
+   pull request merged after that date has its only own entry in the window there, so they
+   hold an own entry of every range pull request. That section also holds entries the
+   previous release covered. A first release extracts no sections, so this is not applied to
+   it.
 7. The notes asset and `body.md` equal, byte for byte, the ones regenerated from the target;
    the body holds the range's merged pull requests, so its list cannot drift from the range.
 8. `llms-full.txt` equals `site/llms-full.txt` at the target, each zip tools/_archives.py lists
@@ -117,7 +122,8 @@ dispatched. Those are online steps of the procedure; --gates-check-run takes the
 publisher's confirmations that it does not verify, and in the pass line, which says the result
 is recorded, not verified. It also cannot see a merge, tag or release that
 exists only on GitHub, so the procedure fetches `main` and the `v*` tags first, and it does not
-check that a mention of a pull request in a section is that pull request's own entry.
+check what a bullet says: check 5 counts any mention of a pull request, and check 6 takes a
+bullet as a pull request's own entry by its trailing reference alone.
 
 THE RELEASE DIRECTORY: --build writes it into a new directory: `body.md`, the release body, and
 `assets/` with `llms-full.txt`, `secureconfig-<X.Y.Z>.zip`, `secureconfig-flat-<X.Y.Z>.zip`,
@@ -147,10 +153,14 @@ durable: --build says so in one line and exits 2, and a rerun refuses the existi
 interrupt (SIGINT) after that probe and before the rename removes the staging directory and
 prints one FAIL line, with no traceback, that names the staging directory only if it is still
 left (a second interrupt stops that removal), and exits 130. An entry that already held the
-staging directory's random name is not --build's, and an interrupt never removes it. One after
-the rename, during the parent's fsync included, prints one FAIL line saying --dir is in place but
-not confirmed durable, and exits 130. An interrupt never names an entry that --build did not
-rename into place, such as one that appeared at --dir and made the rename fail. A SIGKILL, a
+staging directory's random name is not --build's, and an interrupt never removes it. SIGINT is
+blocked from just before each staging mkdir() until that mkdir() has returned or failed and,
+when it made the directory, --build has recorded it as its own; the old signal mask is then
+restored, so on a stalled file system an interrupt takes effect only after that. An interrupt
+after the rename, during the parent's fsync
+included, prints one FAIL line saying --dir is in place but not confirmed durable, and exits
+130. An interrupt never names an entry that --build did not rename into place, such as one that
+appeared at --dir and made the rename fail. A SIGKILL, a
 SIGTERM, a crash or a power loss during the write can leave the staging directory, never a
 partial --dir, and no later run looks for it.
 The notes are a heading and one paragraph, then each dated section in the range, newest first,
@@ -546,8 +556,9 @@ def reword_references(text, date=None):
 
     Every legacy reference reads `legacy PR N`, in every section: `#N`, `PR #N`, `pull request
     #N` and `legacy #N` do, and so does a plain `PR N` in a section dated before BOUNDARY_DATE,
-    or with no date given. A `legacy PR N` is kept. A plain `PR N` in a section dated on or after
-    BOUNDARY_DATE is a development pull request and is kept, so the numberings never share a label.
+    or with no date given. A `legacy PR N` is kept. A plain `PR N` in a section dated on or
+    after BOUNDARY_DATE is a development pull request and is kept, so the numberings never share
+    a label.
     """
     text = LEGACY_WORDED.sub(r"\1egacy PR \2", text)
     text = PR_REFERENCE.sub(r"legacy PR \1", PR_WORDED.sub(r"legacy PR \1", text))
@@ -614,6 +625,36 @@ def dated_sections(lines):
             body.pop()
         sections.setdefault(date, body)
     return sections
+
+
+# A bullet's trailing reference, as tools/check_changelog_bullets.py reads one, with `PR #N`
+# and `legacy PR N` too: `(#N)`, `(PR #N)`, `(PR N)` or `(legacy PR N)`, or several joined by
+# commas, ending the bullet's joined text, with one optional `.` after it.
+OWN_ONE = r"(?:#[0-9]+|PR #[0-9]+|(?:[Ll][Ee][Gg][Aa][Cc][Yy] )?PR [0-9]+)"
+OWN_REFERENCE = re.compile(rf"\(({OWN_ONE}(?:,\s*{OWN_ONE})*)\)\.?\Z")
+# An ATX heading line, which ends a bullet.
+ATX_HEADING = re.compile(r" {0,3}#{1,6}(?:[ \t]|$)")
+
+
+def own_entries(date, body):
+    """The set of PullRequest whose own entry is a bullet of one section, read in that date's
+    namespace: the pull requests its trailing reference (OWN_REFERENCE) names.
+
+    `body` is the section's lines from its heading on. A bullet is a line starting `- ` plus
+    each following line up to the next such line, a blank line or a heading, joined with one
+    space, as tools/check_changelog_bullets.py reads it. A mention anywhere else in a bullet is
+    not that pull request's entry.
+    """
+    found, bullet = set(), []
+    for line in [*body[1:], ""]:
+        if line.startswith("- ") or not line.strip() or ATX_HEADING.match(line):
+            match = OWN_REFERENCE.search(" ".join(bullet).rstrip())
+            if match:
+                found |= ns.section_references(date, match.group(1))
+            bullet = [line[2:].strip()] if line.startswith("- ") else []
+        elif bullet:
+            bullet.append(line.strip())
+    return found
 
 
 def archives(root, target, tag):
@@ -1112,20 +1153,41 @@ def examine(root, main_ref, target, tag, previous, gates_run):
     # Each namespace's references (tools/_pr_namespaces.py): `#N` and `legacy PR N` are legacy in
     # every section; a plain `PR N` is legacy before BOUNDARY_DATE and development on or after it.
     refs = ns.references(lines)
+    # Each section is read once, in its own date's namespace, for the pull requests whose own
+    # entry, a bullet ending in its reference, it holds. A range pull request's homes are the
+    # sections dated from the previous release's UTC date through the target's that hold its own
+    # entry; a passing mention in another bullet is no home.
+    owned = {d: own_entries(d, body) for d, body in sections.items()}
+    # A previous release dated after the target gets the date-order finding alone; with no window,
+    # the range's merges get no dating findings of their own.
+    ordered = previous_date is not None and previous_date <= target_date
+    homes = {}
+    if ordered:
+        window = [d for d in sections if previous_date <= d <= target_date]
+        homes = {pr: [d for d in window if pr in owned[d]] for pr, _, _ in merged}
     for pr, commit, date in sorted(merged):
         if pr not in refs:
             findings.append(f"{pr.label()} ({commit[:12]}, merged {date} UTC) is in the range but "
                             f"never referenced in {CHANGELOG} at the target")
-        elif previous is not None and pr not in ns.section_references(
-                date, "\n".join(sections.get(date, []))):
-            findings.append(f"{pr.label()} ({commit[:12]}) merged on {date} UTC but is not "
-                            f"referenced under `## {date}`; move its entry in a records pull "
-                            "request first")
-        if previous_date is not None and not previous_date <= date <= target_date:
+        elif ordered and not homes.get(pr):
+            found = [d for d in sections if pr in owned[d]]
+            if found:
+                where = f"has its own entry only under {', '.join(f'`## {d}`' for d in found)}"
+            elif any(pr in own_entries(d, body) for d, body in ns.sections(lines)):
+                where = ("has its own entry only in a repeated dated section, which check 5 "
+                         "refuses")
+            else:
+                where = ("is only mentioned, with no entry of its own (a bullet ending in its "
+                         "reference)")
+            findings.append(f"{pr.label()} ({commit[:12]}, merged {date} UTC) {where}, not under "
+                            f"any section dated from the previous release's {previous_date} "
+                            f"through the target's {target_date}; file its entry there in a "
+                            "records pull request first")
+        if ordered and not previous_date <= date <= target_date:
             findings.append(f"{pr.label()} ({commit[:12]}) merged on {date} UTC, which is not on "
                             "or "
                             f"after the previous release's {previous_date} and on or before the "
-                            f"target's {target_date}, so the notes would leave it out")
+                            f"target's {target_date}, so the range's merge dates are out of order")
 
     if findings:
         return findings, None
@@ -1153,19 +1215,28 @@ def examine(root, main_ref, target, tag, previous, gates_run):
                  f"it is in `{CHANGELOG}` at the tag.\n")
     else:
         # A range merge on the previous release's date came after its target, so that date's
-        # section is taken too; it also holds entries the previous release covered.
-        again = any(date == previous_date for _, _, date in merged)
+        # section is taken too; it also holds entries the previous release covered. It is taken
+        # as well when a pull request merged after that date has its only home in the window
+        # there, so the notes hold an own entry of every range pull request. A pull request
+        # merged on that date is not counted again, so notes the old rule passed are unchanged.
+        merged_on_previous = any(date == previous_date for _, _, date in merged)
+        filed_on_previous = any(homes[pr] == [previous_date] and date != previous_date
+                                for pr, _, date in merged)
+        again = merged_on_previous or filed_on_previous
         dates = [d for d in sections if previous_date < d <= target_date
                  or again and d == previous_date]
-        start = (f"from {previous_date} UTC after the previous target" if again
+        start = (f"from {previous_date} UTC after the previous target" if merged_on_previous
                  else f"after {previous_date} UTC")
         covered = f"{start} up to {target_date} UTC (that date only up to the target)"
         reach = (f"the UTC dates after {previous_date}, the date of {previous}, up to "
                  f"{target_date}, {target_date} only up to the target")
-        again_note = (f" It also takes {previous_date} itself, because merges after the "
-                      f"previous target landed on that date and the previous release did not "
-                      f"cover them; that section also holds entries the previous release "
-                      f"covered." if again else "")
+        why = [f"merges after the previous target landed on that date and the previous "
+               f"release did not cover them"] if merged_on_previous else []
+        why += [f"the entry of a pull request in this range is filed under that date"
+                ] if filed_on_previous else []
+        again_note = (f" It also takes {previous_date} itself, because {', and '.join(why)}; "
+                      f"that section also holds entries the previous release covered."
+                      if again else "")
         parts = [f"# secureconfig {tag} release notes\n\n"
                  f"Target commit `{target}`, the merge of {own}. These are the sections of "
                  f"`{CHANGELOG}` at the target for {reach}, copied unchanged except for pull "
@@ -1366,8 +1437,10 @@ def install(directory, release):
     cannot be fsynced after the rename raises NotDurable, with the complete destination left in
     place. A KeyboardInterrupt (SIGINT) from the staging directory's creation to the rename
     removes the staging directory and raises Interrupted naming it only when it is still left;
-    SIGINT is held during each staging mkdir() until its outcome is recorded, so an entry that
-    already had that name is neither removed nor named. A second interrupt during that removal
+    SIGINT is blocked from just before each staging mkdir() until that mkdir() has returned or
+    failed and, when it made the directory, staging records it; the old mask is then restored.
+    So an entry that already had that name is neither removed nor named, and an interrupt while
+    a stalled mkdir() runs takes effect only after that. A second interrupt during that removal
     stops it, and Interrupted then names what is left. One that lands after the rename, during
     the parent's fsync included, raises Interrupted naming the destination as in place but not
     confirmed durable. The destination is named so only after this call's own rename returned,
@@ -1389,8 +1462,9 @@ def install(directory, release):
     # entry at directory that its own rename did not put there.
     progress = {}
     try:
-        # SIGINT is held from each mkdir() until staging records its outcome, so an interrupt
-        # lands before that mkdir() or after it, and staging names only a directory made here.
+        # SIGINT is blocked from each mkdir() until its outcome is known, so an interrupt lands
+        # before that mkdir() or after it, and staging names only a directory made here. A
+        # SIGINT during a slow mkdir() waits until it returns and the mask is restored.
         unheld = signal.pthread_sigmask(signal.SIG_BLOCK, ())
         for _ in range(100):
             candidate = parent / f".{directory.name}.staging-{secrets.token_hex(8)}"
@@ -1798,7 +1872,7 @@ def main(argv=None):
             print(f"  FAIL  {args.tag} refused; {SUITE} was not run because an earlier check "
                   "failed")
         return 1
-    dated = ("each one referenced under its UTC merge date"
+    dated = ("each one with its own entry in a section dated within the release's window"
              if release["previous"] else "dating not checked for a first release")
     runtime = ""
     if python:
