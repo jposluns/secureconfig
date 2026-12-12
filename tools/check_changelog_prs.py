@@ -99,6 +99,9 @@ An empty development namespace passes.
 That is a tolerance, not a convention: CONTRIBUTING.md's "Shipping a change" section says to
 record the change in `CHANGELOG.md` "in the same pull request, not in a later bookkeeping
 one". Let a second pull request in one namespace merge without its entry and this gate goes red.
+CI's --require-pr step, below, holds each pull request to its own entry before it merges, and
+the exemption stays in this whole gate (the orchestrator decision of 2026-12-12 in DECISIONS.md,
+awaiting the maintainer's review).
 
 WHY IT FAILS ON A SHALLOW CLONE rather than skipping: `actions/checkout` fetches one
 commit by default, and with one commit this gate would find nothing missing and report a
@@ -121,11 +124,16 @@ added, so a repository owned by another user is refused, and the gate prints tha
 owner_refusal() line (THE OWNER there) as its one `FAIL` line. So does any other git failure.
 
 THE --require-pr N MODE: `check_changelog_prs.py --require-pr N` checks one development pull
-request before it merges. It is meant to close the gap the exemption above leaves open for the
-newest merge, but it closes it only once CI runs it for each pull request; nothing in this
-repository calls it yet. It reads no git history, only CHANGELOG.md, through ns.references() as
-above. It passes, with one `ok` line and exit 0, when the changelog holds `PR N` read as a
-development reference: a plain `PR N` in a section dated on or after BOUNDARY_DATE. Otherwise it
+request before it merges, closing the gap the exemption above leaves open for the newest merge.
+`.github/workflows/checks.yml` runs it in the `gates` job on every pull_request event, whatever
+the base branch, with N the pull request's own number, passed through the PR_NUMBER environment
+variable; a scheduled or manual run skips that step, and so does a draft, whose `gates` job is
+skipped. In this repository every pull request targets `main`, and one with another base must
+carry its entry too. No pull request is exempt (the orchestrator decision of 2026-12-12 in
+DECISIONS.md, awaiting the maintainer's review). It reads no git
+history, only CHANGELOG.md, through ns.references() as above. It passes, with one `ok` line and
+exit 0, when the changelog holds `PR N` read as a development reference: a plain `PR N` in a
+section dated on or after BOUNDARY_DATE. Otherwise it
 fails, with one `FAIL` line and exit 1, saying only what the mode did not find: a plain `PR N`
 under a dated heading on or after BOUNDARY_DATE. Text the mode reads as legacy number N (`#N`,
 `legacy PR N` or `Legacy PR N`, or a `PR N` in a section dated before BOUNDARY_DATE) never

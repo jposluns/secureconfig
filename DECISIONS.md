@@ -2210,7 +2210,8 @@ was taken unattended by a unanimous vote of lab_infra, guardrails and grc, and t
 2026-11-24 after it by votes of the same three. An entry that a ruling above confirms stays listed here for the
 record, under its heading as entered, and that ruling's entry records the outcome. Such an entry, like each of the
 proxy decisions of 2026-11-20, 2026-11-21 and 2026-11-24, which the maintainer confirmed on the day it was taken, no
-longer awaits the review that the heading of this section names.
+longer awaits the review that the heading of this section names. The orchestrator decision of 2026-12-12 at the end of
+this section was set by the orchestrator alone, with no vote, and awaits that review.
 
 - **Proxy decision of 2026-10-27 on TODO 1.383 closure, for the maintainer's later review (#1002).** Decided at
   2026-10-27T23:11:19Z under that directive. The outcome, as the record reads:
@@ -2472,6 +2473,20 @@ longer awaits the review that the heading of this section names.
   covers. This decision is not a maintainer ruling and awaits the maintainer's ratification. The revert path is the
   maintainer's review: a different ruling replaces the CONTRIBUTING.md paragraph this change adds, and any renaming
   that ruling calls for goes in a records pull request.
+- **Orchestrator decision of 2026-12-12 that every pull request carries its own `CHANGELOG.md` entry, for the
+  maintainer's later review (PR 14).** Set by the orchestrator alone, with no vote. The maintainer did not rule on
+  this directly. Every pull request must carry a `CHANGELOG.md` entry for its own number, enforced in CI by
+  `tools/check_changelog_prs.py --require-pr`. The pull request number CI reads is the development number. A release
+  records pull request lands by ordinary pull request with its own entry, so it is not excluded, and no pull request
+  is exempt. The check runs for every pull request, whatever its base branch: in this repository every pull request
+  targets `main`, and one with another base must carry its entry too, so a pull request retargeted to `main` cannot
+  have skipped it. The whole-suite changelog gate keeps its exemption for the newest merge. Its effect, applied in
+  this change: `.github/workflows/checks.yml` runs `tools/check_changelog_prs.py --require-pr "$PR_NUMBER"` in the
+  `gates` job whenever the event is `pull_request`, with `PR_NUMBER` set from the event's pull request number.
+  Scheduled and manual runs skip that step, and so does a draft, whose `gates` job is skipped. `CONTRIBUTING.md` and
+  the gate's docstring describe the step. This decision is not a maintainer ruling and awaits the maintainer's
+  ratification. The revert path is the maintainer's review: a different ruling replaces this decision and the step it
+  adds.
 
 ## Profile: predicting these rulings
 

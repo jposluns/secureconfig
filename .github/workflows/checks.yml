@@ -42,14 +42,16 @@ name: Checks
 # section, and so does any other changed path: every guide, README.md,
 # controls-reference.md, plugin/, every file under tools/, scripts/, .baseline/, .aiqt/ and
 # .github/, any requirements file, CLAUDE.md, AGENTS.md, CONTRIBUTING.md, SECURITY.md, NOTICE.md,
-# LICENSE, VERSION and any path the selector's map does not name; so does an empty list. No run
-# starts on a push to main. The whole suite runs with no argument weekly on Mondays at 06:00 UTC,
-# on the default branch, and on demand from the Actions tab (workflow_dispatch), which a release
-# requires on its target, so a release targets the merge of #1194 or a later one. A local run
-# can do either. tools/run_all_checks.sh also has an opt-in parallel mode, SECURECONFIG_SUITE_JOBS
-# above 1, which buffers each section's output and prints it in the script's order with the same
-# status. This workflow sets no such variable, so every run here is serial; enabling it here is a
-# separate change.
+# LICENSE, VERSION and any path the selector's map does not name; so does an empty list. Apart
+# from those sections, every pull request run whose `gates` job is not skipped as a draft runs the
+# --require-pr step below, which checks the pull request's own CHANGELOG.md entry (the
+# orchestrator decision of 2026-12-12 in DECISIONS.md, awaiting the maintainer's review). No run starts on a push to main. The whole suite runs with no argument weekly on
+# Mondays at 06:00 UTC, on the default branch, and on demand from the Actions tab
+# (workflow_dispatch), which a release requires on its target, so a release targets the merge of
+# #1194 or a later one. A local run can do either. tools/run_all_checks.sh also has an opt-in
+# parallel mode, SECURECONFIG_SUITE_JOBS above 1, which buffers each section's output and prints it
+# in the script's order with the same status. This workflow sets no such variable, so every run
+# here is serial; enabling it here is a separate change.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
@@ -192,6 +194,23 @@ jobs:
             exit 1
           fi
           echo "$got at $(command -v python3)"
+      # Every pull request carries a CHANGELOG.md entry for its own number (the orchestrator
+      # decision of 2026-12-12 in DECISIONS.md, awaiting the maintainer's review). This step runs tools/check_changelog_prs.py --require-pr with the pull request's
+      # own number, which is its development number, whatever the pull request changes; it fails
+      # unless CHANGELOG.md holds a plain `PR N` under a heading dated on or after the boundary date,
+      # and no pull request is exempt. The number reaches the shell only through PR_NUMBER and is
+      # never interpolated into the script; the gate refuses anything but a positive decimal number
+      # with exit 2. The step runs on every pull_request event whose `gates` job runs, whatever the
+      # base branch: in this repository every pull request targets main, and a pull request with
+      # another base must carry its entry too, so retargeting one to main cannot skip the step. A
+      # scheduled or manual run, which has no pull request, skips it. The whole-suite changelog gate
+      # in the step below still exempts the newest merge. The mode needs only the standard library,
+      # so it runs before the slower installs below.
+      - name: Require this pull request's own CHANGELOG.md entry
+        if: github.event_name == 'pull_request'
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: python3 -I -B tools/check_changelog_prs.py --require-pr "$PR_NUMBER"
       # Shared parser pin for Verify units and subsequent Sources checks.
       - name: Install the hash-locked gate parser
         run: |

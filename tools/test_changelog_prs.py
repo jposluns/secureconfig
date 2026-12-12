@@ -10,6 +10,7 @@ the broken one expecting a non-zero exit and the fixed one expecting zero.
 import contextlib
 import io
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -1005,6 +1006,207 @@ def required_exact_cases(tmp):
     return failures
 
 
+# CI runs the --require-pr mode for every pull request (the orchestrator decision of 2026-12-12 in
+# DECISIONS.md, awaiting the maintainer's review), whatever its base branch, in this step of the
+# `gates` job of the real .github/workflows/checks.yml. The number reaches the shell
+# only through PR_NUMBER, so the run line holds no ${{ }} expression, and the `if:` skips the step
+# only on schedule and workflow_dispatch runs, which have no pull request.
+WORKFLOW = GATE.parent.parent / ".github" / "workflows" / "checks.yml"
+REQUIRE_STEP = (
+    "      - name: Require this pull request's own CHANGELOG.md entry\n"
+    "        if: github.event_name == 'pull_request'\n"
+    "        env:\n"
+    "          PR_NUMBER: ${{ github.event.pull_request.number }}\n"
+    '        run: python3 -I -B tools/check_changelog_prs.py --require-pr "$PR_NUMBER"\n'
+)
+CHECKOUT_STEP = "      - uses: actions/checkout@"
+PYTHON_STEP = "      - name: Assert the pinned Python is the one on PATH\n"
+SUITE_STEP = "      - name: Run the gate suite\n"
+# A key line that adds a condition to a step, quoted or not.
+IF_KEY = re.compile(r"""(?:- )?["']?if["']?\s*:""")
+
+
+GATES_JOB = "  gates:"
+# The gates job's own condition: it skips a draft pull request and nothing else.
+GATES_IF = "    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false"
+
+
+def is_code(line):
+    """Whether `line` is neither blank nor a YAML comment."""
+    stripped = line.lstrip(" ")
+    return bool(stripped) and not stripped.startswith("#")
+
+
+def indent(line):
+    return len(line) - len(line.lstrip(" "))
+
+
+def gates_job(text):
+    """The `gates` job of workflow text `text`, as (header, steps), or None when it has no such job
+    with a `steps:` key. `header` is the job's lines before `steps:`; `steps` is a list of steps, each
+    the list of its lines, starting with its `      - ` line. A step runs up to the next step or the
+    end of the job, so a comment, at any indent, never ends a step: YAML ignores comments, and a key
+    after one still belongs to the step."""
+    lines = text.splitlines()
+    if GATES_JOB not in lines:
+        return None
+    job = []
+    for line in lines[lines.index(GATES_JOB) + 1:]:
+        if is_code(line) and indent(line) <= 2:
+            break
+        job.append(line)
+    if "    steps:" not in job:
+        return None
+    at = job.index("    steps:")
+    steps = []
+    for line in job[at + 1:]:
+        if is_code(line) and indent(line) <= 4:
+            break
+        if line.startswith("      - "):
+            steps.append([line])
+        elif steps:
+            steps[-1].append(line)
+    return job[:at], steps
+
+
+def first_step(steps, want):
+    """The index of the first step whose first line starts with `want`, or None."""
+    return next((k for k, step in enumerate(steps) if step[0].startswith(want)), None)
+
+
+def workflow_problems(text):
+    """What is wrong with the --require-pr step in workflow text `text`, as a list of strings.
+
+    The step must appear once, exactly as REQUIRE_STEP, as a step of the `gates` job, after that
+    job's actions/checkout and pinned-Python assertion steps and before its gate suite's step. Every
+    line of the step outside a comment is checked: none may hold continue-on-error or an `if:` other
+    than REQUIRE_STEP's event check, and the step may hold no line outside a comment beyond
+    REQUIRE_STEP's. The job's own lines before `steps:` must hold GATES_IF as their only `if:` and no
+    continue-on-error. The step's run line must be the only line outside a comment that names
+    --require-pr."""
+    if text.count(REQUIRE_STEP) != 1:
+        return ["checks.yml does not hold the --require-pr step exactly once, as REQUIRE_STEP"]
+    parsed = gates_job(text)
+    if parsed is None:
+        return ["checks.yml has no gates job with steps"]
+    header, steps = parsed
+    header_code = [line for line in header if is_code(line)]
+    if any("continue-on-error" in line for line in header_code):
+        return ["the gates job carries continue-on-error"]
+    job_ifs = [line for line in header_code if IF_KEY.match(line.lstrip(" "))]
+    if job_ifs != [GATES_IF]:
+        return [f"the gates job's if: lines are {job_ifs!r}, not only {GATES_IF!r}"]
+    required = REQUIRE_STEP.splitlines()
+    here = first_step(steps, required[0])
+    if here is None:
+        return ["the --require-pr step is not a step of the gates job"]
+    code = [line for line in steps[here] if is_code(line)]
+    extra = code[len(required):]
+    if any("continue-on-error" in line for line in extra):
+        return [f"the --require-pr step carries continue-on-error in {extra!r}"]
+    if any(IF_KEY.match(line.lstrip(" ")) for line in extra):
+        return [f"the --require-pr step carries another if: in {extra!r}"]
+    if code[:len(required)] != required or extra:
+        return [f"the --require-pr step goes on past REQUIRE_STEP with {extra!r}, not a comment or "
+                f"a new step"]
+    checkout = first_step(steps, CHECKOUT_STEP)
+    if checkout is None or checkout > here:
+        return ["the --require-pr step does not come after actions/checkout"]
+    python = first_step(steps, PYTHON_STEP.rstrip("\n"))
+    if python is None or python > here:
+        return ["the --require-pr step does not come after the pinned-Python assertion"]
+    suite = first_step(steps, SUITE_STEP.rstrip("\n"))
+    if suite is None or suite < here:
+        return ["the --require-pr step does not come before the gate suite's step"]
+    calls = [line for line in text.splitlines()
+             if "--require-pr" in line and not line.lstrip(" ").startswith("#")]
+    if calls != [REQUIRE_STEP.splitlines()[-1]]:
+        return [f"lines outside comments naming --require-pr are {calls!r}, not the step's run line"]
+    return []
+
+
+RUN_LINE = REQUIRE_STEP.splitlines()[-1] + "\n"
+IF_LINE = REQUIRE_STEP.splitlines()[1] + "\n"
+# Each mutation of the real workflow text, and a text the problem must hold.
+WORKFLOW_MUTATIONS = (
+    ("the number interpolated into the run line",
+     lambda t: t.replace(RUN_LINE, "        run: python3 -I -B tools/check_changelog_prs.py "
+                         "--require-pr ${{ github.event.pull_request.number }}\n"), "REQUIRE_STEP"),
+    ("no if: condition, so a scheduled run has no number",
+     lambda t: t.replace(IF_LINE, ""), "REQUIRE_STEP"),
+    ("a base-branch condition, so a retargeted pull request can skip the step",
+     lambda t: t.replace(IF_LINE, IF_LINE[:-1] + " && github.event.pull_request.base.ref == "
+                                  "'main'\n"), "REQUIRE_STEP"),
+    ("continue-on-error added after the run line",
+     lambda t: t.replace(RUN_LINE, RUN_LINE + "        continue-on-error: true\n"),
+     "continue-on-error"),
+    ("another key added after the run line",
+     lambda t: t.replace(RUN_LINE, RUN_LINE + "        timeout-minutes: 1\n"),
+     "not a comment or a new step"),
+    ("continue-on-error added after a comment line in the step",
+     lambda t: t.replace(RUN_LINE, RUN_LINE + "        # note\n        continue-on-error: true\n"),
+     "continue-on-error"),
+    ("a second if: added after a comment line in the step",
+     lambda t: t.replace(RUN_LINE, RUN_LINE + "        # note\n        if: false\n"),
+     "another if:"),
+    ("a quoted if: added after a blank line in the step",
+     lambda t: t.replace(RUN_LINE, RUN_LINE + "\n        'if': false\n"), "another if:"),
+    ("the step removed", lambda t: t.replace(REQUIRE_STEP, ""), "REQUIRE_STEP"),
+    ("the step moved before actions/checkout",
+     lambda t: t.replace(REQUIRE_STEP, "").replace(CHECKOUT_STEP, REQUIRE_STEP + CHECKOUT_STEP, 1),
+     "after actions/checkout"),
+    ("the step moved before the pinned-Python assertion",
+     lambda t: t.replace(REQUIRE_STEP, "").replace(PYTHON_STEP, REQUIRE_STEP + PYTHON_STEP, 1),
+     "after the pinned-Python assertion"),
+    ("the step moved after the gate suite",
+     lambda t: t.replace(REQUIRE_STEP, "") + REQUIRE_STEP, "before the gate suite"),
+    ("the step moved into another job before gates, with its own checkout and Python steps",
+     lambda t: t.replace(REQUIRE_STEP, "").replace(
+         GATES_JOB + "\n", "  other:\n    runs-on: ubuntu-latest\n    steps:\n"
+         + CHECKOUT_STEP + "11d5960a326750d5838078e36cf38b85af677262\n" + PYTHON_STEP
+         + "        run: python3 --version\n" + REQUIRE_STEP + "      - run: true\n" + GATES_JOB
+         + "\n", 1),
+     "not a step of the gates job"),
+    ("the step moved before the gates job's checkout, with both anchors in an earlier job",
+     lambda t: t.replace(REQUIRE_STEP, "").replace(CHECKOUT_STEP, REQUIRE_STEP + CHECKOUT_STEP, 1)
+     .replace(GATES_JOB + "\n", "  other:\n    runs-on: ubuntu-latest\n    steps:\n"
+              + CHECKOUT_STEP + "11d5960a326750d5838078e36cf38b85af677262\n" + PYTHON_STEP
+              + "        run: python3 --version\n" + GATES_JOB + "\n", 1),
+     "after actions/checkout"),
+    ("continue-on-error added after a comment at the step's own indent",
+     lambda t: t.replace(RUN_LINE, RUN_LINE + "      # note\n        continue-on-error: true\n"),
+     "continue-on-error"),
+    ("another key added after a comment at the step's own indent",
+     lambda t: t.replace(RUN_LINE, RUN_LINE + "      # note\n        shell: sh\n"),
+     "not a comment or a new step"),
+    ("continue-on-error added to the gates job",
+     lambda t: t.replace(GATES_IF + "\n", GATES_IF + "\n    continue-on-error: true\n", 1),
+     "the gates job carries continue-on-error"),
+    ("the gates job's if: also skipping ready pull requests",
+     lambda t: t.replace(GATES_IF + "\n", "    if: github.event_name != 'pull_request'\n", 1),
+     "the gates job's if:"),
+    ("a second call with an interpolated number",
+     lambda t: t + "      - run: python3 tools/check_changelog_prs.py --require-pr "
+                   "${{ github.event.number }}\n", "not the step's run line"),
+)
+
+
+def workflow_cases():
+    """The real checks.yml passes workflow_problems(), and each mutation of it fails there."""
+    try:
+        text = WORKFLOW.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        return [f"cannot read {WORKFLOW}: {exc}"]
+    failures = [f"the real checks.yml: {p}" for p in workflow_problems(text)]
+    for name, mutate, want in WORKFLOW_MUTATIONS:
+        mutated = mutate(text)
+        problems = workflow_problems(mutated)
+        if mutated == text or not any(want in p for p in problems):
+            failures.append(f"checks.yml with {name}: expected a problem holding {want!r}, got "
+                            f"{problems!r}")
+    return failures
+
+
 # The --require-pr mode reads no git history. A mode that tried git and fell back to the
 # changelog when git failed would still pass every REQUIRED case outside a checkout, so these two
 # cases put the gate where reading history would change the result.
@@ -1063,6 +1265,10 @@ def main():
         print(f"  FAIL  {problem}")
         failures += 1
     run += len(READING)
+    for problem in workflow_cases():
+        print(f"  FAIL  {problem}")
+        failures += 1
+    run += 1 + len(WORKFLOW_MUTATIONS)
     with tempfile.TemporaryDirectory() as tmp:
         for i, case_ in enumerate(NAMESPACED):
             run += 1

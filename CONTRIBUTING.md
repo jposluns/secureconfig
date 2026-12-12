@@ -514,8 +514,18 @@ runs on a pull request that changes `CHANGELOG.md`, as each should, and in every
 on a pull request that changes anything but site content and the project records, weekly and on
 demand, so a second unrecorded merge turns the next such run red. Eight pull requests had gone
 unrecorded before that
-gate existed. A second gate, `tools/check_changelog_format.py`, requires an empty line after each
-`## YYYY-MM-DD` heading, strictly descending dated headings and no date with two headings.
+gate existed. Every pull request must also carry a `CHANGELOG.md` entry for its own number, as
+the orchestrator decision of 2026-12-12 in `DECISIONS.md` sets out; it is not a maintainer
+ruling and awaits the maintainer's review. CI's `gates` job runs
+`tools/check_changelog_prs.py --require-pr N`, with N the pull request's own number, on every
+ready pull request, whatever its base branch and whatever it changes. In this repository every
+pull request targets `main`; one with another base must carry its entry too. That step fails
+unless `CHANGELOG.md` holds a plain `PR N` under a heading dated on or after 2026-12-11; no pull
+request is exempt, a release records pull request included. So open the pull request first, then
+add the entry under its number. The weekly and manual runs have no pull request and skip that
+step, and the whole-suite gate keeps its exemption for the newest merge. A second gate,
+`tools/check_changelog_format.py`, requires an empty line after each `## YYYY-MM-DD` heading,
+strictly descending dated headings and no date with two headings.
 A third, `tools/check_changelog_bullets.py`, holds each new or changed bullet to at most 3
 sentences of at most 25 words each, as the maintainer ruled on 2026-11-27 (`DECISIONS.md`). It
 splits sentences with `tools/sentence_split.py` and drops a trailing `(#N)`, `(PR N)` or
