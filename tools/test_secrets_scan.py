@@ -17,10 +17,14 @@ a checkout, in a nested copy, without git, when git ls-files fails or its status
 missing, and when no tracked regular file is listed the block prints one FAIL line and no ok line.
 Shim cases define bash functions before the block that shadow printf, python3 or grep, to truncate
 the listing, to make the lstat check fail, or to change files after the listing and before grep
-reads them. Every case runs and each failing case is reported, so a run against an older suite
-names every case it fails. When the test runs as root, only the case for a skip-worktree entry
-under a mode-000 directory is skipped, with a line saying so; the other cases that set a fixture to
-mode 000 still run, and fail, because that mode does not stop root.
+reads them. The grep-counting shim refuses re-entry and records it in a file the test checks first,
+so a case whose prelude grep calls plain grep fails on that check, even when it expects grep's exit
+2 or the prelude discards that call's error and status. Cases that do not count grep calls get no
+shim and no guard: there the test renames no grep, so a prelude grep that calls plain grep calls
+itself, a fault of that prelude alone. Every case runs and each failing case is reported, so a run
+against an older suite names every case it fails. When the test runs as root, only the case for a
+skip-worktree entry under a mode-000 directory is skipped, with a line saying so; the other cases
+that set a fixture to mode 000 still run, and fail, because that mode does not stop root.
 """
 import os
 import shlex
@@ -50,6 +54,17 @@ TRUNCATE = ("printf() { if [ \"$1\" = '%s\\0%s\\0' ]; then return 0; fi;"
             " builtin printf \"$@\"; }\n")
 # Any commit-shaped object name serves for a gitlink entry; git does not look the object up.
 GITLINK = "1" * 40
+REENTERED = "grep shim re-entered: a case prelude grep must call command grep"
+
+
+class GrepShimReentry(AssertionError):
+    """A case prelude's grep called plain grep and so re-entered the grep-counting shim."""
+
+
+def check_reentry(label, reentry_log, output):
+    """Fail the case if the shim recorded a re-entry, whatever exit or output the case expects."""
+    if reentry_log.exists():
+        raise GrepShimReentry((label, REENTERED, output))
 
 
 def git_env(ceiling):
@@ -140,18 +155,30 @@ def run_case(case, reporting, block):
                     raise AssertionError(f"fixture is still readable: {name}")
             prelude = extra.get("prelude", "")
             calls_log = ceiling / "grep-calls.log"
+            reentry_log = ceiling / "grep-reentry.log"
             if "grep_calls" in extra:
                 # Log each grep call's path count: its arguments after the first --, whatever
                 # options come before it, or no-separator when there is no --. Defined after the
                 # case's prelude, it wraps a grep function the prelude defined, renamed, rather
-                # than being replaced by it.
+                # than being replaced by it. A re-entry is also recorded in a file, which
+                # check_reentry() reads, since its message and exit 2 alone can be discarded or
+                # match what the case expects. The flag is unset first, so an inherited value
+                # cannot trip the guard.
                 prelude += (f"secret_test_log={shlex.quote(str(calls_log))}\n"
+                            f"secret_test_reentry={shlex.quote(str(reentry_log))}\n"
                             "if declare -F grep > /dev/null; then\n"
                             '  eval "secret_test_$(declare -f grep)"\n'
                             "else\n"
                             '  secret_test_grep() { command grep "$@"; }\n'
                             "fi\n"
+                            "unset -v secret_test_in_grep\n"
                             "grep() {\n"
+                            '  if [ -n "${secret_test_in_grep-}" ]; then\n'
+                            "    builtin printf '%s\\n' re-entered >> \"$secret_test_reentry\"\n"
+                            f"    builtin printf '%s\\n' '{REENTERED}' >&2\n"
+                            "    return 2\n"
+                            "  fi\n"
+                            "  local secret_test_in_grep=1\n"
                             "  local secret_test_arg secret_test_paths=no-separator\n"
                             '  for secret_test_arg in "$@"; do\n'
                             '    if [ "$secret_test_paths" != no-separator ]; then\n'
@@ -164,6 +191,7 @@ def run_case(case, reporting, block):
                             '  secret_test_grep "$@"\n'
                             "}\n")
             run_env = dict(env)
+            run_env.update(extra.get("env", {}))
             bash = "bash"
             if extra.get("no_git"):
                 # Builtins only: no command, git included, is on PATH.
@@ -179,12 +207,14 @@ def run_case(case, reporting, block):
                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                                       start_new_session=True) as proc:
                     try:
-                        stdout, stderr = proc.communicate(timeout=30)
+                        stdout, stderr = proc.communicate(timeout=extra.get("timeout", 30))
                     except subprocess.TimeoutExpired:
                         os.killpg(proc.pid, signal.SIGKILL)
-                        proc.communicate()
+                        stdout, stderr = proc.communicate()
+                        check_reentry(label, reentry_log, stdout + stderr)
                         raise
                 output = stdout + stderr
+                check_reentry(label, reentry_log, output)
                 assert proc.returncode == int(fails or initial), (label, output)
                 for needle in needles:
                     assert needle in output, (label, needle, output)
@@ -348,6 +378,9 @@ def main():
         ("unbatched clean at the default limit", {"a": "clean\n", "b": "clean\n", "c": "clean\n"},
          ("a", "b", "c"), (), (), "checkout", False, ("no private keys",), False,
          {"grep_calls": ("3",)}),
+        ("shim re-entry flag inherited from the environment", {"a": "clean\n"}, ("a",), (), (),
+         "checkout", False, ("no private keys",), False,
+         {"grep_calls": ("1",), "env": {"secret_test_in_grep": "1"}}),
     ]
     if sys.platform.startswith("linux"):
         # A 512 KiB stack limit sets the exec limit to Linux's 128 KiB floor; about 170 KB of
@@ -368,6 +401,33 @@ def main():
             count += run_case(case, reporting, block)
         except (AssertionError, OSError, subprocess.SubprocessError) as exc:
             failures.append(f"{case[0]}: {exc!r}")
+    # Self-checks of the counting shim: a prelude grep that calls plain grep must fail the case on
+    # the re-entry check itself, rather than recurse until bash crashes or the timeout fires, or
+    # pass because the re-entered call's exit 2 or silence matches what the case expects.
+    plain = {"prelude": 'grep() { grep "$@"; }\n', "grep_calls": ("1",)}
+    masked = 'grep() { grep -q x a 2> /dev/null || true; command grep "$@"; }\n'
+    reentries = [
+        ("grep shim re-entry", {"a": "clean\n"}, ("a",), (), (), "checkout", False,
+         ("no private keys",), False, plain),
+        ("grep shim re-entry where grep exit 2 is expected", {"a": "clean\n"}, ("a",), (), (),
+         "checkout", True, (READ_ERROR,), True, plain),
+        ("grep shim re-entry with its message and status discarded", {"a": "clean\n"}, ("a",),
+         (), (), "checkout", False, ("no private keys",), False,
+         {"prelude": masked, "grep_calls": ("1",)}),
+        ("grep shim re-entry before a timeout", {"a": "clean\n"}, ("a",), (), (), "checkout",
+         False, ("no private keys",), False,
+         {"prelude": masked.replace("|| true;", "|| true; sleep 10;"), "grep_calls": ("1",),
+          "timeout": 2}),
+    ]
+    for reentry in reentries:
+        try:
+            run_case(reentry, reporting, block)
+        except GrepShimReentry:
+            pass
+        except (AssertionError, OSError, subprocess.SubprocessError) as exc:
+            failures.append(f"{reentry[0]}: a check other than re-entry fired: {exc!r}")
+        else:
+            failures.append(f"{reentry[0]}: the case passed, so the shim did not refuse re-entry")
     if failures:
         for failure in failures:
             print(f"  FAIL  secrets scan case {failure}")
