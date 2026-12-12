@@ -25,6 +25,10 @@ Each new or changed bullet has at most 3 sentences of at most 25 words each, as
 `VERSION` holds. Older bullets are rewritten to that rule in batches. The detail a rewrite
 drops is not archived; it stays in git history and pull request bodies.
 
+## 2026-12-12
+
+- Four test host names no longer use real registrable domains, and both dated records say they were replaced or described on 2026-12-11 without a rerun. Two `cloudflare.md` redirect targets became `https://app.example.com.evil.example.net/` and `https://app.example.com@evil.example.net/`, and one `self-hosted-idp.md` name became `example.com.evil.test`. The other `self-hosted-idp.md` name is now described as a `.com` name ending in `example.com` with no dot before it (PR 8)
+
 ## 2026-12-11
 
 - On the Install and For AI pages, each summary for older Claude Code versions now names its route. The site build and its tests had review findings fixed (legacy PR 1604)
