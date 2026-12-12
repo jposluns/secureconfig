@@ -148,8 +148,10 @@ interrupt (SIGINT) after that probe and before the rename removes the staging di
 prints one FAIL line, with no traceback, that names the staging directory only if it is still
 left (a second interrupt stops that removal), and exits 130. One after the rename, during the
 parent's fsync included, prints one FAIL line saying --dir is in place but not confirmed durable,
-and exits 130. A SIGKILL, a SIGTERM, a crash or a power loss during the write can leave the
-staging directory, never a partial --dir, and no later run looks for it.
+and exits 130. An interrupt never names an entry that --build did not rename into place, such as
+one that appeared at --dir and made the rename fail. A SIGKILL, a SIGTERM, a crash or a power
+loss during the write can leave the staging directory, never a partial --dir, and no later run
+looks for it.
 The notes are a heading and one paragraph, then each dated section in the range, newest first,
 from its heading to its last non-empty line, separated by one empty line. Every legacy pull
 request reference reads `legacy PR N` in every section: each `#N` that PR_REFERENCE matches, and
@@ -1353,7 +1355,9 @@ def install(directory, release):
     removes the staging directory and raises Interrupted naming it only when it is still left; a
     second one during that removal stops it, and Interrupted then names what is left. One that
     lands after the rename, during the parent's fsync included, raises Interrupted naming the
-    destination as in place but not confirmed durable.
+    destination as in place but not confirmed durable. The destination is named so only after
+    this call's own rename returned, never when the rename was not called or failed, as when
+    another entry appeared at the destination; such an entry is neither named nor removed.
     Not covered: a SIGKILL, a SIGTERM, a crash or a power loss during the write can leave the
     staging directory behind (never a partial destination), and no later run removes it.
     On macOS fsync() does not flush the drive's own write cache (no F_FULLFSYNC is issued)."""
@@ -1366,6 +1370,9 @@ def install(directory, release):
     # the staging directory exists.
     check_syncable(parent)
     staging = None
+    # install_staged() marks the rename as called, and as failed, so an interrupt never names an
+    # entry at directory that its own rename did not put there.
+    progress = {}
     try:
         for _ in range(100):
             # Named before the mkdir(), so an interrupt that lands just after it still knows it.
@@ -1385,11 +1392,14 @@ def install(directory, release):
                 raise
         else:
             raise CannotCheck(f"no unused staging directory name was found in {parent}")
-        install_staged(staging, directory, release, found)
+        install_staged(staging, directory, release, found, progress)
     except KeyboardInterrupt:
         # Python acts on SIGINT only after a C call returns, so an interrupt during the rename
-        # lands after it: the staging directory is gone and the destination is in place.
-        if (staging is not None and not os.path.lexists(staging)
+        # lands after it: the staging directory is gone and the destination is in place. Only a
+        # rename that was called and did not fail put it there; otherwise an entry at directory
+        # is not ours, and it is neither named nor removed.
+        if (progress.get("renaming") and not progress.get("failed")
+                and staging is not None and not os.path.lexists(staging)
                 and os.path.lexists(directory)):
             raise Interrupted(None, directory) from None
         if staging is not None:
@@ -1409,11 +1419,14 @@ def install(directory, release):
                          "still lose it") from None
 
 
-def install_staged(staging, directory, release, found):
+def install_staged(staging, directory, release, found, progress):
     """Write the release into the new staging directory and rename it to directory in one step;
     install() calls this. An Exception removes the staging directory before it propagates, as a
     CannotCheck when the directory is still left; a KeyboardInterrupt or other BaseException
-    propagates without removing it, and install() handles a KeyboardInterrupt."""
+    propagates without removing it, and install() handles a KeyboardInterrupt. progress, a dict,
+    gets "renaming" set to True just before the rename is called and "failed" set to True first
+    thing when an Exception is caught, so install() names directory as in place only after its
+    own rename returned."""
     try:
         (staging / "assets").mkdir()
         write_file(staging / "body.md", release["body"])
@@ -1421,8 +1434,10 @@ def install_staged(staging, directory, release, found):
             write_file(staging / "assets" / name, data)
         sync_directory(staging / "assets")
         sync_directory(staging)
+        progress["renaming"] = True
         rename_noreplace(staging, directory, found)
     except Exception as exc:  # a KeyboardInterrupt is install()'s to handle
+        progress["failed"] = True
         shutil.rmtree(staging, ignore_errors=True)
         if os.path.lexists(staging):
             raise CannotCheck(f"{exc}; the staging directory {staging} could not be removed "
@@ -1463,16 +1478,17 @@ SPECIAL_ERRNOS = frozenset(getattr(errno, name) for name in ("ENXIO", "EOPNOTSUP
                            if hasattr(errno, name))
 
 
-def swapped_special(path):
-    """Whether a second lstat() shows path itself as an "other" entry: neither missing, a symbolic
-    link, a directory nor a regular file, as after a socket is swapped in. False when it shows one
-    of those, or when that lstat() raises any OSError. read_regular() asks this only when an
-    open() fails with EOPNOTSUPP, which is read as "other" only when this is True and otherwise
-    propagates (the check could not run); ENXIO is always "other" without asking."""
+def swapped_kind(path):
+    """The kind a second lstat() shows for path itself, as after a socket or another entry is
+    swapped in: "missing", "symlink", "directory" or "other". None when it shows a regular file,
+    or when that lstat() raises any OSError. read_regular() asks this only when an open() fails
+    with EOPNOTSUPP, which is read as this kind when it is not None and otherwise propagates (the
+    check could not run); ENXIO is always "other" without asking."""
     try:
-        return examined(path)[0] == "other"
+        kind = examined(path)[0]
     except OSError:
-        return False
+        return None
+    return None if kind == "regular" else kind
 
 
 def read_regular(path):
@@ -1482,14 +1498,15 @@ def read_regular(path):
     hang the check). Where the platform has O_NOFOLLOW, it refuses a link swapped in after the
     lstat(): the open fails (ELOOP, or EMLINK on FreeBSD and EFTYPE on NetBSD) and the entry is
     "symlink", not read through. An open() failing with ENOENT or ENOTDIR is "missing", and one
-    failing with ENXIO, as on a socket swapped in, is "other". One failing with EOPNOTSUPP is
-    "other" only when a second lstat() shows such a special file; otherwise it propagates. fstat()
-    then refuses a directory swapped in as "directory" and anything else that is not a regular file,
-    such as a FIFO, as "other". A regular file whose st_dev and st_ino differ from the lstat()'s was
-    swapped in after it and is not read: it is "symlink" when a second lstat() shows a link, as one
-    followed without O_NOFOLLOW would be, and "changed" otherwise, as when another regular file is
-    renamed over it. Any other OSError from lstat(), open(), fstat() or read(), such as EACCES,
-    propagates, naming path when it names no file: the check could not run, so main() exits 2."""
+    failing with ENXIO, as on a socket swapped in, is "other". One failing with EOPNOTSUPP is read
+    as the kind a second lstat() shows, unless that lstat() shows a regular file or fails, when
+    the error propagates. fstat() then refuses a directory swapped in as "directory" and anything
+    else that is not a regular file, such as a FIFO, as "other". A regular file whose st_dev and
+    st_ino differ from the lstat()'s was swapped in after it and is not read: it is "symlink" when
+    a second lstat() shows a link, as one followed without O_NOFOLLOW would be, and "changed"
+    otherwise, as when another regular file is renamed over it. Any other OSError from lstat(),
+    open(), fstat() or read(), such as EACCES, propagates, naming path when it names no file: the
+    check could not run, so main() exits 2."""
     kind, before = examined(path)
     if kind != "regular":
         return kind, None
@@ -1502,9 +1519,12 @@ def read_regular(path):
             return "symlink", None
         if exc.errno in (errno.ENOENT, errno.ENOTDIR):
             return "missing", None
-        if (exc.errno == getattr(errno, "ENXIO", None)
-                or (exc.errno in SPECIAL_ERRNOS and swapped_special(path))):
+        if exc.errno == getattr(errno, "ENXIO", None):
             return "other", None
+        if exc.errno in SPECIAL_ERRNOS:
+            swapped = swapped_kind(path)
+            if swapped is not None:
+                return swapped, None
         raise
     try:
         try:
@@ -1541,9 +1561,10 @@ def compare(directory, release):
     or named asset that is missing, or is a directory, FIFO or other non-regular file, is one
     finding naming it, and SHA256SUMS adds none for it; so is one that read_regular() finds
     "changed", swapped for another regular file after its lstat(). An open() failing with
-    EOPNOTSUPP is a special-file finding only when swapped_special() says so. Any other OSError
-    examining, listing or reading any of them, such as EACCES, propagates: the check could not
-    run, so main() exits 2, not 1."""
+    EOPNOTSUPP is read as the kind a second lstat() shows, with that kind's finding above; it
+    propagates when that lstat() shows a regular file or fails. Any other OSError examining,
+    listing or reading any of them, such as EACCES, propagates: the check could not run, so
+    main() exits 2, not 1."""
     findings = []
     try:
         top = os.stat(directory).st_mode

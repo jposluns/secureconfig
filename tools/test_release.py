@@ -44,7 +44,9 @@ an extra symbolic link under assets/ are each refused with one finding naming th
 asset that cannot be opened (EACCES) and a body.md whose fstat() fails are exit 2, since the
 check could not run. In-process, with lstat() patched to hide a link or a directory,
 read_regular() still refuses it and compare() reads nothing through it, and an EACCES from
-lstat(), open() or listing assets/, or an EIO from fstat() or read(), is raised (exit 2).
+lstat(), open() or listing assets/, or an EIO from fstat() or read(), is raised (exit 2). An
+open() failing with EOPNOTSUPP after the file is removed, or replaced by a symbolic link or a
+directory, is read as that kind and gives its one finding (exit 1).
 
 One more fixture's first release is at FLAT_SINCE (1.1.0), the first version that carries the
 flat skill zip, and it is built and checked end to end as well. It passes only with six assets:
@@ -124,7 +126,9 @@ entry point, is exit 130 and one FAIL line with no traceback: it names the stagi
 when that cannot be removed, and says nothing was left when it was. In process, an interrupt
 just after the staging mkdir() leaves nothing, one just after the rename or during the parent's
 fsync names the complete directory as in place but not confirmed durable (also through the entry
-point, exit 130), and a second one during the removal names the staging directory left. The
+point, exit 130), and a second one during the removal names the staging directory left. A
+destination that appears before the staging mkdir(), or just before a rename that then fails on
+it, is not named as in place by an interrupt then, and is left as it was. The
 socket swapped in after the lstat() runs everywhere, with no SKIP line: where AF_UNIX bind() is
 refused or the path is too long, lstat() is patched to report the socket. A --build that check 5
 refuses for two merges prints exactly one FAIL line per finding. git() names git's fatal: line,
@@ -1996,6 +2000,51 @@ def read_regular_cases(tmp):
             and isinstance(findings, str) and findings.startswith("OSError:") else 1,
             f"{got!r}; {findings!r}"), 0)
 
+    # PR 18 LOW: EOPNOTSUPP whose second lstat() finds the file missing, a symbolic link or a
+    # directory is that kind's one finding (exit 1), not an OSError (exit 2).
+    def swapped_then_unsupported(kind):
+        def replacement(real):
+            def fake(path, *a, **k):
+                if Path(path) == hidden:
+                    hidden.unlink()
+                    if kind == "symlink":
+                        hidden.symlink_to(elsewhere)
+                    elif kind == "directory":
+                        hidden.mkdir()
+                    raise OSError(errno.EOPNOTSUPP, os.strerror(errno.EOPNOTSUPP), str(path))
+                return real(path, *a, **k)
+            return fake
+        return replacement
+
+    def restore_hidden():
+        if hidden.is_dir() and not hidden.is_symlink():
+            hidden.rmdir()
+        elif os.path.lexists(hidden):
+            hidden.unlink()
+        hidden.write_bytes(b"1\n")
+
+    for kind, swap, finding in (
+            ("missing", "removed", f"{hidden} is missing or not a regular file"),
+            ("symlink", "replaced by a symbolic link",
+             f"{hidden} is missing or not a regular file: it is {linked}"),
+            ("directory", "replaced by a directory",
+             f"{hidden} is missing or not a regular file: it is a directory")):
+        try:
+            with os_patched("open", swapped_then_unsupported(kind)):
+                got = attempt(check_release.read_regular, hidden)
+        finally:
+            restore_hidden()
+        try:
+            with os_patched("open", swapped_then_unsupported(kind)):
+                findings = attempt(check_release.compare, directory, release)
+        finally:
+            restore_hidden()
+        expect(f"an open() failing with EOPNOTSUPP after the file is {swap} is read as {kind}, "
+               "not raised", (0 if got == (kind, None) else 1, repr(got)), 0)
+        expect(f"compare() with an open() failing with EOPNOTSUPP after the file is {swap} gives "
+               "exactly one finding naming the asset",
+               (0 if findings == [finding] else 1, repr(findings)), 0)
+
     import socket
     import stat
     saved_bytes = hidden.read_bytes()
@@ -2597,6 +2646,43 @@ def install_entry_cases(tmp, repo, target, built):
             and raised.staging == staging[0] and getattr(raised, "placed", None) is None
             and left == [staging[0].name] and removals == staging
             and os.listdir(staging[0]) == ["assets"] else 1, f"{raised!r}; left {left}"), 0)
+
+    # PR 18 LOW: an entry that appears at the destination is not ours, so an interrupt never names
+    # it as in place, whether the rename failed on it or was never called.
+    def foreign_rename(real):
+        def fake(source, destination, found):
+            os.mkdir(destination)  # appears just before the rename, which then fails (EEXIST)
+            return real(source, destination, found)
+        return fake
+
+    def interrupting_rmtree(real):
+        def fake(path, *args, **kwargs):
+            real(path, *args, **kwargs)
+            if ".staging-" in os.path.basename(os.fspath(path)):
+                raise KeyboardInterrupt
+        return fake
+
+    def foreign_mkdir(real):
+        def fake(path, *args, **kwargs):
+            if ".staging-" in os.path.basename(os.fspath(path)):
+                real(Path(path).parent / "out")  # appears before the staging mkdir() runs
+                raise KeyboardInterrupt
+            return real(path, *args, **kwargs)
+        return fake
+
+    for label, patches, what in (
+            ("foreign-rename", [(check_release, "rename_noreplace", foreign_rename),
+                                (shutil, "rmtree", interrupting_rmtree)],
+             "after a rename that failed on it, during the staging directory's removal"),
+            ("foreign-mkdir", [(os, "mkdir", foreign_mkdir)],
+             "after the staging directory is named and before its mkdir()")):
+        parent, raised, left = interrupted(label, patches)
+        out = parent / "out"
+        ok = (isinstance(raised, check_release.Interrupted)
+              and getattr(raised, "placed", None) is None and raised.staging is None
+              and left == ["out"] and out.is_dir() and not os.listdir(out))
+        expect(f"an interrupt {what} does not name a destination that appeared there as in place, "
+               "and leaves it as it was", (0 if ok else 1, f"{raised!r}; left {left}"), 0)
 
     # Through the entry point: an interrupt during the parent's fsync after the rename.
     parent = tmp / "entry-interrupted-parent-fsync"
