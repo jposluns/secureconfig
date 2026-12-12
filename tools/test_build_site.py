@@ -43,19 +43,20 @@ marketplace; a marketplace whose name the build does not know; both routes addin
 named in another case or by its GitHub URL; an extra argument on an add or an install line; and
 the 2 routes swapped, since the first 2 blocks must add jposluns/plugins and the last 2
 jposluns/secureconfig.
-By Maintainer Prime's ruling of 2026-12-05 the default route stays in view on the For AI assistants
-and Install pages and the second route (SECOND_ROUTE) sits in a native <details> element with a
-<summary>, collapsed by default (a start tag with no attribute, so no open): 1 element holding
-both second-route blocks on the For AI assistants page, and 1 per form on the Install page, each
-summary the second_summary line of site-src/content.json and no default-route block inside one.
+By Maintainer Prime's direction of 2026-12-12 the For AI assistants and Install pages show only
+the default route (PUBLISHED_ROUTE): no second-route (SECOND_ROUTE) block, caption or summary
+line, no content.json caption or second_summary line for one, and no page at either base, nor
+site/llms.txt, showing that route's add line, one-line --marketplace form or install argument
+(OWN_ROUTE_TEXTS), a check that must flag a planted copy of each.
 By Maintainer Prime's request of 2026-12-10 each route's one-line blocks stay in view and its
 older-version blocks (OLDER_STEPS) sit together in 1 more details element, closed by default,
 whose summary names the minimum version of the page's own one-line caption and the route ("For
 Claude Code older than v2.1.292 (default route)"), holding no one-line block and no other route's
 block, and each summary is also pinned as literal text.
-README.md may hold no raw HTML outside a whole HTML comment (the README reader gate), so its
-install section holds no <details> or <summary>: the second route follows the default route as
-plain Markdown, introduced by the same summary line and a colon as a paragraph of its own.
+README.md keeps the second route as a backup and may hold no raw HTML outside a whole HTML
+comment (the README reader gate), so its install section holds no <details> or <summary>: the
+second route follows the default route as plain Markdown, introduced by SECOND_SUMMARY and a colon
+as a paragraph of its own.
 The marketplace name and plugin the build expects for this repository's route are those of
 .claude-plugin/marketplace.json. None of these cases needs a Markdown parser. What the
 reader cannot see, such as a block hidden in an HTML comment, is for tools/check_install_blocks.py
@@ -769,6 +770,33 @@ def name_cases():
     return failures
 
 
+# This repository's own marketplace route, which README.md keeps as a backup and no page shows
+# (Maintainer Prime's direction of 2026-12-12): the summary line README.md puts before it, its
+# README labels (no page label, since no page shows it), and the text that marks it on a page.
+SECOND_SUMMARY = "If the shared catalogue does not work for you"
+SECOND_ROUTE_LABELS = {
+    "project_session": "Second option (this repository, jposluns/secureconfig), in a session, "
+                       "Claude Code v2.1.275 or later",
+    "project_shell": "Second option (this repository, jposluns/secureconfig), in a shell, "
+                     "Claude Code v2.1.292 or later",
+    "project_session_add": "Second option, older versions, in a session, step 1",
+    "project_session_get": "Second option, older versions, in a session, step 2",
+    "project_shell_steps": "Second option, older versions, in a shell"}
+# Each form of that route's commands: the two-step add line, the one-line form and the install
+# argument. llms-full.txt is a copy of README.md, so it is the one published file that may show them.
+OWN_ROUTE_TEXTS = ("marketplace add jposluns/secureconfig", "--marketplace jposluns/secureconfig",
+                   "secureconfig@secureconfig")
+README_COPIES = ("llms-full.txt",)
+
+
+def own_route_pages(pages):
+    """The names, sorted, of the files in pages (name to text), other than README_COPIES, that
+    show any of OWN_ROUTE_TEXTS, in any letter case and with any run of whitespace between words."""
+    return sorted(name for name, page in pages.items()
+                  if name.rsplit("/", 1)[-1] not in README_COPIES and isinstance(page, str)
+                  and any(text in re.sub(r"\s+", " ", page.lower()) for text in OWN_ROUTE_TEXTS))
+
+
 # Each SourceError branch of older_summary(): (label, captions, substring its message must carry).
 OLDER_SUMMARY_CASES = (
     ("a caption with no minimum version", [("shared_session", "In any version")],
@@ -1019,7 +1047,23 @@ def main():
                 or (key.endswith(("_session", "_add", "_get")) and body.count("/plugin ") != 1)):
             failures.append(f"for-ai/index.html: the copy block {build_site.install_id(key)} is "
                             f"not 1 route in its {form!r} form")
+    # Maintainer Prime's direction of 2026-12-12: the pages publish the shared catalogue only
+    # (PUBLISHED_ROUTE, the first 5 blocks). README.md keeps this repository's route as a backup,
+    # so the build still reads all 10 blocks, but neither page shows a second-route block or its
+    # caption, and content.json carries no caption for one.
+    published = tuple(getattr(build_site, "PUBLISHED_ROUTE", ()))
+    if published != order[:5]:
+        failures.append(f"PUBLISHED_ROUTE is {published!r}, not the shared catalogue's 5 blocks")
     for key, pid in pids.items():
+        if key not in published:
+            for name, content in (("for-ai/index.html", install),
+                                  ("install/index.html", builder.c["install"])):
+                if f'id="{pid}"' in pages[name] or f'id="{pid}-label"' in pages[name]:
+                    failures.append(f"{name} shows the second route's {key} block or caption")
+                if key in content:
+                    failures.append(f"site-src/content.json carries a caption for the second "
+                                    f"route's {key} block, which no page shows")
+            continue
         if "commands" in install[key]:
             failures.append(f"site-src/content.json for_ai.install.{key} carries commands; they "
                             f"come from README.md only")
@@ -1038,11 +1082,12 @@ def main():
                 if found != 1:
                     failures.append(f"{name}: aria-labelledby names the id {ident!r}, which the "
                                     f"page carries {found} times, not once")
+    # The page shows only the 5 published blocks (Maintainer Prime's direction of 2026-12-12).
     copies = for_ai.count('<pre id="install-')
-    if copies != 10:
-        failures.append(f"for-ai/index.html carries {copies} install copy blocks, not 10")
-    if re.findall(r'<pre id="install-([^"]+)"', for_ai) != [k.replace("_", "-") for k in order]:
-        failures.append("for-ai/index.html does not show the 10 install blocks in order")
+    if copies != 5:
+        failures.append(f"for-ai/index.html carries {copies} install copy blocks, not 5")
+    if re.findall(r'<pre id="install-([^"]+)"', for_ai) != [k.replace("_", "-") for k in order[:5]]:
+        failures.append("for-ai/index.html does not show the 5 published install blocks in order")
     if for_ai.count('<h2 id="install">Install in Claude Code</h2>') != 1:
         failures.append("for-ai/index.html does not carry the install heading once")
     for fragment in ('href="#fetch"', 'href="/install/">Install page</a>',
@@ -1139,14 +1184,13 @@ def main():
         section = disclosure.partition(start)[2].split('<h2 ', 1)[0]
         if not section or ('<strong>Limitation:</strong>' in section) != ("limitation" in entry):
             failures.append(f"disclosure/index.html has incorrect limitation markup for {entry['id']}")
-    # The Install page carries the same 4 README blocks, 1 copy block each, in Maintainer Prime's
-    # order: the shared catalogue first, then this repository's, in a session, then both in a shell.
+    # The Install page carries the same 5 published README blocks (the shared catalogue only;
+    # Maintainer Prime's direction of 2026-12-12), 1 copy block each: in a session, then in a shell.
     human = pages["install/index.html"]
-    human_keys = tuple(f"{r}{s}" for r in ("shared", "project")
-                       for s in ("_session", "_session_add", "_session_get")) + tuple(
-        f"{r}{s}" for r in ("shared", "project") for s in ("_shell", "_shell_steps"))
+    human_keys = tuple(f"shared{s}" for s in ("_session", "_session_add", "_session_get",
+                                              "_shell", "_shell_steps"))
     human_blocks = [install_block(builder, key, builder.install[key]) for key in human_keys]
-    if (human.count('<pre id="install-') != 10
+    if (human.count('<pre id="install-') != 5
             or any(human.count(blk) != 1 for blk in human_blocks)):
         failures.append("install/index.html does not carry each README install copy block "
                         "exactly once")
@@ -1165,17 +1209,14 @@ def main():
                         "first paragraph of its body")
     # Maintainer Prime's request of 2026-12-05: each page notes once, in its install section, that
     # tooling for other AI assistants is coming soon, as a paragraph of its own after the default
-    # route's last block and before the collapsed second route. The For AI assistants page shows
-    # it after the default route's shell block; the Install page, in the session form, after the
-    # default route's session block. The sentence is written out here, so a content.json edit
-    # cannot change the expectation too.
+    # route's last block. The For AI assistants page shows it after the default route's shell
+    # block; the Install page, in the session form, after the default route's session block. The
+    # sentence is written out here, so a content.json edit cannot change the expectation too.
     soon = "Tooling for other AI assistants is coming soon."
-    for name, note, default_key, second_line in (
-            ("for-ai/index.html", install.get("soon", {}).get("text"), "shared_shell_steps",
-             install.get("second_summary", {}).get("text", "")),
+    for name, note, default_key in (
+            ("for-ai/index.html", install.get("soon", {}).get("text"), "shared_shell_steps"),
             ("install/index.html", builder.c["install"].get("soon", {}).get("text"),
-             "shared_session_get",
-             builder.c["install"].get("second_summary", {}).get("text", ""))):
+             "shared_session_get")):
         page = pages[name]
         para = f"<p>{builder.inline(soon)}</p>"
         default = install_block(builder, default_key, builder.install[default_key])
@@ -1183,13 +1224,10 @@ def main():
         # The default route's last block now sits in its collapsed older-version element
         # (Maintainer Prime's request of 2026-12-10), so the note follows that element's end tag.
         closed = page.find("</details>", end)
-        second_at = page.find(f"<details><summary>{builder.inline(second_line)}</summary>")
         if (note != soon or page.count(soon) != 1 or page.count(para) != 1
-                or page.count(default) != 1 or closed < 0 or second_at < 0
-                or not end <= closed < at < second_at):
+                or page.count(default) != 1 or closed < 0 or not end <= closed < at):
             failures.append(f"{name} does not carry the coming-soon note once, as a paragraph "
-                            f"after the default route's {default_key} block and before the "
-                            f"collapsed second route")
+                            f"after the default route's {default_key} block")
     # The fleet wording of 2026-12-10, item 2: the Install page, published (base /) and draft
     # (base /draft/, written to site/draft/install/index.html), shows it exactly once, verbatim,
     # as a paragraph of its own directly after the default route's older-version in-session
@@ -1213,20 +1251,26 @@ def main():
             failures.append(f"base {base}: install/index.html does not carry the older-version "
                             f"session wording once, as a paragraph directly after the default "
                             f"route's shared_session_get block and before the coming-soon note")
-    # Maintainer Prime's ruling of 2026-12-05: on both pages the default route stays in view and the
-    # second route (SECOND_ROUTE) sits in a native <details> element under its <summary> line,
-    # collapsed by default, so its start tag carries no open attribute (nor any other). The For AI
-    # assistants page holds both second-route blocks in 1 details element; the Install page holds
-    # 1 in each form, after that form's default-route block. No default-route block is in one.
+    # The second route (SECOND_ROUTE) is README.md's backup only (Maintainer Prime's direction of
+    # 2026-12-12): the build still reads its 5 blocks there, but neither page carries the
+    # collapsed second-route element of Maintainer Prime's ruling of 2026-12-05 or its summary
+    # line, and content.json carries no second_summary line for one.
     second_route = getattr(build_site, "SECOND_ROUTE", ())
     if tuple(second_route) != order[5:]:
         failures.append(f"SECOND_ROUTE is {second_route!r}, not this repository's 5 blocks")
     shared_keys = [key for key in keys if key not in second_route]
+    for name, content in (("for-ai/index.html", install), ("install/index.html",
+                                                           builder.c["install"])):
+        if "second_summary" in content:
+            failures.append(f"site-src/content.json carries a second_summary line for "
+                            f"{name}, which shows no second route")
+        if SECOND_SUMMARY in pages[name]:
+            failures.append(f"{name} shows the second route's summary line {SECOND_SUMMARY!r}")
 
     def details_elements(page):
         # Every <details> element on the page as (attributes, summary, content), the content
-        # running to its own end tag, so an element nested in another (each route's older-version
-        # element inside the second route's) is read whole. None when the tags do not balance.
+        # running to its own end tag, so an element nested in another is read whole. None when
+        # the tags do not balance.
         found, stack = [], []
         for tag in re.finditer(r"<details\b([^>]*)>|</details>", page):
             if tag[0].startswith("</"):
@@ -1243,36 +1287,6 @@ def main():
     older_steps = tuple(getattr(build_site, "OLDER_STEPS", ()))
     if older_steps != tuple(key for key in order if key.endswith(("_add", "_get", "_steps"))):
         failures.append(f"OLDER_STEPS is {older_steps!r}, not each route's two-step blocks")
-    for name, summary, groups in (
-            ("for-ai/index.html", install.get("second_summary", {}).get("text"), (order[5:],)),
-            ("install/index.html",
-             builder.c["install"].get("second_summary", {}).get("text"),
-             (("project_session", "project_session_add", "project_session_get"),
-              ("project_shell", "project_shell_steps")))):
-        page = pages[name]
-        elements = details_elements(page) or []
-        found = [(attrs, shown, inner) for attrs, shown, inner in elements
-                 if summary is not None and shown == builder.inline(summary)]
-        found.sort(key=lambda element: page.find(element[2]))
-        if summary is None or len(found) != len(groups) or not elements:
-            failures.append(f"{name} does not carry {len(groups)} details element(s), each with a "
-                            f"summary, for the second route")
-            continue
-        for (attrs, shown, inner), group in zip(found, groups):
-            if attrs.strip():
-                failures.append(f"{name}: a second-route details element carries {attrs.strip()!r}; "
-                                f"it is collapsed by default, with no open attribute")
-            if shown != builder.inline(summary):
-                failures.append(f"{name}: a second-route summary reads {shown!r}, not the "
-                                f"second_summary line of site-src/content.json")
-            for key in group:
-                if inner.count(install_block(builder, key, builder.install[key])) != 1:
-                    failures.append(f"{name}: the {key} block is not inside its collapsed details "
-                                    f"element, with its caption")
-            for key in shared_keys:
-                if f'<pre id="{pids[key]}"' in inner or f'id="{pids[key]}-label"' in inner:
-                    failures.append(f"{name}: the default route's {key} block is inside a details "
-                                    f"element; the default route stays in view")
     # Maintainer Prime's request of 2026-12-10: in each route on both pages the one-line command
     # stays in view and the route's older-version blocks (with their captions) sit together in 1
     # details element that is closed by default (no open attribute, nor any other), under a
@@ -1307,37 +1321,28 @@ def main():
         ("for-ai/index.html", ("shared_session", "shared_shell")):
             "For Claude Code older than v2.1.275 in a session or v2.1.292 in a shell "
             "(default route)",
-        ("for-ai/index.html", ("project_session", "project_shell")):
-            "For Claude Code older than v2.1.275 in a session or v2.1.292 in a shell "
-            "(second option)",
         ("install/index.html", ("shared_session",)):
             "For Claude Code older than v2.1.275 (default route)",
-        ("install/index.html", ("project_session",)):
-            "For Claude Code older than v2.1.275 (second option)",
         ("install/index.html", ("shared_shell",)):
-            "For Claude Code older than v2.1.292 (default route)",
-        ("install/index.html", ("project_shell",)):
-            "For Claude Code older than v2.1.292 (second option)"}
+            "For Claude Code older than v2.1.292 (default route)"}
 
-    one_line = [key for key in order if key.endswith(("_session", "_shell"))]
+    # Only the published route's one-line blocks are on the pages; the second route's are on
+    # neither (checked above with the other second-route blocks).
+    one_line = [key for key in order if key.endswith(("_session", "_shell")) and key in published]
     for name, content, routes in (
             ("for-ai/index.html", install,
-             tuple(((f"{r}_session", f"{r}_shell"),
-                    (f"{r}_session_add", f"{r}_session_get", f"{r}_shell_steps"))
-                   for r in ("shared", "project"))),
+             ((("shared_session", "shared_shell"),
+               ("shared_session_add", "shared_session_get", "shared_shell_steps")),)),
             ("install/index.html", builder.c["install"],
-             tuple(((f"{r}_session",), (f"{r}_session_add", f"{r}_session_get"))
-                   for r in ("shared", "project")) + tuple(
-                 ((f"{r}_shell",), (f"{r}_shell_steps",)) for r in ("shared", "project")))):
+             ((("shared_session",), ("shared_session_add", "shared_session_get")),
+              (("shared_shell",), ("shared_shell_steps",))))):
         page = pages[name]
         elements = details_elements(page)
-        second_line = builder.inline(content.get("second_summary", {}).get("text", ""))
-        if elements is None or len(elements) != len(routes) + sum(
-                1 for _, shown, _ in elements if shown == second_line):
-            failures.append(f"{name} does not carry 1 balanced details element per route for its "
-                            f"older-version blocks, beside the second route's")
+        if elements is None or len(elements) != len(routes):
+            failures.append(f"{name} does not carry exactly 1 balanced details element per form "
+                            f"for its older-version blocks, and no other")
             continue
-        older_elements = [e for e in elements if e[1] != second_line]
+        older_elements = elements
         for ones, steps in routes:
             want = expected_summary(content, ones)
             blocks = [install_block(builder, key, builder.install[key]) for key in steps]
@@ -1385,28 +1390,51 @@ def main():
     info = {key: fence for key, fence, _ in build_site.INSTALL_FENCES}
     text = {key: builder.install.get(key, "") for key in keys}
     block = {key: f"```{info[key]}\n{text[key]}\n```\n" for key in keys}
+    # Each published block's README label is its page label (INSTALL_LABELS); the second route's
+    # README labels, which no page shows, are pinned here (SECOND_ROUTE_LABELS).
+    readme_labels = {**SECOND_ROUTE_LABELS, **copy_names}
+    if tuple(copy_names) != published:
+        failures.append(f"INSTALL_LABELS names {list(copy_names)!r}, not the published blocks only")
     for key in keys:
-        if f"\n{copy_names[key]}:\n\n{block[key]}" not in readme:
-            failures.append(f"README.md does not introduce the {key} block with its page label")
-    # The same ruling in README.md, which may hold no raw HTML outside a whole HTML comment (the
-    # README reader gate), so the collapsed section stays on the pages: the install section holds
-    # the default route, then the summary line both pages carry, with a colon, as a plain paragraph
-    # of its own, then the second route, caption and block in each form, and no <details> or
-    # <summary> tag; tools/test_install_blocks.py checks the same layout with the pinned parser.
-    summary = install.get("second_summary", {}).get("text", "")
+        if f"\n{readme_labels.get(key)}:\n\n{block[key]}" not in readme:
+            failures.append(f"README.md does not introduce the {key} block with its label")
+    # README.md keeps the second route as a backup. It may hold no raw HTML outside a whole HTML
+    # comment (the README reader gate): the install section holds the default route, then the
+    # summary line SECOND_SUMMARY, with a colon, as a plain paragraph of its own, then the second
+    # route, caption and block in each form, and no <details> or <summary> tag;
+    # tools/test_install_blocks.py checks the same layout with the pinned parser.
+    summary = SECOND_SUMMARY
     section = readme.split(f"\n{build_site.INSTALL}\n", 1)[-1].split("\n## ", 1)[0]
     intro = f"\n\n{summary}:\n\n"
     at = section.find(intro)
     # The split keeps the newline that ends the default route's last fence in `before`.
     after, before = (section[at + 1:], section[:at + 1]) if at >= 0 else ("", "")
-    if (not summary or summary != builder.c["install"].get("second_summary", {}).get("text")
-            or section.count(intro) != 1
+    if (section.count(intro) != 1
             or re.search(r"(?i)</?(?:details|summary)\b", section)
-            or any(f"\n{copy_names[key]}:\n\n{block[key]}" not in after for key in second_route)
+            or any(f"\n{readme_labels.get(key)}:\n\n{block[key]}" not in after
+                   for key in second_route)
             or any(block[key] not in before for key in shared_keys)):
         failures.append("README.md's install section does not introduce the second route, after "
-                        "the default route, with the summary line both pages carry as a plain "
+                        "the default route, with the summary line SECOND_SUMMARY as a plain "
                         "paragraph of its own, or it holds a <details> or <summary> tag")
+    # Maintainer Prime's direction of 2026-12-12: no page, at either base, shows this repository's
+    # own marketplace route again in any form (OWN_ROUTE_TEXTS), and neither does the
+    # hand-maintained site/llms.txt. The check itself must flag a file that does, in each form.
+    llms = (ROOT / "site" / "llms.txt").read_text(encoding="utf-8")
+    shown = own_route_pages({**pages, "llms.txt": llms}) + [
+        f"/draft/{name}" for name in own_route_pages(draft_builder.build())]
+    if shown:
+        failures.append(f"these pages show this repository's route {OWN_ROUTE_TEXTS!r} again: "
+                        f"{shown!r}")
+    for own in OWN_ROUTE_TEXTS:
+        planted = {name: page for name, page in pages.items() if isinstance(page, str)}
+        planted["for-ai/index.html"] = pages["for-ai/index.html"].replace(
+            "</pre>", f"\n/plugin install secureconfig {own}</pre>", 1)
+        planted["install/index.html"] = pages["install/index.html"].replace(
+            "</main>", f"<p>claude plugin {own.upper().replace(' ', chr(10))}</p></main>", 1)
+        planted["llms.txt"] = llms + f"\n/plugin {own}\n"
+        if own_route_pages(planted) != ["for-ai/index.html", "install/index.html", "llms.txt"]:
+            failures.append(f"own_route_pages() does not flag a page that shows {own!r}")
     s1, s2, sa, sg, ss = (block[f"shared{s}"] for s in ("_session", "_shell", "_session_add",
                                                          "_session_get", "_shell_steps"))
     p1, p2, pa, pg, ps = (block[f"project{s}"] for s in ("_session", "_shell", "_session_add",
@@ -1579,6 +1607,15 @@ def main():
                 continue
             for name, page in (("for-ai/index.html", built.for_ai()),
                                ("install/index.html", built.install_page())):
+                # A second-route block is README.md's backup only: the build still reads the
+                # edited block, and no page shows it.
+                if key not in published:
+                    if (built.install[key] != want or f'id="{pids[key]}"' in page
+                            or build_site.esc(want) in page):
+                        failures.append(f"install source, {desc}: the build does not read the "
+                                        f"README's backup {key} block {want!r}, or {name} "
+                                        f"shows it")
+                    continue
                 if (built.install[key] != want
                         or page.count(install_block(built, key, want)) != 1):
                     failures.append(f"install source, {desc}: {name} does not carry the README's "

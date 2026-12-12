@@ -10,8 +10,8 @@ parser:
     read;
   - PLAIN: README.md may hold no raw HTML outside a whole HTML comment (the README reader gate),
     so the collapsed section of Maintainer Prime's ruling of 2026-12-05 is on the site pages only,
-    and README.md introduces the second route with the pages' summary line (site-src/content.json
-    install.second_summary) and a colon: to the pinned parser 1 top-level paragraph of its own,
+    and README.md introduces the second route, which no page shows, with its summary line
+    (SECOND_SUMMARY, pinned here since content.json no longer carries it) and a colon: to the pinned parser 1 top-level paragraph of its own,
     after the 2 default-route fences and before the 2 second-route fences, with no HTML block and
     no inline HTML in the install section; README.md with the second route wrapped in a
     <details> block, and README.md without the introducing line, each fail that check;
@@ -43,7 +43,6 @@ pins another markdown-it-py, or cannot be parsed, it exits 2 with 1 FAIL line an
 These cases need the pinned parser; without it the test fails at start-up, naming the cause.
 Exit 0 ok, 1 on a finding.
 """
-import json
 import shutil
 import subprocess
 import sys
@@ -56,6 +55,10 @@ sys.path.insert(0, str(TOOLS))
 import check_install_blocks as gate  # noqa: E402
 
 build_site = gate.build_site
+# The summary line README.md puts, with a colon, before the second route it keeps as a backup.
+# No page shows that route (Maintainer Prime's direction of 2026-12-12), so content.json carries
+# no copy of the line; tools/test_build_site.py pins the same text.
+SECOND_SUMMARY = "If the shared catalogue does not work for you"
 # The files a copy of the gate needs: the gate, the parser loader and its imports, the site build
 # and its imports, and README.md.
 COPIED = ("tools/check_install_blocks.py", "tools/check_verify_marking.py", "tools/_markdown.py",
@@ -244,12 +247,11 @@ def main():
             failures.append(f"{desc}: the gate should pass with 10 blocks: {found!r}, {got!r}")
     # PLAIN: README.md may hold no raw HTML outside a whole HTML comment (the README reader gate),
     # so the collapsed section of Maintainer Prime's ruling of 2026-12-05 is on the site pages only
-    # and README.md introduces the second route with the pages' summary line and a colon, a
+    # and README.md introduces the second route with SECOND_SUMMARY and a colon, a
     # top-level paragraph between the 2 routes. The AGREE case above shows that the 4 fences are
     # still the top-level fences install_blocks() reads; the 2 edited layouts show the check is not
     # vacuous.
-    summary = json.loads((ROOT / "site-src" / "content.json").read_text(encoding="utf-8"))[
-        "install"]["second_summary"]["text"]
+    summary = SECOND_SUMMARY
     intro = f"\n\n{summary}:\n\n"
     wrapped = (readme.replace(intro, f"\n\n<details>\n<summary>{summary}</summary>\n\n", 1)
                .replace(project_steps_block, project_steps_block + "\n</details>\n", 1))

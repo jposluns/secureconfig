@@ -47,12 +47,12 @@ block of a route that adds a marketplace adds the route's marketplace, and each 
 installs installs INSTALL_PLUGIN from it, while the 2 routes add
 different marketplaces. The first 5 blocks must add
 jposluns/plugins and the last 5 jposluns/secureconfig (INSTALL_ROUTES), so 2 routes swapped are
-refused. On both pages the default route stays in view and the second route (SECOND_ROUTE) sits in
-a native <details> element with a <summary>, collapsed by default (no open attribute), by
-Maintainer Prime's ruling of 2026-12-05. In each route the one-line command stays in view and the
-two-step blocks for older versions (OLDER_STEPS) sit after it in 1 more such element, whose summary
-names the minimum version the one-line caption gives and the route (older_summary(); Maintainer
-Prime's request of 2026-12-10). Marketplaces are compared without case,
+refused. Both pages show only the default route (PUBLISHED_ROUTE; Maintainer Prime's direction of
+2026-12-12); README.md keeps the second route (SECOND_ROUTE) as a backup. The one-line command
+stays in view and the two-step blocks for older versions (OLDER_STEPS) sit after it in a native
+<details> element, collapsed by default (no open attribute), whose summary names
+the minimum version the one-line caption gives and the route (older_summary(); Maintainer Prime's
+request of 2026-12-10). Marketplaces are compared without case,
 and an owner/repo and its GitHub URL are the same marketplace. Any other count, a block holding
 both routes and anything else is refused (exit 2), and so is a README with no such section or
 more than 1. The reader does not know HTML comments, indented code blocks, lists or block
@@ -126,11 +126,10 @@ README = Path("README.md")
 VERSIONED = Path("tools") / "version_basis_guides.txt"
 QUALITY_TSV = Path("tools") / "guide_quality.tsv"
 # The README section that is the only source of the install commands on the For AI assistants
-# and Install pages, and its 4 fenced blocks in order: (key, info string, the start of every
-# line). Each Copy button copies 1 route in 1 form. The shared catalogue comes
-# first, in a session and in a shell, followed by this repository in the same
-# 2 forms. The key identifies the caption in site-src/content.json and the copy
-# block ID.
+# and Install pages, and its 10 fenced blocks in order: (key, info string, the start of every
+# line). Each Copy button copies 1 block. The shared catalogue's 5 blocks come first, followed by
+# this repository's 5, which README.md keeps as a backup. For a published key (PUBLISHED_ROUTE),
+# the key identifies the caption in site-src/content.json and the copy block ID.
 INSTALL = "## Install in Claude Code"
 # Each route is 5 blocks (fleet decision Q-INSTALL1): the one-line form in a session and in a
 # shell, then the two-step form for older versions, with each slash command in its own block and
@@ -152,13 +151,14 @@ INSTALL_FORMS = {key: ("one" if key.endswith(("_session", "_shell")) else
 # install_marketplace() gives it, that the route in those positions must add. This binds each
 # route's labels to its own commands and lets the build refuse swapped routes.
 INSTALL_ROUTES = (((0, 1, 2, 3, 4), "jposluns/plugins"), ((5, 6, 7, 8, 9), "jposluns/secureconfig"))
-# The second route's blocks, which both pages put in a <details> element collapsed by default,
-# under the summary line content.json gives as second_summary (Maintainer Prime's ruling of
-# 2026-12-05: the default route stays in view, the second route is for readers who have an issue
-# with it).
+# The second route's blocks, which README.md keeps as a backup and neither page shows.
 SECOND_ROUTE = tuple(key for key, _, _ in INSTALL_FENCES if key.startswith("project_"))
-# The two-step blocks for older versions, which both pages put, for each route, in 1 details
-# element collapsed by default after that route's one-line block(s), under the summary line
+# The blocks the pages publish: the shared catalogue only (Maintainer Prime's direction of
+# 2026-12-12). README.md keeps the second route as a backup and the build still checks it there,
+# but neither page shows it, so content.json carries no caption or summary line for it.
+PUBLISHED_ROUTE = tuple(key for key, _, _ in INSTALL_FENCES if key not in SECOND_ROUTE)
+# The two-step blocks for older versions, which both pages put in 1 details element collapsed by
+# default after the published route's one-line block(s), under the summary line
 # older_summary() builds from the one-line captions (Maintainer Prime's request of 2026-12-10: the
 # one-line command for current Claude Code stays in view).
 OLDER_STEPS = tuple(key for key, _, _ in INSTALL_FENCES if INSTALL_FORMS[key] != "one")
@@ -166,7 +166,8 @@ OLDER_STEPS = tuple(key for key, _, _ in INSTALL_FENCES if INSTALL_FORMS[key] !=
 MIN_VERSION = re.compile(r"\bv(\d+(?:\.\d+)+) or later\b")
 # The form each one-line block is in, as older_summary() names it.
 ONE_LINE_FORM = {"_session": "in a session", "_shell": "in a shell"}
-# The route each install block is in, as INSTALL_LABELS and older_summary() name it.
+# The route each install block is in, as older_summary() names it. No page shows the "project_"
+# route; it is kept so older_summary() can tell the 2 README routes apart and refuse keys from both.
 ROUTE_NAME = {"shared_": "default route", "project_": "second option"}
 # The plugin every route installs, and the name of the marketplace each `marketplace add` source
 # registers, keyed by its owner/repo in lower case (install_marketplace()): the install line's
@@ -187,14 +188,7 @@ INSTALL_LABELS = {
     "shared_shell": "Default route (shared catalogue), in a shell, Claude Code v2.1.292 or later",
     "shared_session_add": "Default route, older versions, in a session, step 1",
     "shared_session_get": "Default route, older versions, in a session, step 2",
-    "shared_shell_steps": "Default route, older versions, in a shell",
-    "project_session": "Second option (this repository, jposluns/secureconfig), in a session, "
-                       "Claude Code v2.1.275 or later",
-    "project_shell": "Second option (this repository, jposluns/secureconfig), in a shell, "
-                     "Claude Code v2.1.292 or later",
-    "project_session_add": "Second option, older versions, in a session, step 1",
-    "project_session_get": "Second option, older versions, in a session, step 2",
-    "project_shell_steps": "Second option, older versions, in a shell"}
+    "shared_shell_steps": "Default route, older versions, in a shell"}
 COPIED = "assets/baseline/"  # the copied template files, which this build does not write
 SITE_CSS = "assets/site.css"  # the optional per-site constants file (baseline README), hand-written
 # The files the root holds beside the pages and the copied template files; a root --check refuses
@@ -324,15 +318,13 @@ CONTENT_SCHEMA = {
                "rule_names?": [str], "rule_points?": [{"rule": int, "starts": [str]}],
                "fetch": TEXT, "pattern": str, "files": TEXT, "attach?": TEXT,
                "install": {key: TEXT for key in ("h2", "lead",
-                                                 *(fence[0] for fence in INSTALL_FENCES),
-                                                 "soon", "second_summary", "copy", "always")},
+                                                 *PUBLISHED_ROUTE, "soon", "copy", "always")},
                "next": NEXT},
     "for_humans": {"description": TEXT, "meta": TEXT,
                    "tasks": [{"id": str, "title": str, "prompt": str}], "next": NEXT},
     "install": {**{key: TEXT for key in ("description", "h1", "lifecycle", "meta", "routes",
                                          "shell", "copy",
-                                         *(fence[0] for fence in INSTALL_FENCES),
-                                         "session_steps", "soon", "second_summary")},
+                                         *PUBLISHED_ROUTE, "session_steps", "soon")},
                 "next": NEXT},
     "checklist": {"description": TEXT, "meta": TEXT, "record?": TEXT, "scope": TEXT, "rule": TEXT,
                   "rows": [Either("code", {"quote": str, "check": str, "code": str},
@@ -599,13 +591,12 @@ def install_id(key):
 def older_summary(captions):
     """The summary line of 1 route's collapsed older-version blocks, from the (key, caption text)
     of each one-line block shown before it, so it names the version the page itself gives and the
-    route, as INSTALL_LABELS names it, so that each route's summary reads differently to a screen
-    reader: 'For Claude Code older than v2.1.292 (default route)' when the captions give 1
-    version, else each version with its form, as in 'For Claude Code older than v2.1.275 in a
-    session or v2.1.292 in a shell (second option)'. SourceError when a caption gives no minimum
-    version or more than 1, so none is invented; when a key ends in no ONE_LINE_FORM suffix or
-    starts with no ROUTE_NAME prefix; when captions is empty; or when the keys are in more than 1
-    route."""
+    route, as ROUTE_NAME names it: 'For Claude Code older than v2.1.292 (default route)' when the
+    captions give 1 version, else each version with its form, as in 'For Claude Code older than
+    v2.1.275 in a session or v2.1.292 in a shell (default route)'. SourceError when a caption
+    gives no minimum version or more than 1, so none is invented; when a key ends in no
+    ONE_LINE_FORM suffix or starts with no ROUTE_NAME prefix; when captions is empty; or when the
+    keys are in more than 1 route."""
     versions, routes = [], set()
     for key, text in captions:
         found = MIN_VERSION.findall(text)
@@ -1098,17 +1089,14 @@ class Builder:
         body += ['<p class="lbl sec">Install</p>',
                  f'<h2 id="install">{esc(inst["h2"]["text"])}</h2>',
                  f'<p>{self.inline(inst["lead"]["text"])}</p>']
-        # Show the default route first, with 1 copy block per command format, and the second route
-        # after it in 1 details element collapsed by default (Maintainer Prime's ruling of
-        # 2026-12-05). In each route the one-line blocks stay in view and the older-version blocks
-        # sit in 1 more collapsed details element (install_steps(); Maintainer Prime's request of
-        # 2026-12-10). The note that tooling for other AI assistants is coming soon (Maintainer
-        # Prime's request of 2026-12-05) sits between the routes, once.
-        default = [key for key in self.install if key not in SECOND_ROUTE]
-        second = [key for key in self.install if key in SECOND_ROUTE]
+        # Show only the default route (PUBLISHED_ROUTE; Maintainer Prime's direction of
+        # 2026-12-12), with 1 copy block per command format: the one-line blocks stay in view and
+        # the older-version blocks sit in 1 collapsed details element (install_steps(); Maintainer
+        # Prime's request of 2026-12-10). The note that tooling for other AI assistants is coming
+        # soon (Maintainer Prime's request of 2026-12-05) follows the route, once.
+        default = [key for key in self.install if key in PUBLISHED_ROUTE]
         body += [*self.install_steps(inst, default),
                  f'<p>{self.inline(inst["soon"]["text"])}</p>',
-                 self.collapsed(inst["second_summary"]["text"], self.install_steps(inst, second)),
                  f'<p>{self.inline(inst["copy"]["text"])}</p>',
                  f'<p>{self.inline(inst["always"]["text"])}</p>', self.next_block(a["next"])]
         return self.page("For AI assistants", "for-ai/",
@@ -1137,31 +1125,25 @@ class Builder:
 
     def install_page(self):
         # The human install page at /install/ (D-455: a page for a person, with the machine-facing
-        # detail left on the For AI assistants page and in README.md). It carries the same 10
-        # README blocks as the For AI assistants page, 1 copy block each, in this page's order:
-        # each route in a session, the shared catalogue first, then the same 2 routes in a shell;
-        # in each, the one-line command first and then the two-step form for older versions.
-        # In each form the second route sits after the default route in a details element
-        # collapsed by default (Maintainer Prime's ruling of 2026-12-05). In each route the one-line
-        # command stays in view and the older-version blocks sit in 1 more collapsed details element
+        # detail left on the For AI assistants page and in README.md). It carries the same 5
+        # README blocks as the For AI assistants page (PUBLISHED_ROUTE), 1 copy block each, in
+        # this page's order: the shared catalogue in a session, then in a shell; in each, the
+        # one-line command first and then the two-step form for older versions. The one-line
+        # command stays in view and the older-version blocks sit in 1 collapsed details element
         # (install_steps(); Maintainer Prime's request of 2026-12-10).
         p = self.c["install"]
-        session = tuple(f"{r}{s}" for r in ("shared", "project")
-                        for s in ("_session", "_session_add", "_session_get"))
-        shell = tuple(f"{r}{s}" for r in ("shared", "project") for s in ("_shell", "_shell_steps"))
+        # Only the shared catalogue is shown (PUBLISHED_ROUTE; Maintainer Prime's direction of
+        # 2026-12-12).
+        session = ("shared_session", "shared_session_add", "shared_session_get")
+        shell = ("shared_shell", "shared_shell_steps")
 
         def blocks(keys, steps=(), note=()):
-            # `steps` is any paragraph to show inside the default route's collapsed older-version
-            # element, directly after its blocks: the session form carries the fleet wording for
-            # the older-version two-step commands (session_steps). `note` is any paragraph to show
-            # between the default route and the collapsed second route: the coming-soon note
-            # (Maintainer Prime's request of 2026-12-05). Each is a paragraph of its own, shown
-            # once.
-            default = [key for key in keys if key not in SECOND_ROUTE]
-            second = [key for key in keys if key in SECOND_ROUTE]
-            return (self.install_steps(p, default, steps) + list(note)
-                    + ([self.collapsed(p["second_summary"]["text"], self.install_steps(p, second))]
-                       if second else []))
+            # `steps` is any paragraph to show inside the route's collapsed older-version element,
+            # directly after its blocks: the session form carries the fleet wording for the
+            # older-version two-step commands (session_steps). `note` is any paragraph to show
+            # after the route: the coming-soon note (Maintainer Prime's request of 2026-12-05).
+            # Each is a paragraph of its own, shown once.
+            return self.install_steps(p, list(keys), steps) + list(note)
 
         # Maintainer Prime's shared install-page sentence (ruling of 2026-12-05) is the first
         # paragraph of the page body, above the intro and the install steps.
