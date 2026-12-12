@@ -2260,7 +2260,7 @@ class TwoSectionTests(unittest.TestCase):
             'all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.\n\n'
             'A newer release of any of this software can make version-specific details here outdated. '
             'To prioritize an update, open a GitHub issue, send a pull request, add a request under '
-            '[requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) '
+            '[requests/](requests/README.md), or reach Maintainer Prime as [CONTRIBUTING.md](CONTRIBUTING.md) '
             'describes. The machine-readable version basis and claim list are in '
             '[the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.')
 
@@ -2437,6 +2437,133 @@ class TwoSectionTests(unittest.TestCase):
                 line = text.split('\n').index('https://example.com/a__b') + 1
                 for findings in (lexical_findings(path), parsed_findings(path, parser)):
                     self.assertEqual(list(findings), [f'fixture.md:{line}: bare URL contains __: https://example.com/a__b'])
+
+
+class ReheaderTests(unittest.TestCase):
+    """The one-time --reheader mode: only the retired contact clause may change."""
+    RETIRED_HEADER = (
+        'Written against Product v1.0. Metadata reviewed 2026-09-26; '
+        'documentation checked September 2026. The guide records 1 claim, '
+        'all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.\n\n'
+        'A newer release of any of this software can make version-specific details here outdated. '
+        'To prioritize an update, open a GitHub issue, send a pull request, add a request under '
+        '[requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) '
+        'describes. The machine-readable version basis and claim list are in '
+        '[the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.')
+
+    @staticmethod
+    def current(position, guide='fixture.md'):
+        if position == 'historical':
+            return vb.migrated(vb.updated(document(fixture()), guide), guide)
+        return vb.two_section(fixture(), BODY, guide, position=position)
+
+    def retired(self, text):
+        data = vb.split(text)[0]
+        self.assertEqual(text.count(vb.header(data)), 1)
+        return text.replace(vb.header(data), vb.header(data, vb.RETIRED_CONTACT), 1)
+
+    def test_header_wording(self):
+        data = fixture()
+        self.assertEqual(vb.header(data, vb.RETIRED_CONTACT), self.RETIRED_HEADER)
+        self.assertEqual(vb.header(data), vb.header(data, vb.CONTACT))
+        self.assertEqual(vb.header(data), self.RETIRED_HEADER.replace(
+            'reach the maintainer as', 'reach Maintainer Prime as', 1))
+        self.assertNotIn('reach the maintainer', vb.header(data))
+
+    def test_retired_header_is_stale_and_reheader_restores_canonical(self):
+        for position in ('title', 'historical'):
+            with self.subTest(position=position):
+                current = self.current(position)
+                old = self.retired(current)
+                self.assertNotEqual(old, current)
+                with self.assertRaisesRegex(ValueError, 'generated header'):
+                    vb.updated(old, 'fixture.md')
+                result = vb.reheadered(old, 'fixture.md')
+                self.assertEqual(result, current)
+                self.assertEqual(vb.updated(result, 'fixture.md'), result)
+                self.assertEqual(vb.split(result)[0], vb.split(old)[0])
+                old_lines, new_lines = old.split('\n'), result.split('\n')
+                self.assertEqual(len(old_lines), len(new_lines))
+                changed = [(a, b) for a, b in zip(old_lines, new_lines) if a != b]
+                self.assertEqual(len(changed), 1)
+                self.assertEqual(changed[0][1], changed[0][0].replace(
+                    'reach the maintainer as', 'reach Maintainer Prime as', 1))
+                # A guide already in the current wording stays byte for byte as it is.
+                self.assertEqual(vb.reheadered(result, 'fixture.md'), result)
+
+    def test_refuses_anything_but_the_exact_retired_header(self):
+        old = self.retired(self.current('title'))
+        data = vb.split(old)[0]
+        retired = vb.header(data, vb.RETIRED_CONTACT)
+        mutations = {
+            'body edit': old.replace('A documented control.', 'An edited control.', 1),
+            'changed date': old.replace('"checked": "2026-09-26"', '"checked": "2026-09-27"', 1),
+            'changed metadata': old.replace('"text": "Requires authentication."',
+                                            '"text": "Changed claim."', 1),
+            'extra copy': old.replace('## Verify', retired + '\n\n## Verify', 1),
+            'current copy too': old.replace('## Verify', vb.header(data) + '\n\n## Verify', 1),
+            'near-miss wording': old.replace('reach the maintainer as', 'reach the maintainers as', 1),
+            'legacy guide': vb.updated(document(fixture()), 'fixture.md'),
+        }
+        for name, text in mutations.items():
+            with self.subTest(name=name):
+                self.assertNotEqual(text, old)
+                with self.assertRaises(ValueError):
+                    vb.reheadered(text, 'fixture.md')
+
+    def test_cli_rewrites_every_guide_or_none(self):
+        new = {name: self.current('title', name) for name in ('fixture.md', 'other.md')}
+        old = {name: self.retired(text) for name, text in new.items()}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'tools').mkdir()
+            (root / 'tools/version_basis_guides.txt').write_text('fixture.md\nother.md\n')
+            (root / 'tools/version_basis_sources_baseline.txt').write_text('')
+            (root / 'CHANGELOG.md').write_text('## 2026-09-26\n')
+            first, second = root / 'fixture.md', root / 'other.md'
+            def run(*args):
+                output = io.StringIO()
+                with patch.object(vb, 'ROOT', root), \
+                        patch.object(sys, 'argv', ['version_basis.py', *args]), \
+                        contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+                    result = vb.main()
+                return result, output.getvalue()
+            first.write_text(old['fixture.md'])
+            second.write_text(old['other.md'].replace('A documented control.', 'An edited control.', 1))
+            code, output = run('--reheader')
+            self.assertEqual(code, 1, output)
+            self.assertIn('other.md', output)
+            self.assertEqual(first.read_text(), old['fixture.md'])
+            second.write_text(old['other.md'])
+            self.assertEqual(run('--check')[0], 1)
+            self.assertEqual(run('--reheader', str(first), str(first))[0], 1)
+            self.assertEqual(run('--reheader', str(root / 'missing.md'))[0], 1)
+            self.assertEqual(first.read_text(), old['fixture.md'])
+            self.assertEqual(second.read_text(), old['other.md'])
+            # A write that fails after the first guide is staged changes no guide and leaves no file.
+            real_write = Path.write_bytes
+            def failing_write(path, data):
+                if path.name == '.other.md.reheader':
+                    raise OSError('simulated disk full')
+                return real_write(path, data)
+            with patch.object(Path, 'write_bytes', failing_write):
+                code, output = run('--reheader')
+            self.assertEqual(code, 1, output)
+            self.assertIn('simulated disk full', output)
+            self.assertEqual(first.read_text(), old['fixture.md'])
+            self.assertEqual(second.read_text(), old['other.md'])
+            self.assertEqual(sorted(p.name for p in root.iterdir()),
+                             ['CHANGELOG.md', 'fixture.md', 'other.md', 'tools'])
+            code, output = run('--reheader')
+            self.assertEqual(code, 0, output)
+            self.assertIn('reheadered 2 of 2 guides', output)
+            self.assertEqual(first.read_text(), new['fixture.md'])
+            self.assertEqual(second.read_text(), new['other.md'])
+            self.assertEqual(run('--check')[0], 0)
+            code, output = run('--reheader', str(first))
+            self.assertEqual(code, 0, output)
+            self.assertIn('reheadered 0 of 1 guides', output)
+            self.assertEqual(first.read_text(), new['fixture.md'])
 
 
 class TopPromptTests(unittest.TestCase):

@@ -20,7 +20,7 @@ verify instead of reporting it as passed.
 
 Written against wireguard-tools source and manuals v1.0.20260223 and Linux WireGuard handshake source v7.3.7; 2 further sources carry no recorded version. Metadata reviewed 2026-12-03; documentation checked December 2026. The guide records 11 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
-A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
+A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach Maintainer Prime as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
 This guide covers WireGuard that you run yourself, configured with `wg` or `wg-quick`; [tailscale.md](tailscale.md) covers Tailscale. [tunnels.md](tunnels.md#wireguard) covers WireGuard as a tunnel alongside frp and `ssh -R`, including the forwarding firewall rule that limits which destinations a peer reaches through the server, and [host.md](host.md) covers the host underneath.
 

@@ -26,6 +26,10 @@ NOT_LIVE = 'not a live demonstration of the shipped form'
 NOTE_TITLE = 'About the AI assistant section below'
 PROMPT_ANCHOR = 'ai-assistant-prompt'
 PROMPT_LINE = 'If an AI assistant is helping you secure a deployment, give it the prompt below:'
+# The header's contact clause; CONTRIBUTING.md defines the title. RETIRED_CONTACT is the earlier
+# wording, kept only so --reheader can recognize it exactly; a later change removes both.
+CONTACT = 'reach Maintainer Prime as [CONTRIBUTING.md](CONTRIBUTING.md) describes'
+RETIRED_CONTACT = 'reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes'
 
 
 def require(condition, message):
@@ -918,7 +922,7 @@ def versions_sentence(data):
     raise ValueError('first recorded version entry cannot fit the 400-character header limit')
 
 
-def header(data):
+def header(data, contact=CONTACT):
     identifiers(data['components'])
     identifiers(data['claims'])
     for component in data['components'].values():
@@ -946,8 +950,8 @@ def header(data):
             f'documentation checked {month}. {claims}\n\n'
             'A newer release of any of this software can make version-specific details here outdated. '
             'To prioritize an update, open a GitHub issue, send a pull request, add a request under '
-            '[requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) '
-            'describes. The machine-readable version basis and claim list are in '
+            f'[requests/](requests/README.md), or {contact}. '
+            'The machine-readable version basis and claim list are in '
             f'[the section for AI assistants](#{anchor}) at the end of this guide.')
 
 
@@ -1221,6 +1225,29 @@ def migrated(text, guide, baseline=None, parser=None):
     return result
 
 
+def reheadered(text, guide, baseline=None, parser=None):
+    """Replace only the retired contact clause of an exact generated header.
+
+    A guide already in the current wording is returned unchanged, but only if it is canonical.
+    Anything else, a body or metadata edit included, is refused before any byte changes.
+    """
+    require(not text.startswith('---\n'), '--reheader requires a two-section guide')
+    data, _ = split(text)
+    require(data is not None, 'missing version_basis metadata')
+    current, retired = header(data), header(data, RETIRED_CONTACT)
+    if retired not in text:
+        require(updated(text, guide, baseline, parser) == text,
+                'no retired header and not canonical; refusing')
+        return text
+    require(text.count(retired) == 1 and current not in text,
+            'expected exactly one retired generated header and no current one')
+    start = text.index(retired)
+    result = text[:start] + current + text[start + len(retired):]
+    require(split(result)[0] == data, 'reheader changed metadata; refusing')
+    require(updated(result, guide, baseline, parser) == result, 'reheader result is not canonical')
+    return result
+
+
 def paths():
     names = (ROOT / 'tools/version_basis_guides.txt').read_text(encoding='utf-8').splitlines()
     require(names and len(names) == len(set(names)), 'empty or duplicate pilot list')
@@ -1250,6 +1277,9 @@ def main():
     parser.add_argument('--intro', help='the reviewed intro paragraph for --introduce')
     modes.add_argument('--rebind', type=Path, metavar='GUIDE',
                        help='assert the claim inventory was reviewed; update only its digest')
+    modes.add_argument('--reheader', nargs='*', type=Path, metavar='GUIDE',
+                       help='replace only the retired header contact clause in the named '
+                            'enrolled guides, or in every enrolled guide when none is named')
     parser.add_argument('guide', nargs='?', type=Path,
                         help='optional enrolled guide for --check or --write')
     parser.add_argument('--require-parser', action='store_true',
@@ -1301,6 +1331,34 @@ def main():
                 path.write_bytes(expected.encode('utf-8'))
                 data, _ = split(expected)
                 print(f"  ok    {path.name}: migrated; body bytes equal; body_sha256={data['body_sha256']}")
+            return 0
+        if args.reheader is not None:
+            targets = [path.resolve() for path in args.reheader] or selected
+            require(len(targets) == len(set(targets)), 'duplicate reheader target')
+            require(set(targets) <= set(selected), '--reheader requires enrolled guides')
+            pending = []
+            for path in targets:
+                text = path.read_bytes().decode('utf-8')
+                try:
+                    expected = reheadered(text, path.name, baseline, source_parser)
+                except (ValueError, TypeError, KeyError) as exc:
+                    raise ValueError(f'{path.name}: {exc}') from exc
+                pending.append((path, text, expected))
+            # Every guide is checked above before any is written. Each new text goes to a staged
+            # file first; a failed write removes every staged file, so no guide changes.
+            changed = [(path, expected) for path, text, expected in pending if expected != text]
+            staged = [(path.with_name(f'.{path.name}.reheader'), path) for path, _ in changed]
+            try:
+                for (temp, _), (_, expected) in zip(staged, changed):
+                    temp.write_bytes(expected.encode('utf-8'))
+            except OSError:
+                for temp, _ in staged:
+                    temp.unlink(missing_ok=True)
+                raise
+            for temp, path in staged:
+                os.replace(temp, path)
+            print(f'  ok    version basis: reheadered {len(changed)} of {len(pending)} guides; '
+                  'metadata and body bytes unchanged')
             return 0
         if args.introduce:
             path = args.introduce.resolve()

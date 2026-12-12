@@ -20,7 +20,7 @@ verify instead of reporting it as passed.
 
 Written against NocoDB 2026.09.0, Baserow 2.3.4, Appsmith v2.7.2 and v2.4.1, Budibase v3.50.0 and v3.46.0, Windmill v1.864.1, Docker CLI v27.2.0 and v27.1.2, Node.js v22.22.1, and CouchDB 3.5.2, plus 3 more recorded bases; 1 further source is pinned to a commit and 6 carry no recorded version. Metadata reviewed 2026-12-02; documentation checked September 2026. The guide records 105 claims: 1 demonstrated by a check that ran; 104 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
 
-A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
+A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach Maintainer Prime as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
 These tools sit on top of your databases and APIs and let people build internal apps, forms and
 automations quickly. That is also the exposure. Each one stores credentials for the systems it connects

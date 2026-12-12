@@ -20,7 +20,7 @@ verify instead of reporting it as passed.
 
 Written against Prefect Basic Auth minimum 3.1.8, Dagster OSS 1.13.24, Apache Airflow 3.3.2, Temporal Go SDK codec source v1.28.0, Temporal Server v1.28.4, Temporal API protos v1.50.1, Flower v2.2.0, and Argo Workflows v3.7.18 and v4.1.4, plus 12 more recorded bases; 1 further source is pinned to a commit and 7 carry no recorded version. Metadata reviewed 2026-11-26; documentation checked October 2026. The guide records 62 claims: 3 demonstrated by a check that ran; 59 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
 
-A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
+A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach Maintainer Prime as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
 These webservers and UIs schedule and trigger arbitrary code execution across your infrastructure, and most
 ship with no authentication at all. Keep every one of them off the public internet and add auth before

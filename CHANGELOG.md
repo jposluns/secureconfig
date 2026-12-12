@@ -54,6 +54,7 @@ drops is not archived; it stays in git history and pull request bodies.
 - The Install and For AI assistants pages now show the shared catalogue `jposluns/plugins` as the only marketplace route. The home page, About page and llms.txt now describe that one route. The README keeps this repository's own marketplace route as a backup (PR 32)
 - This pull request raises the patch part of the version, for a patch release of everything merged since the previous release. Those merges changed guides, release records, site pages, contributor instructions, CI, the gates, the release check and other tools and scripts (PR 33)
 - The release body names the first merge with the `workflow_dispatch` trigger as `legacy PR 1194`, matching how the notes write legacy pull requests. Its test now requires that wording (PR 34)
+- Every guide header now says to reach Maintainer Prime, a title the contributing guide now defines. A new `tools/version_basis.py --reheader` mode rewrote only that clause in the guides; their body digests, review dates and claim counts are unchanged. The usual builds regenerated the plugin references, their manifest and `site/llms-full.txt` (PR 35)
 
 ## 2026-12-11
 
