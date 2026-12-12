@@ -389,8 +389,9 @@ continues to refuse an unbound body edit.
 Then run `python3 tools/version_basis.py --write`, `python3 tools/version_basis.py --check`,
 `bash scripts/build-llms-full.sh`, `bash scripts/build-plugin.sh`,
 `bash scripts/build-instructions.sh` and `bash tools/run_all_checks.sh`.
-`SECURECONFIG_SUITE_JOBS=8 bash tools/run_all_checks.sh` runs up to 8 sections at once, opt in:
-unset or `1` is the serial run, which stays the reference. The output holds the same lines in the
+`SECURECONFIG_SUITE_JOBS=8 bash tools/run_all_checks.sh` runs up to 8 sections at once. A local
+run opts in this way, while CI always sets the variable from the runner's `nproc`: unset or `1`
+is the serial run, which stays the reference. The output holds the same lines in the
 same order and the status is the same, because each section's output is buffered and printed in
 the script's order once it and every section before it finish. The one section run alone,
 `plugin`, which rewrites the working tree in place, runs first. On a passing run, the only
@@ -510,9 +511,8 @@ raw HTML in the section.
 
 Record the change in `CHANGELOG.md` in the same pull request, not in a later bookkeeping one. A
 required gate checks that every merged pull request is referenced, exempting only the newest. It
-runs on a pull request that changes `CHANGELOG.md`, as each should, and in every whole-suite run:
-on a pull request that changes anything but site content and the project records, weekly and on
-demand, so a second unrecorded merge turns the next such run red. Eight pull requests had gone
+runs in every whole-suite run, and every pull request runs the whole suite, as do the weekly
+and on-demand runs, so a second unrecorded merge turns the next such run red. Eight pull requests had gone
 unrecorded before that
 gate existed. Every pull request must also carry a `CHANGELOG.md` entry for its own number, as
 the orchestrator decision of 2026-12-12 in `DECISIONS.md` sets out; it is not a maintainer
@@ -607,11 +607,15 @@ The step-by-step release procedure is kept outside this repository, under the de
 2026-12-11 in `DECISIONS.md` that this file keeps a short release section, which was made by
 quorum under the maintainer's rule. That procedure checks each release with
 `tools/check_release.py`, whose docstring lists what it refuses, and builds it twice to confirm
-that the two builds match. At a release, `main` moves to the release's target commit. A
-release's tag is never moved or removed once published. When the repository settings were read
-from the GitHub API on 2026-11-01, immutable releases were enabled and a tag ruleset blocked tag
-update and deletion, as `DECISIONS.md` records. So once a release is published, its assets and
-tag cannot be changed.
+that the two builds match. Its check 9 runs the whole suite in a worktree of the target with the
+caller's environment, so set `SECURECONFIG_SUITE_JOBS` (for example
+`export SECURECONFIG_SUITE_JOBS=4`) before running it to run that suite in parallel mode; CI sets
+it from the runner's `nproc`, clamped to 1 to 64. At a release, `main`
+moves to the release's target commit. A release's tag is never moved or removed once published.
+When the repository settings
+were read from the GitHub API on 2026-11-01, immutable releases were enabled and a tag ruleset
+blocked tag update and deletion, as `DECISIONS.md` records. So once a release is published, its
+assets and tag cannot be changed.
 
 A release has six assets. The first is `site/llms-full.txt` as committed at the target. The
 second is the skill zip `secureconfig-<X.Y.Z>.zip`, the default, which holds the

@@ -25,34 +25,47 @@ name: Checks
 # documented reporting of a skipped job to branch protection as a success. The orchestrator's merge
 # step therefore waits for the runs on a head to go idle before marking a pull request ready.
 #
-# Only what changed (the owner's rulings of 2026-11-03). On a pull request, `gates` runs only the
-# sections of tools/run_all_checks.sh that the pull request's changes affect: tools/select_gates.py
-# reads the paths changed since the base commit and names the sections, and the step prints both
-# lists. Only content is scoped, through an allowlist that fails closed: a file under site/ or
-# site-src/ whose name ends, in any case, in .html, .css, .json, .svg, .png, .jpg, .jpeg, .webp,
-# .ico, .woff2, .txt or .xml and is not _headers, _redirects or a requirements file (a name
-# containing requirements, or any file in a directory named requirements, in any case), and the
-# root project records CHANGELOG.md, TODO.md, DONE.md, DECISIONS.md and PENDING-DECISIONS.md, run
-# their mapped sections. A CHANGELOG.md change also selects version-basis, llms-full, plugin and
-# generated-committed, and tools/run_all_checks.sh --sections adds llms-full, plugin and
-# instructions to any list that names generated-committed, as its `# depends:` line says. Every
-# other file under
-# site/ or site-src/ (_headers, which holds the CSP, _redirects, requirements files, scripts,
-# Markdown, YAML such as action.yml, unknown types and files without a suffix) runs every
-# section, and so does any other changed path: every guide, README.md,
-# controls-reference.md, plugin/, every file under tools/, scripts/, .baseline/, .aiqt/ and
-# .github/, any requirements file, CLAUDE.md, AGENTS.md, CONTRIBUTING.md, SECURITY.md, NOTICE.md,
-# LICENSE, VERSION and any path the selector's map does not name; so does an empty list. Apart
-# from those sections, every pull request run whose `gates` job is not skipped as a draft runs the
-# --require-pr step below, which checks the pull request's own CHANGELOG.md entry (the
-# orchestrator decision of 2026-12-12 in DECISIONS.md, awaiting the maintainer's review). No run
-# starts on a push to main. The whole suite runs with no argument weekly on
-# Mondays at 06:00 UTC, on the default branch, and on demand from the Actions tab
-# (workflow_dispatch), which a release requires on its target, so a release targets the merge of
-# #1194 or a later one. A local run can do either. tools/run_all_checks.sh also has an opt-in
-# parallel mode, SECURECONFIG_SUITE_JOBS above 1, which buffers each section's output and prints it
-# in the script's order with the same status. This workflow sets no such variable, so every run
-# here is serial; enabling it here is a separate change.
+# The whole suite on every run (fleet standard rules 3 and 11, adopted by the rulings of
+# 2026-12-12 that DECISIONS.md records with their revert path). Until the section selector,
+# tools/select_gates.py, and a sharded runner are built and reviewed, every run, pull request or
+# not, runs tools/run_all_checks.sh with no argument, the whole suite, which is the only run that
+# ends with "All gates passed.". On a pull request the step also prints the paths changed since
+# the base commit and the sections the selector names for them, for the selector's own review
+# only; that list does not limit the run. What the selector would choose (the rulings of
+# 2026-11-03): only content is scoped, through an allowlist that fails closed: a file
+# under site/ or site-src/ whose name ends, in any case, in .html, .css, .json, .svg, .png, .jpg,
+# .jpeg, .webp, .ico, .woff2, .txt or .xml and is not _headers, _redirects or a requirements file (a
+# name containing requirements, or any file in a directory named requirements, in any case), and
+# the root project records CHANGELOG.md, TODO.md, DONE.md, DECISIONS.md and PENDING-DECISIONS.md
+# would take their mapped sections. A CHANGELOG.md change would also select version-basis,
+# llms-full, plugin and generated-committed, and tools/run_all_checks.sh --sections adds
+# llms-full, plugin and instructions to any list that names generated-committed, as its
+# `# depends:` line says. Every other file under site/ or site-src/ (_headers, which holds the
+# CSP, _redirects, requirements files, scripts, Markdown, YAML such as action.yml, unknown types
+# and files without a suffix) would take every section, and so would any other changed path:
+# every guide, README.md, controls-reference.md, plugin/, every file under tools/, scripts/,
+# .baseline/, .aiqt/ and .github/, any requirements file, CLAUDE.md, AGENTS.md, CONTRIBUTING.md,
+# SECURITY.md, NOTICE.md, LICENSE, VERSION and any path the selector's map does not name; so
+# would an empty list. Apart from the suite, every pull request run whose `gates` job is not
+# skipped as a draft runs the --require-pr step below, which checks the pull request's own
+# CHANGELOG.md entry (the orchestrator decision of 2026-12-12 in DECISIONS.md, awaiting
+# review). No run starts on a push to main.
+#
+# The whole suite also runs at every release and whenever the selector falls back, and it is to
+# run nightly on the project's development host once that job is set up. A release requires a run
+# here on demand from the Actions tab (workflow_dispatch) on its target, so a release targets the
+# merge of #1194 or a later one. The weekly schedule below (Mondays at 06:00 UTC, on the default
+# branch) stays only until the nightly host run is proven; a later change then removes it. A local
+# run can run the whole suite or named sections.
+#
+# Parallel mode. The step below sets SECURECONFIG_SUITE_JOBS at run time to the runner's nproc,
+# clamped to 1..64, so tools/run_all_checks.sh runs up to that many sections at once, buffers each
+# section's output and prints it in the script's order with the same status; at 1 it runs the
+# serial reference. Kept serial, with reasons: the parser preflight runs first because every
+# section needs its parser; plugin runs alone because it rewrites the working tree;
+# generated-committed waits for the sections it depends on; and tools/test_gate_runners.py pins 1
+# because it tests the serial reference, while tools/test_parallel_suite.py tests the parallel
+# mode itself.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
@@ -290,20 +303,20 @@ jobs:
             echo "::warning::playwright install failed; attempt $attempt of 3 in 15 seconds"
             sleep 15
           done
-      # On a pull request, only the sections its changes affect run: the paths changed since the
-      # base commit, a rename listed as both of its paths, go to tools/select_gates.py, which names
-      # the sections, and both lists are printed; only the five root project records and the
-      # files under site/ or site-src/ whose names end, in any case, in .html, .css, .json, .svg,
-      # .png, .jpg, .jpeg, .webp, .ico, .woff2, .txt or .xml and are not _headers, _redirects or
-      # a requirements file are scoped, and any other path selects every section. A CHANGELOG.md
-      # change also selects version-basis, llms-full, plugin and generated-committed, and
-      # --sections adds llms-full, plugin and instructions to a list that names
-      # generated-committed. If the
-      # changed paths cannot be listed, every section runs. The weekly schedule and a manual run
-      # run the whole suite with no argument, which is the only run that ends with "All gates
-      # passed.". NODE_PATH and PLAYWRIGHT_BROWSERS_PATH point the overflow gate at the playwright
-      # installed above, and SECURECONFIG_REQUIRE_OVERFLOW=1 makes a missing node or playwright a
-      # failure there rather than the SKIP a local run prints.
+      # Every run, pull request or not, runs the whole suite with no argument, which is the only
+      # run that ends with "All gates passed.", until the selector and a sharded runner are built
+      # and reviewed (fleet standard rules 3 and 11). On a pull request the step first prints the
+      # paths changed since the base commit, a rename listed as both of its paths, and the sections
+      # tools/select_gates.py names for them; that list is printed for the selector's own review
+      # only and does not limit the run. If the changed paths cannot be listed, or the selector
+      # fails, the step warns and still runs the whole suite. This repository is private, so a
+      # standard GitHub-hosted Linux runner may not have 4 vCPUs; the step therefore sets
+      # SECURECONFIG_SUITE_JOBS at run time to the runner's nproc, clamped to 1..64, and warns and
+      # uses 1 when nproc prints no whole number above 0. Above 1 the suite runs in its parallel
+      # mode (see the note above `on:`), and at 1 it runs serially.
+      # NODE_PATH and PLAYWRIGHT_BROWSERS_PATH point the overflow gate at the playwright installed
+      # above, and SECURECONFIG_REQUIRE_OVERFLOW=1 makes a missing node or playwright a failure
+      # there rather than the SKIP a local run prints.
       - name: Run the gate suite
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -312,16 +325,28 @@ jobs:
           SECURECONFIG_REQUIRE_OVERFLOW: "1"
         run: |
           set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
-            tools/run_all_checks.sh
-            exit 0
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            if changed="$(git diff --name-only --no-renames "$BASE_SHA...HEAD")"; then
+              printf 'Changed paths since %s:\n%s\n' "$BASE_SHA" "$changed"
+              if sections="$(printf '%s\n' "$changed" | python3 -I -B tools/select_gates.py | paste -sd, -)"; then
+                echo "Selector's sections (advisory only; the whole suite runs): $sections"
+              else
+                echo "::warning::tools/select_gates.py failed; the whole suite runs"
+              fi
+            else
+              echo "::warning::could not list the paths changed since $BASE_SHA"
+            fi
           fi
-          if ! changed="$(git diff --name-only --no-renames "$BASE_SHA...HEAD")"; then
-            echo "::warning::could not list the paths changed since $BASE_SHA; running every section"
-            tools/run_all_checks.sh
-            exit 0
+          suite_jobs="$(nproc || true)"
+          case "$suite_jobs" in
+            ''|*[!0-9]*|0*)
+              echo "::warning::nproc printed '$suite_jobs', not a whole number above 0; using 1"
+              suite_jobs=1
+              ;;
+          esac
+          if [ "${#suite_jobs}" -gt 2 ] || [ "$suite_jobs" -gt 64 ]; then
+            suite_jobs=64
           fi
-          printf 'Changed paths since %s:\n%s\n' "$BASE_SHA" "$changed"
-          sections="$(printf '%s\n' "$changed" | python3 -I -B tools/select_gates.py | paste -sd, -)"
-          echo "Selected sections: $sections"
-          tools/run_all_checks.sh --sections "$sections"
+          export SECURECONFIG_SUITE_JOBS="$suite_jobs"
+          echo "SECURECONFIG_SUITE_JOBS=$SECURECONFIG_SUITE_JOBS (nproc, clamped to 1..64)"
+          tools/run_all_checks.sh

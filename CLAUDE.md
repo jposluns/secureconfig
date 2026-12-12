@@ -26,19 +26,19 @@ ranks just below safety and the top tier and above Progress, Speed and Cost.
 - **Quality.** The work is correct against the requirements, consistent with the conventions, and
   complete across every surface a change touches. After the requirements are met, prefer the
   smallest correct change.
-- **Trust.** Trust is warranted by the record and granted by the maintainer, never claimed by the
-  assistant. Every claim traces to evidence, every override is logged with a way to revert it, and
-  failures are reported honestly.
+- **Trust.** Trust is warranted by the record and granted by Maintainer Prime, never claimed by
+  the assistant. Every claim traces to evidence, every override is logged with a way to revert it,
+  and failures are reported honestly.
 
-If any constraint would force a compromise on the top tier, halt and surface the tradeoff to the
-maintainer rather than resolving it silently in favour of progress, speed, or cost.
+If any constraint would force a compromise on the top tier, halt and surface the tradeoff to
+Maintainer Prime rather than resolving it silently in favour of progress, speed, or cost.
 
 ## Fleet identities
 
-The maintainer's own name, email address, accounts and handle may appear, since commits, pull
+Maintainer Prime's own name, email address, accounts and handle may appear, since commits, pull
 requests, repository links and the security contact need them. That permission never covers worker
-seat names, seat or account labels, or any fleet seat, even one the maintainer holds. Nothing else
-that identifies a worker, a seat, or a person or account other than the maintainer ever appears
+seat names, seat or account labels, or any fleet seat, even one Maintainer Prime holds. Nothing else
+that identifies a worker, a seat, or a person or account other than Maintainer Prime ever appears
 anywhere that is or could become public, including worker seat names, account labels and email
 addresses. This covers commit messages, trailers, author and committer fields, branch names, pull
 request titles, bodies and comments, issue text, `CHANGELOG.md` entries, docs, code, tests,
@@ -47,8 +47,8 @@ this repository. Vendors and products the guides cite are not covered by the rul
 vendor-documented default login that a guide cites so readers change it is an allowed product
 default, not an identifier. Where one is needed, use a role name, such as "a pool worker" or "the
 claude leg". A placeholder that identifies no one, such as an address at `example.com`, is not an
-identifier. The rule, set by the maintainer on 2026-11-26, ranks just below safety and the top tier
-and above Progress, Speed and Cost.
+identifier. The rule, set by Maintainer Prime on 2026-11-26, ranks just below safety and the top
+tier and above Progress, Speed and Cost.
 
 ## The five rules
 
@@ -81,6 +81,18 @@ The pack's hooks that would enforce this mechanically ship in `.aiqt/hooks/` but
 because they need `.claude/settings.json` and an orchestration registry. That is backlog row 3.6,
 blocked upstream.
 
+## Review families (local clause)
+
+Until this repository pins AIQT 1.1.1 or later, the fleet's review rule (fleet standard 18)
+replaces the whole pinned AIQT sentence that begins "A critical change adds a third family",
+including its remainder, which lets "a further independent, differently-primed pass" take a
+missing third family's place. Every review needs two model families, counted by the vendor of the
+observed model. A third family is added only for a named change whose need is recorded before its
+leg is sent, and being on the critical list adds no family. When a second family cannot be had,
+the single-family fallback (two independent, differently primed passes) may keep work moving and
+is recorded, but it never accepts or converges a change. Remove this section in the change that
+pins AIQT 1.1.1 or later.
+
 ## What this repository is
 
 secureconfig publishes deployment-exposure guides: TLS, authentication, MFA, secret handling, and
@@ -104,14 +116,21 @@ faces the internet, so an invented flag or a stale default is a security defect,
 ## Gates
 
 `tools/run_all_checks.sh` is the whole-corpus gate suite and the required status check for merging
-in the project's development environment (check context `gates`). A pull request runs the sections its changes select: `tools/select_gates.py`
-maps the paths changed since the base commit through an allowlist that fails closed, so any path it
-does not scope, an empty change included, runs the whole suite. Run the suite before pushing.
+in the project's development environment (check context `gates`). Until the section selector
+(`tools/select_gates.py`) and a sharded runner are built and reviewed, every pull request runs the
+whole suite before it merges, and the selector's choice is printed only as advisory data. Run the
+whole suite before pushing. The whole suite also runs at every release and whenever the selector
+falls back, and is to run nightly on the project's development host once that job is set up.
 
 With no argument the suite runs every section, and `--sections NAME[,NAME...]` runs the named ones
-and their prerequisites. `SECURECONFIG_SUITE_JOBS=N`, a whole number from 1 to 64, is an opt-in
-parallel mode of the same script; unset or `1` is the serial run, which is the reference, and CI
-sets nothing, so it stays serial.
+and their prerequisites. `SECURECONFIG_SUITE_JOBS=N` takes a whole number from 1 to 64. Unset or
+`1` is the serial run, which stays the reference for output identity, and 2 to 64 run the suite in
+parallel mode with up to N sections at once; CI sets it, and the nightly host run is to set it once
+that job is set up. Kept serial, with reasons: the parser preflight runs first because every
+section needs its parser; `plugin` runs alone because it rewrites the working tree;
+`generated-committed` waits for the sections it depends on; and `tools/test_gate_runners.py` pins
+`1` because it tests the serial reference, while `tools/test_parallel_suite.py` tests the parallel
+mode itself.
 
 Every gate in the suite, in either mode, is deterministic and offline: no gate reaches the
 network, so no outside service can change a gate's answer. The `gates` job that runs it is not
@@ -135,9 +154,9 @@ CI's shellcheck version.
 The weekly lychee workflow sweeps external links and stays advisory, because a third-party site
 that is down or refuses automated clients must never block a merge.
 
-The full detail (which paths select which sections, release and weekly runs, the parallel mode's
-output identity and its exceptions, signal and exit-status handling, the `gates` job's downloads,
-and the `overflow` section) is in the "Gates reference" block of the header comment of
+The full detail (which sections the selector names, release, nightly and weekly runs, the parallel
+mode's output identity and its exceptions, signal and exit-status handling, the `gates` job's
+downloads, and the `overflow` section) is in the "Gates reference" block of the header comment of
 `tools/run_all_checks.sh`.
 
 ## Generated files
@@ -183,8 +202,8 @@ only. The template's item 1 also puts the baseline files under the draft
 (`/draft/assets/baseline/`); from the repository root, copy the pinned files there with
 `python3 -I -c "import shutil; shutil.copytree('site/assets/baseline', 'site/draft/assets/baseline')"`,
 which refuses to run if that folder exists. Cloudflare Pages (project `secureconfig`) deploys
-that branch at `https://draft.secureconfig.pages.dev` once its Pages build passes, so the owner
-reviews the draft at `https://draft.secureconfig.pages.dev/draft/`. `main` never carries
+that branch at `https://draft.secureconfig.pages.dev` once its Pages build passes, so Maintainer
+Prime reviews the draft at `https://draft.secureconfig.pages.dev/draft/`. `main` never carries
 `/draft/`: the root build writes no page there, `scripts/build-site.py --check` refuses every file
 under `site/draft/` but skips folders, so an empty folder there passes it, and
 `tools/check_draft.py` refuses any `site/` entry named `draft` in any case, folder or file, empty
@@ -210,7 +229,7 @@ item 1 allows. The current build needs the copy: it prefixes every root-relative
 base, so its staged pages link only the `/draft/` paths, and linking the live files needs a build
 change. If the files are copied, the staged `--check` (`--check --base /draft/ --out site/draft`)
 refuses them too, because at that base it refuses every file outside the pages,
-`assets/baseline/` and the optional `assets/site.css`, so it then needs the same handling. Promotion follows the template's item 5: only after the owner
+`assets/baseline/` and the optional `assets/site.css`, so it then needs the same handling. Promotion follows the template's item 5: only after Maintainer Prime
 approves, 1 pull request from the `draft` branch takes every step that item lists, among them
 rebuilding the draft at base `/` and removing the `/draft/` noindex rules and any gate exclusion.
 

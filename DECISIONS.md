@@ -17,6 +17,31 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
 
 ## Rulings
 
+- **Rulings of 2026-12-12 that adopt fleet standard rules 2, 3, 11, 12 and 18 here (PR 29).**
+  The rulings were given between 15:01Z and 15:10Z on 2026-12-12, each in the words "adopt the fleet standard",
+  with the fleet standard's rule numbers. No reasoning was recorded beyond those words and the rules' own text.
+  - Rules 3 and 11. Until the section selector (`tools/select_gates.py`) and a sharded runner are built and
+    reviewed, every pull request runs the whole suite before it merges, and CI prints the selector's choice only as
+    advisory data. The whole suite also runs at every release and whenever the selector falls back, and is to run
+    nightly on the project's development host once that job is set up.
+  - Rule 2. The suite runs in parallel mode in CI: the `gates` step sets `SECURECONFIG_SUITE_JOBS` at run time from
+    the runner's `nproc`, clamped to 1 to 64. The reason for each part kept serial is recorded in `CLAUDE.md`,
+    `AGENTS.md` and the header of `tools/run_all_checks.sh`.
+  - Rule 12. `CLAUDE.md` and `AGENTS.md`, which stay byte-identical, use the public title that rule 12 sets wherever
+    they need a title.
+  - Rule 18. `CLAUDE.md` and `AGENTS.md` carry a local clause: until this repository pins AIQT 1.1.1 or later, rule
+    18 replaces the whole pinned AIQT sentence "A critical change adds a third family", its differently-primed pass
+    included, and the single-family fallback never accepts or converges a change.
+  - Supersedes. This entry supersedes the 2026-11-13 ruling on a parallel runner (#1312) below where its effect says
+    CI sets nothing, so the `gates` check stays serial. It supersedes in part the 2026-11-03 rulings on QA and CI
+    scope (#1194) below where they limit a pull request's CI run to the sections its changes select; the selector's
+    map stands, as advisory data until it and a sharded runner are reviewed. Each of those entries carries a line
+    pointing here.
+  - Effect, applied in PR 29: `.github/workflows/checks.yml`, `tools/run_all_checks.sh`, `tools/select_gates.py`,
+    `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md` and the disclosure page's "Automated checks" entry say what is above.
+  - Revert. The revert path is a later ruling that replaces these rulings, then a pull request that reverts PR 29,
+    which restores the scoped pull request run, the serial `gates` check and the earlier instruction text.
+
 - **Maintainer ruling of 2026-12-11 that removes the boundary-date rule.**
   The maintainer gave this ruling at 17:34 UTC on 2026-12-11. This entry quotes its
   wording, verbatim: "the merge date boundary rule is stupid. we should just keep merging, and if there's a
@@ -1015,6 +1040,7 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
     runs `llms-full` and `plugin`, which rewrite the working tree in place, first and alone, and
     `generated-committed` runs after them, per its `# depends:` line. `tools/test_parallel_suite.py`, run by the
     `gate-runners` section, tests the mode on stand-in sections against the serial run of the same text.
+    The 2026-12-12 rulings above (PR 29) supersede this on CI: CI sets the variable from the runner's `nproc`.
   - Where it departs from the ruling's words. The serial run is not untouched: the overflow section's stop now
     repeats its TERM for up to 5 seconds and then sends KILL to a process still running, which fixes a 60-second
     wait seen under load in `tools/test_gate_runners.py` and a hang inferred, not observed, for its stand-in server,
@@ -1310,6 +1336,8 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
   request runs. These rulings supersede in part the 2026-10-25 ruling on running the gates workflow once per
   change (#906) below: its runs on pushes to `main` end, and the green `gates` on the exact head that merges is
   the run of the sections that head's changes select. The rest of that ruling stands.
+  The 2026-12-12 rulings above (PR 29) supersede this in part: every pull request runs the whole suite, and the
+  selector's choice is printed only as advisory data until the selector and a sharded runner are reviewed.
 - **Maintainer rulings of 2026-11-01 on tagged releases (#1158).** The maintainer gave these rulings through
   AskUserQuestion in an attended session on 2026-11-01. No reasoning was recorded beyond the terms below. The
   maintainer's ruling of 2026-11-01 that started this work reads "we'll start doing that this week. lets ensure that

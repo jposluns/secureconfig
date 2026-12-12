@@ -10,10 +10,14 @@
 #
 # Usage: tools/run_all_checks.sh [--sections NAME[,NAME...]]   (runs from any directory)
 #
-# With no argument every section runs. That is the whole-corpus run, which CI makes weekly and on
-# demand, and only it ends with "All gates passed.". With --sections, the named sections and their
-# prerequisites run, in this file's order; on a pull request tools/select_gates.py names them from
-# the changed paths, and names every section when the pull request changes any path other than the
+# With no argument every section runs. That is the whole-corpus run, which CI makes on every pull
+# request, weekly and on demand, which also runs at every release and whenever the selector falls
+# back, and is to run nightly on the project's development host once that job is set up; only it
+# ends with "All gates passed.".
+# With --sections, the named sections and their prerequisites run, in this file's order;
+# tools/select_gates.py names them from a pull request's changed paths (advisory until the selector
+# and a sharded runner are built and reviewed: CI prints its list and runs the whole suite), and
+# names every section when the pull request changes any path other than the
 # root project records CHANGELOG.md, TODO.md, DONE.md, DECISIONS.md and PENDING-DECISIONS.md and
 # the files under site/ or site-src/ whose names end, in any case, in .html, .css, .json, .svg,
 # .png, .jpg, .jpeg, .webp, .ico, .woff2, .txt or .xml and are not _headers, _redirects or a
@@ -35,10 +39,11 @@
 # sections before it already rebuilt HEAD and the instructions section compared its chat
 # fallback file in place.
 #
-# Parallel mode (opt-in). SECURECONFIG_SUITE_JOBS=N, a whole number from 1 to 64, runs up to N
-# sections at once. Unset or 1 is the serial run below, which stays the reference, and which the
-# serial run's supervisor below runs as a child of this shell, so that a HUP, INT or TERM sent to
-# this shell is passed on to every process below it (row 3.49). Any other
+# Parallel mode (opt-in for a local run; CI sets it). SECURECONFIG_SUITE_JOBS=N, a whole number
+# from 1 to 64, runs up to N sections at once. Unset or 1 is the serial run below, which stays
+# the reference, and which the serial run's supervisor below runs as a child of this shell, so
+# that a HUP, INT or TERM sent to this shell is passed on to every process below it (row 3.49).
+# Any other
 # value is refused with status 2 before any gate runs, and so is an empty one. Each section runs in
 # its own bash process and its own process group with its standard output and standard error
 # merged into one buffer, and the buffers print in this file's order as each section and every
@@ -92,38 +97,50 @@
 # Gates reference. CLAUDE.md and AGENTS.md keep a short summary of this suite and point here for the
 # detail below, moved from their Gates section.
 #
-# A pull request runs the gates its changes affect: `tools/select_gates.py` names the suite's
-# sections from the paths changed since the base commit. Only content is scoped, through an
-# allowlist that fails closed. A file under `site/` or `site-src/` whose name ends, in any case, in
-# `.html`, `.css`, `.json`, `.svg`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.ico`, `.woff2`, `.txt` or
-# `.xml` and is not `_headers`, `_redirects` or a requirements file runs its mapped sections. The
-# root project records `CHANGELOG.md`, `TODO.md`, `DONE.md`, `DECISIONS.md` and
-# `PENDING-DECISIONS.md` run their mapped sections too. A requirements file is a file whose name
-# contains `requirements`, or any file in a directory named `requirements`, in any case. A
+# Until the section selector (`tools/select_gates.py`) and a sharded runner are built and
+# reviewed, every pull request runs the whole suite before it merges: CI runs it with no argument
+# on every run, and prints the sections the selector names from the paths changed since the base
+# commit only as advisory data for the selector's own review. What the selector would choose
+# follows. Only content is scoped, through an allowlist that fails closed. A file under `site/` or
+# `site-src/` whose name ends, in any case, in `.html`, `.css`, `.json`, `.svg`, `.png`, `.jpg`,
+# `.jpeg`, `.webp`, `.ico`, `.woff2`, `.txt` or `.xml` and is not `_headers`, `_redirects` or a
+# requirements file selects its mapped sections. The root project records `CHANGELOG.md`,
+# `TODO.md`, `DONE.md`, `DECISIONS.md` and `PENDING-DECISIONS.md` select their mapped sections
+# too. A requirements file is a file whose name contains `requirements`, or any file in a
+# directory named `requirements`, in any case. A
 # `CHANGELOG.md` change also selects `version-basis`, `llms-full`, `plugin` and
 # `generated-committed`, and `tools/run_all_checks.sh --sections` adds `llms-full`, `plugin` and
 # `instructions` to any list that names `generated-committed`, as its `# depends:` line says. Every
 # other file under `site/` or `site-src/` (`_headers`, which holds the CSP, `_redirects`,
 # requirements files, scripts, Markdown, YAML such as `action.yml`, unknown types and files without
-# a suffix) runs the whole suite. So does any other changed path: every guide, `README.md`,
+# a suffix) selects every section. So does any other changed path: every guide, `README.md`,
 # `controls-reference.md`, `plugin/`, every file under `tools/`, `scripts/`, `.baseline/`, `.aiqt/`
 # and `.github/`, any requirements file, `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md`, `SECURITY.md`,
 # `NOTICE.md`, `LICENSE`, `VERSION` and any path the map does not name; so does an empty change. The
-# whole suite also runs weekly and on demand (`workflow_dispatch`), not on a push to `main`, and a
-# release requires a successful `workflow_dispatch` run of it on the target, so a release targets
-# the merge of PR 1194 or a later one. A local run can do either: with no argument the suite runs
-# every section, and with `--sections NAME[,NAME...]` the named ones and their prerequisites,
-# refusing an unknown name or one holding anything but letters, digits and hyphens.
+# whole suite also runs at every release and whenever the selector falls back, and is to run
+# nightly on the project's development host once that job is set up. CI also runs it on demand
+# (`workflow_dispatch`) and weekly, never on a push to `main`; the weekly GitHub schedule stays
+# only until the nightly host run is proven, and
+# is then removed. A release requires a successful `workflow_dispatch` run of it on the target, so
+# a release targets the merge of PR 1194 or a later one. A local run can do either: with no
+# argument the suite runs every section, and with `--sections NAME[,NAME...]` the named ones and
+# their prerequisites, refusing an unknown name or one holding anything but letters, digits and
+# hyphens.
 #
-# `SECURECONFIG_SUITE_JOBS=N`, a whole number from 1 to 64, is an opt-in parallel mode of the same
-# script for either run. Unset or `1` is the serial run, which is the reference; CI sets nothing, so
-# it stays serial. The suite's own shell runs the serial run as a supervised child in its process
-# group, and a HUP, INT or TERM sent only to the suite's PID is passed on to every process below it
-# and is re-raised; a process that ignores the signal goes on running, as a gate's own background
-# children do with an INT (row 3.49). When the suite's shell ends without waiting for the child, as
-# by a KILL or a signal it does not trap such as USR1, a watcher stops the child and every process
-# below it, with TERM and then KILL after 10 seconds. `BASH_ENV` is read by both shells, so anything
-# it prints appears twice.
+# `SECURECONFIG_SUITE_JOBS=N` takes a whole number from 1 to 64, in either run. Unset or `1` is the
+# serial run, which stays the reference for output identity, and 2 to 64 run the suite in parallel
+# mode with up to N sections at once; CI sets it, and the nightly host run is to set it once that
+# job is set up. Kept serial, with reasons: the parser preflight runs first because every section
+# needs its parser; `plugin` runs alone because it rewrites the working tree;
+# `generated-committed` waits for the sections it depends on; and `tools/test_gate_runners.py`
+# pins `1` because it tests the serial reference, while `tools/test_parallel_suite.py` tests the
+# parallel mode itself. The suite's own shell runs the serial run as a supervised child
+# in its process group, and a HUP, INT or TERM sent only to the suite's PID is passed on to every
+# process below it and is re-raised; a process that ignores the signal goes on running, as a gate's
+# own background children do with an INT (row 3.49). When the suite's shell ends without waiting
+# for the child, as by a KILL or a signal it does not trap such as USR1, a watcher stops the child
+# and every process below it, with TERM and then KILL after 10 seconds. `BASH_ENV` is read by both
+# shells, so anything it prints appears twice.
 #
 # At N above 1 each section runs in its own bash process and process group, with its standard output
 # and standard error merged into one buffer. The buffers print in the file's order as each section
@@ -146,8 +163,8 @@
 # a section's `exit 143`, sends itself the signal of that number minus 128 only when that signal
 # ends a process by default by the Linux default actions in signal(7). So `exit 143` dies by TERM
 # and `exit 160` by signal 32, since every real-time signal, 32 to 64, ends a process by default.
-# The serial run's supervisor matches the parallel driver here, by the maintainer's rulings of
-# 2026-11-20 and 2026-11-21. Any other status is the exit status: 145, 146, 151 and 156, whose CHLD,
+# The serial run's supervisor matches the parallel driver here, by the rulings of 2026-11-20 and
+# 2026-11-21. Any other status is the exit status: 145, 146, 151 and 156, whose CHLD,
 # CONT, URG and WINCH by default do not end a process, and 147 to 150, whose STOP, TSTP, TTIN and
 # TTOU would stop the run, so the run is never left stopped (row 3.121). Under `--sections` such a
 # status stays the exit status.

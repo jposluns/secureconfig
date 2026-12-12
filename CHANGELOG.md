@@ -48,6 +48,7 @@ drops is not archived; it stays in git history and pull request bodies.
 - The changelog coverage gate splits `git log` output and git's error output on LF alone, so a subject holding U+2028 keeps its number. The gate's module and git_reason() docstrings say why a warning's unprefixed continuation line still counts as git's reason. The secrets scan's batch tests now count grep calls (PR 26)
 - The release check's `--asset-names` mode exits 2 with one stderr line, not a traceback, for an overlong version part or an unwritable stdout. Its docstrings and exit summary describe that mode's exit codes, and its tests check that `V1.1.0`, trailing text and `--asset-names=TAG` are refused. The check 6 test for a legacy hash-style own bullet now fails if any mention counts, and comments on bullet parsing and SIGINT are corrected (PR 27)
 - A secrets scan test case that counts grep calls now fails, naming the cause, whenever its own grep function calls plain grep. The shim records each re-entry in a file the test checks, so an expected read error or a masked grep error cannot hide it. A re-entry flag inherited from the environment no longer trips the shim (PR 28)
+- CI now runs the whole gate suite on every pull request in parallel mode, printing the section selector's choice only as advisory data. The contributor instructions name Maintainer Prime and add a review-families clause until the AIQT pin reaches 1.1.1. The contributing guide and the disclosure page now say every pull request runs the whole suite (PR 29)
 
 ## 2026-12-11
 
