@@ -35,6 +35,17 @@ files; 200 files pass. A first release of 1.0.0, 0.0.0 or 1.1.0 passes, a releas
 after v1.0.1604 passes, and one of 1.0.1604 after v1.1.0 is refused, since tags compare as
 (major, minor, patch) tuples; v1.0.999 does not displace v1.0.1604 as the highest tag.
 
+A symlinked body.md whose target holds the right bytes, a symlinked asset, SHA256SUMS or assets/
+directory whose target holds other bytes, and a dangling body.md, asset, SHA256SUMS or assets/
+link are each refused with one finding naming the path, so nothing is read through the link; a
+--dir that is itself a symbolic link to a clean release directory passes. An assets/ or
+--dir that is a regular file or FIFO, a body.md or named asset that is a directory or FIFO, and
+an extra symbolic link under assets/ are each refused with one finding naming the path. An
+asset that cannot be opened (EACCES) and a body.md whose fstat() fails are exit 2, since the
+check could not run. In-process, with lstat() patched to hide a link or a directory,
+read_regular() still refuses it and compare() reads nothing through it, and an EACCES from
+lstat(), open() or listing assets/, or an EIO from fstat() or read(), is raised (exit 2).
+
 One more fixture's first release is at FLAT_SINCE (1.1.0), the first version that carries the
 flat skill zip, and it is built and checked end to end as well. It passes only with six assets:
 its SHA256SUMS lists five, the flat zip between the skill zip and the plugin zip, as names()
@@ -115,9 +126,12 @@ refuses an unknown SKIP beside it. A platform or C library without the rename (n
 prints a different SKIP naming the cause, which the suite step refuses.
 """
 import contextlib
+import errno
+import hashlib
 import io
 import os
 import pwd
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -433,14 +447,20 @@ def pinned(root, boundary=None):
             str(GATE)]
 
 
-def gate(root, target, tag, previous, out, *extra, config=None, boundary=None):
-    """The check's result; `config`, when given, is the publisher's global git config file."""
+def gate(root, target, tag, previous, out, *extra, config=None, boundary=None, program=None,
+         extra_env=None):
+    """The check's result; `config`, when given, is the publisher's global git config file, and
+    `program`, when given, runs in place of PINNED with `extra_env` added to the environment."""
     selector = ["--first"] if previous is None else ["--previous", previous]
     env = environment(root)
     if config is not None:
         env["GIT_CONFIG_GLOBAL"] = str(config)
+    env.update(extra_env or {})
+    command = pinned(root, boundary)
+    if program is not None:
+        command[command.index(PINNED)] = program
     done = subprocess.run(
-        [*pinned(root, boundary), "--repo", str(root), "--target", target,
+        [*command, "--repo", str(root), "--target", target,
          "--tag", tag, *selector, "--gates-check-run", RUN, "--dir", str(out), *extra],
         cwd=root, capture_output=True, text=True, env=env, timeout=600)
     return done.returncode, done.stdout + done.stderr
@@ -1203,6 +1223,28 @@ WINDOWS = ("import argparse, dataclasses, datetime, errno, hashlib, io, json, os
            "    return real_open(path, flags, *args, **kwargs)\n"
            "os.open = windows_open\n"
            "sys.platform = 'win32'\n" + PINNED)
+# The entry point with one file of the release directory, RELEASE_FAULT_PATH, failing as
+# RELEASE_FAULT_CALL says: "open" makes os.open() of it raise EACCES, as for a file the publisher
+# cannot read where a mode of 0 does not stop the test, and "fstat" makes os.fstat() of the
+# descriptor opened on it raise EIO.
+FAULT = ("import os\n"
+         "FAULT_PATH = os.environ['RELEASE_FAULT_PATH']\n"
+         "FAULT_CALL = os.environ['RELEASE_FAULT_CALL']\n"
+         "WATCHED = set()\n"
+         "real_open, real_fstat = os.open, os.fstat\n"
+         "def faulty_open(path, flags, *args, **kwargs):\n"
+         "    if FAULT_CALL == 'open' and os.fspath(path) == FAULT_PATH:\n"
+         "        raise PermissionError(13, 'Permission denied (simulated)', FAULT_PATH)\n"
+         "    descriptor = real_open(path, flags, *args, **kwargs)\n"
+         "    if os.fspath(path) == FAULT_PATH:\n"
+         "        WATCHED.add(descriptor)\n"
+         "    return descriptor\n"
+         "def faulty_fstat(descriptor, *args, **kwargs):\n"
+         "    if FAULT_CALL == 'fstat' and descriptor in WATCHED:\n"
+         "        WATCHED.discard(descriptor)\n"
+         "        raise OSError(5, 'Input/output error (simulated)')\n"
+         "    return real_fstat(descriptor, *args, **kwargs)\n"
+         "os.open, os.fstat = faulty_open, faulty_fstat\n" + PINNED)
 # The entry point with os.fsync() patched: DEST is the --dir argument, and STEP(descriptor) runs
 # before each real fsync(); FILES counts the regular files fsynced so far.
 FSYNC_HOOK = ("import os, shutil, stat, sys\n"
@@ -1582,6 +1624,467 @@ def install_fix_cases(tmp, repo, target):
         expect(f"a destination that is {kind} is refused and left as it was", got, 0)
 
 
+def symlink_cases(tmp, repo, target, built):
+    """Checks 7 and 8 refuse a symbolic link in the release directory: each case is exit 1 with
+    exactly one finding line naming the path, then the suite's not-run line. The links are a
+    body.md whose target holds the right bytes, and a skill zip, an assets/ directory and a
+    SHA256SUMS whose targets hold other bytes, so reading or verifying anything through the
+    link would add a "differs" or "does not verify" line; and a dangling body.md, skill zip,
+    SHA256SUMS and assets/. A --dir that is itself a symbolic link to a clean release directory
+    (built, the clean later release) passes. An assets/ or --dir that is a regular file or FIFO,
+    and a body.md or named asset that is a directory or FIFO, are each one finding naming it, as
+    is an extra symbolic link under assets/. An asset that cannot be opened (EACCES) and a
+    body.md whose fstat() fails (EIO) are exit 2 with one cannot-check line naming it. Then
+    read_regular_cases() runs read_regular() and compare() in-process."""
+    refused = "was not run because an earlier check failed"
+
+    def one_finding(result, path):
+        """result, with a marker appended unless exactly one finding line names path."""
+        code, out = result
+        fails = [line for line in out.splitlines() if line.startswith("  FAIL  ")]
+        findings = [line for line in fails if refused not in line]
+        if len(findings) == 1 and str(path) in findings[0]:
+            return code, out
+        return code, out + "\n[not exactly one finding line naming the path]"
+
+    def fresh(name):
+        copy = tmp / name
+        gate(repo, target, "v1.0.13", "v1.0.11", copy, "--build")
+        return copy
+
+    def relink(path, outside, data=None):
+        """path replaced by a link to outside, which holds data, or path's own bytes."""
+        outside.write_bytes(path.read_bytes() if data is None else data)
+        path.unlink()
+        path.symlink_to(outside)
+
+    def clone(name):
+        copy = tmp / name
+        shutil.copytree(built, copy, symlinks=True)
+        return copy
+
+    linked = "is a symbolic link; the release directory must hold the file itself"
+    copy = fresh("symlinked-body")
+    relink(copy / "body.md", tmp / "outside-body.md")
+    expect("a symlinked body.md with the right bytes is refused with one finding naming it",
+           one_finding(gate(repo, target, "v1.0.13", "v1.0.11", copy), copy / "body.md"), 1,
+           f"{copy / 'body.md'} {linked}", refused,
+           absent=("[not exactly one", "body.md is missing"))
+
+    copy = fresh("symlinked-zip")
+    asset = copy / "assets" / SKILL_ZIP
+    relink(asset, tmp / f"outside-{SKILL_ZIP}", b"other bytes, not the skill zip\n")
+    expect("a symlinked asset whose target holds other bytes is refused with one finding naming "
+           "it as a link, and nothing is compared or verified through it",
+           one_finding(gate(repo, target, "v1.0.13", "v1.0.11", copy), asset), 1,
+           f"{asset} is missing or not a regular file: it {linked}", refused,
+           absent=("[not exactly one", "does not verify", "differs", "not a release asset here"))
+
+    copy = fresh("symlinked-assets")
+    moved = tmp / "outside-assets"
+    (copy / "assets").rename(moved)
+    (moved / SKILL_ZIP).write_bytes(b"other bytes, not the skill zip\n")
+    (copy / "assets").symlink_to(moved, target_is_directory=True)
+    expect("a symlinked assets/ directory whose skill zip holds other bytes is refused with one "
+           "finding, and nothing under it is read",
+           one_finding(gate(repo, target, "v1.0.13", "v1.0.11", copy), copy / "assets"), 1,
+           f"{copy / 'assets'} is a symbolic link; the release directory must hold the assets/ "
+           "directory itself", refused,
+           absent=("[not exactly one", "not a regular file", "differs", "does not verify"))
+
+    copy = fresh("dangling-body")
+    (copy / "body.md").unlink()
+    (copy / "body.md").symlink_to(tmp / "no-such-body.md")
+    expect("a dangling body.md symlink is refused as a link, not reported as missing",
+           one_finding(gate(repo, target, "v1.0.13", "v1.0.11", copy), copy / "body.md"), 1,
+           f"{copy / 'body.md'} {linked}", refused,
+           absent=("[not exactly one", "body.md is missing"))
+
+    alias = tmp / "linked-dir"
+    alias.symlink_to(built, target_is_directory=True)
+    expect("a --dir that is itself a symbolic link to a clean release directory passes",
+           gate(repo, target, "v1.0.13", "v1.0.11", alias), 0, OK, RECORDED,
+           absent=("FAIL",))
+
+    copy = clone("symlinked-sums")
+    sums = copy / "assets" / "SHA256SUMS"
+    wrong = b"".join(b"0" * 64 + line[64:] for line in sums.read_bytes().splitlines(True))
+    relink(sums, tmp / "outside-SHA256SUMS", wrong)
+    expect("a symlinked SHA256SUMS whose target holds wrong digests is refused with one finding "
+           "naming it, and nothing is verified through it",
+           one_finding(gate(repo, target, "v1.0.13", "v1.0.11", copy), sums), 1,
+           f"{sums} is missing or not a regular file: it {linked}", refused,
+           absent=("[not exactly one", "does not verify", "not a release asset here"))
+
+    for name in (SKILL_ZIP, "SHA256SUMS"):
+        copy = clone(f"dangling-{name}")
+        dangling = copy / "assets" / name
+        dangling.unlink()
+        dangling.symlink_to(tmp / f"no-such-{name}")
+        expect(f"a dangling {name} symlink is refused once as a link, not reported as missing",
+               one_finding(gate(repo, target, "v1.0.13", "v1.0.11", copy), dangling), 1,
+               f"{dangling} is missing or not a regular file: it {linked}", refused,
+               absent=("[not exactly one", "not a release asset here", "does not verify"))
+
+    copy = clone("dangling-assets")
+    shutil.rmtree(copy / "assets")
+    (copy / "assets").symlink_to(tmp / "no-such-assets", target_is_directory=True)
+    expect("a dangling assets/ symlink is refused with one finding naming it as a link",
+           one_finding(gate(repo, target, "v1.0.13", "v1.0.11", copy), copy / "assets"), 1,
+           f"{copy / 'assets'} is a symbolic link", refused,
+           absent=("[not exactly one", "assets is missing"))
+
+    for kind in ("regular file", "FIFO"):
+        copy = clone(f"assets-{kind.split()[0]}")
+        shutil.rmtree(copy / "assets")
+        if kind == "FIFO":
+            os.mkfifo(copy / "assets")
+        else:
+            (copy / "assets").write_bytes(b"not a directory\n")
+        expect(f"an assets/ that is a {kind} is one finding naming it, not a crash",
+               one_finding(gate(repo, target, "v1.0.13", "v1.0.11", copy), copy / "assets"), 1,
+               f"{copy / 'assets'} is not a directory", refused,
+               absent=("[not exactly one", "cannot check", "Traceback"))
+
+        not_dir = tmp / f"dir-{kind.split()[0]}"
+        if kind == "FIFO":
+            os.mkfifo(not_dir)
+        else:
+            not_dir.write_bytes(b"not a directory\n")
+        expect(f"a --dir that is a {kind} is one finding naming it, not a crash",
+               one_finding(gate(repo, target, "v1.0.13", "v1.0.11", not_dir), not_dir), 1,
+               f"{not_dir} is not a directory", refused,
+               absent=("[not exactly one", "cannot check", "Traceback"))
+
+    for kind in ("directory", "FIFO"):
+        copy = clone(f"body-{kind}")
+        (copy / "body.md").unlink()
+        if kind == "FIFO":
+            os.mkfifo(copy / "body.md")
+        else:
+            (copy / "body.md").mkdir()
+        expect(f"a body.md that is a {kind} is refused once as not a regular file",
+               one_finding(gate(repo, target, "v1.0.13", "v1.0.11", copy), copy / "body.md"), 1,
+               f"{copy / 'body.md'} is not a regular file", refused,
+               absent=("[not exactly one", "body.md is missing", "cannot check"))
+
+        copy = clone(f"asset-{kind}")
+        asset = copy / "assets" / SKILL_ZIP
+        asset.unlink()
+        if kind == "FIFO":
+            os.mkfifo(asset)
+        else:
+            asset.mkdir()
+        expect(f"a named asset that is a {kind} is refused once as not a regular file, and "
+               "SHA256SUMS does not add a second finding for it",
+               one_finding(gate(repo, target, "v1.0.13", "v1.0.11", copy), asset), 1,
+               f"{asset} is missing or not a regular file: it is a", refused,
+               absent=("[not exactly one", "not a release asset here", "cannot check"))
+
+    copy = clone("extra-link")
+    extra = copy / "assets" / "extra.txt"
+    (tmp / "outside-extra.txt").write_bytes(b"not a release asset\n")
+    extra.symlink_to(tmp / "outside-extra.txt")
+    expect("an extra symlinked entry under assets/ is one finding naming it as not a release "
+           "asset", one_finding(gate(repo, target, "v1.0.13", "v1.0.11", copy), extra), 1,
+           f"{extra} is not a release asset", refused,
+           absent=("[not exactly one", "cannot check", "does not verify", "differs"))
+
+    copy = clone("missing-asset")
+    asset = copy / "assets" / SKILL_ZIP
+    asset.unlink()
+    expect("a missing asset is exactly one finding naming it, and SHA256SUMS does not add a "
+           "second one for it", one_finding(gate(repo, target, "v1.0.13", "v1.0.11", copy), asset),
+           1, f"{asset} is missing or not a regular file", refused,
+           absent=("[not exactly one", "not a release asset here", "cannot check"))
+
+    copy = clone("missing-assets")
+    shutil.rmtree(copy / "assets")
+    expect("a missing assets/ is exactly one finding naming it, and nothing under it is compared",
+           one_finding(gate(repo, target, "v1.0.13", "v1.0.11", copy), copy / "assets"), 1,
+           f"{copy / 'assets'} is missing", refused,
+           absent=("[not exactly one", "not a regular file", "cannot check"))
+
+    absent_dir = tmp / "no-such-release-dir"
+    expect("a missing --dir is exactly one finding naming it, and nothing under it is compared",
+           one_finding(gate(repo, target, "v1.0.13", "v1.0.11", absent_dir), absent_dir), 1,
+           f"{absent_dir} is missing", refused,
+           absent=("[not exactly one", "body.md is missing", "not a regular file", "cannot check"))
+
+    def cannot_check(result, path):
+        """result, with a marker appended unless its only FAIL line is the cannot-check line
+        naming path."""
+        code, out = result
+        fails = [line for line in out.splitlines() if line.startswith("  FAIL  ")]
+        if (len(fails) == 1 and "cannot check the release candidate" in fails[0]
+                and str(path) in fails[0]):
+            return code, out
+        return code, out + "\n[not exactly one cannot-check line naming the path]"
+
+    copy = clone("unreadable-asset")
+    asset = copy / "assets" / SKILL_ZIP
+    asset.chmod(0)
+    try:
+        if os.access(asset, os.R_OK):  # privileged, so a mode of 0 does not stop reading
+            result = gate(repo, target, "v1.0.13", "v1.0.11", copy, program=FAULT,
+                          extra_env={"RELEASE_FAULT_PATH": str(asset),
+                                     "RELEASE_FAULT_CALL": "open"})
+        else:
+            result = gate(repo, target, "v1.0.13", "v1.0.11", copy)
+    finally:
+        asset.chmod(0o644)
+    expect("an asset that cannot be opened (EACCES) means the check could not run: exit 2 with "
+           "one line naming it, not a finding", cannot_check(result, asset), 2,
+           "Permission denied", absent=("[not exactly one", refused, "not a regular file"))
+
+    copy = clone("fstat-body")
+    result = gate(repo, target, "v1.0.13", "v1.0.11", copy, program=FAULT,
+                  extra_env={"RELEASE_FAULT_PATH": str(copy / "body.md"),
+                             "RELEASE_FAULT_CALL": "fstat"})
+    expect("an fstat() of body.md failing with EIO means the check could not run: exit 2 with "
+           "one line naming it, not a finding", cannot_check(result, copy / "body.md"), 2,
+           "Input/output error", absent=("[not exactly one", refused, "not a regular file"))
+
+    read_regular_cases(tmp)
+
+
+@contextlib.contextmanager
+def os_patched(name, replacement):
+    """os.<name> replaced by replacement(real) for the block, then restored."""
+    real = getattr(os, name)
+    setattr(os, name, replacement(real))
+    try:
+        yield
+    finally:
+        setattr(os, name, real)
+
+
+def attempt(function, *args):
+    """function(*args), or the name and text of the exception it raised."""
+    try:
+        return function(*args)
+    except Exception as exc:  # noqa: BLE001
+        return f"{type(exc).__name__}: {exc}"
+
+
+def read_regular_cases(tmp):
+    """read_regular() and compare() in-process, with lstat() patched to hide what is really at a
+    path, as if it were swapped in after the lstat(): a link is still refused by O_NOFOLLOW and
+    never read through, even when its target holds other bytes, a FIFO is refused by fstat()
+    without hanging, a directory is refused by fstat() as a directory, and every errno the
+    platform gives O_NOFOLLOW on a link is read as a link. An EACCES from lstat() or open() on
+    body.md or from listing assets/, and an EIO from fstat() or read(), is raised naming the
+    path, so main() exits 2: the check could not run, which is not a finding."""
+    linked = check_release.LINKED
+    files = [("one.txt", b"1\n"), ("two.txt", b"2\n")]
+    sums = "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name, data in files)
+    release = {"body": b"body\n", "files": [*files, ("SHA256SUMS", sums.encode())]}
+    directory = tmp / "in-process-release"
+    (directory / "assets").mkdir(parents=True)
+    (directory / "body.md").write_bytes(release["body"])
+    for name, data in release["files"]:
+        (directory / "assets" / name).write_bytes(data)
+    clean = check_release.compare(directory, release)
+    expect("compare() in-process passes a clean release directory", (len(clean), repr(clean)), 0)
+
+    hidden = directory / "assets" / "one.txt"
+    elsewhere = tmp / "in-process-elsewhere"
+    elsewhere.write_bytes(b"other bytes\n")
+    hidden.unlink()
+    hidden.symlink_to(elsewhere)
+    regular = os.stat(elsewhere)
+
+    def hiding(real):
+        return lambda path, *a, **k: regular if Path(path) == hidden else real(path, *a, **k)
+
+    with os_patched("lstat", hiding):
+        got = attempt(check_release.read_regular, hidden)
+        findings = attempt(check_release.compare, directory, release)
+    expect("a link hidden from lstat() is refused by O_NOFOLLOW and not read through",
+           (0 if got == ("symlink", None) else 1, repr(got)), 0)
+    want = [f"{hidden} is missing or not a regular file: it is {linked}"]
+    expect("compare() with a link hidden from lstat() gives the one link finding and reads "
+           "nothing through it", (0 if findings == want else 1, repr(findings)), 0)
+
+    hidden.unlink()
+    os.mkfifo(hidden)
+    with os_patched("lstat", hiding):
+        got = attempt(check_release.read_regular, hidden)
+    expect("a FIFO hidden from lstat() is refused by fstat() as other, without hanging",
+           (0 if got == ("other", None) else 1, repr(got)), 0)
+    hidden.unlink()
+    hidden.mkdir()
+    with os_patched("lstat", hiding):
+        got = attempt(check_release.read_regular, hidden)
+        findings = attempt(check_release.compare, directory, release)
+    expect("a directory swapped in after the lstat() is refused by fstat() as a directory",
+           (0 if got == ("directory", None) else 1, repr(got)), 0)
+    want = [f"{hidden} is missing or not a regular file: it is a directory"]
+    expect("compare() with a directory swapped in after the lstat() gives one finding naming "
+           "it", (0 if findings == want else 1, repr(findings)), 0)
+    hidden.rmdir()
+    hidden.write_bytes(b"1\n")
+
+    for name in ("ELOOP", "EMLINK", "EFTYPE"):
+        code = getattr(errno, name, None)
+        if code is None:
+            continue
+
+        def refusing(real, code=code):
+            def fake(path, *a, **k):
+                if Path(path) == hidden:
+                    raise OSError(code, os.strerror(code), str(path))
+                return real(path, *a, **k)
+            return fake
+
+        with os_patched("open", refusing):
+            got = attempt(check_release.read_regular, hidden)
+        expect(f"an O_NOFOLLOW open() failing with {name} is read as a link",
+               (0 if got == ("symlink", None) else 1, repr(got)), 0)
+
+    def failing_open(code):
+        def replacement(real):
+            def fake(path, *a, **k):
+                if Path(path) == hidden:
+                    raise OSError(code, os.strerror(code), str(path))
+                return real(path, *a, **k)
+            return fake
+        return replacement
+
+    for name, kind, finding in (
+            ("ENXIO", "other", f"{hidden} is missing or not a regular file: it is a FIFO or other "
+             "special file"),
+            ("EOPNOTSUPP", "other", f"{hidden} is missing or not a regular file: it is a FIFO or "
+             "other special file"),
+            ("ENOENT", "missing", f"{hidden} is missing or not a regular file"),
+            ("ENOTDIR", "missing", f"{hidden} is missing or not a regular file")):
+        code = getattr(errno, name, None)
+        if code is None:
+            continue
+        with os_patched("open", failing_open(code)):
+            got = attempt(check_release.read_regular, hidden)
+            findings = attempt(check_release.compare, directory, release)
+        expect(f"an open() failing with {name} after the lstat() is read as {kind}",
+               (0 if got == (kind, None) else 1, repr(got)), 0)
+        expect(f"compare() with an open() failing with {name} after the lstat() gives exactly "
+               "one finding naming the asset", (0 if findings == [finding] else 1, repr(findings)),
+               0)
+
+    swapped = os.stat(elsewhere)
+
+    def swapping(real):
+        return lambda path, *a, **k: swapped if Path(path) == hidden else real(path, *a, **k)
+
+    with os_patched("lstat", swapping):
+        got = attempt(check_release.read_regular, hidden)
+        findings = attempt(check_release.compare, directory, release)
+    expect("a regular file whose fstat() st_dev and st_ino differ from the lstat()'s is refused "
+           "as swapped in, not read", (0 if got == ("symlink", None) else 1, repr(got)), 0)
+    want = [f"{hidden} is missing or not a regular file: it is {linked}"]
+    expect("compare() with a regular file swapped in after the lstat() gives exactly one finding "
+           "naming it", (0 if findings == want else 1, repr(findings)), 0)
+
+    hidden.unlink()
+    findings = attempt(check_release.compare, directory, release)
+    want = [f"{hidden} is missing or not a regular file"]
+    expect("compare() with a missing asset gives exactly one finding, with no second SHA256SUMS "
+           "line", (0 if findings == want else 1, repr(findings)), 0)
+    hidden.write_bytes(b"1\n")
+
+    assets = directory / "assets"
+    moved = tmp / "in-process-assets-moved"
+    assets.rename(moved)
+    try:
+        findings = attempt(check_release.compare, directory, release)
+    finally:
+        moved.rename(assets)
+    want = [f"{assets} is missing; the release directory must hold the assets/ directory, so "
+            "nothing under it was compared"]
+    expect("compare() with a missing assets/ gives exactly one finding and compares nothing "
+           "under it", (0 if findings == want else 1, repr(findings)), 0)
+
+    absent_dir = tmp / "in-process-no-such-dir"
+    findings = attempt(check_release.compare, absent_dir, release)
+    want = [f"{absent_dir} is missing; the release directory must be a directory, so nothing "
+            "under it was compared"]
+    expect("compare() with a missing --dir gives exactly one finding and compares nothing under "
+           "it", (0 if findings == want else 1, repr(findings)), 0)
+
+    def denying(real):
+        def fake(path, *a, **k):
+            if Path(path) == directory / "body.md":
+                raise PermissionError(errno.EACCES, "Permission denied", str(path))
+            return real(path, *a, **k)
+        return fake
+
+    def raised(got, kind, path):
+        """(0 when got is the text of a kind exception naming path, else 1, and got)."""
+        ok = isinstance(got, str) and got.startswith(f"{kind}: ") and str(path) in got
+        return 0 if ok else 1, repr(got)
+
+    body_path = directory / "body.md"
+    with os_patched("lstat", denying):
+        findings = attempt(check_release.compare, directory, release)
+    expect("an lstat() failing with EACCES is raised to main() (exit 2), not a finding",
+           raised(findings, "PermissionError", body_path), 0)
+
+    with os_patched("open", denying):
+        got = attempt(check_release.read_regular, body_path)
+        findings = attempt(check_release.compare, directory, release)
+    expect("an open() failing with EACCES is raised by read_regular(), as from lstat()",
+           raised(got, "PermissionError", body_path), 0)
+    expect("an open() failing with EACCES is raised to main() (exit 2), not a finding",
+           raised(findings, "PermissionError", body_path), 0)
+
+    def failing_fstat(real):
+        def fake(descriptor, *a, **k):
+            raise OSError(errno.EIO, "Input/output error (simulated)")
+        return fake
+
+    with os_patched("fstat", failing_fstat):
+        got = attempt(check_release.read_regular, body_path)
+    expect("an fstat() failing with EIO is raised by read_regular() naming the path (exit 2)",
+           raised(got, "OSError", body_path), 0)
+
+    class Unreadable:
+        """A stream whose read() fails with EIO."""
+
+        def __init__(self, stream):
+            self.stream = stream
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            self.stream.close()
+
+        def fileno(self):
+            return self.stream.fileno()
+
+        def read(self, *a):
+            raise OSError(errno.EIO, "Input/output error (simulated)")
+
+    def failing_read(real):
+        return lambda descriptor, *a, **k: Unreadable(real(descriptor, *a, **k))
+
+    with os_patched("fdopen", failing_read):
+        got = attempt(check_release.read_regular, body_path)
+    expect("a read() failing with EIO is raised by read_regular() naming the path (exit 2)",
+           raised(got, "OSError", body_path), 0)
+
+    def unlistable(real):
+        def fake(path, *a, **k):
+            if Path(path) == directory / "assets":
+                raise PermissionError(errno.EACCES, "Permission denied", str(path))
+            return real(path, *a, **k)
+        return fake
+
+    with os_patched("listdir", unlistable):
+        findings = attempt(check_release.compare, directory, release)
+    expect("listing assets/ failing with EACCES is raised to main() (exit 2), not a finding",
+           raised(findings, "PermissionError", directory / "assets"), 0)
+
+
 def install_cases(tmp, repo, target, built):
     """--build is all or nothing: an existing destination of any kind is refused and left as it
     was, a write stopped partway and a platform without the one-step rename leave neither the
@@ -1941,6 +2444,7 @@ def cases(tmp):
            gate(repo, c[13], "v1.0.13", "v1.0.11", copy), 1,
            "llms-full.txt is missing or not a regular file",
            "was not run because an earlier check failed")
+    symlink_cases(tmp, repo, c[13], later)
 
     # Check 1: the target.
     expect("a target that is not the last merge of its UTC day is refused",

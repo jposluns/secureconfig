@@ -66,6 +66,17 @@ release's tag (or --first) and a release directory holding `body.md` and `assets
    rebuild from `git archive` of the target's `plugin/` (built twice, and the two must agree), `SHA256SUMS` equals its rebuild and verifies
    every asset, and `assets/` holds nothing else. No asset name ends in `-latest.zip`: a latest
    link is a 302 redirect with no bytes of its own, so `SHA256SUMS` lists only versioned files.
+   For 7 and 8, `body.md`, `assets/` and every file under it must be the entry itself, not a
+   symbolic link, even one whose target holds the right bytes: each is checked with lstat()
+   and each file is opened without following a final symbolic link (O_NOFOLLOW where the
+   platform has it), then refused unless fstat() gives the lstat()'s st_dev and st_ino. A
+   symbolic link, a missing file, a file that is not a regular file and an `assets/` or --dir
+   that is missing or not a directory are each one finding naming it (exit 1), and nothing under
+   such an `assets/` or --dir is compared. `SHA256SUMS` verifies no file through a link. Any
+   other OSError examining, opening, reading or listing them, such as EACCES, means the check
+   could not run (exit 2). --dir itself may be a symbolic link, as a path the publisher gives.
+   Hard links are not detected, and a swap of `assets/` between its lstat() and the opens under
+   it is not prevented.
 9. Only when 1 to 8 pass: tools/run_all_checks.sh, run in a `git worktree` of the target,
    exits 0, ends with "All gates passed.", prints the shell-block gate's pass line, and prints
    no line beginning `  FAIL  ` and no line beginning `  SKIP  ` but three, each matched in its
@@ -253,6 +264,7 @@ import os
 import re
 import secrets
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -1333,38 +1345,168 @@ def install(directory, release):
                          "still lose it") from None
 
 
+def examined(path):
+    """(kind, lstat() result) for the entry at path itself, the result None when it is
+    missing; the kinds and errors are entry()'s."""
+    try:
+        status = os.lstat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return "missing", None
+    mode = status.st_mode
+    if stat.S_ISLNK(mode):
+        return "symlink", status
+    if stat.S_ISDIR(mode):
+        return "directory", status
+    return ("regular" if stat.S_ISREG(mode) else "other"), status
+
+
+def entry(path):
+    """The kind of the entry at path itself, never following a final symbolic link: "missing",
+    "symlink", "directory", "regular" or "other". A path under a regular file or FIFO (ENOTDIR)
+    is "missing". Any other OSError from lstat(), such as EACCES, propagates: the check could
+    not run, so main() exits 2."""
+    return examined(path)[0]
+
+
+# The errnos an O_NOFOLLOW open() gives on a final symbolic link: ELOOP (Linux, macOS, POSIX),
+# EMLINK (FreeBSD) and EFTYPE (NetBSD), each only where the platform defines it.
+LINK_ERRNOS = frozenset(getattr(errno, name) for name in ("ELOOP", "EMLINK", "EFTYPE")
+                        if hasattr(errno, name))
+# The errnos open() gives on a socket swapped in after the lstat(): ENXIO (Linux, POSIX) and
+# EOPNOTSUPP (macOS, BSDs), each only where the platform defines it.
+SPECIAL_ERRNOS = frozenset(getattr(errno, name) for name in ("ENXIO", "EOPNOTSUPP")
+                           if hasattr(errno, name))
+
+
+def read_regular(path):
+    """(kind, bytes) for one file of the release directory, the bytes None unless kind is
+    "regular"; the kinds are entry()'s. The file is opened without following a final symbolic
+    link (O_NOFOLLOW where the platform has it, with O_NONBLOCK so a FIFO swapped in cannot hang
+    the check). Where the platform has O_NOFOLLOW, it refuses a link swapped in after the
+    lstat(): the open fails (ELOOP, or EMLINK on FreeBSD and EFTYPE on NetBSD) and the entry is
+    "symlink", not read through. An open() failing with ENOENT or ENOTDIR is "missing", and one
+    failing with ENXIO or EOPNOTSUPP, as on a socket swapped in, is "other". fstat() then refuses
+    a directory swapped in as "directory" and anything else that is not a regular file, such as
+    a FIFO, as "other". A regular file whose st_dev and st_ino differ from the lstat()'s was
+    swapped in after it, as a link followed without O_NOFOLLOW would be: it is "symlink", not
+    read. Any other OSError from lstat(), open(), fstat() or read(), such as EACCES, propagates,
+    naming path when it names no file: the check could not run, so main() exits 2."""
+    kind, before = examined(path)
+    if kind != "regular":
+        return kind, None
+    flags = (os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+             | getattr(os, "O_BINARY", 0))
+    try:
+        descriptor = os.open(path, flags)
+    except OSError as exc:
+        if exc.errno in LINK_ERRNOS:
+            return "symlink", None
+        if exc.errno in (errno.ENOENT, errno.ENOTDIR):
+            return "missing", None
+        if exc.errno in SPECIAL_ERRNOS:
+            return "other", None
+        raise
+    try:
+        try:
+            # fstat() before fdopen(), which refuses a directory with IsADirectoryError.
+            after = os.fstat(descriptor)
+            if stat.S_ISDIR(after.st_mode):
+                return "directory", None
+            if not stat.S_ISREG(after.st_mode):
+                return "other", None
+            if (after.st_dev, after.st_ino) != (before.st_dev, before.st_ino):
+                return "symlink", None
+            with os.fdopen(descriptor, "rb", closefd=False) as stream:
+                return "regular", stream.read()
+        finally:
+            os.close(descriptor)
+    except OSError as exc:
+        if exc.filename is None:
+            exc.filename = os.fspath(path)
+        raise
+
+
+LINKED = "a symbolic link; the release directory must hold the file itself"
+
+
 def compare(directory, release):
-    """Findings for checks 7 and 8: the release directory against the regenerated release."""
+    """Findings for checks 7 and 8: the release directory against the regenerated release.
+
+    `body.md`, `assets/` and each file under it must be the entry itself: a symbolic link is one
+    finding naming it, even when its target holds the right bytes, and nothing is read through
+    it. The directory itself (--dir) may be a symbolic link. A --dir or assets/ that is missing
+    or is not a directory is one finding naming it, and nothing under it is compared. A body.md
+    or named asset that is missing, or is a directory, FIFO or other non-regular file, is one
+    finding naming it, and SHA256SUMS adds none for it. Any other OSError examining, listing or
+    reading any of them, such as EACCES, propagates: the check could not run, so main() exits
+    2, not 1."""
     findings = []
+    try:
+        top = os.stat(directory).st_mode
+    except (FileNotFoundError, NotADirectoryError):
+        return [f"{directory} is missing; the release directory must be a directory, so "
+                "nothing under it was compared"]
+    if not stat.S_ISDIR(top):
+        return [f"{directory} is not a directory; the release directory must be one"]
     body_path = directory / "body.md"
-    if not body_path.is_file():
+    kind, body = read_regular(body_path)
+    if kind == "symlink":
+        findings.append(f"{body_path} is {LINKED}")
+    elif kind in ("directory", "other"):
+        findings.append(f"{body_path} is not a regular file")
+    elif body is None:
         findings.append(f"{body_path} is missing")
-    elif body_path.read_bytes() != release["body"]:
+    elif body != release["body"]:
         findings.append(f"{body_path} differs from the body regenerated from the target, so its "
                         "pull request list or a stated fact does not match the range")
     assets = directory / "assets"
+    assets_kind = entry(assets)
+    if assets_kind == "symlink":
+        findings.append(f"{assets} is a symbolic link; the release directory must hold the "
+                        "assets/ directory itself, so nothing under it was read")
+        return findings
+    if assets_kind == "missing":
+        findings.append(f"{assets} is missing; the release directory must hold the assets/ "
+                        "directory, so nothing under it was compared")
+        return findings
+    if assets_kind != "directory":
+        findings.append(f"{assets} is not a directory; the release directory must hold the "
+                        "assets/ directory itself, so nothing under it was read")
+        return findings
     expected = dict(release["files"])
-    present = sorted(p.name for p in assets.iterdir()) if assets.is_dir() else []
-    if not assets.is_dir():
-        findings.append(f"{assets} is missing")
+    present = sorted(os.listdir(assets))
     for name in present:
         if name not in expected:
             findings.append(f"{assets / name} is not a release asset")
+    contents = {}
+    # Missing or not regular files, each with its one finding above, so SHA256SUMS adds none.
+    linked = set()
     for name, data in release["files"]:
         path = assets / name
-        if not path.is_file() or path.is_symlink():
+        kind, contents[name] = read_regular(path)
+        if kind == "symlink":
+            linked.add(name)
+            findings.append(f"{path} is missing or not a regular file: it is {LINKED}")
+        elif kind in ("directory", "other"):
+            linked.add(name)
+            what = {"directory": "it is a directory",
+                    "other": "it is a FIFO or other special file"}[kind]
+            findings.append(f"{path} is missing or not a regular file: {what}")
+        elif contents[name] is None:
+            linked.add(name)
             findings.append(f"{path} is missing or not a regular file")
-        elif path.read_bytes() != data:
+        elif contents[name] != data:
             findings.append(f"{path} differs from its rebuild from the target")
     sums_name = release["files"][-1][0]
-    sums_path = assets / sums_name
-    if sums_path.is_file():
-        for line in sums_path.read_bytes().decode("ascii", "replace").splitlines():
+    sums = contents.get(sums_name)
+    if sums is not None:
+        for line in sums.decode("ascii", "replace").splitlines():
             digest, _, name = line.partition("  ")
-            path = assets / name
-            if name not in expected or name == sums_name or not path.is_file():
+            if name in linked:
+                continue  # already its one finding above; never verified through it
+            if name not in expected or name == sums_name or contents.get(name) is None:
                 findings.append(f"{sums_name} names {name!r}, which is not a release asset here")
-            elif hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            elif hashlib.sha256(contents[name]).hexdigest() != digest:
                 findings.append(f"{sums_name} does not verify {name}")
     return findings
 
