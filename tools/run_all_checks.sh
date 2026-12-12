@@ -1103,7 +1103,7 @@ python3 tools/version_basis.py --check || bad "version-basis metadata or summary
 
 # section: claim-lengths
 echo "== claim text stays within the 400-character baseline =="
-# Maintainer ruling 2026-10-23 (DECISIONS.md): a claim's text over 400 characters
+# Maintainer Prime's ruling 2026-10-23 (DECISIONS.md): a claim's text over 400 characters
 # fails unless tools/claim_length_baseline.txt lists it at its exact current
 # length, and stale entries fail too. A baseline addition or raise is a reviewed
 # edit the tree-only gate cannot refuse; the self-test records that limit. The
@@ -1124,7 +1124,7 @@ done
 echo "== the shared sentence splitter still splits as recorded =="
 # Row 3.47: one implementation measures the 400-character rules for guide prose
 # (DONE 1.385) and for generated claim-summary sentences (row 1.383). Only its
-# self-test runs here; under the maintainer ruling of 2026-10-26 (DECISIONS.md)
+# self-test runs here; under Maintainer Prime's ruling of 2026-10-26 (DECISIONS.md)
 # there is no prose-length gate, and this adds none.
 if sentence_tests=$(python3 -I -B tools/test_sentence_split.py 2>&1); then
   printf '%s\n' "$sentence_tests"
@@ -2060,10 +2060,10 @@ done
 
 # section: changelog-bullets
 echo "== CHANGELOG bullets: at most 3 sentences, each at most 25 words =="
-# The maintainer's 2026-11-27 ruling and a D-1096 vote of 2026-11-27, confirmed by the maintainer
-# on 2026-11-28 (DECISIONS.md). New and changed bullets must comply; the older ones listed by hash
-# in tools/changelog_bullets_legacy.txt are exempt until their batch rewrites them. The self-test
-# runs first, so what runs against the changelog is the shipped gate.
+# Maintainer Prime's 2026-11-27 ruling and a D-1096 vote of 2026-11-27, confirmed by Maintainer
+# Prime on 2026-11-28 (DECISIONS.md). New and changed bullets must comply; the older ones listed by
+# hash in tools/changelog_bullets_legacy.txt are exempt until their batch rewrites them. The
+# self-test runs first, so what runs against the changelog is the shipped gate.
 for bullets_check in test_changelog_bullets.py check_changelog_bullets.py; do
   if changelog_bullets=$(python3 -I -B "tools/$bullets_check" 2>&1); then
     printf '%s\n' "$changelog_bullets"
@@ -2078,8 +2078,8 @@ done
 
 # section: release-tests
 echo "== the release check still refuses what it claims =="
-# tools/check_release.py runs in the maintainer's release process (CONTRIBUTING.md "Releasing"), not here:
-# it needs a built release directory and runs this suite in a worktree of the target. Its
+# tools/check_release.py runs in Maintainer Prime's release process (CONTRIBUTING.md "Releasing"),
+# not here: it needs a built release directory and runs this suite in a worktree of the target. Its
 # self-test runs here so the shipped rule is tested on every pull request that changes it and on
 # every whole-suite run. The self-test builds
 # throwaway repositories with fixed commit dates and stays offline; the fixtures sit in
@@ -2194,11 +2194,12 @@ except (OSError, UnicodeError) as exc:
     notice(f"Python version comparison unavailable: cannot read {workflow}: {exc}")
 else:
     pattern = r'[ \t]*PYTHON_VERSION: "([0-9]+\.[0-9]+\.[0-9]+)"[ \t]*'
-    # Threat model (maintainer ruling, 2026-09-26, after #360's ruling (B)): this advisory notice guards
-    # against ACCIDENTAL edits to checks.yml, not adversarial YAML. It is a stdlib text scan, not a YAML
-    # parser, so a pin-looking line inside a block scalar with no real pin, a \u-escaped key, aliases or a
-    # multi-document file can still mislead it. Such states are out of scope; a real missing pin also
-    # breaks setup-python's `${{ env.PYTHON_VERSION }}` reference loudly in CI.
+    # Threat model (Maintainer Prime's ruling, 2026-09-26, after #360's ruling (B)): this advisory
+    # notice guards against ACCIDENTAL edits to checks.yml, not adversarial YAML. It is a stdlib
+    # text scan, not a YAML parser, so a pin-looking line inside a block scalar with no real pin, a
+    # \u-escaped key, aliases or a multi-document file can still mislead it. Such states are out of
+    # scope; a real missing pin also breaks setup-python's `${{ env.PYTHON_VERSION }}` reference
+    # loudly in CI.
     # Count every PYTHON_VERSION token except references (env.PYTHON_VERSION, $PYTHON_VERSION,
     # ${PYTHON_VERSION}), so a second pin in any YAML form (quoted, spaced, flow mapping) is seen.
     keys = re.findall(r'(?<![.$\w])(?<!\$\{)PYTHON_VERSION(?!\w)', "\n".join(lines))
@@ -3009,10 +3010,10 @@ fi
 # section: overflow
 echo "== no site page scrolls sideways at the template's widths =="
 # Baseline 1.8.0's overflow check (SPECIFICATION section 4 item 3, recommended there), a gate here
-# by the maintainer's ruling of 2026-11-04. .baseline/check_overflow.js is the template's own file,
-# copied and pinned like the palette gate, and its contract is its exit code: 0 pass, 1 a failing
-# case or a page it could not load, 2 a usage error; this decides by the exit code only, as the
-# palette block does, and any other code fails. It loads each page in headless Chromium at its
+# by Maintainer Prime's ruling of 2026-11-04. .baseline/check_overflow.js is the template's own
+# file, copied and pinned like the palette gate, and its contract is its exit code: 0 pass, 1 a
+# failing case or a page it could not load, 2 a usage error; this decides by the exit code only, as
+# the palette block does, and any other code fails. It loads each page in headless Chromium at its
 # default widths (320, 360, 390 and 1512 px) in both schemes and refuses every request to an origin
 # other than --base. That routing covers the HTTP requests a page makes, so with site/ served on
 # 127.0.0.1, and the site self-contained (the site-draft section), it reaches no network. It needs
@@ -3280,13 +3281,13 @@ else
 fi
 
 # section: security-txt
-echo "== site/.well-known/security.txt carries the owner's six fields =="
-# W3 (the owner's decision of 2026-11-03): the repository serves security.txt and Cloudflare's own
-# security.txt feature is off, so a wrong contact or policy URL would ship with nothing to say so.
-# tools/check_security_txt.py compares the file with the six fields and values it records. It reads
-# no network and no clock, so whether the live domain serves the file, and whether Expires has
-# passed, are not checked here. The self-test runs first, so what runs against the file is the
-# shipped gate.
+echo "== site/.well-known/security.txt carries Maintainer Prime's six fields =="
+# W3 (Maintainer Prime's decision of 2026-11-03): the repository serves security.txt and
+# Cloudflare's own security.txt feature is off, so a wrong contact or policy URL would ship with
+# nothing to say so. tools/check_security_txt.py compares the file with the six fields and values it
+# records. It reads no network and no clock, so whether the live domain serves the file, and whether
+# Expires has passed, are not checked here. The self-test runs first, so what runs against the file
+# is the shipped gate.
 for security_txt_check in test_security_txt.py check_security_txt.py; do
   if security_txt=$(python3 -I -B "tools/$security_txt_check" 2>&1); then
     printf '%s\n' "$security_txt"
@@ -3301,10 +3302,10 @@ done
 
 # section: sitemap
 echo "== site/sitemap.xml lists the live pages dated by their last change, and robots.txt names it =="
-# W4 (the owner's decision A6 of 2026-11-03): sitemap.xml lists every indexable live page with a
-# lastmod and no /draft/ page (the live site carries none), and robots.txt carries one Sitemap
-# line. tools/check_sitemap.py parses the sitemap with expat and maps each loc to its page under
-# site/, reading no git history.
+# W4 (Maintainer Prime's decision A6 of 2026-11-03): sitemap.xml lists every indexable live page
+# with a lastmod and no /draft/ page (the live site carries none), and robots.txt carries one
+# Sitemap line. tools/check_sitemap.py parses the sitemap with expat and maps each loc to its page
+# under site/, reading no git history.
 # tools/check_sitemap_lastmod.py then requires each lastmod to equal the date of the last commit
 # that changed its page (git log -1 --format=%cs), or today's UTC date for a listed page with
 # uncommitted or staged changes, and fails closed in a shallow clone or a tree without its

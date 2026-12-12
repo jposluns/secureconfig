@@ -51,7 +51,7 @@ The placeholder check skips CHANGELOG.md, because an entry recording a placehold
 replacement has to name the old value, and a changelog line is not something a reader pastes
 into a server.
 
-Source-collection wording (maintainer ruling 2026-11-29). Drafts kept putting
+Source-collection wording (Maintainer Prime's ruling 2026-11-29). Drafts kept putting
 the authoring pipeline into reader-facing guide text: `the fetched files`, `was not fetched`,
 `The orchestrator reports`. This applies to ENROLLED GUIDES only (tools/version_basis_guides.txt
 plus the two type-K index guides), because the changelog and the planning files record that

@@ -9,8 +9,8 @@ parser:
     README.md with CRLF line endings pass, and compare() returns the 4 blocks install_blocks()
     read;
   - PLAIN: README.md may hold no raw HTML outside a whole HTML comment (the README reader gate),
-    so the collapsed section of the owner's ruling of 2026-12-05 is on the site pages only, and
-    README.md introduces the second route with the pages' summary line (site-src/content.json
+    so the collapsed section of Maintainer Prime's ruling of 2026-12-05 is on the site pages only,
+    and README.md introduces the second route with the pages' summary line (site-src/content.json
     install.second_summary) and a colon: to the pinned parser 1 top-level paragraph of its own,
     after the 2 default-route fences and before the 2 second-route fences, with no HTML block and
     no inline HTML in the install section; README.md with the second route wrapped in a
@@ -243,10 +243,11 @@ def main():
         if found or len(got) != 10:
             failures.append(f"{desc}: the gate should pass with 10 blocks: {found!r}, {got!r}")
     # PLAIN: README.md may hold no raw HTML outside a whole HTML comment (the README reader gate),
-    # so the collapsed section of the owner's ruling of 2026-12-05 is on the site pages only and
-    # README.md introduces the second route with the pages' summary line and a colon, a top-level
-    # paragraph between the 2 routes. The AGREE case above shows that the 4 fences are still the
-    # top-level fences install_blocks() reads; the 2 edited layouts show the check is not vacuous.
+    # so the collapsed section of Maintainer Prime's ruling of 2026-12-05 is on the site pages only
+    # and README.md introduces the second route with the pages' summary line and a colon, a
+    # top-level paragraph between the 2 routes. The AGREE case above shows that the 4 fences are
+    # still the top-level fences install_blocks() reads; the 2 edited layouts show the check is not
+    # vacuous.
     summary = json.loads((ROOT / "site-src" / "content.json").read_text(encoding="utf-8"))[
         "install"]["second_summary"]["text"]
     intro = f"\n\n{summary}:\n\n"

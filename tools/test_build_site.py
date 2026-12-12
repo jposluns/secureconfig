@@ -43,12 +43,12 @@ marketplace; a marketplace whose name the build does not know; both routes addin
 named in another case or by its GitHub URL; an extra argument on an add or an install line; and
 the 2 routes swapped, since the first 2 blocks must add jposluns/plugins and the last 2
 jposluns/secureconfig.
-By the owner's ruling of 2026-12-05 the default route stays in view on the For AI assistants and
-Install pages and the second route (SECOND_ROUTE) sits in a native <details> element with a
+By Maintainer Prime's ruling of 2026-12-05 the default route stays in view on the For AI assistants
+and Install pages and the second route (SECOND_ROUTE) sits in a native <details> element with a
 <summary>, collapsed by default (a start tag with no attribute, so no open): 1 element holding
 both second-route blocks on the For AI assistants page, and 1 per form on the Install page, each
 summary the second_summary line of site-src/content.json and no default-route block inside one.
-By the maintainer's request of 2026-12-10 each route's one-line blocks stay in view and its
+By Maintainer Prime's request of 2026-12-10 each route's one-line blocks stay in view and its
 older-version blocks (OLDER_STEPS) sit together in 1 more details element, closed by default,
 whose summary names the minimum version of the page's own one-line caption and the route ("For
 Claude Code older than v2.1.292 (default route)"), holding no one-line block and no other route's
@@ -72,7 +72,7 @@ older_summary() must raise SourceError, carrying its own message, on each of 6 r
 (OLDER_SUMMARY_CASES): a caption with no minimum version, a caption with 2 minimum versions, a
 key in no one-line form, a key in no route, no captions, and keys from 2 routes.
 The unlisted advisory is written at advisories/n8n-2026-11-07-jposluns.html only, with its
-one-line summary as the first paragraph under the Title heading and the maintainer's reporter
+one-line summary as the first paragraph under the Title heading and Maintainer Prime's reporter
 details. Its plain-text copy, advisories/n8n-2026-11-07-jposluns.txt, is the one text file the
 build writes: it carries no HTML or Markdown, the page's section labels in order and every
 content.json entry of the advisory; a backtick, a dash character, a tag, a character reference, a
@@ -173,7 +173,7 @@ PREVIEWS = {"index.html": ("Home", "home"), "about/index.html": ("About", "about
             "disclosure/index.html": ("Disclosure", "disclosure"),
             "license/index.html": ("Licence", "license")}
 # The pages that are noindex at the root and carry no link previews, canonical or description: the
-# 404 page and the one unlisted advisory (the maintainer's instruction), both built like the 404.
+# 404 page and the one unlisted advisory (Maintainer Prime's instruction), both built like the 404.
 ADVISORY = "advisories/n8n-2026-11-07-jposluns.html"
 # The quality matrix page is noindex by the GQS-ADOPT decision: no canonical, previews, menu entry
 # or sitemap row, built like the 404 and the advisory.
@@ -923,9 +923,9 @@ def main():
     for name, text in pages.items():
         if refused(text) is not None:
             failures.append(f"{name} as generated is refused: {refused(text)}")
-    # The unlisted advisory (the maintainer's instruction of 2026-11-07): written at its dated name
-    # only, with the one-line summary as the first paragraph under the Title heading, before the
-    # detailed title, and the reporter details the maintainer gave.
+    # The unlisted advisory (Maintainer Prime's instruction of 2026-11-07): written at its dated
+    # name only, with the one-line summary as the first paragraph under the Title heading, before
+    # the detailed title, and the reporter details Maintainer Prime gave.
     a = builder.c["advisory_n8n"]
     if ADVISORY not in pages or "advisories/n8n.html" in pages:
         failures.append(f"the build does not write the advisory at {ADVISORY} only: {sorted(pages)}")
@@ -1072,8 +1072,8 @@ def main():
         failures.append("checklist/index.html does not place the recording paragraph after the lead")
     licence = pages["license/index.html"].partition('<main id="main-content">')[2]
     licence = licence.partition("</main>")[0]
-    # The approved fleet callout of the owner's ruling of 17:34 on 2026-12-09, copied here by hand
-    # word for word, so a drift in content.json is caught.
+    # The approved fleet callout of Maintainer Prime's ruling of 17:34 on 2026-12-09, copied here by
+    # hand word for word, so a drift in content.json is caught.
     callout = (
         "Jeff Posluns and the project teams prefer to publish openly. Under their policy, a "
         "project focused on tooling, skills, plugins or capabilities licenses its own work under "
@@ -1091,9 +1091,9 @@ def main():
              "components are set out below.")
     paragraphs = re.findall(r"<p(?:\s[^>]*)?>.*?</p>", licence, re.DOTALL)
     disclaimer = "<p>The licence texts govern. This page is a summary, not legal advice.</p>"
-    # Owner ruling of 17:34 on 2026-12-09: the approved callout, word for word, opens the page as
-    # its only callout, directly after the title (and the rail beside it); then the site's own
-    # licence as before: the licence line as plain text, then the disclaimer.
+    # Maintainer Prime's ruling of 17:34 on 2026-12-09: the approved callout, word for word, opens
+    # the page as its only callout, directly after the title (and the rail beside it); then the
+    # site's own licence as before: the licence line as plain text, then the disclaimer.
     opening = (f'<h1>Licences and terms</h1>\n{builder.rail()}\n<div class="callout"><p>{callout}'
                f"</p></div>\n<p>{terms}</p>\n{disclaimer}\n")
     if (paragraphs[:3] != [f"<p>{callout}</p>", f"<p>{terms}</p>", disclaimer]
@@ -1139,8 +1139,8 @@ def main():
         section = disclosure.partition(start)[2].split('<h2 ', 1)[0]
         if not section or ('<strong>Limitation:</strong>' in section) != ("limitation" in entry):
             failures.append(f"disclosure/index.html has incorrect limitation markup for {entry['id']}")
-    # The Install page carries the same 4 README blocks, 1 copy block each, in the owner's order:
-    # the shared catalogue first, then this repository's, in a session, then both in a shell.
+    # The Install page carries the same 4 README blocks, 1 copy block each, in Maintainer Prime's
+    # order: the shared catalogue first, then this repository's, in a session, then both in a shell.
     human = pages["install/index.html"]
     human_keys = tuple(f"{r}{s}" for r in ("shared", "project")
                        for s in ("_session", "_session_add", "_session_get")) + tuple(
@@ -1155,15 +1155,15 @@ def main():
         if positions != sorted(positions):
             failures.append("install/index.html does not show the shared catalogue first, in a "
                             "session and then in a shell")
-    # The owner's shared install-page sentence (ruling of 2026-12-05) is the first paragraph of the
-    # Install page's body: the first <p> after the h1 and its rail, before the intro.
+    # Maintainer Prime's shared install-page sentence (ruling of 2026-12-05) is the first paragraph
+    # of the Install page's body: the first <p> after the h1 and its rail, before the intro.
     lifecycle = f'<p>{builder.inline(builder.c["install"]["lifecycle"]["text"])}</p>'
     after_h1 = human.split("</h1>", 1)[-1]
     first_p = after_h1.find("<p")
     if first_p < 0 or not after_h1.startswith(lifecycle, first_p) or human.count(lifecycle) != 1:
         failures.append("install/index.html does not carry the lifecycle sentence once, as the "
                         "first paragraph of its body")
-    # The owner's request of 2026-12-05: each page notes once, in its install section, that
+    # Maintainer Prime's request of 2026-12-05: each page notes once, in its install section, that
     # tooling for other AI assistants is coming soon, as a paragraph of its own after the default
     # route's last block and before the collapsed second route. The For AI assistants page shows
     # it after the default route's shell block; the Install page, in the session form, after the
@@ -1181,7 +1181,7 @@ def main():
         default = install_block(builder, default_key, builder.install[default_key])
         at, end = page.find(para), page.find(default) + len(default)
         # The default route's last block now sits in its collapsed older-version element
-        # (maintainer request of 2026-12-10), so the note follows that element's end tag.
+        # (Maintainer Prime's request of 2026-12-10), so the note follows that element's end tag.
         closed = page.find("</details>", end)
         second_at = page.find(f"<details><summary>{builder.inline(second_line)}</summary>")
         if (note != soon or page.count(soon) != 1 or page.count(para) != 1
@@ -1213,7 +1213,7 @@ def main():
             failures.append(f"base {base}: install/index.html does not carry the older-version "
                             f"session wording once, as a paragraph directly after the default "
                             f"route's shared_session_get block and before the coming-soon note")
-    # The owner's ruling of 2026-12-05: on both pages the default route stays in view and the
+    # Maintainer Prime's ruling of 2026-12-05: on both pages the default route stays in view and the
     # second route (SECOND_ROUTE) sits in a native <details> element under its <summary> line,
     # collapsed by default, so its start tag carries no open attribute (nor any other). The For AI
     # assistants page holds both second-route blocks in 1 details element; the Install page holds
@@ -1273,7 +1273,7 @@ def main():
                 if f'<pre id="{pids[key]}"' in inner or f'id="{pids[key]}-label"' in inner:
                     failures.append(f"{name}: the default route's {key} block is inside a details "
                                     f"element; the default route stays in view")
-    # The maintainer's request of 2026-12-10: in each route on both pages the one-line command
+    # Maintainer Prime's request of 2026-12-10: in each route on both pages the one-line command
     # stays in view and the route's older-version blocks (with their captions) sit together in 1
     # details element that is closed by default (no open attribute, nor any other), under a
     # summary naming the minimum version the page's own one-line caption gives and the route ("For

@@ -38,7 +38,7 @@ after a blockquote marker, such as `> ````, is not refused, and the references i
 block count. tools/check_changelog_bullets.py has its own FENCE, which takes only a `-` bullet
 marker, so the two gates can read a line such as `* ```` differently.
 
-No merge date is refused: by the maintainer's ruling of 2026-12-11 at 17:34 UTC, a development
+No merge date is refused: by Maintainer Prime's ruling of 2026-12-11 at 17:34 UTC, a development
 merge on any UTC day, the boundary day included, needs no waiting. A rewrite of an older bullet
 stays in its own section. Before BOUNDARY_DATE its `PR N` stays a legacy reference; in a section
 dated on or after it, such as the boundary day's, the rewrite writes `legacy PR N`.

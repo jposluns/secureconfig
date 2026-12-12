@@ -13,7 +13,7 @@
 #   - the hosted catalog, site/_redirects and the archives staged in site/downloads/ match the
 #     release record (tools/check_hosted.py), read from the committed files only, offline;
 #   - every page fits the template page model and site/_headers carries exactly the shared policy;
-#   - site/.well-known/security.txt carries the owner's fields.
+#   - site/.well-known/security.txt carries Maintainer Prime's fields.
 # The site is promoted to the root, so the build runs only the root checks; it carries no staged
 # draft build and no draft baseline gate.
 # It needs bash and Python 3.11 or later (tomllib), and no network.

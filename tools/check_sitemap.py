@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Check site/sitemap.xml and the Sitemap line in site/robots.txt, offline.
 
-WHY: the owner's W4 item (his decision of 2026-11-03) has the live site publish a sitemap of every
-indexable live page, with a lastmod each, referenced from robots.txt. A sitemap that lists a page
-that does not exist, a page that asks not to be indexed, or a /draft/ page sends crawlers the
+WHY: Maintainer Prime's W4 item (his decision of 2026-11-03) has the live site publish a sitemap of
+every indexable live page, with a lastmod each, referenced from robots.txt. A sitemap that lists a
+page that does not exist, a page that asks not to be indexed, or a /draft/ page sends crawlers the
 wrong way, and one that misses a live page leaves it out. Nothing else in the suite reads either
 file.
 

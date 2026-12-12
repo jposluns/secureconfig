@@ -3837,7 +3837,7 @@ def namespace_cases(tmp):
         expect(name, release(repo, target, "v1.0.10", None, tmp / f"ns-same{code}-out",
                              boundary=c[11]), code, *needles)
 
-    # No boundary-date rule (maintainer ruling of 2026-12-11 in DECISIONS.md): F is #10 at
+    # No boundary-date rule (Maintainer Prime's ruling of 2026-12-11 in DECISIONS.md): F is #10 at
     # 2026-10-01T12:00:00Z, and PR 11 merges later that UTC day. A `PR 11` bullet under
     # `## 2026-10-01`, the boundary day, counts; without it the release is refused.
     boundary_day = [HISTORY[0], (11, "2026-10-01T20:00:00Z", "2026-10-01")]

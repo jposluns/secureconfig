@@ -33,5 +33,5 @@ sqlite-http-frontends.md 8443  # test rig: the Caddy listener on 127.0.0.1:8443 
 streamlit.md 8443  # test rig: the proxy listener on 127.0.0.1:8443 (Caddy with oauth2-proxy) in the recorded loopback runs, not a deployment the guide configures
 vector-databases.md 63330  # illustrative number in a grep caveat (a grep for 6333 also matches 63330), not a listener
 # Stale-citation holds: `stale-pending <Port cell> <guide>` keeps one row's citation of one guide out
-# of the stale-citation check while a maintainer decision on it is pending. Remove the line when the
-# decision is recorded; the gate fails on a line whose row no longer cites that guide.
+# of the stale-citation check while a decision by Maintainer Prime on it is pending. Remove the line
+# when the decision is recorded; the gate fails on a line whose row no longer cites that guide.

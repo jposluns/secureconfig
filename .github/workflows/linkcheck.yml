@@ -70,7 +70,7 @@ jobs:
         uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8  # v2.9.0
         with:
           lycheeVersion: v0.24.2
-          # The maintainer's dead-links-only ruling covers completed results.
+          # Maintainer Prime's dead-links-only ruling covers completed results.
           # Integrity requires surfacing checker failures, so incomplete sweeps
           # fail closed. v0.24.2 exit 2 includes advisory link failures; the
           # reports below check the action outcome, exit code and JSON.
@@ -183,7 +183,7 @@ jobs:
       - name: Report citations that have moved
         # Deliberately after the link sweep. Redirects pass, so a citation that has moved
         # can keep pointing at a redirect; #16 and #17 cleaned up 82 such citations.
-        # GitHub notifies only on a failed scheduled run. On 2026-09-25 the maintainer
+        # GitHub notifies only on a failed scheduled run. On 2026-09-25 Maintainer Prime
         # chose visibility over notification: list every redirect hop without failing.
         # Read the sweep's JSON, including redirects outside Sources sections, while
         # the redirect still says where the page went. This is not a required status

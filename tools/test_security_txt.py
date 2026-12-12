@@ -77,7 +77,7 @@ CASES = [
     ("a field indented", REAL.replace("Policy: ", " Policy: ", 1), None, "not a blank line"),
     ("trailing whitespace on a value", REAL.replace("en, fr", "en, fr ", 1), None,
      "not a blank line"),
-    ("an extra field the owner did not set", REAL + "Hiring: https://posluns.ca/jobs/\n", None,
+    ("an extra field Maintainer Prime did not set", REAL + "Hiring: https://posluns.ca/jobs/\n", None,
      "carries the field Hiring"),
     ("a field name in other capitals", REAL.replace("Contact:", "contact:", 1), None,
      "carries the Contact field 0 times"),

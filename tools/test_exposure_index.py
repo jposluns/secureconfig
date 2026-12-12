@@ -526,10 +526,11 @@ def main() -> int:
     rc, out = run({}, index=INDEX + "| 7777 | Svc | not stated | [c.md](c.md) |\n")
     check(f"T4: a cited file that is not a guide fails as stale (rc={rc}, out={out!r})",
           rc == 1 and "cites c.md, which is not a guide this gate reads" in out)
-    held = "stale-pending 7777 b.md  # pending a maintainer decision\n"
+    held = "stale-pending 7777 b.md  # pending a decision by Maintainer Prime\n"
     rc, out = run(release, index=INDEX + row_b, allow=held)
     check(f"T5: a stale-pending line holds its citation and is no forward entry (rc={rc}, out={out!r})",
-          rc == 0 and "(0 allowlisted, 1 citation(s) held pending a maintainer decision)" in out)
+          rc == 0 and "(0 allowlisted, 1 citation(s) held pending a decision by Maintainer Prime)"
+          in out)
     rc, out = run({}, allow=held)
     check(f"T6: a stale-pending line no row needs fails (rc={rc}, out={out!r})",
           rc == 1 and "unneeded stale-pending entry `7777 b.md`" in out

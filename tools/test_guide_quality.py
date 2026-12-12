@@ -207,9 +207,9 @@ def main():
         check(f"serialize round-trips {text!r} in {group}",
               gen.serialize_cell(gen.cell_levels(text, group), group) == text)
 
-    # D3 and corpus rule O3 (maintainer rulings of 2026-11-25): the convention sentence on its own
-    # line directly under the Sources heading states the heading month's meaning, so later item
-    # months are P; earlier ones stay GAP. The P cases FAIL on the code before O3, which scored
+    # D3 and corpus rule O3 (Maintainer Prime's rulings of 2026-11-25): the convention sentence on
+    # its own line directly under the Sources heading states the heading month's meaning, so later
+    # item months are P; earlier ones stay GAP. The P cases FAIL on the code before O3, which scored
     # every later item month PARTIAL(D3) whatever the section said.
     conv = gen.SOURCES_CONVENTION
     head = "# G\n\nBody.\n\n## Sources (checked October 2026)\n\n"
@@ -362,7 +362,7 @@ def main():
         check(f"M1 counts {label} as the gate does ({expected})",
               got == gate_count("docker.md", text) == expected)
 
-    # M1 under the maintainer's rulings of 2026-11-14 (QUALITY.md M1): deferred-work entries and
+    # M1 under Maintainer Prime's rulings of 2026-11-14 (QUALITY.md M1): deferred-work entries and
     # waivers without a reason count, and a reasoned waiver does not. The reasoned-waiver cases
     # FAIL on the #1309 behaviour, which counted every entry in the five files.
     bracket = gen.BRACKET_ALLOW
@@ -398,7 +398,7 @@ def main():
         check(f"a {path} entry is deferred work and counts, whatever its other fields",
               gen.m1_count("docker.md", {path: "docker.md\tx\t1\tkept by design\n"}) == 1)
 
-    # Row 3.64 and the maintainer's ruling of about 2026-11-14T21:59Z: a Verify-marking baseline
+    # Row 3.64 and Maintainer Prime's ruling of about 2026-11-14T21:59Z: a Verify-marking baseline
     # entry with a reason in its optional fifth TAB field is kept by design and does not count,
     # and one without a reason is still deferred work. The reasoned cases FAIL on the #1318
     # behaviour, which counted every entry in that file. Each unreasoned case sits beside a

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Check site/.well-known/security.txt against the owner's six W3 fields, offline.
+"""Check site/.well-known/security.txt against Maintainer Prime's six W3 fields, offline.
 
-WHY: secureconfig.ai serves `/.well-known/security.txt` (RFC 9116) from this repository, and the
-owner has switched off Cloudflare's own security.txt feature (his decision of 2026-11-03, the same
-for the six project sites of that date). He fixed the fields and their values. A wrong mailbox,
-a mistyped policy URL or a dropped Expires field would send a reporter nowhere, and nothing else
-in the suite checks its fields, so this gate compares it with the values recorded in EXPECTED.
+WHY: secureconfig.ai serves `/.well-known/security.txt` (RFC 9116) from this repository, and
+Maintainer Prime has switched off Cloudflare's own security.txt feature (his decision of 2026-11-03,
+the same for the six project sites of that date). He fixed the fields and their values. A wrong
+mailbox, a mistyped policy URL or a dropped Expires field would send a reporter nowhere, and nothing
+else in the suite checks its fields, so this gate compares it with the values recorded in EXPECTED.
 
 WHAT IT CHECKS, reading the file as strict UTF-8:
 
@@ -24,9 +24,9 @@ WHAT IT DOES NOT CHECK: whether the live domain serves the file, under which Con
 all, since Cloudflare Pages' handling of a dot-directory is checked on the live domain after a
 deploy; whether the mailbox, the key or the policy page exist; and whether Expires lies in the
 future, because a gate that reads the clock is not deterministic. The value is 2030-10-31, which
-the owner chose; RFC 9116 recommends an Expires less than a year in the future, and the owner's
-value does not follow that recommendation. A digitally signed file would fail the line rules
-above; this one is not signed.
+Maintainer Prime chose; RFC 9116 recommends an Expires less than a year in the future, and
+Maintainer Prime's value does not follow that recommendation. A digitally signed file would fail the
+line rules above; this one is not signed.
 
 Exit 0 with one ok line, or 1 with one FAIL line per finding.
 """
@@ -39,7 +39,7 @@ SITE = Path("site")
 FILE = SITE / ".well-known" / "security.txt"
 LEGACY = SITE / "security.txt"
 HOST = "secureconfig.ai"
-# The owner's W3 fields and values (2026-11-03), in the order the file writes them.
+# Maintainer Prime's W3 fields and values (2026-11-03), in the order the file writes them.
 EXPECTED = (
     ("Contact", "mailto:jeff@posluns.ca"),
     ("Expires", "2030-10-31T00:00:00Z"),
@@ -105,7 +105,7 @@ def check(root):
             findings.append(f"{FILE} carries the {name} field {len(got)} times; it must carry it "
                             f"exactly once, as {name}: {value}")
         elif got[0][1] != value:
-            findings.append(f"{FILE}:{got[0][0]} sets {name} to {got[0][1]!r}; the owner's value is "
+            findings.append(f"{FILE}:{got[0][0]} sets {name} to {got[0][1]!r}; Maintainer Prime's value is "
                             f"{value!r}")
     for name, got in sorted(seen.items()):
         findings.append(f"{FILE}:{got[0][0]} carries the field {name}, which is not one of the six "
@@ -120,7 +120,7 @@ def main() -> int:
         for finding in findings:
             print(f"  FAIL  {finding}")
         return 1
-    print(f"  ok    {FILE} carries exactly the owner's {len(EXPECTED)} fields with their values "
+    print(f"  ok    {FILE} carries exactly Maintainer Prime's {len(EXPECTED)} fields with their values "
           f"({', '.join(n for n, _ in EXPECTED)})")
     return 0
 

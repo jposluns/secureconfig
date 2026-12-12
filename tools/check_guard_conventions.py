@@ -2561,7 +2561,7 @@ def _analyze_fence(path, lang, start, body, findings, stats, opts,
                                      % (name, uncertain_note)))
     if verify and opts.non_ascii_guards and saw_sentinel:
         # Any placeholder-guarded Verify fence, whatever client it runs
-        # (maintainer ruling 2026-11-29); probe-class lines only bound the
+        # (Maintainer Prime's ruling 2026-11-29); probe-class lines only bound the
         # anchor.
         _c5_non_ascii_guards(path, lls, [p[1] for p in probes],
                              c5_waivers, findings)
@@ -4875,7 +4875,7 @@ _C5_CASES = [
      + "  shift 0\n" + _C5_PH1 + _C5_PROBE, ["C5-NON-ASCII-TARGET"]),
     ("url-in-braces", _C5_HEAD + '  case "${1}" in *REPLACE_WITH_*) exit 2 '
      ';; esac\n' + _C5_GUARD + _C5_PROBE, []),
-    # Widened trigger (maintainer ruling 2026-11-29): any client, not only
+    # Widened trigger (Maintainer Prime's ruling 2026-11-29): any client, not only
     # the probe roster; each case below fails on the probe-roster trigger.
     ("no-probe", _C5_HEAD + _C5_PH1 + '  echo "$1"\n)\n',
      ["C5-NON-ASCII-TARGET"]),

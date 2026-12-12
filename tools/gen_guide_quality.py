@@ -21,7 +21,7 @@ score produces no diff. `fix_round` runs this on every guide edit, so that prope
 
 The four mechanical leads (QUALITY.md 3.6):
   M (M1): the count of deferred-work entries and waivers without a reason in the five baseline and
-          allow files whose guide field is exactly the guide (QUALITY.md M1, the maintainer's
+          allow files whose guide field is exactly the guide (QUALITY.md M1, Maintainer Prime's
           rulings of 2026-11-14). Every entry in the three DEFERRED_WORK files counts except a
           Verify-marking baseline entry with a reason; an entry in the two WAIVERS files counts
           only when its reason is empty, so a reasoned waiver does not.
@@ -202,8 +202,8 @@ def month_key(name, year):
     return int(year) * 12 + MONTHS[name]
 
 
-# Corpus rule O3 (maintainer rulings of 2026-11-25): the one sentence that states what the Sources
-# heading month means (QUALITY.md D3), matched exactly, so a near-miss does not count.
+# Corpus rule O3 (Maintainer Prime's rulings of 2026-11-25): the one sentence that states what the
+# Sources heading month means (QUALITY.md D3), matched exactly, so a near-miss does not count.
 SOURCES_CONVENTION = (
     "The month in this heading is the month of the whole-guide documentation pass, and an item "
     "that carries its own later \"checked\" month was rechecked individually after that pass, so "

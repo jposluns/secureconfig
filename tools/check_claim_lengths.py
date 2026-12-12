@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Refuse version-basis claim text over 400 characters unless baselined.
 
-Maintainer ruling 2026-10-23 (P6 option C, recorded in DECISIONS.md): every
+Maintainer Prime's ruling 2026-10-23 (P6 option C, recorded in DECISIONS.md): every
 claim's `text`, as stored in each enrolled guide's version-basis data, is
 limited to 400 characters unless tools/claim_length_baseline.txt lists that
 claim at exactly its current length.

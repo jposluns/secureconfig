@@ -50,6 +50,7 @@ drops is not archived; it stays in git history and pull request bodies.
 - A secrets scan test case that counts grep calls now fails, naming the cause, whenever its own grep function calls plain grep. The shim records each re-entry in a file the test checks, so an expected read error or a masked grep error cannot hide it. A re-entry flag inherited from the environment no longer trips the shim (PR 28)
 - CI now runs the whole gate suite on every pull request in parallel mode, printing the section selector's choice only as advisory data. The contributor instructions name Maintainer Prime and add a review-families clause until the AIQT pin reaches 1.1.1. The contributing guide and the disclosure page now say every pull request runs the whole suite (PR 29)
 - A new `scripts/export-site.py` copies `site/` byte for byte from a clean commit on the remote-tracking main's first-parent history, recording that commit beside it. It refuses a commit other than HEAD, a local main ahead or diverged, a dirty tree, a draft tree, a symbolic link or special file. It checks only where the commit sits, so whoever exports must first confirm the gates passed on that commit; the gate suite runs its tests (PR 30)
+- Comments, docstrings and messages in tools, scripts and workflows now use the title Maintainer Prime, as fleet rule 12 requires. References to other parties, such as file or repository owners, are unchanged. The introduction each guide carries keeps its current wording (PR 31)
 
 ## 2026-12-11
 

@@ -110,9 +110,9 @@ group and does not directly follow `/` or `-`. That reader is wider than mention
 forward check above is unchanged; it can still read a count, size, duration, time, ratio or date
 on such a line as support ("at most 9999 connections by default"). A `stale-pending <Port cell>
 <guide>  # reason` line in the allowlist (a Port cell without spaces) holds one row's citation of
-one guide out of this check while a maintainer decision on it is pending; it fails as no longer
-needed once no row with exactly that Port cell cites that guide, and is removed when the decision
-is recorded.
+one guide out of this check while a decision by Maintainer Prime on it is pending; it fails as no
+longer needed once no row with exactly that Port cell cites that guide, and is removed when the
+decision is recorded.
 
 Exit status: 0 when every mention is mapped for its guide or allowlisted, every entry is still
 needed, every index row is well formed and every citation names one of its row's ports; 1
@@ -503,8 +503,9 @@ def supported_ports(path: Path) -> set:
 
 def load_stale_pending(root: Path):
     """Return {(Port cell, guide): line_number} from the allowlist's `stale-pending` lines: one
-    row's citation of one guide held out of the stale-citation check while a maintainer decision on
-    it is pending. load_allowlist reads only two-field lines, so it skips these."""
+    row's citation of one guide held out of the stale-citation check while a decision by
+    Maintainer Prime on it is pending. load_allowlist reads only two-field lines, so it skips
+    these."""
     try:
         text = (root / ALLOWLIST).read_text(encoding="utf-8")
     except OSError:
@@ -544,7 +545,7 @@ def main() -> int:
     support, stale, held = {}, [], set()
     for ln, port, cited in rows:
         for name in sorted(cited):
-            if (port, name) in pending:  # held out while a maintainer decision is pending
+            if (port, name) in pending:  # held out while a decision by Maintainer Prime is pending
                 held.add((port, name))
                 continue
             if name not in readable:
@@ -597,7 +598,8 @@ def main() -> int:
               f"pair(s), {len(unneeded) + len(unheld)} allowlist entr(y/ies) no longer needed, "
               f"{len(malformed)} malformed index row(s), {len(stale)} stale citation(s)")
         return 1
-    held_note = f", {len(held)} citation(s) held pending a maintainer decision" if held else ""
+    held_note = (f", {len(held)} citation(s) held pending a decision by Maintainer Prime"
+                 if held else "")
     print(f"PASS: every port mention in the guides is mapped by a row of {INDEX} that cites its "
           f"guide, or allowlisted, and every citation names one of its row's ports "
           f"({len(allow)} allowlisted{held_note})")

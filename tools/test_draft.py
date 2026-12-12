@@ -606,7 +606,7 @@ CASES = [
      write("site/advisories/other.html", PLAIN.replace('<meta charset="utf-8">',
                                                        '<meta charset="utf-8">\n' + META)),
      "'site/advisories/other.html' carries a robots meta element", 1),
-    # The advisory moved to a dated name (the maintainer's instruction of 2026-11-07): a noindex
+    # The advisory moved to a dated name (Maintainer Prime's instruction of 2026-11-07): a noindex
     # page at its old path is no longer admitted.
     ("a noindex page at the advisory's old path, site/advisories/n8n.html",
      write("site/advisories/n8n.html", PLAIN.replace('<meta charset="utf-8">',

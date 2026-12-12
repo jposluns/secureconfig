@@ -4,7 +4,7 @@
 THIS IS NOT A GATE. It reaches the network, so it can never sit in the offline suite, where
 nothing outside the repository is allowed to turn the build red. This is a standalone
 diagnostic with its original exit policy. The weekly workflow instead reports redirects
-from lychee JSON without failing, per the maintainer's 2026-09-25 ruling.
+from lychee JSON without failing, per Maintainer Prime's 2026-09-25 ruling.
 
 WHAT IT IS FOR. The link sweep accepts 301 and 302, so a citation that has moved passes it
 forever while pointing at a redirect. Two pull requests, #16 and #17, were spent on exactly

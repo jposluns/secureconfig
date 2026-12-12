@@ -215,8 +215,8 @@ case(
 )
 
 # From #299 this repository merged with merge commits, whose subject GitHub writes as
-# `Merge pull request #N from <owner>/<branch>`, until the move to squash merges that the
-# maintainer's ruling of 2026-11-21 in DECISIONS.md sets out; main keeps both shapes after
+# `Merge pull request #N from <owner>/<branch>`, until the move to squash merges that
+# Maintainer Prime's ruling of 2026-11-21 in DECISIONS.md sets out; main keeps both shapes after
 # that move, so the merge-commit cases below still apply. A gate reading only the
 # squash suffix read none of those subjects, so it checked such a pull request only when
 # another commit happened to end in its `(#N)`, and it still reported a pass. Two merges,
@@ -321,7 +321,7 @@ case(
 )
 
 
-# Row 3.128, by the maintainer's ruling of 2026-11-23, "Infer from history": every
+# Row 3.128, by Maintainer Prime's ruling of 2026-11-23, "Infer from history": every
 # first-parent commit of main after the newest `Merge pull request #N from ` commit is
 # squash-landed and must end in `(#N)`. Each case below builds main from its subjects and
 # then runs its shape, which may move HEAD off main or return a clone, and the gate runs in
@@ -729,7 +729,7 @@ def boundary_day_log(boundary_day_bullets, later_bullets=None):
     return text + f"{LEGACY_HEADING}\n\n- A (#1).\n"
 
 
-# No boundary-date rule (maintainer ruling of 2026-12-11 in DECISIONS.md): F and the
+# No boundary-date rule (Maintainer Prime's ruling of 2026-12-11 in DECISIONS.md): F and the
 # development merges after it share one UTC day, and a `PR N` bullet in the section dated
 # that day counts. The partner case drops the bullet, so it fails.
 BOUNDARY_DAY_LEGACY = ["A (#1)", ("B (#2)", f"{BOUNDARY_DAY}T03:02:42Z")]
@@ -1118,7 +1118,7 @@ def required_exact_cases(tmp):
 
 
 # CI runs the --require-pr mode for every pull request (the orchestrator decision of 2026-12-12 in
-# DECISIONS.md, awaiting the maintainer's review), whatever its base branch, in this step of the
+# DECISIONS.md, awaiting Maintainer Prime's review), whatever its base branch, in this step of the
 # `gates` job of the real .github/workflows/checks.yml. The number reaches the shell
 # only through PR_NUMBER, so the run line holds no ${{ }} expression, and the `if:` skips the step
 # only on schedule and workflow_dispatch runs, which have no pull request.

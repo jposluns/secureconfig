@@ -463,7 +463,7 @@ CASES = [
      "carries the attribute xmlns:xlink"),
     ("the switch's glyphs as generated, in any case of the tag names, pass",
      PAGE.replace("<svg ", "<SVG ").replace("</svg>", "</SVG>"), None, False, OK_PAGES),
-    # The owner's ruling of 2026-12-05 put the second install route in a <details> with a
+    # Maintainer Prime's ruling of 2026-12-05 put the second install route in a <details> with a
     # <summary>, so both joined PAGE_ELEMENTS and now pass; <dialog>, a related element the
     # generator never emits, stays refused, so the case still proves the allowlist's refusal.
     ("a <details> with its <summary>, which the generator emits for the second route, passes",

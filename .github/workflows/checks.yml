@@ -1,6 +1,6 @@
 name: Checks
 
-# Once per change (maintainer ruling 2026-10-25, DECISIONS.md). A pull request stays a draft
+# Once per change (Maintainer Prime's ruling 2026-10-25, DECISIONS.md). A pull request stays a draft
 # through its QA rounds, where tools/run_all_checks.sh runs locally on each fix round, and `gates`
 # runs here once the change is ready: on every pull request event whose pull request is not a
 # draft, including ready_for_review, which runs it on the head being marked ready. The
@@ -209,7 +209,7 @@ jobs:
           fi
           echo "$got at $(command -v python3)"
       # Every pull request carries a CHANGELOG.md entry for its own number (the orchestrator
-      # decision of 2026-12-12 in DECISIONS.md, awaiting the maintainer's review). This step runs
+      # decision of 2026-12-12 in DECISIONS.md, awaiting Maintainer Prime's review). This step runs
       # tools/check_changelog_prs.py --require-pr with the pull request's own number, which is its
       # development number, whatever the pull request changes; it fails unless
       # CHANGELOG.md holds a plain `PR N` under a heading dated on or after the boundary date,

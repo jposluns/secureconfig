@@ -25,8 +25,8 @@ LEGACY MERGES are F and its first-parent ancestors. A commit subject records a m
 request in one of two shapes, and the gate reads both:
 
 - a squash merge, whose subject ends in a `(#N)` suffix. The early history used these,
-  and pull requests land this way again after the move to squash merges that the
-  maintainer's ruling of 2026-11-21 in DECISIONS.md sets out.
+  and pull requests land this way again after the move to squash merges that
+  Maintainer Prime's ruling of 2026-11-21 in DECISIONS.md sets out.
 - a merge commit, whose subject begins `Merge pull request #N from `. This repository
   merged that way from #299 until that move.
 
@@ -50,7 +50,7 @@ REFERENCES: a section dated before BOUNDARY_DATE holds only legacy references, i
 (`#N`, `PR N` or `legacy PR N`). In a section dated on or after BOUNDARY_DATE, a legacy pull
 request is written `legacy PR N`, the label the release notes use, and reads as legacy; a plain
 `PR N` there is a development reference. So a development merge on the boundary day is
-referenced by `PR N` under that day's section. By the maintainer's ruling of 2026-12-11 at 17:34
+referenced by `PR N` under that day's section. By Maintainer Prime's ruling of 2026-12-11 at 17:34
 UTC no merge date is refused. A rewrite of an older bullet stays in its own section: before
 BOUNDARY_DATE its `PR N` stays legacy, and on or after it the rewrite writes `legacy PR N`.
 
@@ -66,7 +66,7 @@ still reads as legacy #N, and prints a `warn` line, on the branch that adds it a
 the merge, since a legacy reference there writes `legacy PR N` and a development one `PR N`.
 A warning never changes the exit status.
 
-SQUASH SUBJECTS AFTER THE LAST MERGE COMMIT: by the maintainer's ruling of 2026-11-23 in
+SQUASH SUBJECTS AFTER THE LAST MERGE COMMIT: by Maintainer Prime's ruling of 2026-11-23 in
 DECISIONS.md, "Infer from history", every legacy first-parent commit of `main` after the newest
 one whose subject begins `Merge pull request #N from ` is treated as squash-landed, and its
 subject must end in `(#N)`, or this gate fails naming it. Merge commits cannot land after
@@ -110,7 +110,7 @@ record the change in `CHANGELOG.md` "in the same pull request, not in a later bo
 one". Let a second pull request in one namespace merge without its entry and this gate goes red.
 CI's --require-pr step, below, holds each pull request to its own entry before it merges, and
 the exemption stays in this whole gate (the orchestrator decision of 2026-12-12 in DECISIONS.md,
-awaiting the maintainer's review).
+awaiting Maintainer Prime's review).
 
 WHY IT FAILS ON A SHALLOW CLONE rather than skipping: `actions/checkout` fetches one
 commit by default, and with one commit this gate would find nothing missing and report a
@@ -150,7 +150,7 @@ the base branch, with N the pull request's own number, passed through the PR_NUM
 variable; a scheduled or manual run skips that step, and so does a draft, whose `gates` job is
 skipped. In this repository every pull request targets `main`, and one with another base must
 carry its entry too. No pull request is exempt (the orchestrator decision of 2026-12-12 in
-DECISIONS.md, awaiting the maintainer's review). It reads no git
+DECISIONS.md, awaiting Maintainer Prime's review). It reads no git
 history, only CHANGELOG.md, through ns.references() as above. A refused heading (REFUSED HEADINGS
 above) fails it first, with one `FAIL` line naming the first problem and the count. It passes,
 with one `ok` line and exit 0, when the changelog holds `PR N` read as a development reference: a plain `PR N` in a

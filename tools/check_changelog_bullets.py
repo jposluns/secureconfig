@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check the length of CHANGELOG.md bullets: at most 3 sentences, each at most 25 words.
 
-WHY: the maintainer ruled on 2026-11-27 that every CHANGELOG.md bullet has at most 3
+WHY: Maintainer Prime ruled on 2026-11-27 that every CHANGELOG.md bullet has at most 3
 sentences of at most 25 words each, that the older bullets are rewritten to it in batches,
 and that a gate holds it (DECISIONS.md). Until the last batch lands, the bullets that broke
 the rule when the gate was added are listed by hash in tools/changelog_bullets_legacy.txt
@@ -38,7 +38,7 @@ WHAT IS COUNTED:
   renders it: when the content both begins and ends with a space and is not all spaces,
   one space is stripped from each side, and no more. Internal spaces are those left after
   every leading and trailing space is stripped. A backtick that no run closes is plain
-  text, so its words count (a D-1096 vote of 2026-11-27, confirmed by the maintainer on
+  text, so its words count (a D-1096 vote of 2026-11-27, confirmed by Maintainer Prime on
   2026-11-28).
 
 ALSO FINDINGS: two bullets with the same joined text, wherever they are, and, in a bullet

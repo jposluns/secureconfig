@@ -6,7 +6,7 @@ in the project's development environment (a legacy tag may name a merge commit),
 assets: `llms-full.txt`, the skill zip, the flat skill zip, the plugin zip, the full release
 notes and `SHA256SUMS` (five before tools/_archives.py's FLAT_SINCE, with no flat skill zip).
 CONTRIBUTING.md's "Releasing" section says what a release holds and DECISIONS.md gives the
-rulings of 2026-11-01. This tool is run by the maintainer's release process, not on every pull
+rulings of 2026-11-01. This tool is run by Maintainer Prime's release process, not on every pull
 request; its self-test,
 tools/test_release.py, runs in tools/run_all_checks.sh so the shipped rule is tested there.
 

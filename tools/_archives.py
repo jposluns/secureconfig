@@ -14,10 +14,10 @@ would also need a change to entries(). The list holds three kinds, in this order
   Anthropic's help page "Creating custom skills" (section "Package your skill") says the ZIP
   should contain the skill folder as its root, not files directly at the ZIP root, and that the
   folder name should match the skill's name, which is `secureconfig` in `SKILL.md`'s front
-  matter. The maintainer ruled on 2026-12-10 to follow it.
+  matter. Maintainer Prime ruled on 2026-12-10 to follow it.
 - the flat skill zip, `secureconfig-flat-<version>.zip`: the same files as the skill zip with
   the prefix removed and no folder put in its place, so `SKILL.md` and every other file are at
-  the zip's root. The maintainer ruled on 2026-12-11 to publish both, the wrapped zip staying
+  the zip's root. Maintainer Prime ruled on 2026-12-11 to publish both, the wrapped zip staying
   the default. It is carried from FLAT_SINCE on (see Kind.since).
 - the plugin zip, `secureconfig-plugin-<version>.zip`: every file under `plugin/` with that
   prefix removed, so the zip's root is the plugin's root.
@@ -122,7 +122,7 @@ class Kind:
 
 
 # The first release that carries the flat skill zip: 1.1.0, the first major.minor.patch release
-# (the maintainer's ruling of 2026-12-09), above the newest release releases/SHA256SUMS recorded
+# (Maintainer Prime's ruling of 2026-12-09), above the newest release releases/SHA256SUMS recorded
 # when the kind was added, 1.0.1422.
 FLAT_SINCE = "1.1.0"
 # The newest recorded release before FLAT_SINCE, which carries no flat skill zip.

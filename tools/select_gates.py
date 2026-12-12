@@ -89,8 +89,8 @@ SITE_CONTENT = (".html", ".css", ".json", ".svg", ".png", ".jpg", ".jpeg", ".web
 MAP = (
     # Fail safe: a requirements file at any depth, site/ included, pins packages the gates run on;
     # any name containing "requirements" (dev-requirements.txt included) counts, and so does any
-    # file in a directory named requirements, at any depth and in any case (maintainer ruling of
-    # 2026-12-01, DECISIONS.md).
+    # file in a directory named requirements, at any depth and in any case (Maintainer Prime's
+    # ruling of 2026-12-01, DECISIONS.md).
     ("**/*requirements*", ALL),
     ("**/requirements/**", ALL),
     # The CSP and the other served headers, and the redirects, at any depth.

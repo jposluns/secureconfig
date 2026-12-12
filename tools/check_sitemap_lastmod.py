@@ -51,7 +51,7 @@ today's UTC date for the edited page; commit on that UTC day, or set the date ag
 on the committed tree. On a mismatch, set the `lastmod` to the date the finding names; a commit
 that changes only site/sitemap.xml does not move that date.
 
-SQUASH MERGES: the maintainer's ruling of 2026-11-21 in DECISIONS.md moves this repository to
+SQUASH MERGES: Maintainer Prime's ruling of 2026-11-21 in DECISIONS.md moves this repository to
 squash merges and keeps this gate's rule as it is. A squash commit is then the last commit that
 changed the page, and it is dated when the pull request is squash-merged, in the offset it
 records. A pull request's own run dates the page by its branch commit, as MERGES above infers,

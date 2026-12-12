@@ -16,7 +16,7 @@ guide or rule makes `--check` report the pages stale. Internal links and assets 
 (`/` since promotion; `/draft/` builds the staging form). The live site carries no /draft/ page
 (baseline 1.11.0 onward, SPECIFICATION.md section 4.1 items 0 and 3): a draft for review is
 built on the `draft` branch with `--base /draft/ --out site/draft`, which Cloudflare Pages deploys
-at https://draft.secureconfig.pages.dev, so the owner reviews
+at https://draft.secureconfig.pages.dev, so Maintainer Prime reviews
 https://draft.secureconfig.pages.dev/draft/, and `main` never carries site/draft/. The root build
 writes no page under draft/, and its `--check` refuses any file there, with no exception for a
 staged tree. A staged build is noindex
@@ -48,11 +48,11 @@ installs installs INSTALL_PLUGIN from it, while the 2 routes add
 different marketplaces. The first 5 blocks must add
 jposluns/plugins and the last 5 jposluns/secureconfig (INSTALL_ROUTES), so 2 routes swapped are
 refused. On both pages the default route stays in view and the second route (SECOND_ROUTE) sits in
-a native <details> element with a <summary>, collapsed by default (no open attribute), by the
-owner's ruling of 2026-12-05. In each route the one-line command stays in view and the two-step
-blocks for older versions (OLDER_STEPS) sit after it in 1 more such element, whose summary names
-the minimum version the one-line caption gives and the route (older_summary(); maintainer request of
-2026-12-10). Marketplaces are compared without case,
+a native <details> element with a <summary>, collapsed by default (no open attribute), by
+Maintainer Prime's ruling of 2026-12-05. In each route the one-line command stays in view and the
+two-step blocks for older versions (OLDER_STEPS) sit after it in 1 more such element, whose summary
+names the minimum version the one-line caption gives and the route (older_summary(); Maintainer
+Prime's request of 2026-12-10). Marketplaces are compared without case,
 and an owner/repo and its GitHub URL are the same marketplace. Any other count, a block holding
 both routes and anything else is refused (exit 2), and so is a README with no such section or
 more than 1. The reader does not know HTML comments, indented code blocks, lists or block
@@ -153,12 +153,13 @@ INSTALL_FORMS = {key: ("one" if key.endswith(("_session", "_shell")) else
 # route's labels to its own commands and lets the build refuse swapped routes.
 INSTALL_ROUTES = (((0, 1, 2, 3, 4), "jposluns/plugins"), ((5, 6, 7, 8, 9), "jposluns/secureconfig"))
 # The second route's blocks, which both pages put in a <details> element collapsed by default,
-# under the summary line content.json gives as second_summary (owner ruling of 2026-12-05: the
-# default route stays in view, the second route is for readers who have an issue with it).
+# under the summary line content.json gives as second_summary (Maintainer Prime's ruling of
+# 2026-12-05: the default route stays in view, the second route is for readers who have an issue
+# with it).
 SECOND_ROUTE = tuple(key for key, _, _ in INSTALL_FENCES if key.startswith("project_"))
 # The two-step blocks for older versions, which both pages put, for each route, in 1 details
 # element collapsed by default after that route's one-line block(s), under the summary line
-# older_summary() builds from the one-line captions (maintainer request of 2026-12-10: the
+# older_summary() builds from the one-line captions (Maintainer Prime's request of 2026-12-10: the
 # one-line command for current Claude Code stays in view).
 OLDER_STEPS = tuple(key for key, _, _ in INSTALL_FENCES if INSTALL_FORMS[key] != "one")
 # The minimum Claude Code version a one-line caption gives, as in "v2.1.292 or later".
@@ -222,7 +223,7 @@ DOWNLOADS_TOTAL_MAX = 200 * 1024 * 1024
 # beside the output folder (hosted_problems()), the same output tools/check_hosted.py holds the
 # committed copies to.
 HOSTED = ("_redirects", "marketplace.json")
-# The unlisted n8n advisory (the maintainer's instruction of 2026-11-07: a dated name) and its
+# The unlisted n8n advisory (Maintainer Prime's instruction of 2026-11-07: a dated name) and its
 # plain-text copy. tools/check_draft.py admits the page as noindex with no canonical by this exact
 # path, and the overflow page list in tools/run_all_checks.sh names it.
 ADVISORY_PAGE = "advisories/n8n-2026-11-07-jposluns.html"
@@ -642,8 +643,8 @@ def attr(text):
 
 def quality_cell(cell):
     """A quality matrix cell as the page shows it: each `?` segment (a criterion not scored)
-    reads "not scored", so `?` is "not scored" and `?(B1)` is "not scored(B1)", by the owner's
-    ruling of 2026-12-01. tools/guide_quality.tsv and the gates that read it keep `?`."""
+    reads "not scored", so `?` is "not scored" and `?(B1)` is "not scored(B1)", by Maintainer
+    Prime's ruling of 2026-12-01. tools/guide_quality.tsv and the gates that read it keep `?`."""
     return " ".join("not scored" + seg[1:] if seg.startswith("?") else seg
                     for seg in cell.split(" "))
 
@@ -985,8 +986,8 @@ class Builder:
     def install_steps(self, captions, keys, note=()):
         # The caption and copy block of each install key in keys (1 route), in order: the one-line
         # block(s) in view, then the older-version blocks (OLDER_STEPS) and any paragraph in note
-        # in 1 details element collapsed by default under older_summary() (maintainer request of
-        # 2026-12-10). Each block keeps its id, its caption's id and its aria-labelledby.
+        # in 1 details element collapsed by default under older_summary() (Maintainer Prime's
+        # request of 2026-12-10). Each block keeps its id, its caption's id and its aria-labelledby.
         shown, older = [], []
         for key in keys:
             (older if key in OLDER_STEPS else shown).extend(
@@ -1098,11 +1099,11 @@ class Builder:
                  f'<h2 id="install">{esc(inst["h2"]["text"])}</h2>',
                  f'<p>{self.inline(inst["lead"]["text"])}</p>']
         # Show the default route first, with 1 copy block per command format, and the second route
-        # after it in 1 details element collapsed by default (owner ruling of 2026-12-05). In each
-        # route the one-line blocks stay in view and the older-version blocks sit in 1 more
-        # collapsed details element (install_steps(); maintainer request of 2026-12-10). The note
-        # that tooling for other AI assistants is coming soon (owner request of 2026-12-05) sits
-        # between the routes, once.
+        # after it in 1 details element collapsed by default (Maintainer Prime's ruling of
+        # 2026-12-05). In each route the one-line blocks stay in view and the older-version blocks
+        # sit in 1 more collapsed details element (install_steps(); Maintainer Prime's request of
+        # 2026-12-10). The note that tooling for other AI assistants is coming soon (Maintainer
+        # Prime's request of 2026-12-05) sits between the routes, once.
         default = [key for key in self.install if key not in SECOND_ROUTE]
         second = [key for key in self.install if key in SECOND_ROUTE]
         body += [*self.install_steps(inst, default),
@@ -1141,9 +1142,9 @@ class Builder:
         # each route in a session, the shared catalogue first, then the same 2 routes in a shell;
         # in each, the one-line command first and then the two-step form for older versions.
         # In each form the second route sits after the default route in a details element
-        # collapsed by default (owner ruling of 2026-12-05). In each route the one-line command
-        # stays in view and the older-version blocks sit in 1 more collapsed details element
-        # (install_steps(); maintainer request of 2026-12-10).
+        # collapsed by default (Maintainer Prime's ruling of 2026-12-05). In each route the one-line
+        # command stays in view and the older-version blocks sit in 1 more collapsed details element
+        # (install_steps(); Maintainer Prime's request of 2026-12-10).
         p = self.c["install"]
         session = tuple(f"{r}{s}" for r in ("shared", "project")
                         for s in ("_session", "_session_add", "_session_get"))
@@ -1154,15 +1155,16 @@ class Builder:
             # element, directly after its blocks: the session form carries the fleet wording for
             # the older-version two-step commands (session_steps). `note` is any paragraph to show
             # between the default route and the collapsed second route: the coming-soon note
-            # (owner request of 2026-12-05). Each is a paragraph of its own, shown once.
+            # (Maintainer Prime's request of 2026-12-05). Each is a paragraph of its own, shown
+            # once.
             default = [key for key in keys if key not in SECOND_ROUTE]
             second = [key for key in keys if key in SECOND_ROUTE]
             return (self.install_steps(p, default, steps) + list(note)
                     + ([self.collapsed(p["second_summary"]["text"], self.install_steps(p, second))]
                        if second else []))
 
-        # The owner's shared install-page sentence (ruling of 2026-12-05) is the first paragraph of
-        # the page body, above the intro and the install steps.
+        # Maintainer Prime's shared install-page sentence (ruling of 2026-12-05) is the first
+        # paragraph of the page body, above the intro and the install steps.
         body = [f'<p>{self.inline(p["lifecycle"]["text"])}</p>',
                 f'<p class="meta">{self.inline(p["meta"]["text"])}</p>',
                 '<p class="lbl sec">In a session</p>', '<h2 id="session">In a Claude Code session</h2>',
@@ -1229,9 +1231,10 @@ class Builder:
     def license(self):
         lic = self.c["license"]
         parts = "".join(f"<li>{self.inline(p['text'])}</li>" for p in lic["parts"])
-        # Owner ruling of 17:34 on 2026-12-09, for the draft (it supersedes the 2026-12-06
-        # direction): the page opens with the approved fleet callout, word for word, as its only
-        # callout, then the site's own licence as before, the licence line first as plain text.
+        # Maintainer Prime's ruling of 17:34 on 2026-12-09, for the draft (it supersedes the
+        # 2026-12-06 direction): the page opens with the approved fleet callout, word for word, as
+        # its only callout, then the site's own licence as before, the licence line first as plain
+        # text.
         body = [f'<div class="callout"><p>{esc(lic["note"]["text"])}</p></div>',
                 f'<p>{esc(lic["terms"]["text"])}</p>',
                 f'<p>{esc(lic["governs"]["text"])}</p>',
@@ -1251,10 +1254,10 @@ class Builder:
         return self.page("Page not found", "", self.doc("404", "That page is not here.", self.rail(), body))
 
     def advisory(self):
-        # The unlisted n8n security advisory (the maintainer's instruction). Like the 404 page it is
-        # noindex, carries no canonical and no link previews (self.page defaults), and no page links
-        # it; tools/check_draft.py admits ADVISORY_PAGE as a noindex page by that exact path, and
-        # site/_headers sends X-Robots-Tag: noindex for /advisories/*.
+        # The unlisted n8n security advisory (Maintainer Prime's instruction). Like the 404 page it
+        # is noindex, carries no canonical and no link previews (self.page defaults), and no page
+        # links it; tools/check_draft.py admits ADVISORY_PAGE as a noindex page by that exact path,
+        # and site/_headers sends X-Robots-Tag: noindex for /advisories/*.
         a = self.c["advisory_n8n"]
 
         def items(key, ordered=False):
@@ -1289,7 +1292,7 @@ class Builder:
                          self.doc(a["label"]["text"], a["h1"]["text"], self.rail(), body))
 
     def advisory_text(self):
-        # The advisory's plain-text copy, for attaching to a report (the maintainer's instruction
+        # The advisory's plain-text copy, for attaching to a report (Maintainer Prime's instruction
         # of 2026-11-07): the same content.json entries as advisory(), in the same order and under
         # the same labels, with no HTML and no Markdown. Each paragraph or list item is 1 line.
         a = self.c["advisory_n8n"]
@@ -1374,7 +1377,7 @@ class Builder:
     def build(self):
         # No draft/index.html: the live site carries no /draft/ page (SPECIFICATION 4.1 item 0);
         # the `draft` branch stages the whole site under /draft/ with --base /draft/.
-        # ADVISORY_PAGE is the one unlisted noindex page beside the 404 (the maintainer's
+        # ADVISORY_PAGE is the one unlisted noindex page beside the 404 (Maintainer Prime's
         # instruction): noindex, no canonical, linked from nowhere, and in no index or menu.
         # Site template 1.1 page map (D-535): /about/ is new, /for-humans/ moves to /use/ and
         # /guides/ to /details/; the 301s for the old paths are generated with the hosted files.

@@ -24,7 +24,7 @@ PART 1, INDEXABILITY AND NO DRAFT TREE:
     exactly 1 robots meta element, read by html.parser (so a commented-out one does not count,
     attribute case and quoting do not matter, and of duplicate attributes the first counts, as in a
     browser), whose content is `noindex, nofollow` (case and spacing aside).
-    advisories/n8n-2026-11-07-jposluns.html (ADVISORY) is the one unlisted advisory the maintainer
+    advisories/n8n-2026-11-07-jposluns.html (ADVISORY) is the one unlisted advisory Maintainer Prime
     keeps out of search, reachable only by its URL and linked from no page; it is admitted by that
     exact path, and any OTHER noindex page, the old advisories/n8n.html included, is still refused.
     Its plain-text copy, advisories/n8n-2026-11-07-jposluns.txt, is not a page, so this gate does
@@ -112,7 +112,7 @@ PART 2, SELF-CONTAINED:
   - any `http-equiv` attribute is refused (a refresh would navigate away without a link);
   - every link that opens a new tab carries the visually hidden "(opens in a new tab)";
   - only the landing page, the Disclosure page and the Licence page link the Disclosure and Licence
-    pages (the owner's template note of 2026-11-03: they left the top bar), and no page links
+    pages (Maintainer Prime's template note of 2026-11-03: they left the top bar), and no page links
     /draft/ (SPECIFICATION section 4.1 item 2). Both rules compare the FILE a root-relative URL
     resolves to, read as resolves() reads it (query and fragment cut, percent-decoded, dot
     segments resolved, a folder naming its index.html), with site/disclosure/index.html,
@@ -267,7 +267,8 @@ ASSET_TARGET = re.compile(r"https://github\.com/jposluns/secureconfig/releases/d
                           rf"v({VERSION_SHAPE.pattern})/(secureconfig(?:-flat|-plugin)?-\1\.zip)")
 NEWTAB = "(opens in a new tab)"
 URL_FN = re.compile(r"url\(\s*(['\"]?)([^'\")]*)\1\s*\)", re.I)
-# The pages that may link /disclosure/ and /license/ (the owner's template note of 2026-11-03).
+# The pages that may link /disclosure/ and /license/ (Maintainer Prime's template note of
+# 2026-11-03).
 ABOUT_PAGES = {"index.html", "disclosure/index.html", "license/index.html"}
 # The files those 2 rules protect, compared after resolution (see resolved()).
 ABOUT_TARGETS = ("disclosure/index.html", "license/index.html")
@@ -276,7 +277,7 @@ INDEXABLE = ("index.html", "details/index.html", "for-ai/index.html", "use/index
              "install/index.html", "checklist/index.html", "about/index.html",
              "disclosure/index.html", "license/index.html")
 NOTFOUND = "404.html"
-# The one unlisted advisory page (the maintainer's instruction of 2026-11-07 gave it this dated
+# The one unlisted advisory page (Maintainer Prime's instruction of 2026-11-07 gave it this dated
 # name), as scripts/build-site.py ADVISORY_PAGE writes it.
 ADVISORY = "advisories/n8n-2026-11-07-jposluns.html"
 # The GQS 1.0 compliance matrix page, noindex by the GQS-ADOPT decision, as scripts/build-site.py
@@ -342,7 +343,7 @@ TAR_MAGIC_OFFSET = 257
 TAR_MAGICS = (b"ustar\x00", b"ustar ")
 # The pages that carry a robots meta, each exactly 'noindex, nofollow', and what every other page
 # must not carry at all. The 404 page is the not-found page; ADVISORY is the one unlisted
-# advisory the maintainer keeps out of search (reachable only by its URL, linked from no page, and
+# advisory Maintainer Prime keeps out of search (reachable only by its URL, linked from no page, and
 # absent from every index); QUALITY is the compliance matrix page, noindex by the GQS-ADOPT
 # decision. Any OTHER noindex page is still refused, by exact path.
 NOINDEX_PAGES = {NOTFOUND, ADVISORY, QUALITY}
@@ -1216,10 +1217,10 @@ def check(root):
                 if value != expected:
                     findings.append(f"{rel}:{line}: the canonical {value!r} is not this page's "
                                     f"own URL {expected!r}")
-        # The owner's template note of 2026-11-03: Disclosure and Licence are linked from the landing
-        # page's "About this project" region and from each other, and from no other page; and no
-        # page links /draft/ (SPECIFICATION 4.1 item 2). Both compare the file a root-relative URL
-        # resolves to.
+        # Maintainer Prime's template note of 2026-11-03: Disclosure and Licence are linked from the
+        # landing page's "About this project" region and from each other, and from no other page;
+        # and no page links /draft/ (SPECIFICATION 4.1 item 2). Both compare the file a
+        # root-relative URL resolves to.
         site = (root / SITE).resolve()
         about = {site / p for p in ABOUT_TARGETS}
         for line, name, value in parsed.urls:
