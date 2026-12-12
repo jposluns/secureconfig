@@ -261,6 +261,15 @@ command they name would run as the caller, so git refuses the repository. git() 
 then stop the check with exit 2 and one line that names the repository and its owner and says to
 run the check as that user; a --repo that is a subdirectory of the repository stops the same way.
 
+THE ASSET NAMES: `check_release.py --asset-names v<X.Y.Z>`, with exactly those two arguments,
+prints the release's asset names as names() gives them, in SHA256SUMS order, one per LF-ended
+line, with nothing else on stdout, and exits 0. main() handles it before its parser, since the
+parser requires other options. Any other argument list holding `--asset-names` or an argument
+starting `--asset-names=`, a tag that TAG_SHAPE does not fully match, and a CannotCheck from
+names() each print one line on stderr and nothing on stdout, and exit 2. Its code reads no git
+object, no environment variable and no repository file outside `tools/`, starts no process,
+uses no network and writes only to stdout or stderr.
+
 Exit 0 is a pass, 1 a finding, and 2 a candidate that could not be checked, or a --build that
 stopped with an error, including one whose --dir is in place but not confirmed durable.
 """
@@ -314,6 +323,8 @@ SHELL_PASS = re.compile(r"  ok    [0-9]+ bash blocks in [0-9]+ guides parse and 
 # that names() could not turn into zip names. A release tag is `v` plus that shape, and group 1 is
 # the version, so a tag of `v` plus such a VERSION stops the check (exit 2) with that finding.
 TAG_SHAPE = re.compile(rf"v({VERSION_SHAPE.pattern})")
+# The option of THE ASSET NAMES mode, which main() handles before its parser.
+ASSET_NAMES = "--asset-names"
 # A pull request reference `#N` in a notes section, in the shape the notes reword to `PR N`:
 # the 3c pattern, imported from tools/_pr_namespaces.py so both gates read one pattern.
 # It skips `PKCS#8`, `&#124;`, `md#4-bound`, `(#4-bound)`, `x/#12` and `${#5}`.
@@ -1687,8 +1698,43 @@ def suite(root, target):
     return [finding], None, None
 
 
+def asset_names(arguments):
+    """THE ASSET NAMES in the module docstring: arguments is the whole argument list, which must be
+    exactly `--asset-names` and a tag of TAG_SHAPE; the exit status."""
+    if len(arguments) != 2 or arguments[0] != ASSET_NAMES:
+        print(f"usage: check_release.py {ASSET_NAMES} v<X.Y.Z>, with no other argument",
+              file=sys.stderr)
+        return 2
+    tag = arguments[1]
+    if not TAG_SHAPE.fullmatch(tag):
+        print(f"the tag {tag!r} is not v plus major.minor.patch: three runs of ASCII digits "
+              "joined by '.', each 0 or with no leading zero", file=sys.stderr)
+        return 2
+    try:
+        found = names(tag)
+    except CannotCheck as exc:
+        print(f"cannot give the asset names: {exc}", file=sys.stderr)
+        return 2
+    data = "".join(f"{name}\n" for name in found)
+    binary = getattr(sys.stdout, "buffer", None)
+    if binary is None:
+        sys.stdout.write(data)
+    else:
+        sys.stdout.flush()
+        binary.write(data.encode("ascii"))
+        binary.flush()
+    return 0
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    arguments = sys.argv[1:] if argv is None else list(argv)
+    if any(argument == ASSET_NAMES or argument.startswith(f"{ASSET_NAMES}=")
+           for argument in arguments):
+        return asset_names(arguments)
+    parser = argparse.ArgumentParser(
+        description=__doc__.splitlines()[0],
+        epilog=f"{ASSET_NAMES} v<X.Y.Z>, given alone, prints the release's asset names instead "
+               "(THE ASSET NAMES in the module docstring)")
     parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parent.parent)
     parser.add_argument("--main", default="main", help="the branch whose first-parent chain holds the target")
     parser.add_argument("--target", required=True,

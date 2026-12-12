@@ -59,7 +59,10 @@ tools/_archives.py and names() are also called in-process. archive_name() refuse
 and names() refuses one itself when archive_name() lets it through; archive_name() also refuses
 a version with a leading zero or another form, and takes any major.minor.patch version.
 version_key() sorts versions part by part, 1.1.0 above 1.0.1604, and TAG_SHAPE reads only `v`
-plus such a version. In the tar stream, a symbolic or hard link, an
+plus such a version. Under `python3 -I -B`, `--asset-names v1.1.0` prints the six names and
+`--asset-names v1.0.1422` the five pre-flat names, each exactly names() one per LF-ended line,
+with exit 0; the tags `1.1.0`, `v1.1` and `v01.1.0` and an extra argument each give exit 2, one
+stderr line and nothing on stdout. In the tar stream, a symbolic or hard link, an
 absolute path, an empty, `.` or `..` component, a path given twice, and bytes that are not a tar
 stream or are cut short are refused.
 The chat limits are also called in-process, the file count at 200 and 201 files, and the plugin
@@ -4145,6 +4148,48 @@ def entry_point(argv):
     return code, printed.getvalue()
 
 
+def asset_names_run(tmp, *arguments):
+    """The shipped entry point under `python3 -I -B` with arguments, in tmp: (its exit status,
+    its stdout bytes, its stderr bytes)."""
+    done = subprocess.run([sys.executable, "-I", "-B", str(GATE), *arguments], cwd=tmp,
+                          stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+    return done.returncode, done.stdout, done.stderr
+
+
+def asset_names_cases(tmp):
+    """THE ASSET NAMES in check_release.py's docstring: `--asset-names v<X.Y.Z>` alone prints
+    names() one per LF-ended line and exits 0; a malformed tag or an extra argument prints one
+    line on stderr, nothing on stdout, and exits 2."""
+    printed = {
+        "v1.1.0": ("llms-full.txt", "secureconfig-1.1.0.zip", "secureconfig-flat-1.1.0.zip",
+                   "secureconfig-plugin-1.1.0.zip", "RELEASE-NOTES-v1.1.0.md", "SHA256SUMS"),
+        "v1.0.1422": ("llms-full.txt", "secureconfig-1.0.1422.zip",
+                      "secureconfig-plugin-1.0.1422.zip", "RELEASE-NOTES-v1.0.1422.md",
+                      "SHA256SUMS"),
+    }
+    for tag, wanted in printed.items():
+        code, out, err = asset_names_run(tmp, "--asset-names", tag)
+        expected = "".join(f"{name}\n" for name in wanted).encode("ascii")
+        expect(f"--asset-names {tag} prints its {len(wanted)} asset names in SHA256SUMS order, "
+               "one per LF-ended line, and exits 0",
+               (code if code != 0 or (out == expected and err == b"") else 1,
+                f"stdout {out!r}; stderr {err!r}"), 0)
+        names = "".join(f"{name}\n" for name in check_release.names(tag)).encode("ascii")
+        expect(f"--asset-names {tag} prints exactly names({tag!r})",
+               (code if code != 0 or out == names else 1, f"stdout {out!r}; names {names!r}"), 0)
+    refusals = ((("--asset-names", "1.1.0"), "is not v plus major.minor.patch"),
+                (("--asset-names", "v1.1"), "is not v plus major.minor.patch"),
+                (("--asset-names", "v01.1.0"), "is not v plus major.minor.patch"),
+                (("--asset-names", "v1.1.0", "extra"), "with no other argument"))
+    for arguments, needle in refusals:
+        code, out, err = asset_names_run(tmp, *arguments)
+        text = err.decode("utf-8", "replace")
+        one_line = text.endswith("\n") and text.count("\n") == 1
+        expect(f"{' '.join(arguments)} exits 2 with one stderr line and nothing on stdout",
+               (code if out == b"" and one_line else 1, f"stdout {out!r}; stderr {text}"), 2,
+               needle)
+
+
 def owner_cases(tmp, r, head, local):
     """THE OWNER in check_release.py's docstring. git's GIT_TEST_ASSUME_DIFFERENT_OWNER makes
     every repository look owned by another user; the check drops inherited GIT_ variables, so
@@ -4344,6 +4389,7 @@ def git_environment_cases(tmp):
 def main():
     icon_cases()
     with tempfile.TemporaryDirectory() as directory:
+        asset_names_cases(Path(directory))
         cases(Path(directory))
         reference_cases(Path(directory))
         git_environment_cases(Path(directory))
