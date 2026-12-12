@@ -123,12 +123,14 @@ written, and a parent that opens but cannot be fsynced (EINVAL) stops --build be
 directory is made. Each file, assets/ and the staging directory are fsynced before the
 rename and the parent after it. An interrupt (KeyboardInterrupt) during the write, through the
 entry point, is exit 130 and one FAIL line with no traceback: it names the staging directory
-when that cannot be removed, and says nothing was left when it was. In process, an interrupt
+when that cannot be removed, and says nothing was left when it was. In process, a real SIGINT
 just after the staging mkdir() leaves nothing, one just after the rename or during the parent's
 fsync names the complete directory as in place but not confirmed durable (also through the entry
 point, exit 130), and a second one during the removal names the staging directory left. A
 destination that appears before the staging mkdir(), or just before a rename that then fails on
-it, is not named as in place by an interrupt then, and is left as it was. The
+it, is not named as in place by an interrupt then, and is left as it was. An entry already at
+the staging name is left as it was by an interrupt before or after the mkdir() that fails on it,
+and SIGINT is never left blocked. The
 socket swapped in after the lstat() runs everywhere, with no SKIP line: where AF_UNIX bind() is
 refused or the path is too long, lstat() is patched to report the socket. A --build that check 5
 refuses for two merges prints exactly one FAIL line per finding. git() names git's fatal: line,
@@ -149,6 +151,7 @@ import io
 import os
 import pwd
 import shutil
+import signal
 import subprocess
 import sys
 import tarfile
@@ -2556,13 +2559,25 @@ def install_entry_cases(tmp, repo, target, built):
                0)
 
     # Fix round 1: a KeyboardInterrupt injected at each point install() must report truthfully.
-    def interrupted(label, patches):
+    # held["after"] is whether install() left SIGINT blocked, read before it is restored.
+    held = {}
+    foreign = ".out.staging-0000000000000000"
+
+    def interrupted(label, patches, foreign_entry=False):
         """(the Interrupted install() raised into a new parent/out with patches, a list of
-        (object, attribute, replacement(real)), applied, or None, and the entries left)."""
+        (object, attribute, replacement(real)), applied, or None, and the entries left). A real
+        SIGINT raises KeyboardInterrupt and is not blocked during the call, and both are restored
+        after it. foreign_entry first makes parent/<foreign>/keep, an entry this run did not
+        make at the staging name check_release.secrets.token_hex patched to count from 0 gives."""
         parent = tmp / f"interrupt-{label}"
         parent.mkdir()
+        if foreign_entry:
+            (parent / foreign).mkdir()
+            (parent / foreign / "keep").write_bytes(b"keep\n")
         saved = [(owner, name, getattr(owner, name)) for owner, name, _ in patches]
         raised = None
+        handler = signal.signal(signal.SIGINT, signal.default_int_handler)
+        mask = signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGINT})
         try:
             for (owner, name, replacement), (_, _, real) in zip(patches, saved):
                 setattr(owner, name, replacement(real))
@@ -2572,21 +2587,25 @@ def install_entry_cases(tmp, repo, target, built):
         finally:
             for owner, name, real in saved:
                 setattr(owner, name, real)
+            held["after"] = signal.SIGINT in signal.pthread_sigmask(signal.SIG_BLOCK, ())
+            signal.signal(signal.SIGINT, signal.SIG_IGN)  # drops a SIGINT left pending, if any
+            signal.pthread_sigmask(signal.SIG_SETMASK, mask)
+            signal.signal(signal.SIGINT, handler)
         return parent, raised, sorted(os.listdir(parent))
 
     def after_mkdir(real):
         def fake(path, *args, **kwargs):
             real(path, *args, **kwargs)
             if ".staging-" in os.path.basename(os.fspath(path)):
-                raise KeyboardInterrupt
+                os.kill(os.getpid(), signal.SIGINT)  # a real one, acted on once it is not held
         return fake
 
     parent, raised, left = interrupted("mkdir", [(os, "mkdir", after_mkdir)])
-    expect("an interrupt just after the staging directory's mkdir() removes it and raises "
-           "Interrupted naming nothing left",
+    expect("a real SIGINT just after the staging directory's mkdir() removes it, raises "
+           "Interrupted naming nothing left, and leaves SIGINT unblocked",
            (0 if isinstance(raised, check_release.Interrupted) and raised.staging is None
-            and getattr(raised, "placed", None) is None and not left else 1,
-            f"{raised!r}; left {left}"), 0)
+            and getattr(raised, "placed", None) is None and not left and not held["after"]
+            else 1, f"{raised!r}; left {left}; SIGINT blocked after {held['after']}"), 0)
 
     def after_rename(real):
         def fake(*args, **kwargs):
@@ -2683,6 +2702,96 @@ def install_entry_cases(tmp, repo, target, built):
               and left == ["out"] and out.is_dir() and not os.listdir(out))
         expect(f"an interrupt {what} does not name a destination that appeared there as in place, "
                "and leaves it as it was", (0 if ok else 1, f"{raised!r}; left {left}"), 0)
+
+    # PR 23: an entry already at the staging name is not this run's, so an interrupt never
+    # removes it, before or after the mkdir() that fails on it. token_hex counts from 0, so the
+    # first name is foreign's and the second is free.
+    def counting(real):
+        names = iter(range(1 << 16))
+        return lambda *args, **kwargs: f"{next(names):016x}"
+
+    def after_exists(real):
+        """install() run with a trace that raises KeyboardInterrupt at its first line event after
+        a FileExistsError reaches its frame, whatever the line numbers."""
+        def fake(*args, **kwargs):
+            state = {"seen": False, "done": False}
+
+            def local(frame, event, arg):
+                if state["done"]:
+                    return None
+                if event == "exception" and issubclass(arg[0], FileExistsError):
+                    state["seen"] = True
+                elif event == "line" and state["seen"]:
+                    state["done"] = True
+                    raise KeyboardInterrupt
+                return local
+
+            previous = sys.gettrace()
+            sys.settrace(lambda frame, event, arg: local if frame.f_code is real.__code__
+                         else None)
+            try:
+                return real(*args, **kwargs)
+            finally:
+                sys.settrace(previous)
+        return fake
+
+    def before_failing_mkdir(real):
+        def fake(path, *args, **kwargs):
+            if os.path.basename(os.fspath(path)) == foreign:
+                os.kill(os.getpid(), signal.SIGINT)  # a real one, acted on once it is not held
+            return real(path, *args, **kwargs)
+        return fake
+
+    for label, patch, what in (
+            ("exists-handler", (check_release, "install", after_exists),
+             "injected just after the mkdir() that failed on it"),
+            ("exists-sigint", (os, "mkdir", before_failing_mkdir),
+             "from a real SIGINT just before the mkdir() that fails on it")):
+        parent, raised, left = interrupted(
+            label, [(check_release.secrets, "token_hex", counting), patch], foreign_entry=True)
+        keep = parent / foreign / "keep"
+        ok = (isinstance(raised, check_release.Interrupted) and raised.staging is None
+              and getattr(raised, "placed", None) is None and left == [foreign]
+              and keep.is_file() and keep.read_bytes() == b"keep\n" and not held["after"])
+        expect(f"an interrupt {what} leaves an entry already at the staging name as it was, names "
+               "nothing left, and leaves SIGINT unblocked",
+               (0 if ok else 1, f"{raised!r}; left {left}; SIGINT blocked after {held['after']}"),
+               0)
+
+    def pending_at_hold(real):
+        def fake(how, mask):
+            old = real(how, mask)
+            if how == signal.SIG_BLOCK and signal.SIGINT in set(mask):
+                raise KeyboardInterrupt  # as CPython does with a SIGINT pending at the block
+            return old
+        return fake
+
+    parent, raised, left = interrupted(
+        "pending-at-hold", [(check_release.secrets, "token_hex", counting),
+                            (signal, "pthread_sigmask", pending_at_hold)], foreign_entry=True)
+    expect("an interrupt raised by the call that blocks SIGINT for the staging mkdir() raises "
+           "Interrupted naming nothing left, leaves only the entry already at that name, and "
+           "leaves SIGINT unblocked",
+           (0 if isinstance(raised, check_release.Interrupted) and raised.staging is None
+            and getattr(raised, "placed", None) is None and left == [foreign]
+            and not held["after"] else 1,
+            f"{raised!r}; left {left}; SIGINT blocked after {held['after']}"), 0)
+
+    during = []
+
+    def recording_mask(real):
+        def fake(path, *args, **kwargs):
+            if ".staging-" in os.path.basename(os.fspath(path)):
+                during.append(signal.SIGINT in signal.pthread_sigmask(signal.SIG_BLOCK, ()))
+            return real(path, *args, **kwargs)
+        return fake
+
+    parent, raised, left = interrupted("held", [(os, "mkdir", recording_mask)])
+    expect("a --build that is not interrupted blocks SIGINT during the staging mkdir() and leaves "
+           "it unblocked afterwards",
+           (0 if raised is None and left == ["out"] and during == [True] and not held["after"]
+            else 1, f"{raised!r}; left {left}; blocked during mkdir() {during}; "
+            f"blocked after {held['after']}"), 0)
 
     # Through the entry point: an interrupt during the parent's fsync after the rename.
     parent = tmp / "entry-interrupted-parent-fsync"

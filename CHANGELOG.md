@@ -42,6 +42,7 @@ drops is not archived; it stays in git history and pull request bodies.
 - The changelog coverage gate, `tools/check_changelog_prs.py`, skips git's `warning:` and `hint:` lines when naming why git failed, and reads non-UTF-8 commit subjects without a traceback. Its workflow test holds `checks.yml` comments to 100 characters and reads only the `gates` job's own keys. Any `#` after a space or tab counts as a comment there (PR 20)
 - The secrets scan fails without reading any file when a tracked regular file's working copy is not a regular file or lies beyond a symlink. It skips and names a skip-worktree entry only on lstat ENOENT (entry or parent absent) or ENOTDIR (a leading path component is not a directory). It greps in batches whose paths take at most 64 KiB, half Linux's minimum exec limit, unless a single path is longer (PR 21)
 - The release check's `--build` interrupt line names `--dir` as in place only after its own rename succeeded, never an entry that appeared there. An interrupt that leaves none of its own entries says nothing was left, even beside such an entry. An EOPNOTSUPP open() whose second lstat() finds the release file missing, a symlink or a directory is one finding, exit 1, not 2 (PR 22)
+- An interrupted `--build` no longer removes an entry it did not make that already held its staging directory's random name. It blocks SIGINT during each staging mkdir() until it records whether that directory is its own (PR 23)
 
 ## 2026-12-11
 

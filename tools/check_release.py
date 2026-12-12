@@ -146,12 +146,13 @@ the parent cannot be fsynced after the rename, --dir is in place and complete bu
 durable: --build says so in one line and exits 2, and a rerun refuses the existing --dir. An
 interrupt (SIGINT) after that probe and before the rename removes the staging directory and
 prints one FAIL line, with no traceback, that names the staging directory only if it is still
-left (a second interrupt stops that removal), and exits 130. One after the rename, during the
-parent's fsync included, prints one FAIL line saying --dir is in place but not confirmed durable,
-and exits 130. An interrupt never names an entry that --build did not rename into place, such as
-one that appeared at --dir and made the rename fail. A SIGKILL, a SIGTERM, a crash or a power
-loss during the write can leave the staging directory, never a partial --dir, and no later run
-looks for it.
+left (a second interrupt stops that removal), and exits 130. An entry that already held the
+staging directory's random name is not --build's, and an interrupt never removes it. One after
+the rename, during the parent's fsync included, prints one FAIL line saying --dir is in place but
+not confirmed durable, and exits 130. An interrupt never names an entry that --build did not
+rename into place, such as one that appeared at --dir and made the rename fail. A SIGKILL, a
+SIGTERM, a crash or a power loss during the write can leave the staging directory, never a
+partial --dir, and no later run looks for it.
 The notes are a heading and one paragraph, then each dated section in the range, newest first,
 from its heading to its last non-empty line, separated by one empty line. Every legacy pull
 request reference reads `legacy PR N` in every section: each `#N` that PR_REFERENCE matches, and
@@ -272,6 +273,7 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -1352,12 +1354,14 @@ def install(directory, release):
     or power loss after a reported success cannot leave empty or truncated files. A parent that
     cannot be fsynced after the rename raises NotDurable, with the complete destination left in
     place. A KeyboardInterrupt (SIGINT) from the staging directory's creation to the rename
-    removes the staging directory and raises Interrupted naming it only when it is still left; a
-    second one during that removal stops it, and Interrupted then names what is left. One that
-    lands after the rename, during the parent's fsync included, raises Interrupted naming the
-    destination as in place but not confirmed durable. The destination is named so only after
-    this call's own rename returned, never when the rename was not called or failed, as when
-    another entry appeared at the destination; such an entry is neither named nor removed.
+    removes the staging directory and raises Interrupted naming it only when it is still left;
+    SIGINT is held during each staging mkdir() until its outcome is recorded, so an entry that
+    already had that name is neither removed nor named. A second interrupt during that removal
+    stops it, and Interrupted then names what is left. One that lands after the rename, during
+    the parent's fsync included, raises Interrupted naming the destination as in place but not
+    confirmed durable. The destination is named so only after this call's own rename returned,
+    never when the rename was not called or failed, as when another entry appeared at the
+    destination; such an entry is neither named nor removed.
     Not covered: a SIGKILL, a SIGTERM, a crash or a power loss during the write can leave the
     staging directory behind (never a partial destination), and no later run removes it.
     On macOS fsync() does not flush the drive's own write cache (no F_FULLFSYNC is issued)."""
@@ -1374,22 +1378,26 @@ def install(directory, release):
     # entry at directory that its own rename did not put there.
     progress = {}
     try:
+        # SIGINT is held from each mkdir() until staging records its outcome, so an interrupt
+        # lands before that mkdir() or after it, and staging names only a directory made here.
+        unheld = signal.pthread_sigmask(signal.SIG_BLOCK, ())
         for _ in range(100):
-            # Named before the mkdir(), so an interrupt that lands just after it still knows it.
-            staging = parent / f".{directory.name}.staging-{secrets.token_hex(8)}"
+            candidate = parent / f".{directory.name}.staging-{secrets.token_hex(8)}"
             try:
-                staging.mkdir()
+                signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT})
+                candidate.mkdir()
+                staging = candidate
                 break
             except FileExistsError:
-                staging = None  # not ours
-                continue
+                continue  # not ours
             except OSError as exc:
-                name, staging = staging, None
                 if exc.errno == errno.ENAMETOOLONG:
-                    raise CannotCheck(f"the staging directory name {name.name!r}, 26 "
+                    raise CannotCheck(f"the staging directory name {candidate.name!r}, 26 "
                                       f"characters longer than {directory.name!r}, is too long "
                                       "here; use a shorter --dir name") from None
                 raise
+            finally:
+                signal.pthread_sigmask(signal.SIG_SETMASK, unheld)
         else:
             raise CannotCheck(f"no unused staging directory name was found in {parent}")
         install_staged(staging, directory, release, found, progress)
