@@ -63,9 +63,10 @@ release's tag (or --first) and a release directory holding `body.md` and `assets
    the body holds the range's merged pull requests, so its list cannot drift from the range.
 8. `llms-full.txt` equals `site/llms-full.txt` at the target, each zip tools/_archives.py lists
    for the release's version (the skill zip, the flat skill zip and the plugin zip) equals a
-   rebuild from `git archive` of the target's `plugin/` (built twice, and the two must agree), `SHA256SUMS` equals its rebuild and verifies
-   every asset, and `assets/` holds nothing else. No asset name ends in `-latest.zip`: a latest
-   link is a 302 redirect with no bytes of its own, so `SHA256SUMS` lists only versioned files.
+   rebuild from `git archive` of the target's `plugin/` (built twice, and the two must agree),
+   `SHA256SUMS` equals its rebuild and verifies every asset, and `assets/` holds nothing else.
+   No asset name ends in `-latest.zip`: a latest link is a 302 redirect with no bytes of its
+   own, so `SHA256SUMS` lists only versioned files.
    For 7 and 8, `body.md`, `assets/` and every file under it must be the entry itself, not a
    symbolic link, even one whose target holds the right bytes: each is checked with lstat()
    and each file is opened without following a final symbolic link (O_NOFOLLOW where the
@@ -75,8 +76,9 @@ release's tag (or --first) and a release directory holding `body.md` and `assets
    such an `assets/` or --dir is compared. `SHA256SUMS` verifies no file through a link. Any
    other OSError examining, opening, reading or listing them, such as EACCES, means the check
    could not run (exit 2). --dir itself may be a symbolic link, as a path the publisher gives.
-   Hard links are not detected, and a swap of `assets/` between its lstat() and the opens under
-   it is not prevented.
+   A regular file replaced after its lstat() is one finding saying it changed while being read.
+   Hard links are not detected, and a swap of `assets/` between its lstat() and the listing of
+   it or the opens under it is not prevented: both the listing and the opens are exposed to it.
 9. Only when 1 to 8 pass: tools/run_all_checks.sh, run in a `git worktree` of the target,
    exits 0, ends with "All gates passed.", prints the shell-block gate's pass line, and prints
    no line beginning `  FAIL  ` and no line beginning `  SKIP  ` but three, each matched in its
@@ -130,8 +132,8 @@ directory is then renamed to --dir in one step by a rename that refuses any exis
 renameat2() with RENAME_NOREPLACE on Linux, renamex_np() with RENAME_EXCL on macOS. If a write or
 the rename fails, the staging directory is removed, so neither it nor --dir is left; if that
 removal fails too, the one line names the staging directory to remove by hand. Before the staging
-directory is made, --build finds that rename in the C library and opens the parent as a directory,
-as fsync() needs; where either fails, as on Windows and every platform but Linux and macOS, it
+directory is made, --build finds that rename in the C library and opens and fsyncs the parent as
+a directory; where any of these fails, as on Windows and every platform but Linux and macOS, it
 stops with exit 2 and one line saying so, having written nothing. A file system that refuses the
 rename (EINVAL, ENOTSUP or EOPNOTSUPP, as NFS or FUSE can) is found only at the rename, which
 stops the same way, with a line naming that file system and suggesting a local one, and leaves
@@ -141,9 +143,13 @@ directory are fsynced before the rename and the parent after it, so on Linux a c
 after --build reports success cannot leave empty or truncated files. On macOS fsync() does not
 flush the drive's own write cache (no F_FULLFSYNC is issued), so that is not assured there. If
 the parent cannot be fsynced after the rename, --dir is in place and complete but not confirmed
-durable: --build says so in one line and exits 2, and a rerun refuses the existing --dir. A
-SIGKILL, a crash or a power loss during the write can leave the staging directory, never a
-partial --dir.
+durable: --build says so in one line and exits 2, and a rerun refuses the existing --dir. An
+interrupt (SIGINT) after that probe and before the rename removes the staging directory and
+prints one FAIL line, with no traceback, that names the staging directory only if it is still
+left (a second interrupt stops that removal), and exits 130. One after the rename, during the
+parent's fsync included, prints one FAIL line saying --dir is in place but not confirmed durable,
+and exits 130. A SIGKILL, a SIGTERM, a crash or a power loss during the write can leave the
+staging directory, never a partial --dir, and no later run looks for it.
 The notes are a heading and one paragraph, then each dated section in the range, newest first,
 from its heading to its last non-empty line, separated by one empty line. Every legacy pull
 request reference reads `legacy PR N` in every section: each `#N` that PR_REFERENCE matches, and
@@ -199,15 +205,15 @@ is neither a key nor a sequence entry.
 Indentation is tracked across the whole file as block structure. Each structural line must
 start at the column of a block mapping or block sequence still open, and must be a key in a
 mapping or a dash in a sequence. A structural line may start deeper than the open collections
-only when the structural line before it opened a block: a key with no value, whose block may also be a
-sequence at the key's own column, or a dash with no value. A key after a dash opens a mapping at
-its own column. So a dedent to a column no open collection uses, a plain scalar continuing onto
-a more indented line, a key among a sequence's entries and a dash among a mapping's keys are
-refused. A block scalar's content runs from the first non-blank line after its header, which
-must be more indented than the key or dash that opened it, to the next non-blank line less
-indented than that; a line between those two indentations is refused, and so is a blank line
-before the content that holds more spaces than the content's indentation. Keys repeated in one
-mapping are not checked, except as below.
+only when the structural line before it opened a block: a key with no value, whose block may
+also be a sequence at the key's own column, or a dash with no value. A key after a dash opens a
+mapping at its own column. So a dedent to a column no open collection uses, a plain scalar
+continuing onto a more indented line, a key among a sequence's entries and a dash among a
+mapping's keys are refused. A block scalar's content runs from the first non-blank line after
+its header, which must be more indented than the key or dash that opened it, to the next
+non-blank line less indented than that; a line between those two indentations is refused, and
+so is a blank line before the content that holds more spaces than the content's indentation.
+Keys repeated in one mapping are not checked, except as below.
 
 Within those forms check 1 accepts exactly one trigger form: one plain top-level key `on:` at
 column 0 with no value on its line (a comment may follow), whose block mapping has the plain key
@@ -449,14 +455,29 @@ def git_environment():
     return env
 
 
+def stderr_line(stderr):
+    """The one line of git's stderr (bytes or str) that says why it failed: the first line that
+    starts with `fatal:` or `error:`, else the first that starts with neither `warning:` nor
+    `hint:`, else the first line; "" when stderr holds no non-blank line."""
+    if isinstance(stderr, bytes):
+        stderr = stderr.decode("utf-8", "replace")
+    said = [line.strip() for line in stderr.strip().splitlines() if line.strip()]
+    for line in said:
+        if line.startswith(("fatal:", "error:")):
+            return line
+    for line in said:
+        if not line.startswith(("warning:", "hint:")):
+            return line
+    return said[0] if said else ""
+
+
 def git(root, *args, binary=False):
     """Run git in root as run_git() does, and return its standard output. A failure raises
-    CannotCheck naming only the first line of git's stderr, so a refused --build prints one line
-    even when git adds more, such as hint: lines."""
+    CannotCheck naming only the one line of git's stderr that stderr_line() picks, so a refused
+    --build prints one line even when git adds more, such as warning: or hint: lines."""
     done = run_git(root, args)
     if done.returncode:
-        said = done.stderr.decode("utf-8", "replace").strip().splitlines()
-        detail = (said[0].strip() if said else "") or f"exit {done.returncode}"
+        detail = stderr_line(done.stderr) or f"exit {done.returncode}"
         raise CannotCheck(f"git {' '.join(args[:2])} failed: {detail}")
     return done.stdout if binary else done.stdout.decode("utf-8")
 
@@ -1187,11 +1208,18 @@ def examine(root, main_ref, target, tag, previous, gates_run):
     return [], release
 
 
-def no_rename(why):
-    """The CannotCheck for a platform that cannot publish the release directory in one step."""
+PLATFORM_ADVICE = ("build it on Linux or macOS, where the kernel and the C library offer that "
+                   "rename")
+
+
+def no_rename(why, advice=PLATFORM_ADVICE):
+    """The CannotCheck, returned for the caller to raise, for a platform that cannot publish the
+    release directory in one step; advice says what to do instead and depends on the cause:
+    another platform (the default) when the platform is unsupported or ctypes or its C library
+    cannot be imported or loaded, other advice when the C library lacks the function or the call
+    fails with ENOSYS, as when the kernel or a sandbox refuses it."""
     return CannotCheck(f"{why}, so --build cannot publish the release directory in one step "
-                       "without replacing an existing entry; build it on Linux or macOS, where "
-                       "the kernel and the C library offer that rename")
+                       f"without replacing an existing entry; {advice}")
 
 
 def no_file_system_rename(code, destination):
@@ -1223,7 +1251,8 @@ def rename_function():
         libc = ctypes.CDLL(None, use_errno=True)
         function = getattr(libc, name)
     except AttributeError:
-        raise no_rename(f"the C library here has no {name}()") from None
+        raise no_rename(f"the C library here has no {name}()",
+                        f"use a C library that provides {name}()") from None
     except Exception as exc:  # noqa: BLE001 - ImportError, OSError, TypeError and the like
         raise no_rename(f"the C library cannot be loaded ({type(exc).__name__}: {exc})") from None
     return name, function
@@ -1251,7 +1280,9 @@ def rename_noreplace(source, destination, found=None):
         if code == errno.ENOSYS:
             # The C library has the function, so the kernel or a sandbox refused the system call.
             raise no_rename("the kernel here, or a sandbox around this process, refused the "
-                            "rename that refuses an existing destination (ENOSYS)")
+                            "rename that refuses an existing destination (ENOSYS)",
+                            "run it outside any sandbox that blocks that system call, on a "
+                            "kernel that provides it")
         # Read at call time, and named here, since macOS numbers EOPNOTSUPP apart from ENOTSUP.
         unsupported = [spelled for spelled in ("EINVAL", "ENOTSUP", "EOPNOTSUPP")
                        if getattr(errno, spelled) == code]
@@ -1270,14 +1301,33 @@ def sync_directory(path):
 
 
 def check_syncable(path):
-    """Open the directory path as sync_directory() does and close it again, writing nothing, so a
-    platform or directory that cannot be opened for fsync() stops --build before it writes."""
+    """Open the directory path as sync_directory() does, fsync() it and close it again, writing
+    nothing, so a platform or directory that cannot be opened or fsynced as a directory stops
+    --build before it writes."""
     try:
-        os.close(os.open(path, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)))
+        descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
     except OSError as exc:
         raise CannotCheck(f"{path} cannot be opened as a directory to fsync it ({exc}), so "
                           "--build cannot make the release directory durable; nothing was "
                           "written") from None
+    try:
+        os.fsync(descriptor)
+    except OSError as exc:
+        raise CannotCheck(f"{path} cannot be fsynced as a directory ({exc}), so --build cannot "
+                          "make the release directory durable; nothing was written") from None
+    finally:
+        os.close(descriptor)
+
+
+class Interrupted(KeyboardInterrupt):
+    """--build was interrupted (SIGINT) after the parent was probed; staging is the staging
+    directory still left, or None when none is, and placed is the release directory when the
+    rename had already put it in place, its parent's fsync not confirmed, or None. main() prints
+    one FAIL line and exits 130."""
+
+    def __init__(self, staging, placed=None):
+        super().__init__(staging, placed)
+        self.staging, self.placed = staging, placed
 
 
 def write_file(path, data):
@@ -1292,37 +1342,78 @@ def write_file(path, data):
 def install(directory, release):
     """Write the release directory all or nothing (THE RELEASE DIRECTORY).
 
-    Covered: the rename is found and the parent opened as a directory before anything is
-    written, so a platform without them stops with nothing written; an exception during a write
-    or the rename removes the staging directory, and the destination only ever appears complete,
-    through one rename that refuses an existing entry. Each file and the staging directory are
-    fsynced before that rename and the parent after it, so on Linux a crash or power loss after a
-    reported success cannot leave empty or truncated files. A parent that cannot be fsynced after
-    the rename raises NotDurable, with the complete destination left in place.
-    Not covered: a SIGKILL, a default SIGTERM, a crash or a power loss during the write can leave
-    the staging directory behind (never a partial destination), and no later run removes it.
+    Covered: the rename is found and the parent opened and fsynced as a directory before anything
+    is written, so a platform or parent without them stops with nothing written; an exception
+    during a write or the rename removes the staging directory, and the destination only ever
+    appears complete, through one rename that refuses an existing entry. Each file and the
+    staging directory are fsynced before that rename and the parent after it, so on Linux a crash
+    or power loss after a reported success cannot leave empty or truncated files. A parent that
+    cannot be fsynced after the rename raises NotDurable, with the complete destination left in
+    place. A KeyboardInterrupt (SIGINT) from the staging directory's creation to the rename
+    removes the staging directory and raises Interrupted naming it only when it is still left; a
+    second one during that removal stops it, and Interrupted then names what is left. One that
+    lands after the rename, during the parent's fsync included, raises Interrupted naming the
+    destination as in place but not confirmed durable.
+    Not covered: a SIGKILL, a SIGTERM, a crash or a power loss during the write can leave the
+    staging directory behind (never a partial destination), and no later run removes it.
     On macOS fsync() does not flush the drive's own write cache (no F_FULLFSYNC is issued)."""
     if os.path.lexists(directory):
         raise CannotCheck(f"{directory} already exists; --build writes only a new release "
                           "directory and has left the existing entry as it was")
     parent = directory.parent
     found = rename_function()
+    # Opened and fsynced as sync_directory() will, so a parent that cannot be stops here, before
+    # the staging directory exists.
     check_syncable(parent)
-    for _ in range(100):
-        staging = parent / f".{directory.name}.staging-{secrets.token_hex(8)}"
-        try:
-            staging.mkdir()
-            break
-        except FileExistsError:
-            continue
-        except OSError as exc:
-            if exc.errno == errno.ENAMETOOLONG:
-                raise CannotCheck(f"the staging directory name {staging.name!r}, 26 characters "
-                                  f"longer than {directory.name!r}, is too long here; use a "
-                                  "shorter --dir name") from None
-            raise
-    else:
-        raise CannotCheck(f"no unused staging directory name was found in {parent}")
+    staging = None
+    try:
+        for _ in range(100):
+            # Named before the mkdir(), so an interrupt that lands just after it still knows it.
+            staging = parent / f".{directory.name}.staging-{secrets.token_hex(8)}"
+            try:
+                staging.mkdir()
+                break
+            except FileExistsError:
+                staging = None  # not ours
+                continue
+            except OSError as exc:
+                name, staging = staging, None
+                if exc.errno == errno.ENAMETOOLONG:
+                    raise CannotCheck(f"the staging directory name {name.name!r}, 26 "
+                                      f"characters longer than {directory.name!r}, is too long "
+                                      "here; use a shorter --dir name") from None
+                raise
+        else:
+            raise CannotCheck(f"no unused staging directory name was found in {parent}")
+        install_staged(staging, directory, release, found)
+    except KeyboardInterrupt:
+        # Python acts on SIGINT only after a C call returns, so an interrupt during the rename
+        # lands after it: the staging directory is gone and the destination is in place.
+        if (staging is not None and not os.path.lexists(staging)
+                and os.path.lexists(directory)):
+            raise Interrupted(None, directory) from None
+        if staging is not None:
+            try:
+                shutil.rmtree(staging, ignore_errors=True)
+            except KeyboardInterrupt:
+                pass  # a second interrupt stops the removal; what is left is named below
+        left = staging if staging is not None and os.path.lexists(staging) else None
+        raise Interrupted(left) from None
+    try:
+        sync_directory(parent)
+    except KeyboardInterrupt:
+        raise Interrupted(None, directory) from None
+    except OSError as exc:
+        raise NotDurable(f"{directory} is in place and complete, but its parent could not be "
+                         f"fsynced ({exc}), so it is not confirmed durable; a crash now could "
+                         "still lose it") from None
+
+
+def install_staged(staging, directory, release, found):
+    """Write the release into the new staging directory and rename it to directory in one step;
+    install() calls this. An Exception removes the staging directory before it propagates, as a
+    CannotCheck when the directory is still left; a KeyboardInterrupt or other BaseException
+    propagates without removing it, and install() handles a KeyboardInterrupt."""
     try:
         (staging / "assets").mkdir()
         write_file(staging / "body.md", release["body"])
@@ -1331,18 +1422,12 @@ def install(directory, release):
         sync_directory(staging / "assets")
         sync_directory(staging)
         rename_noreplace(staging, directory, found)
-    except BaseException as exc:
+    except Exception as exc:  # a KeyboardInterrupt is install()'s to handle
         shutil.rmtree(staging, ignore_errors=True)
-        if isinstance(exc, Exception) and os.path.lexists(staging):
+        if os.path.lexists(staging):
             raise CannotCheck(f"{exc}; the staging directory {staging} could not be removed "
                               "either, so remove it by hand") from exc
         raise
-    try:
-        sync_directory(parent)
-    except OSError as exc:
-        raise NotDurable(f"{directory} is in place and complete, but its parent could not be "
-                         f"fsynced ({exc}), so it is not confirmed durable; a crash now could "
-                         "still lose it") from None
 
 
 def examined(path):
@@ -1378,19 +1463,33 @@ SPECIAL_ERRNOS = frozenset(getattr(errno, name) for name in ("ENXIO", "EOPNOTSUP
                            if hasattr(errno, name))
 
 
+def swapped_special(path):
+    """Whether a second lstat() shows path itself as an "other" entry: neither missing, a symbolic
+    link, a directory nor a regular file, as after a socket is swapped in. False when it shows one
+    of those, or when that lstat() raises any OSError. read_regular() asks this only when an
+    open() fails with EOPNOTSUPP, which is read as "other" only when this is True and otherwise
+    propagates (the check could not run); ENXIO is always "other" without asking."""
+    try:
+        return examined(path)[0] == "other"
+    except OSError:
+        return False
+
+
 def read_regular(path):
     """(kind, bytes) for one file of the release directory, the bytes None unless kind is
-    "regular"; the kinds are entry()'s. The file is opened without following a final symbolic
-    link (O_NOFOLLOW where the platform has it, with O_NONBLOCK so a FIFO swapped in cannot hang
-    the check). Where the platform has O_NOFOLLOW, it refuses a link swapped in after the
+    "regular"; the kinds are entry()'s and "changed". The file is opened without following a final
+    symbolic link (O_NOFOLLOW where the platform has it, with O_NONBLOCK so a FIFO swapped in cannot
+    hang the check). Where the platform has O_NOFOLLOW, it refuses a link swapped in after the
     lstat(): the open fails (ELOOP, or EMLINK on FreeBSD and EFTYPE on NetBSD) and the entry is
     "symlink", not read through. An open() failing with ENOENT or ENOTDIR is "missing", and one
-    failing with ENXIO or EOPNOTSUPP, as on a socket swapped in, is "other". fstat() then refuses
-    a directory swapped in as "directory" and anything else that is not a regular file, such as
-    a FIFO, as "other". A regular file whose st_dev and st_ino differ from the lstat()'s was
-    swapped in after it, as a link followed without O_NOFOLLOW would be: it is "symlink", not
-    read. Any other OSError from lstat(), open(), fstat() or read(), such as EACCES, propagates,
-    naming path when it names no file: the check could not run, so main() exits 2."""
+    failing with ENXIO, as on a socket swapped in, is "other". One failing with EOPNOTSUPP is
+    "other" only when a second lstat() shows such a special file; otherwise it propagates. fstat()
+    then refuses a directory swapped in as "directory" and anything else that is not a regular file,
+    such as a FIFO, as "other". A regular file whose st_dev and st_ino differ from the lstat()'s was
+    swapped in after it and is not read: it is "symlink" when a second lstat() shows a link, as one
+    followed without O_NOFOLLOW would be, and "changed" otherwise, as when another regular file is
+    renamed over it. Any other OSError from lstat(), open(), fstat() or read(), such as EACCES,
+    propagates, naming path when it names no file: the check could not run, so main() exits 2."""
     kind, before = examined(path)
     if kind != "regular":
         return kind, None
@@ -1403,7 +1502,8 @@ def read_regular(path):
             return "symlink", None
         if exc.errno in (errno.ENOENT, errno.ENOTDIR):
             return "missing", None
-        if exc.errno in SPECIAL_ERRNOS:
+        if (exc.errno == getattr(errno, "ENXIO", None)
+                or (exc.errno in SPECIAL_ERRNOS and swapped_special(path))):
             return "other", None
         raise
     try:
@@ -1415,7 +1515,8 @@ def read_regular(path):
             if not stat.S_ISREG(after.st_mode):
                 return "other", None
             if (after.st_dev, after.st_ino) != (before.st_dev, before.st_ino):
-                return "symlink", None
+                # A link followed without O_NOFOLLOW, or a regular file renamed over it.
+                return ("symlink" if examined(path)[0] == "symlink" else "changed"), None
             with os.fdopen(descriptor, "rb", closefd=False) as stream:
                 return "regular", stream.read()
         finally:
@@ -1427,6 +1528,7 @@ def read_regular(path):
 
 
 LINKED = "a symbolic link; the release directory must hold the file itself"
+CHANGED = "changed while being read, so it was not read; run the check again"
 
 
 def compare(directory, release):
@@ -1437,9 +1539,11 @@ def compare(directory, release):
     it. The directory itself (--dir) may be a symbolic link. A --dir or assets/ that is missing
     or is not a directory is one finding naming it, and nothing under it is compared. A body.md
     or named asset that is missing, or is a directory, FIFO or other non-regular file, is one
-    finding naming it, and SHA256SUMS adds none for it. Any other OSError examining, listing or
-    reading any of them, such as EACCES, propagates: the check could not run, so main() exits
-    2, not 1."""
+    finding naming it, and SHA256SUMS adds none for it; so is one that read_regular() finds
+    "changed", swapped for another regular file after its lstat(). An open() failing with
+    EOPNOTSUPP is a special-file finding only when swapped_special() says so. Any other OSError
+    examining, listing or reading any of them, such as EACCES, propagates: the check could not
+    run, so main() exits 2, not 1."""
     findings = []
     try:
         top = os.stat(directory).st_mode
@@ -1452,6 +1556,8 @@ def compare(directory, release):
     kind, body = read_regular(body_path)
     if kind == "symlink":
         findings.append(f"{body_path} is {LINKED}")
+    elif kind == "changed":
+        findings.append(f"{body_path} {CHANGED}")
     elif kind in ("directory", "other"):
         findings.append(f"{body_path} is not a regular file")
     elif body is None:
@@ -1487,6 +1593,9 @@ def compare(directory, release):
         if kind == "symlink":
             linked.add(name)
             findings.append(f"{path} is missing or not a regular file: it is {LINKED}")
+        elif kind == "changed":
+            linked.add(name)
+            findings.append(f"{path} {CHANGED}")
         elif kind in ("directory", "other"):
             linked.add(name)
             what = {"directory": "it is a directory",
@@ -1591,6 +1700,16 @@ def main(argv=None):
         if not findings and not args.build:
             findings, python, shellcheck = suite(root, args.target)
             suite_ran = True
+    except Interrupted as exc:
+        if exc.placed is not None:
+            left = (f"{exc.placed} is in place and complete, but its parent's fsync was not "
+                    "confirmed, so it is not confirmed durable; a rerun refuses it as existing")
+        elif exc.staging is not None:
+            left = f"the staging directory {exc.staging} is left, remove it by hand"
+        else:
+            left = "nothing was left"
+        print(f"  FAIL  --build was interrupted; {left}")
+        return 130
     except NotDurable as exc:
         print(f"  FAIL  {exc}")
         return 2

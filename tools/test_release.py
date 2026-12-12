@@ -114,8 +114,21 @@ same way, and EACCES stays an OSError; the last three name the file system and s
 one, not another platform. renameat2() and renamex_np() are called with argtypes and restype set,
 once, source then destination, with AT_FDCWD and RENAME_NOREPLACE or with RENAME_EXCL. A staging
 name too long for the file system (ENAMETOOLONG) stops --build with one line asking for a
-shorter --dir name. Each file, assets/ and the staging directory are fsynced before the
-rename and the parent after it. A destination that appears as an empty directory or a file during
+shorter --dir name, simulated and with a real name over NAME_MAX, whether the staging name or
+--dir itself is too long. ENOSYS advises a kernel and no sandbox, not another platform, and a
+darwin C library without renamex_np() is named. The parent is fsynced before anything is
+written, and a parent that opens but cannot be fsynced (EINVAL) stops --build before any staging
+directory is made. Each file, assets/ and the staging directory are fsynced before the
+rename and the parent after it. An interrupt (KeyboardInterrupt) during the write, through the
+entry point, is exit 130 and one FAIL line with no traceback: it names the staging directory
+when that cannot be removed, and says nothing was left when it was. In process, an interrupt
+just after the staging mkdir() leaves nothing, one just after the rename or during the parent's
+fsync names the complete directory as in place but not confirmed durable (also through the entry
+point, exit 130), and a second one during the removal names the staging directory left. The
+socket swapped in after the lstat() runs everywhere, with no SKIP line: where AF_UNIX bind() is
+refused or the path is too long, lstat() is patched to report the socket. A --build that check 5
+refuses for two merges prints exactly one FAIL line per finding. git() names git's fatal: line,
+not a warning: line before it. A destination that appears as an empty directory or a file during
 the write, a symlink to a directory and a dangling symlink are refused and left as they were, in
 process and through the entry point. A failed write whose staging directory cannot be removed is
 exit 2 and one line naming it. A parent whose fsync() fails after the rename is exit 2 and one
@@ -1259,11 +1272,16 @@ FSYNC_HOOK = ("import os, shutil, stat, sys\n"
               "    STEP(info)\n"
               "    return real_fsync(descriptor)\n"
               "os.fsync = hooked\n")
-# The parent's fsync after the rename fails with EIO.
+# The parent's fsync after the rename fails with EIO; the probe before any write, while DEST does
+# not exist yet, succeeds.
 PARENT_EIO = (FSYNC_HOOK
               + "def STEP(info):\n"
-                "    if (info.st_dev, info.st_ino) == (PARENT.st_dev, PARENT.st_ino):\n"
+                "    if ((info.st_dev, info.st_ino) == (PARENT.st_dev, PARENT.st_ino)\n"
+                "            and os.path.lexists(DEST)):\n"
                 "        raise OSError(5, 'Input/output error (simulated)')\n" + PINNED)
+# A KeyboardInterrupt (SIGINT) at the parent's fsync after the rename, once DEST is in place.
+PARENT_INTERRUPT = PARENT_EIO.replace("raise OSError(5, 'Input/output error (simulated)')",
+                                      "raise KeyboardInterrupt")
 # A destination appears, as an empty directory or a file, after two files are written.
 RACE = (FSYNC_HOOK
         + "def STEP(info):\n"
@@ -1283,6 +1301,18 @@ STAGING_KEPT = (FSYNC_HOOK
                   "    if '.staging-' not in os.path.basename(path):\n"
                   "        return real_rmtree(path, *args, **kwargs)\n"
                   "shutil.rmtree = kept\n" + PINNED)
+# A KeyboardInterrupt (SIGINT) at the third file's fsync; with RELEASE_KEEP_STAGING set, removing
+# the staging directory does nothing.
+INTERRUPTED = (FSYNC_HOOK
+               + "def STEP(info):\n"
+                 "    if len(FILES) == 3:\n"
+                 "        raise KeyboardInterrupt\n"
+                 "real_rmtree = shutil.rmtree\n"
+                 "def kept(path, *args, **kwargs):\n"
+                 "    if '.staging-' not in os.path.basename(path):\n"
+                 "        return real_rmtree(path, *args, **kwargs)\n"
+                 "if os.environ.get('RELEASE_KEEP_STAGING'):\n"
+                 "    shutil.rmtree = kept\n" + PINNED)
 
 
 class FakeRename:
@@ -1471,11 +1501,14 @@ def install_fix_cases(tmp, repo, target):
                (0 if ok and kind else 1, f"{raised!r}; left {left}"), 0)
         if name == "ENOSYS":
             # The C library has the rename, so the kernel or a sandbox refused it; no_rename()
-            # names another platform, which the file-system refusals below must not.
-            expect("a rename failing with ENOSYS names the kernel and another platform, not the "
-                   "C library or a file system", (0, str(raised)), 0,
-                   "the kernel here", "(ENOSYS)", "build it on Linux or macOS",
-                   absent=("glibc", "file system"))
+            # advises a kernel and no sandbox, not another platform.
+            expect("a rename failing with ENOSYS names the kernel and advises running outside a "
+                   "sandbox on a kernel that has it, not another platform, the C library or a "
+                   "file system", (0, str(raised)), 0,
+                   "the kernel here", "(ENOSYS)",
+                   "run it outside any sandbox that blocks that system call, on a kernel that "
+                   "provides it",
+                   absent=("glibc", "file system", "Linux or macOS"))
         else:
             # The platform has the rename; the file system holding the destination does not.
             # Where EOPNOTSUPP and ENOTSUP are one number, the message names it ENOTSUP.
@@ -1564,12 +1597,13 @@ def install_fix_cases(tmp, repo, target):
             info = path.lstat()
             return info.st_dev, info.st_ino
         before = {key(p) for p in [out, *out.rglob("*")]}
-        early = {node for node, published in synced if not published}
-        ok = (early == before and len(synced) == len(before) + 1
-              and synced[-1] == (key(parent), True))
-        got = (0 if ok else 1, f"synced {synced}; expected {sorted(before)} then the parent")
-    expect("a --build fsyncs each file, assets/ and the staging directory before the rename, and "
-           "the parent after it", got, 0)
+        early = {node for node, published in synced[1:-1] if not published}
+        ok = (synced[0] == (key(parent), False) and early == before
+              and len(synced) == len(before) + 2 and synced[-1] == (key(parent), True))
+        got = (0 if ok else 1, f"synced {synced}; expected the parent, then {sorted(before)}, "
+               "then the parent")
+    expect("a --build fsyncs the parent before it writes, each file, assets/ and the staging "
+           "directory before the rename, and the parent after it", got, 0)
 
     for kind in ("an empty directory", "a file"):
         parent = tmp / f"race-{kind.split()[-1]}"
@@ -1951,11 +1985,85 @@ def read_regular_cases(tmp):
             return fake
         return replacement
 
+    # PR 16 LOW: EOPNOTSUPP while the regular file is still in place is not a special file swapped
+    # in, so the check could not run (exit 2), not one finding (exit 1).
+    with os_patched("open", failing_open(errno.EOPNOTSUPP)):
+        got = attempt(check_release.read_regular, hidden)
+        findings = attempt(check_release.compare, directory, release)
+    expect("an open() failing with EOPNOTSUPP while the regular file is still in place propagates "
+           "as an OSError, not a special-file finding",
+           (0 if isinstance(got, str) and got.startswith("OSError:")
+            and isinstance(findings, str) and findings.startswith("OSError:") else 1,
+            f"{got!r}; {findings!r}"), 0)
+
+    import socket
+    import stat
+    saved_bytes = hidden.read_bytes()
+    # A real socket needs AF_UNIX, a bind() the host allows and a path within sun_path's limit
+    # (about 104 bytes); a probe at a path of the same length in the same directory decides.
+    # Without one, lstat() reports a socket at the path after the swap, so the same code path
+    # runs everywhere and no SKIP line is printed.
+    probe = hidden.parent / ("s" * len(hidden.name))
+    real_socket = hasattr(socket, "AF_UNIX")
+    if real_socket:
+        try:
+            with socket.socket(socket.AF_UNIX) as listener:
+                listener.bind(str(probe))
+        except OSError:
+            real_socket = False
+        finally:
+            if os.path.lexists(probe):
+                probe.unlink()
+    for label, function, want in (
+            ("read_regular()", lambda: check_release.read_regular(hidden), ("other", None)),
+            ("compare()", lambda: check_release.compare(directory, release),
+             [f"{hidden} is missing or not a regular file: it is a FIFO or other special file"])):
+        listeners = []
+        swapped = []
+
+        def socket_swapped_in(real):
+            def fake(path, *a, **k):
+                if Path(path) == hidden:
+                    # A socket replaces the regular file between the lstat() and the open().
+                    if real_socket:
+                        hidden.unlink()
+                        listener = socket.socket(socket.AF_UNIX)
+                        listeners.append(listener)
+                        listener.bind(str(hidden))
+                    swapped.append(path)
+                    raise OSError(errno.EOPNOTSUPP, os.strerror(errno.EOPNOTSUPP), str(path))
+                return real(path, *a, **k)
+            return fake
+
+        def socket_reported(real):
+            def fake(path, *a, **k):
+                status = real(path, *a, **k)
+                if swapped and Path(path) == hidden:
+                    # After the swap only: the first lstat() still sees the regular file.
+                    return os.stat_result((stat.S_IFSOCK | 0o600, *tuple(status)[1:10]))
+                return status
+            return fake
+
+        try:
+            with contextlib.ExitStack() as stack:
+                stack.enter_context(os_patched("open", socket_swapped_in))
+                if not real_socket:
+                    stack.enter_context(os_patched("lstat", socket_reported))
+                got = attempt(function)
+        finally:
+            for listener in listeners:
+                listener.close()
+            if os.path.lexists(hidden):
+                hidden.unlink()
+            hidden.write_bytes(saved_bytes)
+        expect(f"{label} with an open() failing with EOPNOTSUPP on a socket swapped in after the "
+               "lstat() reads it as other",
+               (0 if got == want and swapped and (listeners or not real_socket) else 1,
+                repr(got)), 0)
+
     for name, kind, finding in (
             ("ENXIO", "other", f"{hidden} is missing or not a regular file: it is a FIFO or other "
              "special file"),
-            ("EOPNOTSUPP", "other", f"{hidden} is missing or not a regular file: it is a FIFO or "
-             "other special file"),
             ("ENOENT", "missing", f"{hidden} is missing or not a regular file"),
             ("ENOTDIR", "missing", f"{hidden} is missing or not a regular file")):
         code = getattr(errno, name, None)
@@ -1978,11 +2086,53 @@ def read_regular_cases(tmp):
     with os_patched("lstat", swapping):
         got = attempt(check_release.read_regular, hidden)
         findings = attempt(check_release.compare, directory, release)
-    expect("a regular file whose fstat() st_dev and st_ino differ from the lstat()'s is refused "
-           "as swapped in, not read", (0 if got == ("symlink", None) else 1, repr(got)), 0)
+    expect("a regular file whose fstat() st_dev and st_ino differ from the lstat()'s, with a "
+           "regular file still there, is refused as changed while being read, not as a link, "
+           "and not read", (0 if got == ("changed", None) else 1, repr(got)), 0)
+    want = [f"{hidden} {check_release.CHANGED}"]
+    expect("compare() with a regular file renamed over it after the lstat() gives exactly one "
+           "finding saying it changed while being read, not that it is a symbolic link",
+           (0 if findings == want and "symbolic link" not in findings[0] else 1,
+            repr(findings)), 0)
+
+    # A link followed (no O_NOFOLLOW): the lstat() saw a regular file, the open() reached another
+    # one, and the second lstat() shows a link.
+    link = tmp / "in-process-lstat-link"
+    link.symlink_to(elsewhere)
+    link_status = os.lstat(link)
+
+    def swapping_then_link(real):
+        calls = []
+
+        def fake(path, *a, **k):
+            if Path(path) == hidden:
+                calls.append(path)
+                return swapped if len(calls) == 1 else link_status
+            return real(path, *a, **k)
+        return fake
+
+    with os_patched("lstat", swapping_then_link):
+        got = attempt(check_release.read_regular, hidden)
+    with os_patched("lstat", swapping_then_link):
+        findings = attempt(check_release.compare, directory, release)
+    expect("a regular file whose fstat() st_dev and st_ino differ from the lstat()'s, with a "
+           "link there at the second lstat(), is refused as a link and not read",
+           (0 if got == ("symlink", None) else 1, repr(got)), 0)
     want = [f"{hidden} is missing or not a regular file: it is {linked}"]
-    expect("compare() with a regular file swapped in after the lstat() gives exactly one finding "
-           "naming it", (0 if findings == want else 1, repr(findings)), 0)
+    expect("compare() with a link followed after the lstat() gives exactly one finding naming "
+           "the link", (0 if findings == want else 1, repr(findings)), 0)
+
+    body_md = directory / "body.md"
+
+    def swapping_body(real):
+        return lambda path, *a, **k: swapped if Path(path) == body_md else real(path, *a, **k)
+
+    with os_patched("lstat", swapping_body):
+        findings = attempt(check_release.compare, directory, release)
+    want = [f"{body_md} {check_release.CHANGED}"]
+    expect("compare() with a regular file renamed over body.md after the lstat() gives exactly "
+           "one finding saying it changed while being read", (0 if findings == want else 1,
+                                                              repr(findings)), 0)
 
     hidden.unlink()
     findings = attempt(check_release.compare, directory, release)
@@ -2273,7 +2423,7 @@ def install_entry_cases(tmp, repo, target, built):
 
     def failing(descriptor):
         info = os.fstat(descriptor)
-        if (info.st_dev, info.st_ino) == (home.st_dev, home.st_ino):
+        if (info.st_dev, info.st_ino) == (home.st_dev, home.st_ino) and os.path.lexists(out):
             raise OSError(5, "Input/output error (simulated)")
         return original(descriptor)
 
@@ -2293,6 +2443,218 @@ def install_entry_cases(tmp, repo, target, built):
         os.fsync = original
     expect("a parent fsync failing after the rename raises NotDurable and leaves the complete "
            "destination in place", got, 0)
+
+    # The probe: a parent that opens but cannot be fsynced stops --build before any staging
+    # directory is made.
+    parent = tmp / "probe-einval"
+    parent.mkdir()
+    out = parent / "out"
+    home = parent.stat()
+    made = []
+    real_mkdir = os.mkdir
+
+    def refusing(descriptor):
+        info = os.fstat(descriptor)
+        if (info.st_dev, info.st_ino) == (home.st_dev, home.st_ino) and not os.path.lexists(out):
+            raise OSError(errno.EINVAL, "Invalid argument (simulated)")
+        return original(descriptor)
+
+    def recording(path, *args, **kwargs):
+        made.append(os.fspath(path))
+        return real_mkdir(path, *args, **kwargs)
+
+    try:
+        os.fsync, os.mkdir = refusing, recording
+        check_release.install(out, FAKE_RELEASE)
+        got = (1, "install() returned after the parent could not be fsynced")
+    except check_release.CannotCheck as exc:
+        left = os.listdir(parent)
+        ok = ("cannot be fsynced as a directory" in str(exc) and "nothing was written" in str(exc)
+              and not made and not left and not isinstance(exc, check_release.NotDurable))
+        got = (0 if ok else 1, f"{exc}; made {made}; left {left}")
+    except Exception as exc:  # noqa: BLE001
+        got = (1, f"{type(exc).__name__}: {exc}")
+    finally:
+        os.fsync, os.mkdir = original, real_mkdir
+    expect("a parent that opens but cannot be fsynced (EINVAL) stops --build with CannotCheck "
+           "before any staging directory is made, and leaves nothing", got, 0)
+
+    # An interrupt (SIGINT) during the write, through the entry point.
+    for keep in (True, False):
+        parent = tmp / f"entry-interrupted-{'kept' if keep else 'removed'}"
+        parent.mkdir()
+        done = build_with(repo, target, parent / "out", INTERRUPTED,
+                          {"RELEASE_KEEP_STAGING": "1"} if keep else None)
+        left = sorted(os.listdir(parent))
+        staging = [name for name in left if name.startswith(".out.staging-")]
+        if keep:
+            got = one_line(done, "--build was interrupted; the staging directory",
+                           "is left, remove it by hand", ".out.staging-",
+                           *(str(parent / name) for name in staging))
+            ok = done.returncode == 130 and left == staging and len(staging) == 1
+            what = ("an interrupt whose staging directory cannot be removed stops --build with "
+                    "exit 130 and one FAIL line naming it, and no traceback")
+        else:
+            got = one_line(done, "--build was interrupted; nothing was left")
+            ok = done.returncode == 130 and not left
+            what = ("an interrupt during the write removes the staging directory and stops "
+                    "--build with exit 130 and one FAIL line saying nothing was left")
+        lines = done.stdout.splitlines()
+        expect(f"through the entry point, {what}",
+               (got[0] or (0 if ok and len(lines) == 1 and lines[0].startswith("  FAIL  ")
+                           and "Traceback" not in done.stderr else 1),
+                f"exit {done.returncode}; {got[1]}; stderr {done.stderr[-300:]!r}; left {left}"),
+               0)
+
+    # Fix round 1: a KeyboardInterrupt injected at each point install() must report truthfully.
+    def interrupted(label, patches):
+        """(the Interrupted install() raised into a new parent/out with patches, a list of
+        (object, attribute, replacement(real)), applied, or None, and the entries left)."""
+        parent = tmp / f"interrupt-{label}"
+        parent.mkdir()
+        saved = [(owner, name, getattr(owner, name)) for owner, name, _ in patches]
+        raised = None
+        try:
+            for (owner, name, replacement), (_, _, real) in zip(patches, saved):
+                setattr(owner, name, replacement(real))
+            check_release.install(parent / "out", FAKE_RELEASE)
+        except BaseException as exc:  # noqa: BLE001 - Interrupted is a KeyboardInterrupt
+            raised = exc
+        finally:
+            for owner, name, real in saved:
+                setattr(owner, name, real)
+        return parent, raised, sorted(os.listdir(parent))
+
+    def after_mkdir(real):
+        def fake(path, *args, **kwargs):
+            real(path, *args, **kwargs)
+            if ".staging-" in os.path.basename(os.fspath(path)):
+                raise KeyboardInterrupt
+        return fake
+
+    parent, raised, left = interrupted("mkdir", [(os, "mkdir", after_mkdir)])
+    expect("an interrupt just after the staging directory's mkdir() removes it and raises "
+           "Interrupted naming nothing left",
+           (0 if isinstance(raised, check_release.Interrupted) and raised.staging is None
+            and getattr(raised, "placed", None) is None and not left else 1,
+            f"{raised!r}; left {left}"), 0)
+
+    def after_rename(real):
+        def fake(*args, **kwargs):
+            real(*args, **kwargs)
+            raise KeyboardInterrupt
+        return fake
+
+    def after_parent_sync(real):
+        def fake(path):
+            real(path)
+            if os.path.basename(os.fspath(path)) == "interrupt-parent-fsync":
+                raise KeyboardInterrupt
+        return fake
+
+    for label, patch, what in (
+            ("rename", (check_release, "rename_noreplace", after_rename),
+             "just after the rename returns"),
+            ("parent-fsync", (check_release, "sync_directory", after_parent_sync),
+             "during the parent's fsync after the rename")):
+        parent, raised, left = interrupted(label, [patch])
+        out = parent / "out"
+        ok = (isinstance(raised, check_release.Interrupted)
+              and getattr(raised, "placed", None) == out and raised.staging is None
+              and left == ["out"]
+              and (out / "body.md").read_bytes() == b"body\n"
+              and sorted(os.listdir(out / "assets")) == ["SHA256SUMS", "one.txt", "two.txt"])
+        expect(f"an interrupt {what} raises Interrupted naming the complete release directory "
+               "as in place but not confirmed durable", (0 if ok else 1,
+                                                         f"{raised!r}; left {left}"), 0)
+
+    def second_write(real):
+        calls = []
+
+        def fake(path, data):
+            calls.append(path)
+            if len(calls) == 2:
+                raise KeyboardInterrupt
+            return real(path, data)
+        return fake
+
+    removals = []
+
+    def partial_rmtree(real):
+        def fake(path, *args, **kwargs):
+            # A second interrupt partway through the removal: body.md is gone, assets/ is not.
+            removals.append(path)
+            os.unlink(os.path.join(path, "body.md"))
+            raise KeyboardInterrupt
+        return fake
+
+    parent, raised, left = interrupted("second", [(check_release, "write_file", second_write),
+                                                  (shutil, "rmtree", partial_rmtree)])
+    staging = [parent / name for name in left if name.startswith(".out.staging-")]
+    expect("a second interrupt during the staging directory's removal stops it, and Interrupted "
+           "names the staging directory left",
+           (0 if isinstance(raised, check_release.Interrupted) and len(staging) == 1
+            and raised.staging == staging[0] and getattr(raised, "placed", None) is None
+            and left == [staging[0].name] and removals == staging
+            and os.listdir(staging[0]) == ["assets"] else 1, f"{raised!r}; left {left}"), 0)
+
+    # Through the entry point: an interrupt during the parent's fsync after the rename.
+    parent = tmp / "entry-interrupted-parent-fsync"
+    parent.mkdir()
+    done = build_with(repo, target, parent / "out", PARENT_INTERRUPT)
+    left = sorted(os.listdir(parent))
+    got = one_line(done, "--build was interrupted;", f"{parent / 'out'} is in place and complete",
+                   "not confirmed durable", "a rerun refuses it as existing")
+    expect("through the entry point, an interrupt during the parent's fsync after the rename "
+           "stops --build with exit 130 and one FAIL line saying the directory is in place but "
+           "not confirmed durable, and no traceback",
+           (got[0] or (0 if done.returncode == 130 and left == ["out"] else 1),
+            f"exit {done.returncode}; {got[1]}; left {left}"), 0)
+
+    # Pins with no code change behind them: macOS without renamex_np(), and a real ENAMETOOLONG.
+    def no_renamex(*args, **kwargs):
+        return type("FakeLibc", (), {"renameat2": FakeRename(0)})()
+
+    try:
+        with patched("darwin", no_renamex):
+            check_release.rename_function()
+        got = (1, "rename_function() returned without renamex_np()")
+    except check_release.CannotCheck as exc:
+        got = (0 if "the C library here has no renamex_np()" in str(exc)
+               and "use a C library that provides renamex_np()" in str(exc) else 1, str(exc))
+    expect("on darwin, a C library without renamex_np() raises no_rename() naming renamex_np()",
+           got, 0)
+
+    parent = tmp / "real-nametoolong"
+    parent.mkdir()
+    limit = os.pathconf(parent, "PC_NAME_MAX")
+    for label, length in (("whose staging name goes over NAME_MAX", limit - 10),
+                          ("that itself goes over NAME_MAX", limit + 1)):
+        try:
+            check_release.install(parent / ("d" * length), FAKE_RELEASE)
+            got = (1, "install() returned")
+        except check_release.CannotCheck as exc:
+            left = os.listdir(parent)
+            got = (0 if "use a shorter --dir name" in str(exc) and not left else 1,
+                   f"{exc}; left {left}")
+        except Exception as exc:  # noqa: BLE001
+            got = (1, f"{type(exc).__name__}: {exc}")
+        expect(f"a real --dir name {label} stops --build with the shorter --dir name line and "
+               "leaves nothing", got, 0)
+
+    # PR 16 LOW: a --dir that is a dangling symbolic link or one to a non-directory.
+    parent = tmp / "dir-links"
+    parent.mkdir()
+    (parent / "file").write_bytes(b"x\n")
+    (parent / "dangling").symlink_to("absent")
+    (parent / "to-file").symlink_to("file")
+    for name, needle in (("dangling", "is missing; the release directory must be a directory"),
+                         ("to-file", "is not a directory; the release directory must be one")):
+        findings = attempt(check_release.compare, parent / name, FAKE_RELEASE)
+        expect(f"compare() with a --dir that is a {name} symbolic link gives one finding naming it",
+               (0 if isinstance(findings, list) and len(findings) == 1
+                and findings[0].startswith(f"{parent / name} {needle.split(';')[0]}") else 1,
+                repr(findings)), 0, needle)
 
 
 def cases(tmp):
@@ -2787,6 +3149,19 @@ def cases(tmp):
     expect("a target whose own entry is missing is refused, with no newest exemption",
            release(repo, c[13], "v1.0.13", "v1.0.11", tmp / "m"), 1,
            "PR 13 (","never referenced")
+    # A --build that check 5 refuses for two merges prints one FAIL line per finding and nothing
+    # else, and writes no --dir.
+    repo = tmp / "missingtwo"
+    c = build(repo, omit=(12, 13))
+    git(repo, "tag", "v1.0.11", c[11])
+    out = tmp / "m2"
+    got = gate(repo, c[13], "v1.0.13", "v1.0.11", out, "--build")
+    lines = got[1].splitlines()
+    expect("a --build failing check 5 for two merges prints exactly two FAIL lines, one per "
+           "finding, and writes no --dir",
+           (got[0] if len(lines) == 2 and all(line.startswith("  FAIL  ") for line in lines)
+            and not os.path.lexists(out) else 99, got[1]), 1,
+           "PR 12 (", "PR 13 (", absent=("ok    built", "was not run"))
     repo = tmp / "misdated"
     c = build(repo, history=[*HISTORY[:3], (13, "2026-10-03T23:30:00Z", "2026-10-04"),
                              HISTORY[4]])
@@ -2995,12 +3370,22 @@ def cases(tmp):
     fs_refusal = check_release.no_file_system_rename("EINVAL", tmp / "nfs" / "out")
     expect("only a file system refusal (no_file_system_rename()) prints the accepted rename SKIP",
            (0 if rename_skip(fs_refusal) == RENAME_SKIP else 1, rename_skip(fs_refusal)), 0)
+    # The ENOSYS refusal as rename_noreplace() itself raises it, not a literal string.
+    try:
+        check_release.rename_noreplace(tmp / "enosys-src", tmp / "enosys-dst",
+                                       ("renameat2", FakeRename(errno.ENOSYS)))
+        enosys = None
+    except check_release.CannotCheck as exc:
+        enosys = exc
+    expect("rename_noreplace() failing with ENOSYS raises a no_rename() refusal naming (ENOSYS)",
+           (0 if enosys is not None
+            and not isinstance(enosys, check_release.NoFileSystemRename) else 1,
+            str(enosys)), 0, "(ENOSYS)")
     for label, refusal in [
             ("win32", PLATFORM_NO_RENAME),
             ("a C library without renameat2()",
              check_release.no_rename("the C library here has no renameat2()")),
-            ("ENOSYS", check_release.no_rename("the rename that refuses an existing destination "
-                                               "failed with ENOSYS here"))]:
+            ("ENOSYS", enosys)]:
         line = rename_skip(refusal)
         accepted = (line.rstrip() in check_release.ALLOWED_SKIPS
                     or check_release.PYTHON_SKIP.fullmatch(line.rstrip()))
@@ -3530,6 +3915,28 @@ def git_stderr_cases(tmp, r, head):
             and not out.exists() else 99, got[1]), 2,
            "cannot check the release candidate: git ", "fatal: planted first line",
            absent=("hint:", "planted second", "planted third"))
+
+    # A warning before the fatal line: git() names the fatal line, not the warning.
+    warned = b"warning: planted warning\nfatal: planted fatal\n"
+
+    def warning_first(root, args):
+        return subprocess.CompletedProcess(["git", *args], 128, b"", warned)
+
+    check_release.run_git = warning_first
+    try:
+        raised = hardened(lambda: check_release.git(r, "rev-parse", "HEAD"))
+    finally:
+        check_release.run_git = kept
+    expect("git() names git's fatal: line, not a warning: line before it",
+           (0 if isinstance(raised, str) and raised.startswith("CannotCheck(") else 1, raised),
+           0, "git rev-parse HEAD failed: fatal: planted fatal", absent=("planted warning",))
+    picked = [check_release.stderr_line(text) for text in (
+        b"hint: h\nwarning: w\nerror: planted error\n", "warning: w\nplanted plain\n",
+        b"warning: only warning\nhint: h\n", b"  \n")]
+    expect("stderr_line() takes the first fatal: or error: line, else the first line that is no "
+           "warning: or hint:, else the first line, and accepts bytes or str",
+           (0 if picked == ["error: planted error", "planted plain", "warning: only warning", ""]
+            else 1, repr(picked)), 0)
 
 
 def entry_point(argv):
