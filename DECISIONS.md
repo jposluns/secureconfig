@@ -20,7 +20,7 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
 - **Rulings of 2026-12-13 that confirm the `_site` repository name and keep last-push approval off (PR 40).**
   The rulings were given at 00:46Z on 2026-12-13 (19:46 EST on 2026-12-12) in a decision dialog, on P8 as "Confirm
   the name (Recommended)" and on P7 as "Keep it off (Recommended)". No reasoning was recorded beyond those words and
-  the questions' own text in `PENDING-DECISIONS.md`.
+  the questions' text, which is in `PENDING-DECISIONS.md` as it stood before PR 40.
   - P8, sites standard rule 1.4. This project's `_site` repository name, `secureconfig_site`, is confirmed, so no
     rename or cutover follows.
   - P7, sites standard rule 3a.2. Approval of the most recent push stays off on the `main` ruleset of

@@ -12,8 +12,9 @@ install at the wrong bytes. tools/check_hosted.py holds the committed files to t
 output, and tools/check_draft.py holds site/_redirects to the shapes this module writes.
 
 THE RELEASE RECORD is releases/SHA256SUMS, one cumulative file that gains each release's lines,
-newest release first: the records pull request (CONTRIBUTING.md "Releasing") prepends a
-byte copy of the lines of that release's `SHA256SUMS` asset. Each line is `<64 hex>  <name>` as
+newest release first: the records pull request (CONTRIBUTING.md "Releasing") adds a whole
+byte copy of the lines of that release's `SHA256SUMS` asset, at the top for a new release, or
+below every newer release's block for an older one. Each line is `<64 hex>  <name>` as
 sha256sum writes it. One release's lines are that asset's lines, in the asset's order
 (tools/check_release.py names()): `llms-full.txt`, the skill zip secureconfig-<version>.zip, the
 flat skill zip secureconfig-flat-<version>.zip (only from FLAT_SINCE on, so an older block has
@@ -201,7 +202,7 @@ def read_records(root):
         if start + 1 >= len(entries):
             raise HostedError(f"{RECORDS}/{RECORD_NAME} holds {len(entries)} lines, ending in a "
                               f"block of one line; each release's SHA256SUMS asset holds its "
-                              f"whole set of lines (asset_names()), prepended whole")
+                              f"whole set of lines (asset_names()), added whole")
         where, _, name = entries[start + 1]
         version = name_version(name)
         if version is None:
@@ -213,7 +214,7 @@ def read_records(root):
         if len(block) < size:
             raise HostedError(f"{RECORDS}/{RECORD_NAME} holds {len(entries)} lines, so the "
                               f"v{version} block from {block[0][0]} has {len(block)} of its "
-                              f"{size} lines; each release's SHA256SUMS asset is prepended whole")
+                              f"{size} lines; each release's SHA256SUMS asset is added whole")
         start += size
         if version in records:
             raise HostedError(f"{block[0][0]} opens a second v{version} block; the cumulative "
