@@ -13,9 +13,16 @@ commit; this gate gives a local run after committing the same answer before a pu
 
 WHAT IT CHECKS, for one commit (HEAD unless --rev names another):
 
-- the commit's tree is exported with `git archive` into a new temporary directory, which is
-  not a Git repository, so nothing in the working tree, the index or the untracked files is
-  read from the export;
+- the commit's tree is exported with `git archive` into a new temporary directory, so nothing
+  in the working tree, the index or the untracked files is read from the export. Before the
+  builds run, the export is made a Git repository of its own in the repository's object format
+  (SHA-1 or SHA-256): its index is the commit's tree, its detached HEAD is the commit, it reads
+  the repository's objects through an alternates file, and a shallow repository's shallow file
+  is copied in. The link check in scripts/build-llms-full.sh lists the tracked files with
+  `git ls-files` and fails when git cannot, so there it lists exactly the commit's files. The
+  variables `git rev-parse --local-env-vars` lists, such as GIT_DIR and GIT_INDEX_FILE, and
+  GIT_DEFAULT_HASH are dropped for those steps and the builds, so no other repository or index
+  is read, and every git call in the export runs with hooks turned off;
 - plugin/plugin.json as committed is a JSON object whose top-level "version" is a string equal
   to VERSION as committed, read the way scripts/build-plugin.sh reads it (`$(cat VERSION)`,
   which drops trailing newlines). This runs before any build, so a bump without a rebuild is
@@ -68,9 +75,12 @@ site/llms-full.txt, site/secureconfig-instructions.md and plugin/. `git archive`
 attributes; .gitattributes sets neither today, and one set on a build input would make the
 export differ from the commit.
 
-Deterministic and offline: `git archive` and `git status` read the local repository, and the
-builds read only the export. Exit 0 is a pass, 1 a finding, and 2 a commit that could not be
-checked.
+Deterministic and offline: `git archive` and `git status` read the local repository, the steps
+that make the export a repository run no hook, read no user or system Git configuration and
+write only inside the export, and the builds read only the export and, through its alternates
+file, the repository's objects. Exit 0 is a pass, 1 a finding, and 2 a commit that could not be
+checked; when the export cannot be made a repository, the findings already made are printed
+before the line that says so.
 """
 import argparse
 import io
@@ -112,10 +122,11 @@ class CannotCheck(Exception):
     """A Git step failed, so nothing was compared."""
 
 
-def git(root, *args):
+def git(root, *args, env=None):
     """Run git in root and return its standard output as bytes."""
     try:
-        done = subprocess.run(["git", *args], cwd=root, capture_output=True, timeout=300)
+        done = subprocess.run(["git", *args], cwd=root, capture_output=True, timeout=300,
+                              env=env)
     except (OSError, subprocess.SubprocessError) as exc:
         raise CannotCheck(f"git {args[0]} could not run: {exc}") from exc
     if done.returncode:
@@ -143,6 +154,91 @@ def export(root, commit, dest):
             tar.extractall(dest, filter="data")
     except (tarfile.TarError, OSError) as exc:
         raise CannotCheck(f"cannot unpack the export of {commit[:12]}: {exc}") from exc
+
+
+# The variables that point git at a repository, index or object store other than the one it
+# finds from its working directory are the ones the installed git's `git rev-parse
+# --local-env-vars` lists, read at run time so that a later git's list is used. GIT_DEFAULT_HASH
+# is not among them but picks the object format of a new repository, so it is dropped too. The
+# steps in the export and the builds run without them, so they read the export's repository and
+# no other, and every git call in the export runs with hooks turned off.
+ALSO_DROPPED = ("GIT_DEFAULT_HASH",)
+NO_HOOKS = ("core.hooksPath", os.devnull)
+OBJECT_FORMAT = re.compile(r"[a-z0-9]+")
+
+
+def local_variables(root):
+    """The variables `git rev-parse --local-env-vars` lists, and ALSO_DROPPED."""
+    listed = git(root, "rev-parse", "--local-env-vars").decode("ascii", "replace").split()
+    if not listed:
+        raise CannotCheck("git rev-parse --local-env-vars listed no variables")
+    return frozenset(listed) | frozenset(ALSO_DROPPED)
+
+
+def export_environment(dropped):
+    """This process's environment for git in the export: without the variables in dropped or
+    any GIT_CONFIG_KEY_ or GIT_CONFIG_VALUE_ pair, and with hooks turned off for every git call,
+    those of the builds included."""
+    env = {key: value for key, value in os.environ.items()
+           if key not in dropped and key != "GIT_CONFIG_COUNT"
+           and not key.startswith("GIT_CONFIG_KEY_") and not key.startswith("GIT_CONFIG_VALUE_")}
+    env.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0=NO_HOOKS[0], GIT_CONFIG_VALUE_0=NO_HOOKS[1])
+    return env
+
+
+def git_path(root, name):
+    """The absolute path `git rev-parse --git-path name` names in root, resolved."""
+    found = git(root, "rev-parse", "--git-path", name).decode("utf-8", "surrogateescape")
+    try:
+        return (root / found.rstrip("\n")).resolve()
+    except (OSError, RuntimeError) as exc:
+        raise CannotCheck(f"cannot resolve the {name} path of {root}: {exc}") from exc
+
+
+def make_repository(root, commit, tree):
+    """Make the export under tree a Git repository whose index and HEAD are commit, and return
+    the environment the builds run in.
+
+    The link check in scripts/build-llms-full.sh lists the tracked files with `git ls-files`
+    and fails when git cannot, and a `git archive` export is not a repository. So the export gets
+    a .git of its own, with no template files and in root's object format, that reads the objects
+    of root's repository through an alternates file, holds commit's tree as its index and commit
+    as a detached HEAD. A shallow root's shallow file is copied in, so a walk of the history stops
+    where root's does. `git ls-files` in the export then lists the commit's files, whatever root's
+    working tree, index and untracked files hold, wherever the temporary directory is mounted.
+    Each git call here runs with hooks turned off and without the user's or the system's Git
+    configuration, so none runs a hook and each writes only inside the export.
+    """
+    dropped = local_variables(root)
+    form = git(root, "rev-parse", "--show-object-format").decode("ascii", "replace").strip()
+    if not OBJECT_FORMAT.fullmatch(form):
+        raise CannotCheck(f"git rev-parse --show-object-format named {form!r} in {root}")
+    objects = git_path(root, "objects")
+    shallow = git_path(root, "shallow")
+    try:
+        if not objects.is_dir():
+            raise CannotCheck(f"the object directory of {root}, {objects}, is not a directory")
+        cut = shallow.read_bytes() if shallow.is_file() else None
+    except OSError as exc:
+        raise CannotCheck(f"cannot read the object directory or shallow file of {root}: "
+                          f"{exc}") from exc
+    env = export_environment(dropped)
+    setup = dict(env, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+    hooks = ("-c", "=".join(NO_HOOKS))
+    git(tree, *hooks, "init", "--quiet", "--template=", f"--object-format={form}", ".", env=setup)
+    dot_git = tree / ".git"
+    try:
+        (dot_git / "objects" / "info").mkdir(parents=True, exist_ok=True)
+        (dot_git / "objects" / "info" / "alternates").write_text(
+            f"{objects}\n", encoding="utf-8", errors="surrogateescape")
+        if cut is not None:
+            (dot_git / "shallow").write_bytes(cut)
+    except OSError as exc:
+        raise CannotCheck(f"cannot make the export of {commit[:12]} a repository: {exc}") from exc
+    git(tree, *hooks, "read-tree", commit, env=setup)
+    git(tree, *hooks, "-c", "core.logAllRefUpdates=false", "update-ref", "--no-deref", "HEAD",
+        commit, env=setup)
+    return env
 
 
 def worktree_is_commit(root, commit):
@@ -294,12 +390,13 @@ def parser_failure():
     return None
 
 
-def build_findings(tree):
-    """Run the 3 builds in the export; a finding for the first one that does not exit 0."""
+def build_findings(tree, env):
+    """Run the 3 builds in the export under env; a finding for the first one that does not
+    exit 0."""
     for script in BUILDS:
         try:
             done = subprocess.run(["bash", script], cwd=tree, capture_output=True, text=True,
-                                  errors="replace", timeout=1800)
+                                  errors="replace", timeout=1800, env=env)
         except (OSError, subprocess.SubprocessError) as exc:
             return [f"{script} could not run on the commit: {exc}"]
         if done.returncode:
@@ -353,8 +450,17 @@ def main(argv=None):
         committed = {}
         if rebuild:
             try:
+                env = make_repository(root, commit, tree)
+            except CannotCheck as exc:
+                # The findings already made stand; the rebuild could not run, so the commit was
+                # not checked in full.
+                for finding in findings:
+                    print(f"  FAIL  {label}: {finding}")
+                print(f"  FAIL  cannot check {label}: {exc}")
+                return 2
+            try:
                 committed = snapshot(tree)
-                failed = build_findings(tree)
+                failed = build_findings(tree, env)
                 findings += failed
                 if not failed:
                     changed = differences(committed, snapshot(tree))

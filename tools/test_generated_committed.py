@@ -30,7 +30,10 @@ in tools/_verify_sections.py), wrapped or not, and require the one copy to stand
 written; any "<!--" in the front matter and any other HTML in the body is refused. Where that
 parser is absent or another version,
 every case that needs it is skipped and counted in a "skip" line naming the reason, and so is
-each when the parser cannot be loaded at all. 2 cases run on every host and confirm that the gate
+each when the parser cannot be loaded at all. The cases that exercise the export's repository
+(PR 56) instead run a copy of the gate beside a lock pinning the installed markdown-it-py and
+mdurl, so they run on any host with both installed and are skipped only where either is absent.
+2 cases run on every host and confirm that the gate
 and the real build refuse when the parser is not the pinned one: each runs on a copy of the tools
 whose lock pins a markdown-it-py version other than the installed one. 8 more run on every host
 and confirm that when the parser cannot be loaded at all, with no lock, a lock that cannot be
@@ -396,11 +399,14 @@ def generated(root):
 
 
 def case(change, expected=0, needle=OK, *, also=(), absent=(), worktree_current=False,
-         args=(), init=True, parser=True, lock=None, extra=None, lines=None):
+         args=(), init=True, parser=True, lock=None, extra=None, lines=None, init_args=(),
+         caller=None, after=None):
     """Run the gate on a fixture repository after change; with lock, run a copy of the gate and
     the modules it imports beside lock as its tools/requirements-gates.txt, or beside no lock
     for ABSENT, and with extra, also beside the files it maps, under an interpreter run with -S,
-    which sees no installed package."""
+    which sees no installed package. init_args are passed to the fixture's git init. When change
+    returns a path, the gate checks that repository rather than the fixture. caller(root) gives
+    variables added to the gate's environment only, and after(root) runs once the gate exits."""
     if skipped(parser):
         return 0
     with tempfile.TemporaryDirectory() as directory:
@@ -426,9 +432,9 @@ def case(change, expected=0, needle=OK, *, also=(), absent=(), worktree_current=
         write(root, "site/index.html", "<!doctype html>\n")
         build(root)
         if init:
-            git(root, "init", "-q")
+            git(root, "init", "-q", *init_args)
             commit(root)
-        change(root)
+        target = change(root) or root
         if worktree_current:
             # The working-tree staleness gates rebuild and compare; a rebuild that changes
             # nothing is their pass, so this case shows the commit-level gap they leave.
@@ -436,9 +442,13 @@ def case(change, expected=0, needle=OK, *, also=(), absent=(), worktree_current=
             build(root)
             assert generated(root) == before, "the working tree was not current"
         flags = ("-S",) if extra is not None else ()
-        done = subprocess.run([sys.executable, "-I", *flags, "-B", str(gate), str(root), *args],
-                              capture_output=True, text=True, env=environment(root),
-                              timeout=900)
+        env = environment(root)
+        if caller is not None:
+            env.update(caller(root))
+        done = subprocess.run([sys.executable, "-I", *flags, "-B", str(gate), str(target), *args],
+                              capture_output=True, text=True, env=env, timeout=900)
+        if after is not None:
+            after(root)
         output = done.stdout + done.stderr
         assert done.returncode == expected, (done.returncode, expected, output)
         assert lines is None or len(output.splitlines()) == lines, (lines, output)
@@ -497,6 +507,110 @@ def missing_bundle(root):
 def worktree_only(root):
     write(root, "guide.md", "uncommitted text\n")
     write(root, "plugin/references/untracked.md", "untracked\n")
+
+
+# A build-llms-full.sh that, as the real link check does, lists the tracked files with git ls-files
+# and fails when git cannot, then refuses a listing that is not the commit's: one without the
+# committed guide.md, or one holding staged.md or untracked.md, which the commit does not carry.
+# It also walks the commit's history, which in the export of a shallow clone needs its shallow file.
+LISTING_BUILD = r"""#!/usr/bin/env bash
+set -euo pipefail
+if ! tracked=$(git ls-files); then
+  echo "the link check needs git ls-files to list the tracked files" >&2
+  exit 1
+fi
+if ! git log --format=%H > /dev/null; then
+  echo "git log cannot walk the history of the commit" >&2
+  exit 1
+fi
+if ! grep -qx guide.md <<< "$tracked"; then
+  echo "git ls-files does not list guide.md" >&2
+  exit 1
+fi
+if grep -qxE 'staged\.md|untracked\.md' <<< "$tracked"; then
+  echo "git ls-files lists a file the commit does not carry" >&2
+  exit 1
+fi
+cat guide.md > site/llms-full.txt
+"""
+
+
+def installed_lock():
+    """A lock pinning the installed markdown-it-py and mdurl, or None when either is absent, so
+    the cases that exercise the export's repository run on a copy of the gate beside it on every
+    host with a parser installed; their fixture's SKILL.md reads alike in each version."""
+    try:
+        return lock_text(version("markdown-it-py"), version("mdurl"))
+    except PackageNotFoundError:
+        return None
+
+
+INSTALLED = installed_lock()
+
+
+def git_listing(dirty):
+    """Commit LISTING_BUILD as build-llms-full.sh and, when dirty, stage a new file that is not
+    committed and leave an untracked one, so the gate rebuilds the export (PR 56)."""
+    def change(root):
+        write(root, "scripts/build-llms-full.sh", LISTING_BUILD)
+        commit(root)
+        if dirty:
+            write(root, "staged.md", "staged, not committed\n")
+            git(root, "add", "--", "staged.md")
+            write(root, "untracked.md", "untracked\n")
+    return change
+
+
+def listing_worktree(root):
+    """Commit LISTING_BUILD and check a linked worktree of the fixture at that commit, while the
+    main working tree holds a staged and an untracked file."""
+    git_listing(True)(root)
+    linked = root.parent / "linked"
+    git(root, "worktree", "add", "-q", "--detach", str(linked), "HEAD")
+    return linked
+
+
+def listing_parent(root):
+    """Commit LISTING_BUILD, then commit staged.md on top, so --rev HEAD~1 names a commit whose
+    listing must not hold staged.md."""
+    git_listing(False)(root)
+    write(root, "staged.md", "committed after the commit checked\n")
+    commit(root)
+
+
+def listing_shallow(root):
+    """Commit LISTING_BUILD and check a depth-1 clone of the fixture, whose HEAD's parent is
+    absent, so its history walk needs the shallow file."""
+    git_listing(False)(root)
+    shallow = root.parent / "shallow"
+    git(root, "clone", "-q", "--depth", "1", f"file://{root}", str(shallow))
+    return shallow
+
+
+def selectors(root):
+    """Caller variables naming the fixture's own repository and index, which the export's steps
+    and builds must not read, and a default object format other than the fixture's."""
+    return {"GIT_DIR": str(root / ".git"), "GIT_INDEX_FILE": str(root / ".git" / "index"),
+            "GIT_DEFAULT_HASH": "sha256"}
+
+
+def hooked(root):
+    """A global Git configuration whose hooks directory holds a reference-transaction hook that
+    records that it ran."""
+    hooks = root.parent / "hooks"
+    write(hooks, "reference-transaction", f"#!/bin/sh\n: > {shlex.quote(str(hook_ran(root)))}\n")
+    (hooks / "reference-transaction").chmod(0o755)
+    write(root.parent, "global.gitconfig", f"[core]\n\thooksPath = {hooks}\n")
+    return {"GIT_CONFIG_GLOBAL": str(root.parent / "global.gitconfig")}
+
+
+def hook_ran(root):
+    """The file the hook from hooked() creates when it runs."""
+    return root.parent / "hook-ran"
+
+
+def no_hook_ran(root):
+    assert not hook_ran(root).exists(), "a user hook ran in the export"
 
 
 def bad_version(root):
@@ -714,6 +828,29 @@ def main():
         count += case(worktree_only, also=(REBUILT,))
         # --rev selects the commit: the partial stage is HEAD, and its parent is clean.
         count += case(partial_stage(False), args=("--rev", "HEAD~1"), also=(REBUILT,))
+        # The export the builds run in is a repository whose git ls-files lists the commit's
+        # files: with a file staged and not committed, and on a clean tree with --rebuild.
+        # Each runs beside a lock pinning the installed parser, so it runs on every host with one.
+        count += case(git_listing(True), also=(REBUILT,), absent=("exited 1",),
+                      lock=INSTALLED, parser=INSTALLED is None)
+        count += case(git_listing(False), args=rebuild, also=(REBUILT,), absent=("exited 1",),
+                      lock=INSTALLED, parser=INSTALLED is None)
+        # The same beyond a plain repository at HEAD: a linked worktree, a commit that is not
+        # HEAD, a depth-1 clone whose history walk needs its shallow file, and a SHA-256
+        # repository, whose export must be SHA-256 too.
+        listed = dict(also=(REBUILT,), absent=("exited 1",), lock=INSTALLED,
+                      parser=INSTALLED is None)
+        count += case(listing_worktree, args=rebuild, **listed)
+        count += case(listing_parent, args=("--rev", "HEAD~1"), **listed)
+        count += case(listing_shallow, args=rebuild, **listed)
+        count += case(git_listing(False), args=rebuild, init_args=("--object-format=sha256",),
+                      **listed)
+        # A caller whose GIT_DIR and GIT_INDEX_FILE name the fixture's repository and index,
+        # whose staged.md must not reach the export, and whose GIT_DEFAULT_HASH is not the
+        # fixture's object format; and a user hook, which must not run in the export.
+        count += case(git_listing(True), caller=selectors, **listed)
+        count += case(git_listing(False), args=rebuild, caller=hooked, after=no_hook_ran,
+                      **listed)
 
         # A build that fails on the commit is a finding, with the build's own message.
         count += case(bad_version, expected=1, args=rebuild,
