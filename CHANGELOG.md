@@ -29,7 +29,8 @@ drops is not archived; it stays in git history and pull request bodies.
 
 - The `v1.1.1` skill, flat skill and plugin zips are now hosted byte for byte in `site/downloads/`, while `v1.1.0` stays unhosted and no zip ages out. The cumulative release record, plugin catalog, export allowlist and three latest links now name them, and `/downloads/secureconfig-flat-latest.zip` is a new public URL. `DECISIONS.md` records the owner's go for this `site/` change, and the contributing guide's hosting procedure no longer mentions held exports (PR 38)
 - `tools/gen_hosted.py` no longer says a release's block is always prepended, and the PR 38 bullet now names `/downloads/secureconfig-flat-latest.zip` as a new public URL. `DONE.md` row 3.135 now says row 3.147 carries its rule 3a.8 read-back, and row 3.134 records the late name confirmation as a known divergence. `DECISIONS.md` now says the P7 and P8 questions' text is in `PENDING-DECISIONS.md` as it stood before PR 40 (PR 41)
-- The release check now writes a legacy merge as `legacy PR N` in the body's merge list and as a release target. Three security.txt gate lines over 100 columns are rewrapped without changing any message (PR 43)
+- The release check now writes a legacy merge as `legacy PR N` in the body's merge list and as a release target. Three security.txt lines over 100 columns are rewrapped, two in the gate without changing any message and one in its test (PR 43)
+- The release check's docstring now says a legacy target is named `legacy PR N`. The PR 43 bullet now says one rewrapped line is in the gate's test. One more security.txt gate line is rewrapped to at most 100 columns without changing any message (PR 44)
 
 ## 2026-12-12
 

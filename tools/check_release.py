@@ -23,8 +23,9 @@ release's tag (or --first) and a release directory holding `body.md` and `assets
    subject records a pull request by the rule of tools/_pr_namespaces.py, which
    tools/check_changelog_prs.py also uses: a merge commit's subject begins
    `Merge pull request #N from `, a squash commit's ends in `(#N)`, and a squash commit after
-   the pinned boundary commit may end in `(PR N)` instead. The body and notes name it `PR N`
-   in every shape, and the chain may hold all three, as it does when a repository moves from
+   the pinned boundary commit may end in `(PR N)` instead. The body and notes name it
+   `legacy PR N` when it is a legacy merge and `PR N` otherwise, and the chain may hold all
+   three shapes, as it does when a repository moves from
    merge commits to squash merges. Here and below, a merge is a first-parent commit whose
    subject that rule reads as a pull request; the body lists the range's legacy merges and its
    development merges in two groups. The target is the

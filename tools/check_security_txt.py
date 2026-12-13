@@ -80,8 +80,8 @@ def check(root):
     except OSError as exc:
         findings.append(f"cannot inspect {LEGACY}: {exc}")
     else:
-        findings.append(f"{LEGACY} exists beside {FILE}; keep the one file at /.well-known/, so two "
-                        f"copies cannot drift apart")
+        findings.append(f"{LEGACY} exists beside {FILE}; keep the one file at /.well-known/, "
+                        f"so two copies cannot drift apart")
     if text.startswith("﻿"):
         findings.append(f"{FILE} starts with a byte order mark")
     if CONTROL.search(text):
