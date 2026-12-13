@@ -652,15 +652,20 @@ is the committed file, so `git show v<X.Y.Z>:site/llms-full.txt | sha256sum` mus
 digest that `SHA256SUMS` lists for it.
 
 After a release is published, a records pull request adds one `CHANGELOG.md` bullet naming the
-tag, its target commit and the UTC dates it covers. While site exports are held, that bullet is
-all the records pull request holds. Once the hold lifts, it also copies the release's zips (two
-before 1.1.0, three from 1.1.0 on) byte for byte into `site/downloads/`, and prepends the lines
-of the release's `SHA256SUMS` asset to the cumulative record `releases/SHA256SUMS`, newest
-release first. It adds one required `copy` line per staged zip to `export/public-allowlist.txt`
-and removes the line of a zip that ages out of `site/downloads/`. It then commits
-`site/marketplace.json` and `site/_redirects` as `python3 -I -B tools/gen_hosted.py` writes them
-from that record, and `tools/check_hosted.py` holds those committed files to the record. A
-reader can then check a downloaded zip against the line that `releases/SHA256SUMS` keeps for it.
+tag, its target commit and the UTC dates it covers. It also copies the release's zips (two
+before 1.1.0, three from 1.1.0 on) byte for byte into `site/downloads/`, and adds the lines of
+the release's `SHA256SUMS` asset, whole and in order, to the cumulative record
+`releases/SHA256SUMS`, which keeps each release's block once, newest release first. A new
+release's block goes at the top, and a block added later for an older release goes below every
+newer release's block. It adds one required `copy` line per staged zip to
+`export/public-allowlist.txt` and removes the line of a zip that ages out of `site/downloads/`.
+It then commits `site/marketplace.json` and `site/_redirects` as
+`python3 -I -B tools/gen_hosted.py` writes them from that record, and `tools/check_hosted.py`
+holds those committed files to the record. Because `site/` stays held for the owner's go,
+`DECISIONS.md` must record that go for the pull request before it merges. Once it merges, the
+site is exported by pull request to `secureconfig_site`, but only from a commit on `main` whose
+run of the whole suite passed (see `CLAUDE.md`). A reader can then check a downloaded zip
+against the line that `releases/SHA256SUMS` keeps for it.
 
 The released `llms-full.txt` is the committed file, so its repository links point at `main`,
 not at the tag, and the body says so. The bundled

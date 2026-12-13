@@ -10,8 +10,8 @@
       "description": "Vendor-sourced guides for setting the services, tools and platforms AI-assisted projects run to the most appropriate secure settings, including but not limited to network exposure, TLS, logins and MFA, secrets, limits, audit logging and outbound controls, each line traced to a vendor page.",
       "source": {
         "source": "archive",
-        "url": "https://secureconfig.ai/downloads/secureconfig-plugin-1.0.1422.zip",
-        "sha256": "7bfd28dcf02247e8706f43f0e7e5040ef2d4d8ad84b60bb9aabf1abb0ac444d6"
+        "url": "https://secureconfig.ai/downloads/secureconfig-plugin-1.1.1.zip",
+        "sha256": "f97c440d5732b5457f9f7eacb37975cf7d35f354aae520059f86602fdd2d815e"
       }
     }
   ]

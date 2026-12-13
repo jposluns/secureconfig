@@ -25,6 +25,10 @@ Each new or changed bullet has at most 3 sentences of at most 25 words each, as
 `VERSION` holds. Older bullets are rewritten to that rule in batches. The detail a rewrite
 drops is not archived; it stays in git history and pull request bodies.
 
+## 2026-12-13
+
+- The skill, flat skill and plugin zips of release `v1.1.1` are now hosted in `site/downloads/`, copied byte for byte from the release. The cumulative release record, plugin catalog, three latest links and export allowlist now name them, while `v1.1.0` stays unhosted and no zip ages out. `DECISIONS.md` records the owner's go for this `site/` change, and the contributing guide's hosting procedure no longer mentions held exports (PR 38)
+
 ## 2026-12-12
 
 - Four test host names no longer use real registrable domains, and both dated records say they were replaced or described on 2026-12-11 without a rerun. Two `cloudflare.md` redirect targets became `https://app.example.com.evil.example.net/` and `https://app.example.com@evil.example.net/`, and one `self-hosted-idp.md` name became `example.com.evil.test`. The other `self-hosted-idp.md` name is now described as a `.com` name ending in `example.com` with no dot before it (PR 8)

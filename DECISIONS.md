@@ -75,6 +75,24 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
     also needs the owner to re-point the Cloudflare Pages project back to this repository, and that project must
     also get its build command, `bash scripts/pages-build.sh`, back.
 
+- **Ruling of 2026-12-12 that hosts the 1.1.1 zips on secureconfig.ai now, the owner's go for `site/` (PR 38).**
+  The ruling was given at 23:27Z on 2026-12-12 by Maintainer Prime, choosing "Host 1.1.1 now (Recommended)" in a
+  decision dialog that asked whether to host the 1.1.1 zips on secureconfig.ai. The option said a reviewed pull
+  request adds the 1.1.1 zips and checksums to `site/downloads/` with the redirects, that the result is exported to
+  the live site, and that posluns then moves the listing to 1.1.1. No reasoning was recorded beyond those words.
+  - Owner's go. The 2026-11-30 ruling on how far the site hold reaches (#1521) below keeps `site/` and `site-src/`
+    held for the owner's go; the ruling of 23:37Z on 2026-12-12 (PR 37) above supersedes it only where it bars
+    exports. This ruling is the owner's go for this change, and the hold on `site/` and `site-src/` otherwise
+    stands. That entry carries a line pointing here.
+  - Effect, applied in PR 38: the three 1.1.1 zips are copied byte for byte into `site/downloads/`, the lines of
+    the release's `SHA256SUMS` asset head `releases/SHA256SUMS`, `export/public-allowlist.txt` gains one `copy`
+    line per zip, and `site/marketplace.json` and `site/_redirects` are regenerated from that record.
+    `CONTRIBUTING.md` describes that hosting procedure without the export hold.
+  - Revert. The revert path is a later ruling that replaces this one, then a pull request that reverts PR 38, which
+    removes the 1.1.1 zips and their record and allowlist lines and restores the earlier generated files and
+    instruction text. If the change has been exported, the path also needs a new export of `site/` and posluns
+    to move the listing back to the previous release.
+
 - **Maintainer ruling of 2026-12-11 that removes the boundary-date rule.**
   The maintainer gave this ruling at 17:34 UTC on 2026-12-11. This entry quotes its
   wording, verbatim: "the merge date boundary rule is stupid. we should just keep merging, and if there's a
@@ -281,6 +299,7 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
   - Effect. `TODO.md` rows 3.145 and 3.146 record the hold, and row 3.147 tracks the rule 3a.8 report.
   - Revert. The revert path is a later maintainer ruling that replaces this one.
   The 2026-12-12 ruling above (PR 37) supersedes this where it bars exports, by a ruling of 23:37Z that day.
+  The ruling of 23:27Z on 2026-12-12 above (PR 38) is the owner's go for hosting the 1.1.1 zips in `site/`.
 
 - **Maintainer ruling of 2026-11-30 that the empty draft root lands with the site move (#1521).**
   The maintainer gave this ruling on 2026-11-30, choosing "With the move (Recommended)". No reasoning was recorded beyond those words. The sites standard's
