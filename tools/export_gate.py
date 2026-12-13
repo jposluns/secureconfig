@@ -166,7 +166,7 @@ bytes alone is not matched. The relative Markdown targets are read from each lin
 folded copy: a link whose brackets need normalization is not a link to any renderer, and a
 target spelled in such characters matches no staged path, so the raw scan already refuses it.
 The history-link rule matches pull, commit, commits, compare and actions; an issues or
-releases link is not matched, since the public repository may legitimately name its own. A
+releases link is not matched, since the published files may legitimately link their own. A
 term inside a longer word is found in a binary's bytes but not in a text line or a path name,
 which keep the word boundary export/FORMAT.md sets for terms. A latest redirect may name only
 a 1.0-series versioned archive; a later series refuses until the pattern here is widened,
@@ -624,7 +624,7 @@ def markdown_targets(text):
 
 
 def read_commits(history):
-    """Every commit id of the private repository, lowercased. Refused when git cannot read
+    """Every commit id of the development history, lowercased. Refused when git cannot read
     the history, when the history directory is not the top level of its own repository (this
     gate never walks up into an enclosing checkout), or when it lists no commits. A shallow
     clone and a partial (promisor-remote) clone are refused too, since their commit lists
@@ -666,7 +666,7 @@ def read_commits(history):
         result = subprocess.run(["git", "rev-list", "--all"], cwd=history, check=True,
                                 capture_output=True, timeout=120)
     except (OSError, subprocess.SubprocessError) as exc:
-        raise lists.Refused("git cannot list the private repository's commits "
+        raise lists.Refused("git cannot list the development history's commits "
                             f"({type(exc).__name__})") from exc
     commits = [line.strip().lower() for line in result.stdout.decode("ascii", "replace").split("\n")
                if line.strip()]
@@ -1430,7 +1430,7 @@ class Gate:
                 for length in hex_hits(line, self.commit_prefixes):
                     self.findings["G5"].append(
                         f"{place}:{number}: holds a run of {length} hexadecimal characters "
-                        f"that names or holds a commit of the private repository")
+                        f"that names or holds a commit of the development history")
 
     def scan_archive_raw(self, rel, data):
         """Scan an archive's whole raw bytes for a private commit id, at every nesting level.
@@ -1446,7 +1446,7 @@ class Gate:
         for length in hex_hits(data.decode("latin-1"), self.commit_prefixes):
             self.findings["G5"].append(
                 f"{masked}: holds a run of {length} hexadecimal characters that names or "
-                f"holds a commit of the private repository")
+                f"holds a commit of the development history")
 
     def scan_zip(self, rel, data, depth=ZIP_DEPTH, budget=None, nested=False):
         """Scan one staged archive. Every byte span its central directory does not explain
@@ -1537,7 +1537,7 @@ class Gate:
                             self.findings["G5"].append(
                                 f"{self.mask(rel)}!: a member name holds a run of {length} "
                                 f"hexadecimal characters that names or holds a commit of "
-                                f"the private repository")
+                                f"the development history")
                     if name.lower().endswith(".zip") or is_zip_content(member):
                         if depth == 0:
                             raise ValueError("archives nest past the depth limit")
@@ -1600,7 +1600,7 @@ def main(argv=None):
                         help=f"the directory holding the private lists (read only); without "
                              f"it, ${lists.PRIVATE_DIR_ENV} when set, else the built-in default")
     parser.add_argument("--history", default=None,
-                        help="the private repository whose commits no staged hex run may name "
+                        help="the checkout whose commits no staged hex run may name "
                              "(full mode; default: the one holding this tool)")
     parser.add_argument("--verdicts", default=None,
                         help="write the per-check verdicts to this new file for the receipt")

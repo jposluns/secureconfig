@@ -1,24 +1,25 @@
 # Changelog
 
-secureconfig versions as major.minor.patch, starting at `1.1.0`, and `main` moves at releases. The
-current value is in the `VERSION` file at the repository root. A major version is a massive change
-to how the plugin or skill works, a minor version a significant structural change across the
-project, and a patch any update to guides, or a new guide. Versions before `1.1.0` were
-`1.0.<pull request number>`, named for the most recently merged pull request. Releases are cut "on
-completion of major milestones or on demand". Each is a GitHub release on the tag `v` plus
-`VERSION`, such as `v1.1.0`; earlier releases carry tags such as `v1.0.1153`. Releases cut after
-PR 1333 carry `site/llms-full.txt` as committed, the skill zip `secureconfig-<version>.zip`, the
-plugin zip `secureconfig-plugin-<version>.zip`, the full release notes and `SHA256SUMS`; earlier
-releases carried the plugin tarball in place of the two zips. CONTRIBUTING.md's "Releasing" section
-says what a release holds and how to verify its assets and checksums. A records pull request
-after each release adds a bullet here naming its tag, its target commit and the UTC dates it
-covers, the target's date only up to the target commit, and the previous release's date too when
-the release also covers it after that previous target. Each guide remains dated by its own
-"Sources (checked <month year>)" section. Entries here are grouped by the UTC date the pull
-request was squash-merged, or merged before the move to squash merges. That rule applies from
-2026-09-27; earlier headings were not held to one timezone and are left as recorded.
-`scripts/build-plugin.sh` and `tools/check_release.py` refuse a `VERSION` that is not major.minor.patch, but no gate checks which
-part a change should raise; that is an authoring and review obligation, not an enforced one.
+secureconfig versions as major.minor.patch, starting at `1.1.0`, and `main`, the release branch,
+moves only at releases. The current value is in the `VERSION` file at the repository root. A
+major version is a massive change to how the plugin or skill works, a minor version a
+significant structural change across the project, and a patch any update to guides, or a new
+guide. Versions before `1.1.0` were `1.0.<pull request number>`, named for the most recently
+merged pull request. Releases are cut "on completion of major milestones or on demand". Each is a
+GitHub release on the tag `v` plus `VERSION`, such as `v1.1.0`; earlier releases carry tags such as
+`v1.0.1153`. Releases cut after PR 1333 carry `site/llms-full.txt` as committed, the skill zip
+`secureconfig-<version>.zip`, the plugin zip `secureconfig-plugin-<version>.zip`, the full release
+notes and `SHA256SUMS`; earlier releases carried the plugin tarball in place of the two zips.
+CONTRIBUTING.md's "Releasing" section says what a release holds and how to verify its assets and
+checksums. A records pull request after each release adds a bullet here naming its tag, its target
+commit and the UTC dates it covers, the target's date only up to the target commit, and the
+previous release's date too when the release also covers it after that previous target. Each guide
+remains dated by its own "Sources (checked <month year>)" section. Entries here are grouped by the
+UTC date the pull request was squash-merged, or merged before the move to squash merges. That rule
+applies from 2026-09-27; earlier headings were not held to one timezone and are left as recorded.
+`scripts/build-plugin.sh` and `tools/check_release.py` refuse a `VERSION` that is not
+major.minor.patch, but no gate checks which part a change should raise; that is an authoring and
+review obligation, not an enforced one.
 
 Each new or changed bullet has at most 3 sentences of at most 25 words each, as
 `tools/check_changelog_bullets.py` counts them, and does not restate the version, which
@@ -51,6 +52,7 @@ drops is not archived; it stays in git history and pull request bodies.
 - Source fields in `site-src/content.json` now cite the pinned site template version where its owner found a section or page unchanged in meaning. The install page's update-script line citation and the home introduction's section-order claim now match the files they cite. Fields that cited site template 1.1 now cite the `1.17.0` section they follow, except the home start link, whose hero section changed (PR 61)
 - The contributing guide's export paragraph says the export script cannot check the whole suite, names three of its refusals, and cites its docstring. That docstring says the script reads the remote-tracking ref and local main as they stand, checking neither what wrote that ref nor the remote's repository. The docstring also gives the ASCII-only `--remote` name rule and says its list omits some refusals (PR 62)
 - Two home tile sources and the About heading and next-step sources now credit older template terms to that older version, absent from the pinned copy. The home introduction's source now marks its absent template section with the wording other fields use. Since PR 61, every `site-src/content.json` source field citing a template document missing from the pinned copy says so, and each now names its version (PR 63)
+- Text outside this changelog and the project records no longer gives the site deployment's name or describes the project as more than one repository. Contributor instructions now call `main` the release branch, and the contributing guide no longer presents the marketplace file as an install route. Release notes reword the two earlier bullets here that give that name, and a test refuses it in other tracked files, paths and symlink targets (PR 64)
 - Six `site-src/content.json` source fields carry the shared absence mark exactly, and a licence source names baseline `1.17.0` for `site/assets/baseline/NOTICE.md`. The home start, About tile, About heading and next-step sources cite pull requests and `scripts/build-site.py` lines, with no undefined decision numbers. The home start source marks mockup `home.html` absent from this repository, and the About tile marks its four-card choice unrecorded (PR 65)
 
 ## 2026-12-12

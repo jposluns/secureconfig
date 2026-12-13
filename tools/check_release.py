@@ -175,11 +175,17 @@ that is printed as a `warn` line, which changes no exit status; --build prints t
 when the write, the rename and the parent's fsync have all succeeded, just before its built line.
 So when the write or publication fails, NotDurable included, --build prints its one FAIL line
 alone, even though after NotDurable the directory is in place; the run without --build prints
-the warn lines. The zips are built by tools/_archives.py from `git archive --format=tar` of
-`plugin` with tar.umask 0002; that module's docstring gives their layout, the chat skill
-upload's limits on both skill zips, and the fixed dates, modes and order that make their bytes
-repeat for one git, Python and zlib. `git archive` applies export-ignore and export-subst
-attributes; .gitattributes sets neither today.
+the warn lines. Before references are reworded, a bullet line whose SHA-256 PUBLIC_REWORDS lists
+is replaced by its rewording, so the notes do not name where the site is deployed from, and the
+notes paragraph then says how many bullets were reworded, and that each rewording keeps what
+changed and its pull request reference but not every detail. A notes or body line that still
+holds the name, as site_name_lines() finds it by SITE_NAME_SHA256 after normalizing case,
+look-alike letters, escapes, encodings and separators, is a finding naming the line, not the
+name, and no release is built. The zips are built by tools/_archives.py from
+`git archive --format=tar` of `plugin` with tar.umask 0002; that module's docstring gives their
+layout, the chat skill upload's limits on both skill zips, and the fixed dates, modes and order
+that make their bytes repeat for one git, Python and zlib. `git archive` applies export-ignore
+and export-subst attributes; .gitattributes sets neither today.
 
 THE DISPATCH TRIGGER: check 1 uses only the standard library, so it reads the workflow with its
 own strict line model, written for this check alone. The model is not a YAML parser: it accepts
@@ -290,9 +296,11 @@ ASSET NAMES mode, exit 0 is the names printed and 2 each refusal or failure that
 names; that mode has no findings, so it has no exit 1 of its own.
 """
 import argparse
+import bisect
 import datetime
 import errno
 import hashlib
+import html
 import json
 import os
 import re
@@ -303,6 +311,8 @@ import stat
 import subprocess
 import sys
 import tempfile
+import unicodedata
+import urllib.parse
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -571,6 +581,159 @@ def reword_references(text, date=None):
     if date is None or not ns.is_development_section(date):
         text = ns.PR_REFERENCE.sub(r"legacy PR \1", text)
     return text
+
+
+# Maintainer Prime's ruling of 2026-12-13: release notes do not name where the site is
+# deployed from. Bullets are keyed by the SHA-256 of their CHANGELOG.md line, so this
+# file does not spell the old wording.
+PUBLIC_REWORDS = {
+    "f47a99a7d3fc60827a8c2f712dd08b3fe68018f185047fcb7636fbbd6c045b4c":
+        "- The contributor instructions now say Cloudflare Pages serves the exported live site "
+        "with no build step. Only a `main` commit whose whole suite passed is exported, and a "
+        "draft built on the `draft` branch is copied to the draft deployment. "
+        "`scripts/pages-build.sh`, `tools/test_pages_build.py` and the suite's `pages-build` "
+        "section are removed, since a full suite run covers every check the script ran (PR 37)",
+    "0e46a53c4c03b2b341f789878b385146295c833f44f4edbdac78aa566a3597ad":
+        "- `DECISIONS.md` records Maintainer Prime's rulings on two site publishing settings: a "
+        "name is confirmed, and approval of the most recent push stays off. "
+        "`PENDING-DECISIONS.md` closes its two open questions, and two `TODO.md` rows move to "
+        "`DONE.md` (PR 40)",
+}
+# The name the notes must not hold, in the form site_name_lines() compares: its two words in
+# lower case with nothing between them, SITE_NAME_LENGTH characters whose SHA-256 is
+# SITE_NAME_SHA256. It begins with the project's own name, SITE_NAME_PREFIX, which is found
+# first; only the digest says what follows, so this file does not spell the name.
+SITE_NAME_SHA256 = "0f9fe3e1ad0cdfcf55021c0ab677ba1b737b990a67d0d7ded7a6f3a1572e7908"
+SITE_NAME_LENGTH = 16
+SITE_NAME_PREFIX = REPOSITORY.rsplit("/", 1)[-1]
+# Letters of other scripts, and Latin small capitals and variants, that look like a Latin
+# letter, each read as that letter both before NFKC and case folding (which turn the lunate sigma
+# forms U+03F2 and U+03F9 into a sigma no entry maps) and again once NFKC, case folding and NFD
+# have run. NFKC already reads fullwidth, mathematical, circled, ligature and long-s forms as
+# plain Latin letters.
+LOOKALIKES = str.maketrans(dict(zip(
+    "\u0430\u0432\u0435\u043a\u043c\u043d\u043e\u043f\u0440\u0441\u0442\u0443\u0445\u044c"
+    "\u0455\u0456\u0458\u04bb\u04cf\u0501\u051b\u051d"
+    "\u03b1\u03b2\u03b3\u03b5\u03b7\u03b9\u03ba\u03bd\u03bf\u03c1\u03c4\u03c5\u03c7\u03c9"
+    "\u03f2\u03f9\u03f3"
+    "\u0566\u0570\u0578\u057d\u0581\u0585"
+    "\u0131\u0237\u0251\u0261\u0262\u0269\u026a\u0274\u0280\u028f\u0299\u029c\u029f"
+    "\u1d00\u1d04\u1d05\u1d07\u1d0a\u1d0b\u1d0d\u1d0f\u1d18\u1d1b\u1d1c\u1d20\u1d21\u1d22"
+    "\ua731",
+    "abekmhonpctyxb"
+    "sijhldqw"
+    "abyenikvoptuxw"
+    "ccj"
+    "qhnugo"
+    "ijaggiinrybhl"
+    "acdejkmoptuvwz"
+    "s")))
+# Escapes read before comparing: \u{...}, \x{...}, \UXXXXXXXX, \uXXXX, \xXX, \N{name}, an octal
+# escape and any other backslashed character; a control escape such as \n reads as a space.
+BACKSLASH_ESCAPE = re.compile(r"\\(?:[uUx]\{([0-9A-Fa-f]{1,6})\}|U([0-9A-Fa-f]{8})"
+                              r"|u([0-9A-Fa-f]{4})|x([0-9A-Fa-f]{2})|N\{([^}\n]{1,80})\}"
+                              r"|([0-7]{1,3})|(.))")
+ESCAPED = re.compile(r"[\\&%]")
+# What the compared form drops: every character that is not a letter or a digit (spaces,
+# punctuation, dashes of every kind, `_`, format characters such as U+200B and the soft hyphen,
+# and combining marks), keeping LF so lines can still be counted.
+NOT_COMPARED = re.compile(r"[^\w\n]|_")
+
+
+def reword_public(lines, table=None):
+    """(lines with each line whose SHA-256 is a key of table replaced by its value, the number
+    of lines replaced). table defaults to PUBLIC_REWORDS, read when called."""
+    table = PUBLIC_REWORDS if table is None else table
+    out, count = [], 0
+    for line in lines:
+        replacement = table.get(hashlib.sha256(line.encode("utf-8")).hexdigest())
+        if replacement is None:
+            out.append(line)
+        else:
+            out.append(replacement)
+            count += 1
+    return out, count
+
+
+def _unescaped_character(match):
+    """The character a BACKSLASH_ESCAPE match stands for; a space when it stands for none."""
+    digits = next((group for group in match.group(1, 2, 3, 4) if group), None)
+    if digits is not None:
+        value = int(digits, 16)
+        return chr(value) if value <= 0x10FFFF else " "
+    if match.group(5):
+        try:
+            return unicodedata.lookup(match.group(5))
+        except KeyError:
+            return " "
+    if match.group(6):
+        return chr(int(match.group(6), 8))
+    return " " if match.group(7) in "abfnrtv" else match.group(7)
+
+
+def unescaped(line):
+    """line with HTML character references, percent-encoding and backslash escapes read, again
+    and again until nothing changes (at most eight rounds), so `&amp;#95;` and `%255F` are read
+    too. A line feed that this produces reads as a space, so lines keep their numbers."""
+    for _ in range(8):
+        before = line
+        line = html.unescape(line)
+        line = urllib.parse.unquote(line, errors="replace")
+        line = BACKSLASH_ESCAPE.sub(_unescaped_character, line)
+        if line == before:
+            break
+    return line.replace("\n", " ")
+
+
+def compared_form(text):
+    """text as site_name_lines() compares it: each LOOKALIKES letter read as its Latin letter,
+    then NFKC, case folded, decomposed (NFD), with each LOOKALIKES letter read again, then only
+    its letters, digits and LFs kept. Reading the table first keeps a letter that NFKC or case
+    folding would change, such as the lunate sigma, mapped. So format characters (category Cf,
+    the soft hyphen among them), combining marks and every run of other characters between two
+    letters are gone."""
+    text = unicodedata.normalize("NFKC", text.translate(LOOKALIKES)).casefold()
+    text = unicodedata.normalize("NFD", text).translate(LOOKALIKES)
+    return NOT_COMPARED.sub("", text)
+
+
+def site_name_lines(text, digest=None, prefix=None, length=None):
+    """The one-based numbers of the lines of text, split on LF alone, that hold the name.
+
+    text is read twice, as written and with each line unescaped(), and each reading is put in
+    compared_form() and joined across lines. The name is found where prefix (SITE_NAME_PREFIX,
+    in its compared form) starts length (SITE_NAME_LENGTH) characters whose SHA-256 is digest
+    (SITE_NAME_SHA256); each is read when called by default. So the name is found in any letter
+    case, through look-alike letters, escapes and encodings, with anything or nothing that is
+    not a letter or digit between its words or inside them, inside a longer word, and across a
+    line break, in which case each line holding part of it is given.
+    """
+    digest = SITE_NAME_SHA256 if digest is None else digest
+    prefix = compared_form(SITE_NAME_PREFIX if prefix is None else prefix)
+    length = SITE_NAME_LENGTH if length is None else length
+    lines = text.split("\n")
+    readings = [text]
+    decoded = "\n".join(unescaped(line) if ESCAPED.search(line) else line for line in lines)
+    if decoded != text:
+        readings.append(decoded)
+    found = set()
+    for reading in readings:
+        parts = compared_form(reading).split("\n")
+        starts, at = [], 0
+        for part in parts:
+            starts.append(at)
+            at += len(part)
+        joined = "".join(parts)
+        index = joined.find(prefix)
+        while index != -1:
+            window = joined[index:index + length]
+            if (len(window) == length
+                    and hashlib.sha256(window.encode("utf-8")).hexdigest() == digest):
+                first = bisect.bisect_right(starts, index) - 1
+                last = bisect.bisect_right(starts, index + length - 1) - 1
+                found.update(n + 1 for n in range(first, last + 1) if parts[n])
+            index = joined.find(prefix, index + 1)
+    return sorted(found)
 
 
 def leftover_references(text):
@@ -1268,10 +1431,25 @@ def examine(root, main_ref, target, tag, previous, gates_run):
                       f"because {', and '.join(why)}; "
                       f"that section also holds entries the previous release covered."
                       if again else "")
+        # Bullets about where the site is deployed from are reworded first (PUBLIC_REWORDS);
+        # the replacements are CHANGELOG text, so the reference rewording below reads them alike.
+        public = {}
+        reworded = 0
+        for d in dates:
+            public[d], count = reword_public(sections[d])
+            reworded += count
+        if reworded:
+            copied = (f"copied unchanged except for pull request references and the bullets "
+                      f"reworded below. {reworded} "
+                      f"{'bullet' if reworded == 1 else 'bullets'} about where the site is "
+                      f"deployed {'is' if reworded == 1 else 'are'} reworded here; each keeps "
+                      f"what changed and its pull request reference, but not every detail.")
+        else:
+            copied = "copied unchanged except for pull request references."
         parts = [f"# secureconfig {tag} release notes\n\n"
                  f"Target commit `{target}`, the merge of {own}. These are the sections of "
-                 f"`{CHANGELOG}` at the target for {reach}, copied unchanged except for pull "
-                 f"request references. On {ns.BOUNDARY_DATE}, pull request numbers started "
+                 f"`{CHANGELOG}` at the target for {reach}, {copied} "
+                 f"On {ns.BOUNDARY_DATE}, pull request numbers started "
                  f"again from a low number, so an older pull request can share its number with "
                  f"a newer one; \"legacy\" marks the older one. Every legacy pull request reads "
                  f"`legacy PR N` here: a `#N` there does in every section, and so does a `PR N` "
@@ -1279,7 +1457,7 @@ def examine(root, main_ref, target, tag, previous, gates_run):
                  f"or after {ns.BOUNDARY_DATE} was numbered after numbers started again and is "
                  f"kept. A merge after the target on {target_date} belongs "
                  f"to the next release.{again_note}\n"]
-        parts += [reword_references("\n".join(sections[d]), d) + "\n" for d in dates]
+        parts += [reword_references("\n".join(public[d]), d) + "\n" for d in dates]
         notes = "\n".join(parts)
         scope = (f"- It covers {reach}. A merge after the target on {target_date} belongs to the "
                  f"next release.{again_note}\n")
@@ -1307,6 +1485,15 @@ def examine(root, main_ref, target, tag, previous, gates_run):
                       for name, kind in zip(zip_names, kinds(tag[1:]))) +
             f"- `{sums_name}` covers each of the other assets; check a download with "
             f"`sha256sum -c {sums_name}`.\n")
+    # Fail closed: a bullet that still names where the site is deployed from, such as one that
+    # is new, edited or reordered since PUBLIC_REWORDS was written, stops the release, and the
+    # finding gives its line, never the name.
+    named = [f"{where} line {number} names the site's deployment source; add its bullet to "
+             "PUBLIC_REWORDS"
+             for where, text in ((notes_name, notes), ("the release body", body))
+             for number in site_name_lines(text)]
+    if named:
+        return named, None
     try:
         first_build = archives(root, target, tag)
         second_build = archives(root, target, tag)

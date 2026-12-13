@@ -92,6 +92,23 @@ keep anchors and character references; a kept `#N` is a `warn` line with exit 0.
 the range's merges in two groups labelled by namespace, legacy merges and development merges,
 and leaves out an empty group.
 
+The notes reword a bullet whose line's SHA-256 PUBLIC_REWORDS lists, and only that exact line,
+and say how many they reworded; with none, the notes paragraph is unchanged. site_name_lines()
+finds a fixture name by its digest in its plain, upper-case, hyphen and URL forms. It also finds
+it through each bypass the reviews named: a Markdown escape, fullwidth, long-s, ligature,
+Cyrillic and combining-mark letters, a zero-width space, a soft hyphen, U+2010 and an en dash.
+So too a space or dot between its words, a suffix, an HTML character reference,
+percent-encoding (also doubled), backslash escapes and a line break. A release whose notes still
+hold the name is refused with a finding naming the notes line and PUBLIC_REWORDS, and builds
+nothing. named_tracked() finds the name in a tracked file's path, a symlink's target, a file
+holding a NUL byte, a file that is not UTF-8 and a tracked file missing from the work tree, and
+not in the records. In the checkout, each PUBLIC_REWORDS digest matches exactly one CHANGELOG.md
+line, which names the site by the default digest, and each rewording keeps that line's trailing
+reference and passes tools/check_changelog_bullets.py. No line of a section release notes copy
+names the site once reworded, and no tracked file path or content outside CHANGELOG.md,
+DECISIONS.md, DONE.md and TODO.md holds the name. These cases match by digest, so this file does
+not spell the name.
+
 The check's git calls are called in-process with a hostile caller environment: planted GIT_DIR,
 GIT_INDEX_FILE, GIT_OBJECT_DIRECTORY and other GIT_ variables, a refs/replace/ ref, and a user
 configuration whose tar.umask is 0777 and whose core.hooksPath holds a post-checkout hook change
@@ -4121,6 +4138,284 @@ def reference_cases(tmp):
            absent=(LEGACY_GROUP,))
 
 
+def digest_of(text):
+    """The SHA-256 of text's UTF-8 bytes, as PUBLIC_REWORDS and SITE_NAME_SHA256 hold it."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+# The fixture name standing in for the site's, in a bullet tail that keeps PR 12's own entry. Its
+# letters let the look-alike cases use a ligature `fi`, a long s and a Cyrillic `с` and `е`.
+FIXTURE_PREFIX = "fiscal"
+FIXTURE_NAME = f"{FIXTURE_PREFIX}_site"
+# site_name_lines()'s digest, prefix and length for the fixture name, in its compared form.
+FIXTURE = {"digest": hashlib.sha256(b"fiscalsite").hexdigest(), "prefix": FIXTURE_PREFIX,
+           "length": len("fiscalsite")}
+NAMED_TAIL = f" It names {FIXTURE_NAME} (PR 12)"
+NAMED_LINE = f"- Change 12 (PR 12).{NAMED_TAIL}"
+CLEAN_LINE = "- Change 12, reworded without the name (PR 12)"
+# The notes paragraph's statements when one bullet is reworded.
+REWORDED_ONE = ("copied unchanged except for pull request references and the bullets reworded "
+                "below.", "1 bullet about where the site is deployed is reworded here; each "
+                "keeps what changed and its pull request reference, but not every detail.")
+# The records that may still name the site: their subject is the serving repository itself.
+NAMED_RECORDS = {"CHANGELOG.md", "DECISIONS.md", "DONE.md", "TODO.md"}
+# The fixture name in each form site_name_lines() must find. The first five are the forms the
+# token check already caught; the rest are the bypasses the round-1 reviews of PR 64 named.
+NAME_FORMS = (
+    ("plain", FIXTURE_NAME),
+    ("in code", f"`{FIXTURE_NAME}`"),
+    ("hyphen and capitals", "Fiscal-Site"),
+    ("upper case", "see FISCAL_SITE."),
+    ("URL path", f"https://example.invalid/o/{FIXTURE_NAME}/pull/1"),
+    ("Markdown escape", "fiscal\\_site"),
+    ("fullwidth low line", "fiscal＿site"),
+    ("fullwidth f", "ｆiscal_site"),
+    ("fullwidth s", "fiscal_ｓite"),
+    ("long s", "fiscal_ſite"),
+    ("fi ligature", "ﬁscal_site"),
+    ("Cyrillic es", "fisсal_site"),
+    ("Cyrillic ie", "fiscal_sitе"),
+    ("small capital c and Greek iota", "fisᴄal_sιte"),
+    ("Greek lunate sigma", "fisϲal_site"),
+    ("Greek capital lunate sigma", "FISϹAL_SITE"),
+    ("\\u escaped lunate sigma", "fis\\u03f2al_site"),
+    ("zero-width space", "fiscal​_site"),
+    ("zero-width space inside a word", "fiscal_si​te"),
+    ("soft hyphen", "fis­cal_site"),
+    ("U+2010 hyphen", "fiscal‐site"),
+    ("en dash", "FISCAL–SITE"),
+    ("combining mark", "fiscal_s̵ite"),
+    ("precomposed accent", "fiscal_síte"),
+    ("space", "fiscal site"),
+    ("dot", "fiscal.site"),
+    ("no separator", "fiscalsite"),
+    ("_x suffix", "fiscal_site_x"),
+    ("s suffix", "fiscal_sites"),
+    ("prefix", "my_fiscal_site"),
+    ("decimal character reference", "fiscal&#95;site"),
+    ("named character reference", "fiscal&lowbar;site"),
+    ("escaped character reference", "fiscal&amp;#x5f;site"),
+    ("percent-encoding", "fiscal%5Fsite"),
+    ("doubled percent-encoding", "fiscal%255Fsite"),
+    ("percent-encoded letter", "fiscal_%73ite"),
+    ("\\x escape", "fiscal\\x5fsite"),
+    ("\\u escape", "fiscal\\u005fsite"),
+    ("\\u escaped letter", "fiscal_\\u0073ite"),
+    ("\\N escape", "fiscal\\N{LOW LINE}site"),
+)
+# Text holding no fixture name, though some of it is close.
+NAMELESS = ("test_build_site.py", "same_site", "fiscal_sit", "site fiscal",
+            "fiscal year on site")
+
+
+def overridden(table, name=None):
+    """PINNED, but running check_release imported as a module with PUBLIC_REWORDS, and the name
+    SITE_NAME_SHA256, SITE_NAME_PREFIX and SITE_NAME_LENGTH stand for, replaced, so a fixture
+    name (FIXTURE by default) and bullet stand in for the real ones."""
+    name = FIXTURE if name is None else name
+    return PINNED.replace("runpy.run_path(sys.argv[0], run_name='__main__')",
+                          f"import check_release as cr; cr.SITE_NAME_SHA256 = {name['digest']!r}; "
+                          f"cr.SITE_NAME_PREFIX = {name['prefix']!r}; "
+                          f"cr.SITE_NAME_LENGTH = {name['length']!r}; "
+                          f"cr.PUBLIC_REWORDS = {table!r}; sys.exit(cr.main())")
+
+
+def named_tracked(root, name=None):
+    """(findings, git failure) for root's tracked files outside NAMED_RECORDS: `path (its path)`
+    for each tracked path holding the name, `path (its link target)` for a symlink whose target
+    does, and `path:N` for each line N of a file's bytes, decoded as UTF-8 with errors replaced,
+    that does. Nothing is skipped: a file holding NUL bytes or bytes that are not UTF-8 is read
+    the same way, and a tracked file missing from the work tree is read from its index blob.
+    name is site_name_lines()'s keyword arguments, the real name's by default."""
+    name = {} if name is None else name
+    listed = subprocess.run(["git", "ls-files", "-z", "--stage"], cwd=root, capture_output=True,
+                            env=environment(root), timeout=60)
+    if listed.returncode != 0:
+        return [], f"git ls-files exited {listed.returncode}: " + listed.stderr.decode(
+            "utf-8", "replace")
+    found = []
+    entries = sorted((raw, meta) for meta, _, raw in
+                     (e.partition(b"\t") for e in listed.stdout.split(b"\0") if e))
+    for raw, meta in entries:
+        mode, blob = meta.split(b" ")[:2]
+        shown = raw.decode("utf-8", "replace")
+        if check_release.site_name_lines(shown, **name):
+            found.append(f"{shown} (its path)")
+        if shown in NAMED_RECORDS or mode == b"160000":
+            continue
+        path = root / os.fsdecode(raw)
+        if path.is_symlink():
+            target = os.fsencode(os.readlink(path)).decode("utf-8", "replace")
+            if check_release.site_name_lines(target, **name):
+                found.append(f"{shown} (its link target)")
+            continue
+        if path.is_file():
+            data = path.read_bytes()
+        else:
+            read = subprocess.run(["git", "cat-file", "blob", blob.decode("ascii")], cwd=root,
+                                  capture_output=True, env=environment(root), timeout=60)
+            if read.returncode != 0:
+                return found, (f"git cat-file cannot read {shown}: "
+                               + read.stderr.decode("utf-8", "replace"))
+            data = read.stdout
+        if mode == b"120000" and not path.is_symlink():
+            if check_release.site_name_lines(data.decode("utf-8", "replace"), **name):
+                found.append(f"{shown} (its link target)")
+            continue
+        found += [f"{shown}:{n}"
+                  for n in check_release.site_name_lines(data.decode("utf-8", "replace"), **name)]
+    return found, None
+
+
+def public_reword_cases(tmp):
+    """The notes' rewording of bullets about where the site is deployed, and its gates.
+
+    In-process: reword_public() replaces only an exact line its table lists, and counts it, and
+    site_name_lines() finds the fixture name in each of NAME_FORMS and in none of NAMELESS. Then
+    a real release whose notes hold the fixture name, plainly or through look-alikes, is
+    refused, and passes once its bullet is listed. named_tracked() reads every planted tracked
+    file of a fixture repository. Last, the checkout's own CHANGELOG.md and tracked files are
+    read: every digest matches one line naming the site, every rewording complies, and the name
+    is left only in the records NAMED_RECORDS lists.
+    """
+    reword = check_release.reword_public
+    fixture = "- Change 12 (PR 12)."
+    table = {digest_of(fixture): "- Change 12, reworded (PR 12)."}
+    got, count = reword(["## 2026-10-03", "", fixture, "- Change 13 (PR 13)."], table)
+    expect("reword_public() replaces the listed line, keeps the others and counts one",
+           (0 if (got, count) == (["## 2026-10-03", "", "- Change 12, reworded (PR 12).",
+                                   "- Change 13 (PR 13)."], 1) else 1, repr((got, count))), 0)
+    got, count = reword([fixture + " ", fixture[:-1]], table)
+    expect("reword_public() keeps a line that differs by one byte from a listed one",
+           (0 if (got, count) == ([fixture + " ", fixture[:-1]], 0) else 1, repr((got, count))),
+           0)
+    def names(text, **name):
+        return check_release.site_name_lines(text, **(name or FIXTURE))
+
+    for label, text in NAME_FORMS:
+        got = names(f"first\n{text}\nlast")
+        expect(f"site_name_lines() finds the name in its {label} form {text!r}",
+               (0 if got == [2] else 1, repr(got)), 0)
+    for text in NAMELESS:
+        expect(f"site_name_lines() finds no name in {text!r}",
+               (0 if names(text) == [] else 1, repr(names(text))), 0)
+    got = names("first\nsee fiscal\nsite now\n\nlast")
+    expect("site_name_lines() finds a name broken across lines, giving both lines",
+           (0 if got == [2, 3] else 1, repr(got)), 0)
+    got = names("one fiscal_site\ntwo\nthree FISCAL-SITE and fiscal.site")
+    expect("site_name_lines() gives each line holding the name once",
+           (0 if got == [1, 3] else 1, repr(got)), 0)
+    got = check_release.site_name_lines(FIXTURE_NAME)
+    expect("site_name_lines() reads SITE_NAME_SHA256, SITE_NAME_PREFIX and SITE_NAME_LENGTH by "
+           "default", (0 if got == [] else 1, repr(got)), 0)
+    table = check_release.LOOKALIKES
+    expect("LOOKALIKES reads 73 look-alike letters, each as a lower-case Latin letter",
+           (0 if len(table) == 73 and all(len(v) == 1 and v in "abcdefghijklmnopqrstuvwxyz"
+                                          for v in table.values()) else 1, repr(table)), 0)
+    lost = {chr(k): v for k, v in table.items() if check_release.compared_form(chr(k)) != v}
+    expect("compared_form() still reads every LOOKALIKES letter as its Latin letter",
+           (0 if not lost else 1, repr(lost)), 0)
+
+    # A release whose notes hold the fixture name is refused, before anything is built; so is
+    # one whose notes hold it only through a look-alike letter and a soft hyphen.
+    for number, (label, tail) in enumerate((
+            (" through a look-alike letter and a soft hyphen",
+             " It names fisсal­_site (PR 12)"),
+            ("", NAMED_TAIL))):
+        repo = tmp / f"named{number}"
+        c = build(repo, tails={12: tail})
+        git(repo, "tag", "v1.0.11", c[11])
+        out = tmp / f"named{number}-out"
+        result = gate(repo, c[13], "v1.0.13", "v1.0.11", out, "--build",
+                      program=overridden({}))
+        expect(f"a release whose notes name the site{label} is refused, naming the notes line",
+               result, 1, "  FAIL  RELEASE-NOTES-v1.0.13.md line 7 names the site's deployment "
+               "source; add its bullet to PUBLIC_REWORDS", absent=(FIXTURE_NAME, OK))
+        expect(f"that refused release{label} builds no directory",
+               (0 if not out.exists() else 1, ""), 0)
+    # The same release (the plain form, built last), with the bullet listed, passes and holds
+    # the rewording.
+    command = overridden({digest_of(NAMED_LINE): CLEAN_LINE})
+    built = gate(repo, c[13], "v1.0.13", "v1.0.11", out, "--build", program=command)
+    result = (built if built[0] != 0
+              else gate(repo, c[13], "v1.0.13", "v1.0.11", out, program=command))
+    expect("the release passes once PUBLIC_REWORDS lists its bullet", result, 0, OK, RECORDED,
+           absent=("FAIL",))
+    text = window_notes(out)
+    expect("its notes hold the rewording and say one bullet is reworded",
+           (0, text), 0, CLEAN_LINE + "\n", *REWORDED_ONE, KEPT, absent=(FIXTURE_NAME,))
+    # The real table, which lists no fixture line, leaves the notes paragraph as it was.
+    out = tmp / "plain-notes-out"
+    plain = build(tmp / "plain-notes")
+    git(tmp / "plain-notes", "tag", "v1.0.11", plain[11])
+    expect("a release with nothing to reword passes",
+           release(tmp / "plain-notes", plain[13], "v1.0.13", "v1.0.11", out), 0, OK)
+    expect("its notes paragraph is the one with no bullet reworded",
+           (0, window_notes(out)), 0, *REWORDED, absent=(REWORDED_ONE[0], "is reworded here"))
+
+    # The checkout's own CHANGELOG.md.
+    import check_changelog_bullets as bullets_gate
+    root = GATE.parent.parent
+    lines = check_release.changelog_lines((root / "CHANGELOG.md").read_bytes())
+    for key, replacement in check_release.PUBLIC_REWORDS.items():
+        matched = [n for n, line in enumerate(lines, 1) if digest_of(line) == key]
+        expect(f"PUBLIC_REWORDS digest {key[:12]} matches exactly one CHANGELOG.md line",
+               (0 if len(matched) == 1 else 1, repr(matched)), 0)
+        # The plain form of the real name still fails: by the default digest, prefix and length,
+        # site_name_lines() finds it in the line the rewording replaces.
+        got = check_release.site_name_lines(lines[matched[0] - 1]) if matched else None
+        expect(f"site_name_lines() finds the real name in the line {key[:12]} rewords",
+               (0 if got == [1] else 1, repr(got)), 0)
+        old = check_release.OWN_REFERENCE.search(lines[matched[0] - 1]) if matched else None
+        new = check_release.OWN_REFERENCE.search(replacement)
+        expect(f"the rewording for {key[:12]} keeps its line's trailing reference",
+               (0 if old and new and old.group() == new.group() else 1, replacement[-20:]), 0)
+    reworded, count = check_release.reword_public(lines)
+    legacy = (root / bullets_gate.LEGACY).read_bytes().decode("utf-8")
+    changed = {n for n, (a, b) in enumerate(zip(lines, reworded), 1) if a != b}
+    findings = [f"line {n}: {message}"
+                for _, n, message in bullets_gate.check(reworded, legacy)[0] if n in changed]
+    expect("each rewording passes tools/check_changelog_bullets.py",
+           (0 if count == len(check_release.PUBLIC_REWORDS) and not findings else 1,
+            f"{count} reworded; " + "; ".join(findings)), 0)
+    public = [line for date, body in check_release.dated_sections(reworded).items()
+              if date >= bullets_gate.PUBLIC_SINCE for line in body]
+    left = check_release.site_name_lines("\n".join(public))
+    expect(f"no line of a CHANGELOG.md section dated from {bullets_gate.PUBLIC_SINCE} names the "
+           "site once reworded; add a new bullet to PUBLIC_REWORDS or reword it",
+           (0 if not left else 1, f"{len(left)} section lines name it"), 0)
+
+    # named_tracked() skips no tracked file: a fixture repository plants the fixture name in a
+    # path, a symlink's target, a file with NUL bytes, a file that is not UTF-8 and a file
+    # missing from the work tree, beside a clean file and a record that may hold it.
+    planted = tmp / "tracked"
+    planted.mkdir()
+    git(planted, "init", "-q")
+    write(planted, "clean.txt", "nothing to see\n")
+    write(planted, "CHANGELOG.md", f"{FIXTURE_NAME}\n")
+    write(planted, "docs/Fiscal-Site/readme.md", "clean\n")
+    write(planted, "escaped.md", "one\nfiscal\\_site\n")
+    (planted / "nul.bin").write_bytes(b"\0\0\nhead \0fiscal_site\0\n")
+    (planted / "latin1.txt").write_bytes(b"caf\xe9\n\xff fis\xadcal_site \xfe\n")
+    (planted / "missing.txt").write_bytes(b"x\ny\nfiscal.site\n")
+    os.symlink("../fiscal_site/target", planted / "link")
+    git(planted, "add", "-A")
+    (planted / "missing.txt").unlink()
+    found, failure = named_tracked(planted, FIXTURE)
+    wanted = ["docs/Fiscal-Site/readme.md (its path)", "escaped.md:2", "latin1.txt:2",
+              "link (its link target)", "missing.txt:3", "nul.bin:2"]
+    expect("named_tracked() finds the name in a path, a symlink target, a NUL-holding file, a "
+           "non-UTF-8 file, a missing file and an escaped form, and not in a record",
+           (0 if failure is None and found == wanted else 1, f"{failure}; {found!r}"), 0)
+
+    # No tracked file path or content outside the records names the site.
+    found, failure = named_tracked(root)
+    expect("git ls-files lists the checkout's tracked files", (0 if failure is None else 1,
+                                                               str(failure)), 0)
+    expect("no tracked file path or content outside CHANGELOG.md, DECISIONS.md, DONE.md and "
+           "TODO.md names the site", (0 if not found else 1, ", ".join(found)), 0)
+
+
 def subprocess_result(repo, target, run_id):
     done = subprocess.run(
         [*pinned(repo), "--repo", str(repo), "--target", target,
@@ -4672,6 +4967,7 @@ def main():
         asset_names_cases(Path(directory))
         cases(Path(directory))
         reference_cases(Path(directory))
+        public_reword_cases(Path(directory))
         git_environment_cases(Path(directory))
     if FAILURES:
         print(f"  FAIL  {len(FAILURES)} of {COUNT[0]} recorded cases for the release check")

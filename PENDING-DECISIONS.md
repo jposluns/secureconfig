@@ -13,12 +13,12 @@ site-wiring gates for that reason; see `not_a_guide()` in `tools/run_all_checks.
 
 ## Open
 
-No question is open. P7 (how the `_site` ruleset's extra-approval parameter is set) and P8 (whether this project's
-`_site` repository name is confirmed), both raised 2026-11-30, were ruled on 2026-12-13, each as option A, and are
-recorded in `DECISIONS.md`. P3, P4 and P5 were ruled on 2026-09-25, and P6 (a claim-length gate, raised 2026-10-22 by
-#796) was ruled on 2026-10-23 as option C, a failing baseline gate at 400 characters; all four are recorded in
-`DECISIONS.md` (P5 was put to the maintainer directly from the row 3.18 plan and ruled the same day, so it was
-never listed here; the id is taken). P1 and P2 are struck below.
+No question is open. P7 (how the extra-approval parameter of the `main` ruleset behind the site deployment is
+set) and P8 (whether the site deployment's name is confirmed), both raised 2026-11-30, were ruled on 2026-12-13,
+each as option A, and are recorded in `DECISIONS.md`. P3, P4 and P5 were ruled on 2026-09-25, and P6 (a
+claim-length gate, raised 2026-10-22 by #796) was ruled on 2026-10-23 as option C, a failing baseline gate at 400
+characters; all four are recorded in `DECISIONS.md` (P5 was put to the maintainer directly from the row 3.18
+plan and ruled the same day, so it was never listed here; the id is taken). P1 and P2 are struck below.
 
 Two sites standard questions, the site hold scope and the empty draft root timing, were put to the maintainer
 directly and ruled on 2026-11-30, so they were never listed here; both are recorded in `DECISIONS.md`. TODO

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Export the site/ tree of one commit on main, with a record of that commit, as the content of a
-planned export pull request into a separate site repository.
+planned export pull request, which is reviewed and merged before the site is deployed.
 
 Usage: python3 -I -B scripts/export-site.py --source-commit <full commit hash> --out <new folder>
        [--remote <name>]

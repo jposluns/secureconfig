@@ -29,7 +29,7 @@ The guides are licensed under the [Apache License 2.0](LICENSE), as is the rest 
 - By hand: start with the decision guide below, apply every guide that fits, and run the verification checklist.
 - To contribute: open a GitHub issue or send a pull request (reaching Jeff any other way also works). To request a guide for an application with no guide yet, add a file to [requests/](requests/README.md) per its template, one application per pull request. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-The site at [secureconfig.ai](https://secureconfig.ai), built and checked in [site/](site/) and exported to a private repository that Cloudflare Pages serves with no build step, is the short public pointer to these guides.
+The site at [secureconfig.ai](https://secureconfig.ai), built and checked in [site/](site/) and served unchanged by Cloudflare Pages, with no build step, is the short public pointer to these guides.
 
 ## Instructions for AI development assistants
 

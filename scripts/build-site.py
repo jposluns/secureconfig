@@ -15,8 +15,8 @@ tools/version_basis_guides.txt for 1 count on the Disclosure page. Counts are co
 guide or rule makes `--check` report the pages stale. Internal links and assets take the base path
 (`/` since promotion; `/draft/` builds the staging form). The live site carries no /draft/ page
 (baseline 1.11.0 onward, SPECIFICATION.md section 4.1 items 0 and 3): a draft for review is
-built on this repository's `draft` branch with `--base /draft/ --out site/draft` and copied to
-the `draft` branch of the private secureconfig_site repository, which Cloudflare Pages serves at
+built on the `draft` branch with `--base /draft/ --out site/draft` and copied to the draft
+deployment, which Cloudflare Pages serves at
 https://draft.secureconfig.pages.dev, so the draft is reviewed at
 https://draft.secureconfig.pages.dev/draft/ (scripts/export-site.py exports `main` only and
 refuses site/draft), and `main` never carries site/draft/. The root build

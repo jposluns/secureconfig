@@ -50,8 +50,8 @@ in scope. Ordinary editorial corrections are welcome as normal issues or pull re
 
 Reports are triaged privately. A confirmed issue is fixed through the normal pull-request and gate
 process, and the advisory names the affected and fixed commits; you are credited unless you ask
-otherwise. `main` moves at releases, and each release is versioned major.minor.patch, starting at
-`1.1.0`; earlier versions were `1.0.<pull request number>`.
+otherwise. `main` is the release branch, moved only at releases, and each release is versioned
+major.minor.patch, starting at `1.1.0`; earlier versions were `1.0.<pull request number>`.
 Releases are GitHub releases on `v<major>.<minor>.<patch>` tags, each naming the commit `main`
 moves to, and are cut on completion of major milestones or on demand, on no fixed schedule. A
 published release's tag is never moved, so a fix reaches `main` and a release only when a later

@@ -1,6 +1,6 @@
 # Export list formats
 
-These lists describe a planned export that publishes a chosen set of this repository's files as a separate public repository: what it may publish, and what it must never let through. `tools/export_lists.py` parses every one of them, and its `--check` mode holds the files in this folder to the checkout.
+These lists describe a planned export that publishes a chosen set of this repository's files: what it may publish, and what it must never let through. `tools/export_lists.py` parses every one of them, and its `--check` mode holds the files in this folder to the checkout.
 
 ## Rules every list follows
 
@@ -57,7 +57,7 @@ One literal term per line, matched without regard to case at word boundaries. A 
 
 ### private-markers.txt
 
-The same format as `public-markers.txt`, for shapes that would disclose something if published, such as links into the paths that stay private, which spell out their names, and the naming of private repositories.
+The same format as `public-markers.txt`, for shapes that would disclose something if published, such as links into the paths that stay private, which spell out their names, and names that must stay private.
 
 For each deny line of `private-paths.txt`, `--check-private` builds a path the line keeps private, with each `**` and `*` written as `x`, and two links to it: `https://github.com/example-org/secureconfig/blob/main/PATH` and `https://raw.githubusercontent.com/example-org/secureconfig/main/PATH`. It fails the deny line unless some private marker finds each link, so a list that passes holds at least one marker.
 

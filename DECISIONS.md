@@ -20,6 +20,31 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
 
 ## Rulings
 
+- **Rulings of 2026-12-13 that keep where the site is deployed from out of public text and describe one repository (PR 64).**
+  Maintainer Prime ruled "Remove it publicly" at 2026-12-13T14:10Z: public text no longer names the site
+  repository, and public text does not imply separate development repositories ("i don't want to imply separate
+  repos"). At 14:25Z the maintainer answered the open questions of the reviewed plan for PR 64, as the items below
+  record.
+  - Records. `TODO.md`, `DONE.md` and `DECISIONS.md` lines whose subject is the site repository stay unchanged.
+  - Changelog. The question put to the maintainer on 2026-12-13 read: "CHANGELOG.md's two bullets naming it are
+    checksum-locked, so release notes reword them, but the published CHANGELOG.md file (linked from each release)
+    still carries the name until an export step renders it. Accept that for now?" The maintainer chose the option
+    "Accept for now (Recommended)", whose description read: "Notes are reworded now; a backlog item reuses the same
+    rewording when the export renders CHANGELOG.md". The two bullets are those of PR 37 and PR 40, and the backlog
+    item that option names is `TODO.md` row 3.149. Separately, the tracked `CHANGELOG.md` bullets are
+    checksum-locked and stay unchanged, with no end condition.
+  - Install route. The maintainer ruled: "fleet standard is to leave both mechanism for plugin install available,
+    but we only publicly mention the jposluns/plugins route". The maintainer also ruled that the PR 32, PR 39 and
+    PR 57 bullets are not reworded.
+  - Branch wording. `CLAUDE.md` and `AGENTS.md` call `main` the release branch that moves only at releases.
+  - Effect, applied in PR 64: release notes reword the PR 37 and PR 40 bullets through `tools/check_release.py`, and
+    `CONTRIBUTING.md` no longer presents `.claude-plugin/marketplace.json` as an install route or install mechanism;
+    it says only that the file must stay valid.
+  - Not rulings. This is the orchestrator's choice, following the plan's recommendation: a digest-based test that
+    refuses the name, without spelling it, in tracked file contents, paths and symlink targets outside
+    `CHANGELOG.md`, `DECISIONS.md`, `DONE.md` and `TODO.md`.
+  - Revert. The revert path is a later ruling that replaces these rulings.
+
 - **Rulings of 2026-12-13 that confirm the `_site` repository name and keep last-push approval off (PR 40).**
   The rulings were given at 00:46Z on 2026-12-13 (19:46 EST on 2026-12-12) in a decision dialog, on P8 as "Confirm
   the name (Recommended)" and on P7 as "Keep it off (Recommended)". No reasoning was recorded beyond those words and

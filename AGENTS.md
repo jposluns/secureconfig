@@ -201,15 +201,17 @@ baseline 1.11.0). A draft is built on a branch named `draft` with
 only. The template's item 1 also puts the baseline files under the draft
 (`/draft/assets/baseline/`); from the repository root, copy the pinned files there with
 `python3 -I -c "import shutil; shutil.copytree('site/assets/baseline', 'site/draft/assets/baseline')"`,
-which refuses to run if that folder exists. The gated site is exported by pull request to the
-private `secureconfig_site` repository, with an export record of the source commit at its root;
-Cloudflare Pages serves its `site/` directory with no build step, so no check runs at deploy.
+which refuses to run if that folder exists. The gated site is exported for deployment by pull
+request, with a record of the source commit at the export's root, outside `site/`; once that
+export pull request is reviewed and merged, Cloudflare Pages serves its `site/` directory with no
+build step, so no check runs at deploy.
 `scripts/export-site.py` cannot verify that the gates passed, so only a commit on `main` whose
 run of the whole suite (`tools/run_all_checks.sh`, every section) passed, such as a release
-target, is exported. A draft built on this repository's `draft` branch, with its staged `/draft/`
-pages, is copied to the `secureconfig_site` `draft` branch, which Cloudflare Pages serves at
+target, is exported. A draft built on the `draft` branch, with its staged `/draft/` pages, is
+copied to the draft deployment, which Cloudflare Pages serves at
 https://draft.secureconfig.pages.dev, so the draft is reviewed at
-https://draft.secureconfig.pages.dev/draft/. `scripts/export-site.py` does not do that copy: it
+https://draft.secureconfig.pages.dev/draft/. The export destination is the one `DECISIONS.md`'s
+rulings of 2026-12-13 (PR 40) confirm. `scripts/export-site.py` does not do that copy: it
 exports `main` only and refuses `site/draft`. `main` never carries
 `/draft/`: the root build writes no page there, `scripts/build-site.py --check` refuses every file
 under `site/draft/` but skips folders, so an empty folder there passes it, and
@@ -249,6 +251,6 @@ not merge there unless `gates` passes. GitHub reports a `gates` job skipped on a
 to branch protection as a success; what keeps that skip from merging is that a draft cannot be
 merged and that the orchestrator's merge gate requires a `gates` job that ran and succeeded on the
 exact head that merges (`.github/workflows/checks.yml`). Push a branch and open a pull request;
-that is the only way a change of yours is merged. `main` forbids force-push and deletion and moves
-only at releases: the release process fast-forwards it, never by force-push, to the release's
-target commit, under a ruleset bypass after its checks.
+that is the only way a change of yours is merged. `main` is the release branch: it forbids
+force-push and deletion and moves only at releases, when the release process fast-forwards it,
+never by force-push, to the release's target commit, under a ruleset bypass after its checks.

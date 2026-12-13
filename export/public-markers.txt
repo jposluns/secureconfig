@@ -4,7 +4,7 @@
 # Each line is ID<TAB>REGEX, a Python regular expression. tools/export_lists.py --check refuses
 # a pattern that does not compile, draws a warning from the regular expression compiler or can
 # match an empty string, and a public exception whose line no longer holds a hit of the marker
-# it names. These shapes need no private input, so a check of the public repository can run
+# it names. These shapes need no private input, so a check of the published files can run
 # them too. A shape that would spell out what stays private, such as the names of the private
 # paths, belongs in the private markers instead.
 

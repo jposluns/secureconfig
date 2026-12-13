@@ -2924,7 +2924,7 @@ fi
 
 # section: export-lists
 echo "== the export allowlist and the private paths account for every tracked path =="
-# export/public-allowlist.txt names every path the public repository may carry, and
+# export/public-allowlist.txt names every path the export may publish, and
 # export/private-paths.txt every tracked path that stays here. tools/export_lists.py --check fails
 # a tracked path that neither names or that both name, a path two allowlist lines publish or two
 # deny lines keep private, a published path that is not a regular file or whose name leaves the

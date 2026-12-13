@@ -487,10 +487,10 @@ committed `plugin/plugin.json` and the plugin's `SKILL.md` name the committed `V
 `HEAD`, it also rebuilds the export and compares. It reads `HEAD`, so run the suite again after
 committing.
 
-Two files beside the plugin are kept by hand, not built. `.claude-plugin/marketplace.json` makes
-this repository a Claude Code plugin marketplace whose one plugin is `./plugin`; it carries no
-version, so `VERSION` and the builds never touch it, and `plugin/plugin.json` stays the plugin's
-versioned manifest. `plugin/always-on.md` is the always-on snippet that README.md's "Install in
+Two files beside the plugin are kept by hand, not built. `.claude-plugin/marketplace.json` lists
+`./plugin` as its one plugin, and it must stay valid. It carries no version, so `VERSION`
+and the builds never touch it, and `plugin/plugin.json` stays the plugin's versioned
+manifest. `plugin/always-on.md` is the always-on snippet that README.md's "Install in
 Claude Code" section offers for a project's `CLAUDE.md` or `AGENTS.md`: the "Rules that apply to
 every deployment" section of the plugin's `SKILL.md`, its heading, lead line and rules as that
 section words them, each rule on one line, and one line pointing at the skill. The only changes
@@ -672,9 +672,10 @@ It then commits `site/marketplace.json` and `site/_redirects` as
 `python3 -I -B tools/gen_hosted.py` writes them from that record, and `tools/check_hosted.py`
 holds those committed files to the record. Because `site/` stays held for the owner's go,
 `DECISIONS.md` must record that go for the pull request before it merges. Once it merges, the
-site is exported by pull request to `secureconfig_site`, but only from a commit on this
-repository's `main` whose run of the whole suite passed (see `CLAUDE.md`), which
-`scripts/export-site.py` cannot check. Its docstring lists that script's checks of the commit, its
+site is exported by pull request, and Cloudflare Pages serves the export once that
+export pull request is reviewed and merged. Only a commit on `main` whose run of the whole
+suite passed (see `CLAUDE.md`) may be exported; `scripts/export-site.py` cannot
+check that. Its docstring lists that script's checks of the commit, its
 history and the remote, though not every refusal. Among them, the script refuses a commit that
 is not `HEAD` in a clean working tree or not on the first-parent history of the remote-tracking
 ref `refs/remotes/origin/main` (by default) as that ref stands when it runs.

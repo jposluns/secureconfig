@@ -110,7 +110,7 @@ ALLOWLIST = "export/public-allowlist.txt"
 PRIVATE_PATHS = "export/private-paths.txt"
 PUBLIC_MARKERS = "export/public-markers.txt"
 PUBLIC_EXCEPTIONS = "export/public-exceptions.tsv"
-# The files the public repository carries so its own checks can run.
+# The files published so that checks of the published set can run.
 PUBLIC_EXPORT_FILES = (ALLOWLIST, PUBLIC_MARKERS, PUBLIC_EXCEPTIONS)
 
 TERMS = "protected-terms.txt"
