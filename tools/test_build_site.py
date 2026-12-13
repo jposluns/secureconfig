@@ -52,9 +52,8 @@ scratch copy of README.md with each of them, each URL form or SECOND_SUMMARY pla
 each as written, in upper case and with each space replaced by a run of mixed whitespace (LF, space,
 tab: README_PLANT_RUN), before the first "## " heading, inside the install section, after the last
 "## " section, inside a whole HTML comment, inside a backtick-fenced code block, inside a
-tilde-fenced code block and inside an
-inline code span; it must report a copy with no install section heading and a copy with no "## "
-section after its install section.
+tilde-fenced code block and inside an inline code span; it must report a copy with no install
+section heading and a copy with no "## " section after its install section.
 By Maintainer Prime's request of 2026-12-10 the route's one-line blocks stay in view and its
 older-version blocks (OLDER_STEPS) sit together in 1 more details element, closed by default,
 whose summary names the minimum version of the page's own one-line caption and the route ("For

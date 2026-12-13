@@ -9,7 +9,10 @@ This file is not a guide. It carries no configuration and is excluded from the g
 site-wiring gates for that reason; see `not_a_guide()` in `tools/run_all_checks.sh`.
 
 Backlog rows live in `TODO.md`, closed rows in `DONE.md`, and questions awaiting a ruling in
-`PENDING-DECISIONS.md`. A row may cite a decision here; a decision never carries a row's status.
+`PENDING-DECISIONS.md`. A row may cite a decision here, and an entry may name any row, such as one
+that its ruling or a later pull request added, moved, rescoped, narrowed, split, reopened, closed
+or kept open, or one it cites only as context. `TODO.md` and `DONE.md` stay the authority for a
+backlog row's status.
 
 Each ruling records the maintainer's reasoning as well as the ruling, and the profile at the end
 generalizes across them, so that fewer questions need asking. The profile is the orchestrator's
@@ -34,8 +37,12 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
     with a cutover.
 
 - **Rulings of 2026-12-12 that adopt fleet standard rules 2, 3, 11, 12 and 18 here (PR 29).**
-  The rulings were given between 15:01Z and 15:10Z on 2026-12-12, each in the words "adopt the fleet standard",
-  with the fleet standard's rule numbers. No reasoning was recorded beyond those words and the rules' own text.
+  The rulings were given between 15:01Z and 15:05Z (10:01 and 10:05 EST) on 2026-12-12 by choosing options in one
+  deviation dialog; the times are the ruling minutes. The option labels were "Adopt the standard" on rule 12 for
+  public text, "Adopt the standard" on rule 12 for private text, "Adopt the standard" on rules 3 and 11 (gate
+  selection before merge), "Adopt nightly" on rule 3 (suite cadence), "Adopt parallel" on rule 2 (parallel suite in
+  CI) and "Adopt the clause" on rule 18 (the AIQT clause). No reasoning was recorded beyond those words and the
+  rules' own text.
   - Rules 3 and 11. Until the section selector (`tools/select_gates.py`) and a sharded runner are built and
     reviewed, every pull request runs the whole suite before it merges, and CI prints the selector's choice only as
     advisory data. The whole suite also runs at every release and whenever the selector falls back, and is to run
@@ -78,17 +85,18 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
 
 - **Ruling of 2026-12-12 that hosts the 1.1.1 zips on secureconfig.ai now, the owner's go for `site/` (PR 38).**
   The ruling was given at 23:27Z on 2026-12-12 by Maintainer Prime, choosing "Host 1.1.1 now (Recommended)" in a
-  decision dialog that asked whether to host the 1.1.1 zips on secureconfig.ai. The option said a reviewed pull
-  request adds the 1.1.1 zips and checksums to `site/downloads/` with the redirects, that the result is exported to
-  the live site, and that posluns then moves the listing to 1.1.1. No reasoning was recorded beyond those words.
+  decision dialog that asked whether to host the 1.1.1 zips on secureconfig.ai. The option's description was,
+  verbatim: "A reviewed PR adds the 1.1.1 zips and checksums to site/downloads/ with the redirects; exported to the
+  live site; then posluns moves the listing to 1.1.1". No reasoning was recorded beyond those words.
   - Owner's go. The 2026-11-30 ruling on how far the site hold reaches (#1521) below keeps `site/` and `site-src/`
     held for the owner's go; the ruling of 23:37Z on 2026-12-12 (PR 37) above supersedes it only where it bars
     exports. This ruling is the owner's go for this change, and the hold on `site/` and `site-src/` otherwise
     stands. That entry carries a line pointing here.
   - Effect, applied in PR 38: the three 1.1.1 zips are copied byte for byte into `site/downloads/`, the lines of
     the release's `SHA256SUMS` asset head `releases/SHA256SUMS`, `export/public-allowlist.txt` gains one `copy`
-    line per zip, and `site/marketplace.json` and `site/_redirects` are regenerated from that record.
-    `CONTRIBUTING.md` describes that hosting procedure without the export hold.
+    line per zip, and `site/marketplace.json` and `site/_redirects` are regenerated from that record. The
+    checksums were placed in `releases/SHA256SUMS` rather than under `site/downloads/` as the option text worded
+    it. `CONTRIBUTING.md` describes that hosting procedure without the export hold.
   - Revert. The revert path is a later ruling that replaces this one, then a pull request that reverts PR 38, which
     removes the 1.1.1 zips and their record and allowlist lines and restores the earlier generated files and
     instruction text. If the change has been exported, the path also needs a new export of `site/` and posluns
