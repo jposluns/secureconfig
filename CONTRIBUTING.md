@@ -663,8 +663,14 @@ It then commits `site/marketplace.json` and `site/_redirects` as
 `python3 -I -B tools/gen_hosted.py` writes them from that record, and `tools/check_hosted.py`
 holds those committed files to the record. Because `site/` stays held for the owner's go,
 `DECISIONS.md` must record that go for the pull request before it merges. Once it merges, the
-site is exported by pull request to `secureconfig_site`, but only from a commit on `main` whose
-run of the whole suite passed (see `CLAUDE.md`). A reader can then check a downloaded zip
+site is exported by pull request to `secureconfig_site`, but only from a commit on this
+repository's `main` whose run of the whole suite passed (see `CLAUDE.md`), which
+`scripts/export-site.py` cannot check. Its docstring lists that script's checks of the commit, its
+history and the remote, though not every refusal. Among them, the script refuses a commit that
+is not `HEAD` in a clean working tree or not on the first-parent history of the remote-tracking
+ref `refs/remotes/origin/main` (by default) as that ref stands when it runs.
+It does not check what wrote that ref or which repository the remote is, so whoever exports must
+first fetch `main` from this repository. A reader can then check a downloaded zip
 against the line that `releases/SHA256SUMS` keeps for it.
 
 The released `llms-full.txt` is the committed file, so its repository links point at `main`,

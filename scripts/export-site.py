@@ -10,17 +10,27 @@ copies what a commit holds under site/, byte for byte, to <out>/site/, and write
 <out>/EXPORTED_FROM, outside site/, holding one line: the full hash of that commit. Only site/ is
 meant to be served, so the record stays outside what is served.
 
-This script cannot prove that the gates passed on the commit it exports. It checks only where the
-commit sits: on the first-parent history of main as last fetched from a configured remote, the
-line of history that merged pull requests land on. So whoever exports must first confirm that the
-gates passed on that commit.
+This script cannot prove that the whole suite (tools/run_all_checks.sh, every section) passed on
+the commit it exports, so whoever exports must first confirm that it did; only such a commit on
+this repository's main may be exported. Of history it checks only that the commit is on the
+first-parent history of refs/remotes/<remote>/main and that local main is not ahead of or
+diverged from that ref, reading both refs as they stand when it runs. It does not check what
+last wrote refs/remotes/<remote>/main (normally a fetch) or which repository the remote is, so
+whoever exports must first fetch main from this repository. The list below covers the checks
+of the commit, its history and the remote, but not every refusal: the script also refuses, for
+example, a path under site/ with an empty, `.` or `..` segment, and an --out parent folder that
+cannot be opened or that changes while it is checked.
 
-It refuses, printing one FAIL line and writing nothing, unless all of these hold:
-  - --source-commit is a full commit hash in lowercase hexadecimal, 40 characters in a SHA-1
-    repository or 64 in a SHA-256 one;
+A --remote value is a usage error (exit 2, no FAIL line) unless it is one or more segments of
+ASCII letters, ASCII digits, `_` and `-` joined by single dots, beginning with an ASCII letter
+or digit and not ending in `.lock`. Otherwise the script refuses, printing one FAIL line and
+writing nothing, unless all of these hold:
+  - the repository's object format is SHA-1 or SHA-256, and --source-commit is a full commit
+    hash in lowercase hexadecimal, 40 characters in a SHA-1 repository or 64 in a SHA-256 one;
   - the repository's HEAD is that commit;
-  - the remote (--remote, origin by default) is a plain name that `git remote` lists as a
-    configured remote of this repository;
+  - the remote (--remote, origin by default) is a name that `git remote` lists. Git runs without
+    the system and user configuration (see below), so `git remote` lists only remotes set in
+    the repository's own configuration or in a file that configuration includes;
   - the remote-tracking ref refs/remotes/<remote>/main exists under exactly that full name, is
     not a symbolic ref, and that commit is on its first-parent history: its tip, its first
     parent, that commit's first parent and so on. A commit reached only through a merge's second
@@ -41,11 +51,11 @@ It refuses, printing one FAIL line and writing nothing, unless all of these hold
     holds whatever attributes or filters the checkout applied. A FIFO, device or other special
     file is refused without waiting on it: the file's type is checked before it is opened, and it
     is opened without blocking;
-  - --out names a new folder (its last segment is not `..`), its parent folder exists, and the
-    folder does not exist yet and lies outside this repository's working tree. The parent is
-    resolved first, following symbolic links before any `..` segment as the system does, and is
-    opened once, when it is checked; the folder is then created and written through that open
-    handle, so a path component swapped later cannot redirect the export.
+  - --out names a new folder (its last segment is not empty, `.` or `..`), its parent folder
+    exists, and the folder does not exist yet and lies outside this repository's working tree.
+    The parent is resolved first, following symbolic links before any `..` segment as the system
+    does, and is opened once, when it is checked; the folder is then created and written through
+    that open handle, so a path component swapped later cannot redirect the export.
 
 The files are read from the working tree only after those checks, and each is hashed again as it
 is copied. The export folder is created in one step that fails if anything already holds its name
