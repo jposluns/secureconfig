@@ -36,6 +36,7 @@ drops is not archived; it stays in git history and pull request bodies.
 - Three source comments and the `quality_cell()` docstring in `scripts/build-site.py` now keep the title Maintainer Prime on one line, so a search for it finds them (PR 46)
 - The PR 45 bullet now says only what changed, and the PR 46 bullet names the docstring among its edits. `DECISIONS.md` now notes the `TODO.md` row 3.135 that PR 45 added. Two orphaned comment lines in `scripts/build-site.py` and `tools/run_all_checks.sh` are rejoined to their paragraphs (PR 47)
 - T17's Ctrl-C case and its two TERM cases now read reports until the exit report has arrived and no process is left. Each judges both at once within 10 seconds, scaled, and its gate sleeps 12 seconds, scaled, so a surviving gate still fails. They no longer fail when the supervisor's exit report comes more than 5 seconds after the signal (PR 48)
+- The README second-route self-test now also plants inside a tilde-fenced code block and drops a CR that universal-newline reading hid. Its comment states the rule that a "## " section precedes the install section, and two comments keep Maintainer Prime on one line (PR 49)
 
 ## 2026-12-12
 

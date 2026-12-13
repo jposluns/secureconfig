@@ -49,9 +49,10 @@ argument (OWN_ROUTE_TEXTS), as owner/repo or by GitHub URL, a check that must fl
 of each, by https or http, with or without www. (GITHUB_URL_FORMS). The README.md check is one
 function that reads the whole README file it is given, run on README.md itself; it must flag a
 scratch copy of README.md with each of them, each URL form or SECOND_SUMMARY planted, separately,
-each as written, in upper case and with each space replaced by a run of mixed whitespace (CR LF,
-space, tab: README_PLANT_RUN), before the first "## " heading, inside the install section, after
-the last "## " section, inside a whole HTML comment, inside a fenced code block and inside an
+each as written, in upper case and with each space replaced by a run of mixed whitespace (LF, space,
+tab: README_PLANT_RUN), before the first "## " heading, inside the install section, after the last
+"## " section, inside a whole HTML comment, inside a backtick-fenced code block, inside a
+tilde-fenced code block and inside an
 inline code span; it must report a copy with no install section heading and a copy with no "## "
 section after its install section.
 By Maintainer Prime's request of 2026-12-10 the route's one-line blocks stay in view and its
@@ -777,9 +778,10 @@ def name_cases():
     return failures
 
 
-# This repository's own marketplace route, which neither README.md nor any page gives (Maintainer
-# Prime's direction and ruling of 2026-12-12; .claude-plugin/marketplace.json stays as an
-# unpublished backup): the summary line README.md used to put before it, and the text that marks it.
+# This repository's own marketplace route, which neither README.md nor any page gives
+# (Maintainer Prime's direction and ruling of 2026-12-12; .claude-plugin/marketplace.json stays as
+# an unpublished backup): the summary line README.md used to put before it, and the text that
+# marks it.
 SECOND_SUMMARY = "If the shared catalogue does not work for you"
 # Each form of that route's commands: the two-step add line, the one-line form and the install
 # argument. Every published file is checked for them, README.md whole and its generated copy
@@ -792,8 +794,10 @@ GITHUB_PREFIX = re.compile(r"(?:https?://)?(?:www\.)?github\.com/")
 # Each GitHub URL form GITHUB_PREFIX reads, planted before owner/repo so the checks must flag it.
 GITHUB_URL_FORMS = ("https://github.com/", "http://github.com/", "https://www.github.com/",
                     "http://www.github.com/")
-# The run of mixed whitespace the README self-test plants in place of each space of a form.
-README_PLANT_RUN = "\r\n \t"
+# The run of mixed whitespace the README self-test plants in place of each space of a form. It
+# holds no CR: readme_second_route_failures() reads README.md with universal newlines, which turn
+# each CR into LF before the check sees the text, so a planted CR would test only that read mode.
+README_PLANT_RUN = "\n \t"
 
 
 def shows_own_route(text):
@@ -810,10 +814,11 @@ def readme_second_route_failures(path):
     run of whitespace read as one space, may not hold the SECOND_SUMMARY line or any of
     OWN_ROUTE_TEXTS (shows_own_route()). The self-test proves this for the places it plants in
     only: before the first "## " heading, inside the install section, after the last "## "
-    section, inside a whole HTML comment, inside a fenced code block and inside an inline code
-    span. In each place it plants each of OWN_ROUTE_TEXTS, each URL form and SECOND_SUMMARY, each
-    as written, in upper case and with each space replaced by README_PLANT_RUN, and it reports a
-    copy with no install section heading or with no "## " section after it."""
+    section, inside a whole HTML comment, inside a backtick-fenced code block, inside a
+    tilde-fenced code block and inside an inline code span. In each place it plants each of
+    OWN_ROUTE_TEXTS, each URL form and SECOND_SUMMARY, each as written, in upper case and with
+    each space replaced by README_PLANT_RUN, and it reports a copy with no install section heading
+    or with no "## " section after it."""
     readme = Path(path).read_text(encoding="utf-8")
     failures = []
     install_at = readme.find(f"\n{build_site.INSTALL}\n")
@@ -1400,9 +1405,10 @@ def main():
                     f'<pre id="{pids[key]}"' in inner for _, _, inner in older_elements):
                 failures.append(f"{name}: the one-line {key} block is missing or collapsed with "
                                 f"the older-version blocks")
-    # This repository's .claude-plugin/marketplace.json stays as an unpublished backup (Maintainer
-    # Prime's ruling of 2026-12-12), so it must stay valid: its name is the one INSTALL_MARKETPLACES
-    # records for jposluns/secureconfig, and it lists the plugin INSTALL_PLUGIN.
+    # This repository's .claude-plugin/marketplace.json stays as an unpublished backup
+    # (Maintainer Prime's ruling of 2026-12-12), so it must stay valid: its name is the one
+    # INSTALL_MARKETPLACES records for jposluns/secureconfig, and it lists the plugin
+    # INSTALL_PLUGIN.
     catalogue = json.loads((ROOT / ".claude-plugin" / "marketplace.json")
                            .read_text(encoding="utf-8"))
     names = getattr(build_site, "INSTALL_MARKETPLACES", {})
@@ -1458,11 +1464,13 @@ def main():
                                         "llms-full.txt", "llms.txt"]:
             failures.append(f"own_route_pages() does not flag a page that shows {own!r}")
     # readme_second_route_failures() is the README check above, which reads the README file it
-    # is given whole. The plants are the full product of the 6 places below and the forms: each
+    # is given whole. The plants are the full product of the 7 places below and the forms: each
     # of OWN_ROUTE_TEXTS, each URL form and SECOND_SUMMARY, each as written, in upper case and
     # with each space replaced by README_PLANT_RUN. A scratch copy of README.md with each plant,
     # separately, must be flagged. A copy with no install section heading, or with no "## "
-    # section after it, must be reported.
+    # section after it, must be reported. The plants need a "## " section before the install
+    # section in README.md, a rule of this self-test only (readme_second_route_failures() does
+    # not require it); without one the plants are not run and that is reported as a failure.
     install_at = readme.find(f"\n{build_site.INSTALL}\n")
     first_at = readme.find("\n## ")
     if install_at < 0 or not 0 <= first_at < install_at:
@@ -1479,8 +1487,10 @@ def main():
                 lambda line: f"{readme.rstrip(chr(10))}\n\n{line}\n",
             "inside a whole HTML comment":
                 lambda line: f"{readme.rstrip(chr(10))}\n\n<!--\n{line}\n-->\n",
-            "inside a fenced code block":
+            "inside a backtick-fenced code block":
                 lambda line: f"{readme[:first_at]}\n\n```text\n{line}\n```\n{readme[first_at:]}",
+            "inside a tilde-fenced code block":
+                lambda line: f"{readme[:first_at]}\n\n~~~text\n{line}\n~~~\n{readme[first_at:]}",
             "inside an inline code span":
                 lambda line: f"{readme[:first_at]}\n\nRun `{line}` once.\n{readme[first_at:]}",
         }
