@@ -512,10 +512,10 @@ raw HTML in the section.
 
 Record the change in `CHANGELOG.md` in the same pull request, not in a later bookkeeping one. A
 required gate checks that every merged pull request is referenced, exempting only the newest. It
-runs in every whole-suite run, and every pull request runs the whole suite, as do the weekly
-and on-demand runs, so a second unrecorded merge turns the next such run red. Eight pull requests had gone
-unrecorded before that
-gate existed. Every pull request must also carry a `CHANGELOG.md` entry for its own number, as
+runs in every whole-suite run, and every non-draft pull request runs the whole suite, as do the
+weekly and on-demand runs, so a second unrecorded merge turns the next such run red. Eight pull
+requests had gone unrecorded before that gate existed. Every pull request must also carry a
+`CHANGELOG.md` entry for its own number, as
 the orchestrator decision of 2026-12-12 in `DECISIONS.md` sets out; it is not a maintainer
 ruling and awaits the maintainer's review. CI's `gates` job runs
 `tools/check_changelog_prs.py --require-pr N`, with N the pull request's own number, on every
@@ -538,7 +538,16 @@ words count. Zero-width and other invisible characters (Unicode categories Cf,
 Zs, Zl and Zp) separate words, and a new or changed bullet holding a Cf character fails. A bullet
 does not restate the version, which `VERSION` holds: the gate rejects `VERSION` listed with
 `plugin.json`, with or without `SKILL.md`, then go to, move to, stay at, remain at, are bumped,
-updated or set, carry the or this, or are and a digit. #1429 deleted the 91 standalone sentences
+updated or set, carry the or this, or are and a digit. In a section dated from 2026-12-12, which
+later release notes can copy, the gate also rejects four kinds of wording. Inside code spans or
+not, it rejects an internal label its `INTERNAL_TERM` pattern lists, such as a backlog row, a
+rule number, a pending question or a self-test case label, and a claim to cover everything
+merged since a release. It also rejects a whole-suite claim about every pull request, or pull
+requests in general, that does not say non-draft or ready. Outside code spans only, it rejects a
+bare `X.Y.Z` version, unless a capitalized upstream name such as Python comes right before it
+(Release, Version and the gate's other `OWN_NAMES` do not count).
+A version-bump bullet says what its own pull request changes, never the release's scope,
+because later merges can still join that release. #1429 deleted the 91 standalone sentences
 that name the three full paths, `VERSION`, `plugin/plugin.json` and
 `plugin/skills/secureconfig/SKILL.md`: 71 "... go to <version>", 1 "... go to the pull request's
 version" (#1348) and 19 "... stay at main's value, <version>, because main is higher", each with

@@ -298,6 +298,126 @@ def main():
             count += case(log(bullet(words(3), form)))
         old = bullet(words(25), words(25), words(25), VERSION_FILES + " go to 1.0.5.")
         count += case(log(old), legacy=entry(old) + "\n")
+        # A bullet dated from 2026-12-12 can be copied into later release notes, so an
+        # internal term, a bare version, a whole-scope claim or an unqualified whole-suite
+        # claim about every pull request fails there. Each twin is the same bullet a day
+        # earlier, and the forms after them pass on 2026-12-12.
+        public = "CHANGELOG.md:7: bullet (2026-12-12 #1), not in " + LEGACY + ", dated from "
+        for form, needle in (
+                ("Messages now use the title Maintainer Prime, as fleet rule 12 requires.",
+                 "holds an internal term: 'fleet'"),
+                ("A review clause holds until the AIQT pin reaches 1.1.1.",
+                 "holds an internal term: 'AIQT'"),
+                ("A review clause holds until the AIQT pin reaches 1.1.1.",
+                 "holds a bare version, which can read as the project's own: '1.1.1'"),
+                ("Release check 6 accepts a pull request's own bullet.",
+                 "holds an internal term: 'check 6'"),
+                ("The check 6 test for a legacy hash-style own bullet now fails.",
+                 "holds an internal term: 'check 6'"),
+                ("This is a patch release of everything merged since the previous release.",
+                 "holds a claim to cover a release's whole scope: 'everything merged since'"),
+                ("CI now runs the whole gate suite on every pull request in parallel mode.",
+                 "says every pull request runs the whole suite"),
+                ("The contributing guide now says every pull request runs the whole suite.",
+                 "says every pull request runs the whole suite"),
+                # Only the version rule skips code spans; the other rules read their text.
+                ("A review clause holds until the `AIQT` pin reaches `1.1.1`.",
+                 "holds an internal term: 'AIQT'"),
+                ("Messages now use the title Maintainer Prime, as `fleet` rule 12 requires.",
+                 "holds an internal term: 'fleet'"),
+                ("Messages now use the title Maintainer Prime, as `fleet` rule 12 requires.",
+                 "holds an internal term: 'rule 12'"),
+                ("Release `check 6` accepts a pull request's own bullet.",
+                 "holds an internal term: 'check 6'"),
+                ("The `TODO.md` `row 3.135` moved.", "holds an internal term: 'row 3.135'"),
+                ("This covers `everything merged since` the previous release.",
+                 "holds a claim to cover a release's whole scope: 'everything merged since'"),
+                ("The guide says `every pull request runs the whole suite`.",
+                 "says every pull request runs the whole suite"),
+                # Other internal labels: backlog rows, rules, pending questions, self-test cases.
+                ("`DONE.md` row 3.135 now says what moved.", "holds an internal term: 'row 3.135'"),
+                ("`TODO.md` rows 3.134 and 3.135 move to `DONE.md`.",
+                 "holds an internal term: 'rows 3.134'"),
+                ("Messages now use the title Maintainer Prime, as rule 12 requires.",
+                 "holds an internal term: 'rule 12'"),
+                ("Row 3.147 carries its rule 3a.8 read-back.",
+                 "holds an internal term: 'rule 3a.8'"),
+                ("`PENDING-DECISIONS.md` closes P7 and P8.", "holds an internal term: 'P7'"),
+                ("`PENDING-DECISIONS.md` closes P7 and P8.", "holds an internal term: 'P8'"),
+                ("T17's Ctrl-C case now reads reports.", "holds an internal term: 'T17'"),
+                ("The T9, T22 and T23 cases pass.", "holds an internal term: 'T22'"),
+                ("Seat 3 now runs the review.", "holds an internal term: 'Seat 3'"),
+                # Whole-suite paraphrases.
+                ("All pull requests run the whole suite.",
+                 "says every pull request runs the whole suite"),
+                ("Each pull request runs the whole suite.",
+                 "says every pull request runs the whole suite"),
+                ("Every PR runs the whole suite.", "says every pull request runs the whole suite"),
+                ("Every pull request runs the full suite.",
+                 "says every pull request runs the whole suite"),
+                ("The guide now says that pull requests run the whole suite.",
+                 "says every pull request runs the whole suite"),
+                ("CI runs the whole suite on all pull requests.",
+                 "says every pull request runs the whole suite"),
+                ("PRs run the whole suite.", "says every pull request runs the whole suite"),
+                ("CI runs the whole suite on pull requests.",
+                 "says every pull request runs the whole suite"),
+                ("Pull requests are checked by the whole suite.",
+                 "says every pull request runs the whole suite"),
+                ("Every merged pull request ran the whole suite.",
+                 "says every pull request runs the whole suite"),
+                # "ready" exempts only as a word qualifying the pull request.
+                ("A ready-made template runs the whole suite on every pull request.",
+                 "says every pull request runs the whole suite"),
+                ("The guide is ready: every pull request runs the whole suite.",
+                 "says every pull request runs the whole suite"),
+                # A backtick run that no run of its length closes is plain text, so it hides
+                # nothing; each code span becomes a space, so "tag" and the version stay apart.
+                ("A stray ` tick precedes 1.1.1 and ``code`` follows.",
+                 "holds a bare version, which can read as the project's own: '1.1.1'"),
+                ("The old tag`v`1.1.1 is gone.",
+                 "holds a bare version, which can read as the project's own: '1.1.1'"),
+                # Scope claims beyond the first forms.
+                ("Every merge since the previous release changed guides.",
+                 "holds a claim to cover a release's whole scope: 'Every merge since'"),
+                ("Each pull request merged since the last release is listed.",
+                 "holds a claim to cover a release's whole scope: "
+                 "'Each pull request merged since'"),
+                # A project name before a version does not make it upstream.
+                ("This is Release 1.1.1 of the skill.",
+                 "holds a bare version, which can read as the project's own: '1.1.1'"),
+                ("The plugin moves to version 1.1.2 next.",
+                 "holds a bare version, which can read as the project's own: '1.1.2'")):
+            count += case(log(bullet(words(3), form), date="2026-12-12"), expected=1,
+                          needle=public, also=(needle,))
+            count += case(log(bullet(words(3), form), date="2026-12-11"))
+        for form in ("Release v1.1.1 targets the merge of PR 34.",
+                     "The release check now reads `1.1.1` from `VERSION`.",
+                     "Check run 150804044390 is from a run of the whole suite.",
+                     "CI says every non-draft pull request runs the whole suite.",
+                     "CI runs the whole suite on every pull request that is ready for review.",
+                     "All non-draft pull requests run the full suite.",
+                     "Pull requests that are ready for review run the whole suite.",
+                     "CI runs the whole suite on every ready pull request.",
+                     "Non-draft PRs run the whole suite.",
+                     # A code span is a backtick run and the next run of its length, so a
+                     # double-backtick span hides its version, even around a lone backtick.
+                     "The value is ``a 1.1.1 b`` here.",
+                     "The span ``a ` 1.1.1`` holds a lone backtick.",
+                     # Each span becomes a space, so the text on either side is not glued
+                     # into a version.
+                     "Values 1.1`x`.1 stay apart.",
+                     # Upstream protocol, standard and version names pass.
+                     "The guide now requires TLS 1.3 and cites RFC 9110.",
+                     "Python 3.14.7 is pinned, and Certbot 5.10.0 renews the certificate.",
+                     "The guide covers Ray 2.58.0 and Tomcat 11.0.27.",
+                     "The guide now pins Node.js 22.14.0.",
+                     "The release check checks 2 files.",
+                     "Seat counts are not recorded.",
+                     "Earlier merges since the previous release changed guides.",
+                     "The p95 latency and t3 instance sizes are unchanged.",
+                     "The firewall rules now drop the port."):
+            count += case(log(bullet(words(3), form), date="2026-12-12"))
         # Legacy list: a listed non-compliant bullet passes, and nothing else does.
         count += case(log(four), legacy=entry(four) + "\n",
                       needle=OK + "1 bullets, 0 within 3 sentences of 25 words, 1 listed")

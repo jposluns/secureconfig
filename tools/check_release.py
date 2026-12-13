@@ -27,7 +27,8 @@ release's tag (or --first) and a release directory holding `body.md` and `assets
    `legacy PR N` when it is a legacy merge and `PR N` otherwise, and the chain may hold all
    three shapes, as it does when a repository moves from merge commits to squash merges. Here
    and below, a merge is a first-parent commit whose subject that rule reads as a pull request;
-   the body lists the range's legacy merges and its development merges in two groups. The
+   the body lists the range's legacy merges and its development merges in two groups, labelled
+   as numbered before and after pull request numbers started again from a low number. The
    target is the last first-parent merge of its UTC date on that chain so far. That date may be
    today's: a release covers the merges on the target's date only up to the target, and a merge
    that lands on that date afterwards is covered by the next release, as check 6 requires.
@@ -581,11 +582,16 @@ def leftover_references(text):
 
 def pr_groups(legacy, development):
     """The body's list of merged pull requests, in two groups labelled by namespace: the legacy
-    merges, at or before the boundary commit, each written `legacy PR N` as the notes write it,
-    then the development merges after it, each written `PR N`. An empty group is left out."""
+    merges, at or before the boundary commit, labelled "Numbered before pull request numbers
+    started again from a low number" and each written `legacy PR N` as the notes write it, then
+    the development merges after it, labelled "Numbered after pull request numbers started again
+    from a low number" and each written `PR N`. An empty group is left out."""
     groups = []
-    for numbers, when, label in ((legacy, "Legacy merges", "legacy PR"),
-                                 (development, "Development merges", "PR")):
+    for numbers, when, label in (
+            (legacy, "Numbered before pull request numbers started again from a low number",
+             "legacy PR"),
+            (development, "Numbered after pull request numbers started again from a low number",
+             "PR")):
         if numbers:
             listed = ", ".join(f"{label} {n}" for n in sorted(set(numbers)))
             groups.append(f"{when}: {listed}.")
@@ -1247,22 +1253,31 @@ def examine(root, main_ref, target, tag, previous, gates_run):
         start = (f"from {previous_date} UTC after the previous target" if merged_on_previous
                  else f"after {previous_date} UTC")
         covered = f"{start} up to {target_date} UTC (that date only up to the target)"
-        reach = (f"the UTC dates after {previous_date}, the date of {previous}, up to "
-                 f"{target_date}, {target_date} only up to the target")
+        first = (previous_date if merged_on_previous else
+                 (datetime.date.fromisoformat(previous_date)
+                  + datetime.timedelta(days=1)).isoformat())
+        days = (f"UTC date {target_date}" if first == target_date
+                else f"UTC dates {first} through {target_date}, both included")
+        reach = (f"every merge after the target of {previous}, up to and including this "
+                 f"release's own target, on {days}")
         why = [f"merges after the previous target landed on that date and the previous "
                f"release did not cover them"] if merged_on_previous else []
         why += [f"the entry of a pull request in this range is filed under that date"
                 ] if filed_on_previous else []
-        again_note = (f" It also takes {previous_date} itself, because {', and '.join(why)}; "
+        again_note = (f" The notes include the `{CHANGELOG}` section dated {previous_date}, "
+                      f"because {', and '.join(why)}; "
                       f"that section also holds entries the previous release covered."
                       if again else "")
         parts = [f"# secureconfig {tag} release notes\n\n"
                  f"Target commit `{target}`, the merge of {own}. These are the sections of "
                  f"`{CHANGELOG}` at the target for {reach}, copied unchanged except for pull "
-                 f"request references. Every legacy pull request reads `legacy PR N` here: a "
-                 f"`#N` there does in every section, and so does a `PR N` in a section dated "
-                 f"before {ns.BOUNDARY_DATE}. A `PR N` in a later section is a development pull "
-                 f"request and is kept. A merge after the target on {target_date} belongs "
+                 f"request references. On {ns.BOUNDARY_DATE}, pull request numbers started "
+                 f"again from a low number, so an older pull request can share its number with "
+                 f"a newer one; \"legacy\" marks the older one. Every legacy pull request reads "
+                 f"`legacy PR N` here: a `#N` there does in every section, and so does a `PR N` "
+                 f"in a section dated before {ns.BOUNDARY_DATE}. A `PR N` in a section dated on "
+                 f"or after {ns.BOUNDARY_DATE} was numbered after numbers started again and is "
+                 f"kept. A merge after the target on {target_date} belongs "
                  f"to the next release.{again_note}\n"]
         parts += [reword_references("\n".join(sections[d]), d) + "\n" for d in dates]
         notes = "\n".join(parts)

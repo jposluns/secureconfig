@@ -266,12 +266,17 @@ DISPATCH_BODY = ("the publisher confirmed online that check run 4242, a gates ch
                  "whole suite whose event is `workflow_dispatch` and whose branch is "
                  "`release-check/v1.0.11`")
 # The body's two groups, labelled by namespace: merges of F or before it, then merges after F.
-LEGACY_GROUP = "Legacy merges: "
-DEVELOPED = "Development merges: "
+LEGACY_GROUP = "Numbered before pull request numbers started again from a low number: "
+DEVELOPED = "Numbered after pull request numbers started again from a low number: "
 # The notes paragraph's statement that pull request references are reworded.
-REWORDED = ("copied unchanged except for pull request references. Every legacy pull request reads "
-            "`legacy PR N` here: a `#N` there does in every section, and so does a `PR N` in a "
-            "section dated before ")
+# The fixture's boundary date sits between its two parts, and the notes say what legacy means.
+REWORDED = ("copied unchanged except for pull request references. On ",
+            ", pull request numbers started again from a low number, so an older pull request "
+            "can share its number with a newer one; \"legacy\" marks the older one. Every legacy "
+            "pull request reads `legacy PR N` here: a `#N` there does in every section, and so "
+            "does a `PR N` in a section dated before ")
+# The notes paragraph's statement that a `PR N` dated from the boundary date is kept.
+KEPT = "was numbered after numbers started again and is kept."
 # A bullet tail with each reference shape the notes reword or keep, and what the notes hold.
 # The fixtures' sections are dated after F's date, so a legacy `#N` there reads `legacy PR N`.
 SHAPES = (" See [PR #450](https://example.invalid/pull/450), pull request #7, PKCS#8, &#124;, "
@@ -979,7 +984,7 @@ def switch_cases(tmp):
     body = built(later / "body.md")
     expect("its body lists the merge-commit and the squash pull requests of the range",
            (0, body), 0, f"Pull requests merged in that range (2). {DEVELOPED}PR 12, PR 13.\n",
-           absent=("Legacy merges",))
+           absent=(LEGACY_GROUP,))
     git(repo, "tag", "v1.0.13", c[13])
     after = tmp / "switch-after"
     expect("a release from a squash-landed tag to a squash-landed target passes",
@@ -988,7 +993,7 @@ def switch_cases(tmp):
     expect("its body lists only the squash pull request after the previous target",
            (0, body), 0, "the merge of PR 14.",
            f"Pull requests merged in that range (1). {DEVELOPED}PR 14.\n",
-           absent=("Legacy merges",))
+           absent=(LEGACY_GROUP,))
     # A commit on main's first-parent chain whose subject has neither shape, after #14 and
     # numbered above it, so only its subject keeps it from being a target.
     write(repo, "VERSION", "1.0.15\n")
@@ -2906,9 +2911,10 @@ def cases(tmp):
     notes = (later / "assets" / "RELEASE-NOTES-v1.0.13.md").read_text(encoding="utf-8")
     expect("the later notes hold exactly the sections after the previous release's date",
            (0, notes), 0, "## 2026-10-03\n\n- Change 12 (PR 12).\n- Change 13 (PR 13).\n",
-           "after 2026-10-02, the date of v1.0.11, up to 2026-10-03, 2026-10-03 only up to the "
-           "target", REWORDED,
-           absent=("## 2026-10-02", "## 2026-10-04", "(#1", "PR PR"))
+           "every merge after the target of v1.0.11, up to and including this release's own "
+           "target, on UTC date 2026-10-03", *REWORDED, KEPT,
+           absent=("## 2026-10-02", "## 2026-10-04", "(#1", "PR PR", "UTC dates after",
+                   "the date of v", "a later section", "development pull request"))
     body = (later / "body.md").read_text(encoding="utf-8")
     expect("the later body lists exactly the range's pull requests",
            (0, body), 0, f"Pull requests merged in that range (2). {DEVELOPED}PR 12, PR 13.\n",
@@ -2918,7 +2924,8 @@ def cases(tmp):
            f"- The `{PLUGIN_ZIP}` asset is the `plugin/` folder at the target, with that "
            "folder's contents at the zip's root.\n",
            "`SHA256SUMS` covers each of the other assets",
-           absent=("three", "-latest", TARBALL, "tarball"))
+           absent=("three", "-latest", TARBALL, "tarball", "Development merges", "Legacy merges",
+                   "UTC dates after"))
     again = tmp / "again"
     gate(repo, c[13], "v1.0.13", "v1.0.11", again, "--build")
     same = all((later / p).read_bytes() == (again / p).read_bytes()
@@ -3402,17 +3409,19 @@ def cases(tmp):
     expect("the notes then take the previous date's section too and say why",
            (0, notes), 0, "## 2026-10-02\n\n- Change 11 (PR 11).\n- Change 12 (PR 12).\n",
            "## 2026-10-03\n\n- Change 13 (PR 13).\n",
-           "It also takes 2026-10-02 itself, because merges after the previous target landed on "
-           "that date and the previous release did not cover them; that section also holds "
-           "entries the previous release covered.\n",
+           "The notes include the `CHANGELOG.md` section dated 2026-10-02, because merges after "
+           "the previous target landed on that date and the previous release did not cover them; "
+           "that section also holds entries the previous release covered.\n",
            "A merge after the target on 2026-10-03 belongs to the next release.",
            absent=("## 2026-10-04",))
     body = (sd / "body.md").read_text(encoding="utf-8")
     expect("the body lists the later same-date merge and says the date is taken again",
            (0, body), 0, f"Pull requests merged in that range (2). {DEVELOPED}PR 12, PR 13.\n",
-           "2026-10-03 only up to the target", "It also takes 2026-10-02 itself, because merges "
+           "on UTC dates 2026-10-02 through 2026-10-03, both included",
+           "The notes include the `CHANGELOG.md` section dated 2026-10-02, because merges "
            "after the previous target landed on that date and the previous release did not "
-           "cover them; that section also holds entries the previous release covered.\n")
+           "cover them; that section also holds entries the previous release covered.\n",
+           absent=("Development merges", "Legacy merges", "UTC dates after"))
     repo = tmp / "samedayomit"
     c = build(repo, history=sameday, omit=(12,))
     git(repo, "tag", "v1.0.11", c[11])
@@ -3428,8 +3437,8 @@ def cases(tmp):
            release(repo, c[13], "v1.0.13", "v1.0.11", sdm), 0, OK, RECORDED)
     notes = window_notes(sdm)
     expect("its notes still take the previous date, where it merged, and hold its entry",
-           (0, notes), 0, "It also takes 2026-10-02 itself, because merges after the previous "
-           "target landed on that date", "- Change 12 (PR 12).\n")
+           (0, notes), 0, "The notes include the `CHANGELOG.md` section dated 2026-10-02, because "
+           "merges after the previous target landed on that date", "- Change 12 (PR 12).\n")
     repo = tmp / "samedaybefore"
     c = build(repo, history=[HISTORY[0], HISTORY[1], (12, "2026-10-01T20:00:00Z", "2026-10-01"),
                              HISTORY[3], HISTORY[4]])
@@ -3515,12 +3524,34 @@ def cases(tmp):
            release(repo, c[13], "v1.0.13", "v1.0.11", out), 0, OK, RECORDED)
     expect("its notes take the previous release's date with the target's entry",
            (0, window_notes(out)), 0, "- Change 13 (PR 13).\n",
-           "It also takes 2026-10-02 itself, because the entry of a pull request in this range "
-           "is filed under that date")
+           "The notes include the `CHANGELOG.md` section dated 2026-10-02, because the entry of "
+           "a pull request in this range is filed under that date")
     expect("the ok line of a release whose previous date is taken only for an entry starts "
            "after that date", release(repo, c[13], "v1.0.13", "v1.0.11", tmp / "mid2"), 0,
            "after 2026-10-02 UTC up to 2026-10-03 UTC",
            absent=("from 2026-10-02 UTC after the previous target",))
+    expect("the window sentence of a release whose previous date is taken only for an entry "
+           "names the merges' own date alone",
+           (0, (out / "body.md").read_text(encoding="utf-8") + window_notes(out)), 0,
+           "every merge after the target of v1.0.11, up to and including this release's own "
+           "target, on UTC date 2026-10-03",
+           absent=("UTC dates 2026-10-02", "through 2026-10-03"))
+    # A window over several days with no merge on the previous release's date: the window
+    # starts the day after that date, and that date's section is not taken.
+    repo = tmp / "multiday"
+    c = build(repo)
+    git(repo, "tag", "v1.0.10", c[10])
+    out = tmp / "md"
+    expect("a release two days after the previous one, with no merge on its date, passes",
+           release(repo, c[13], "v1.0.13", "v1.0.10", out), 0, OK, RECORDED,
+           "after 2026-10-01 UTC up to 2026-10-03 UTC",
+           absent=("from 2026-10-01 UTC after the previous target",))
+    expect("its window sentence names both ends, from the day after the previous date",
+           (0, (out / "body.md").read_text(encoding="utf-8") + window_notes(out)), 0,
+           "every merge after the target of v1.0.10, up to and including this release's own "
+           "target, on UTC dates 2026-10-02 through 2026-10-03, both included",
+           "## 2026-10-02\n\n- Change 11 (PR 11).\n",
+           absent=("## 2026-10-01", "UTC date 2026-10-03,", "The notes include the "))
     # A range merge on the previous release's date and an entry filed only under it: the notes
     # give both reasons for taking that date.
     repo = tmp / "bothreasons"
@@ -3531,7 +3562,8 @@ def cases(tmp):
     expect("a merge on the previous date and an entry filed only under it pass",
            release(repo, c[13], "v1.0.13", "v1.0.11", out), 0, OK, RECORDED)
     expect("its notes give both reasons for taking the previous date",
-           (0, window_notes(out)), 0, "It also takes 2026-10-02 itself, because merges after "
+           (0, window_notes(out)), 0, "The notes include the `CHANGELOG.md` section dated "
+           "2026-10-02, because merges after "
            "the previous target landed on that date and the previous release did not cover "
            "them, and the entry of a pull request in this range is filed under that date; that "
            "section also holds entries the previous release covered.")
@@ -3836,8 +3868,8 @@ def namespace_cases(tmp):
     text = built.read_text(encoding="utf-8") if built.is_file() else ""
     expect("its body lists the range's legacy merges as `legacy PR N`",
            (0, text), 0, "the merge of legacy PR 13.\n",
-           "Pull requests merged in that range (2). Legacy merges: legacy PR 12, legacy PR 13.\n",
-           absent=("merge of PR 13", "Development merges"))
+           f"Pull requests merged in that range (2). {LEGACY_GROUP}legacy PR 12, legacy PR 13.\n",
+           absent=("merge of PR 13", DEVELOPED))
 
     # The same N in both namespaces is two merges: legacy #10 and development PR 10.
     for name, dev_bullet, code, needles in [
@@ -4005,19 +4037,19 @@ def reference_cases(tmp):
     groups = check_release.pr_groups
     expect("the body lists legacy and development merges in two groups, each sorted once",
            (0, groups([13, 12, 12], [2, 1])), 0,
-           "Legacy merges: legacy PR 12, legacy PR 13. Development merges: PR 1, PR 2.")
+           f"{LEGACY_GROUP}legacy PR 12, legacy PR 13. {DEVELOPED}PR 1, PR 2.")
     expect("the same number in both groups is listed in each",
            (0, groups([2], [2])), 0,
-           "Legacy merges: legacy PR 2. Development merges: PR 2.")
+           f"{LEGACY_GROUP}legacy PR 2. {DEVELOPED}PR 2.")
     expect("an empty legacy group is left out",
-           (0, groups([], [3])), 0, "Development merges: PR 3.",
-           absent=("Legacy merges", "legacy PR"))
+           (0, groups([], [3])), 0, f"{DEVELOPED}PR 3.",
+           absent=(LEGACY_GROUP, "legacy PR"))
     expect("an empty development group is left out",
-           (0, groups([4], [])), 0, "Legacy merges: legacy PR 4.",
-           absent=("Development merges",))
+           (0, groups([4], [])), 0, f"{LEGACY_GROUP}legacy PR 4.",
+           absent=(DEVELOPED,))
     expect("the legacy group writes each legacy merge as `legacy PR N`, never as a plain `PR N`",
-           (0, groups([7, 5], [])), 0, "Legacy merges: legacy PR 5, legacy PR 7.",
-           absent=("merges: PR", ", PR "))
+           (0, groups([7, 5], [])), 0, f"{LEGACY_GROUP}legacy PR 5, legacy PR 7.",
+           absent=("a low number: PR", ", PR "))
 
     # The tail ends in `(PR 12)` again, so the bullet stays PR 12's own entry for check 6.
     repo = tmp / "shapes"
@@ -4034,7 +4066,7 @@ def reference_cases(tmp):
     notes = out / "assets" / "RELEASE-NOTES-v1.0.13.md"
     text = notes.read_text(encoding="utf-8") if notes.is_file() else ""
     expect("its notes reword `[PR #450](...)` and `pull request #7` and keep the other shapes",
-           (0, text), 0, f"- Change 12 (PR 12).{SHAPES_NOTES} (PR 12)\n", REWORDED,
+           (0, text), 0, f"- Change 12 (PR 12).{SHAPES_NOTES} (PR 12)\n", *REWORDED,
            absent=("PR PR", "PR #450", "pull request #7", "(#12)"))
     # Those notes warn, and a --build refusal still prints its FAIL line alone.
     got = gate(repo, c[13], "v1.0.13", "v1.0.11", out, "--build")
@@ -4071,8 +4103,8 @@ def reference_cases(tmp):
     text = body.read_text(encoding="utf-8") if body.is_file() else ""
     expect("its body lists the legacy merge and the development merges in their own groups",
            (0, text), 0,
-           "Pull requests merged in that range (3). Legacy merges: legacy PR 11. "
-           "Development merges: PR 12, PR 13.\n",
+           f"Pull requests merged in that range (3). {LEGACY_GROUP}legacy PR 11. "
+           f"{DEVELOPED}PR 12, PR 13.\n",
            absent=("#1",))
     repo = tmp / "groups-dev"
     c = build(repo, landing={12: "pr", 13: "pr"}, boundary_pr=11)
@@ -4085,8 +4117,8 @@ def reference_cases(tmp):
     text = body.read_text(encoding="utf-8") if body.is_file() else ""
     expect("its body lists only the development group, and the target as PR 13",
            (0, text), 0, "the merge of PR 13.",
-           "Pull requests merged in that range (2). Development merges: PR 12, PR 13.\n",
-           absent=("Legacy merges",))
+           f"Pull requests merged in that range (2). {DEVELOPED}PR 12, PR 13.\n",
+           absent=(LEGACY_GROUP,))
 
 
 def subprocess_result(repo, target, run_id):

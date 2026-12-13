@@ -5,7 +5,7 @@ The rulings of 2026-11-03 (DECISIONS.md) set this selector's design: CI was to l
 changed, and the scoped path is for mandated web site content changes, such as simple changes and
 the colour palette; code is not content. Until this selector and a sharded runner are built and
 reviewed (fleet standard rules 3 and 11, adopted on 2026-12-12), CI runs the whole suite on every
-pull request and prints this selector's choice only as advisory data. This reads
+non-draft pull request and prints this selector's choice only as advisory data. This reads
 the changed paths, one per line on standard input, the way
 `git diff --name-only --no-renames BASE...HEAD` prints them, and prints the names of the sections
 to run, one per line in the suite's order, for

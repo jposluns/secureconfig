@@ -98,10 +98,11 @@
 # detail below, moved from their Gates section.
 #
 # Until the section selector (`tools/select_gates.py`) and a sharded runner are built and
-# reviewed, every pull request runs the whole suite before it merges: CI runs it with no argument
-# on every run, and prints the sections the selector names from the paths changed since the base
-# commit only as advisory data for the selector's own review. What the selector would choose
-# follows. Only content is scoped, through an allowlist that fails closed. A file under `site/` or
+# reviewed, every non-draft pull request runs the whole suite before it merges: CI runs it with no
+# argument on every run, and prints the sections the selector names from the paths changed since
+# the base commit only as advisory data for the selector's own review. What the selector would
+# choose follows. Only content is scoped, through an allowlist that fails closed. A file under
+# `site/` or
 # `site-src/` whose name ends, in any case, in `.html`, `.css`, `.json`, `.svg`, `.png`, `.jpg`,
 # `.jpeg`, `.webp`, `.ico`, `.woff2`, `.txt` or `.xml` and is not `_headers`, `_redirects` or a
 # requirements file selects its mapped sections. The root project records `CHANGELOG.md`,
