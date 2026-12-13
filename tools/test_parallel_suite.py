@@ -666,21 +666,22 @@ def sleepers(n):
 
 class SignalRunNotStarted(Exception):
     """signal_run's sections did not all record a child while the driver still ran, so the case's
-    signal was not sent. The cleanup sent the driver a TERM, then a KILL to its process group when
-    the TERM did not end it in time; the message names the signals sent, for the case's own failure
-    line."""
+    signal was not sent. The cleanup sent the driver a TERM if it still ran, then a KILL to its
+    process group unless the driver ended and its output closed in time; the message names the
+    signals sent, for the case's own failure line."""
 
 
 def signal_run(text, sig, injected=None, wait_names=("s1", "s2", "s3"), late=(), extra_bin=None):
     """Run the parallel suite, send sig to the driver once every wait_names child runs (at once when
     injected), and return (exit, output, leftovers, temp entries left). The wait for those children
     is max(60 x SCALE, 2) seconds; when it ends with one missing and the driver still running, sig
-    is not sent: a cleanup TERM goes to the driver, then a KILL to its process group if the driver
-    has not ended within max(60 x SCALE, 30) seconds, and SignalRunNotStarted is raised. With late,
-    once the driver is gone, first wait up to max(3 x SCALE, 2) seconds for those files under the
-    tree, which a section forked just before the signal writes when it is not stopped; launched.pid
-    among them also counts every live process of that PID's process group as left over. extra_bin
-    maps a name to the text of a stand-in command put first on PATH."""
+    is not sent: a cleanup TERM goes to the driver if it still runs, then a KILL to its process
+    group unless the driver ends and its output closes within max(60 x SCALE, 30) seconds, and
+    SignalRunNotStarted is raised. With late, once the driver is gone, first wait up to
+    max(3 x SCALE, 2) seconds for those files under the tree, which a section forked just before
+    the signal writes when it is not stopped; launched.pid among them also counts every live
+    process of that PID's process group as left over. extra_bin maps a name to the text of a
+    stand-in command put first on PATH."""
     t = Tree(injected or text)
     for name, body in (extra_bin or {}).items():
         (t.d / "bin" / name).write_text(body, encoding="utf-8")
@@ -695,8 +696,9 @@ def signal_run(text, sig, injected=None, wait_names=("s1", "s2", "s3"), late=(),
             # before the sections run would let a driver that leaves them running pass, so a wait
             # that runs out while the driver still runs fails the case on its own line instead.
             # The TERM sent then only cleans up, letting the driver stop what it started, and a KILL
-            # to the driver's process group follows only when the TERM does not end it within the
-            # bound below. wait_for scales its seconds, hence the division.
+            # to the driver's process group follows unless the driver ends and its output closes
+            # within max(60 x SCALE, 30) seconds, the timeout of the communicate call below, not
+            # start_wait. wait_for scales its seconds, hence the division.
             start_wait = max(60 * SCALE, 2)
 
             def not_recorded():
@@ -717,7 +719,8 @@ def signal_run(text, sig, injected=None, wait_names=("s1", "s2", "s3"), late=(),
                     out, _ = p.communicate(timeout=max(60 * SCALE, 30))
                 except subprocess.TimeoutExpired:
                     os.killpg(p.pid, signal.SIGKILL)
-                    cleanup = "a SIGTERM to the driver, then a SIGKILL to its process group"
+                    cleanup = ("a SIGTERM to the driver, if it still ran, then a SIGKILL to its "
+                               "process group")
                     out, _ = p.communicate()
                 raise SignalRunNotStarted(
                     f"the children of {missing!r} were not all recorded within {start_wait:g} "
@@ -1442,10 +1445,14 @@ def t17_terminal(notes):
             # exit too. The wait is 15 x SCALE but never below 2 seconds, the floor of the start-up
             # waits, for that chain of forks on a loaded host (below SCALE 2/15, 15 x SCALE alone
             # is shorter). It ends once nothing is left, so the floor lengthens no passing run.
-            # Below SCALE 2/3 this wait is shorter than the watcher's 10 seconds of polls, and at
-            # SCALE 1 it leaves 5 seconds for the forks and the KILL step, so a run that needs most
-            # of the polls can fail the case; it then fails loudly rather than hiding a failure, and
-            # this wait does not cover that path. wait_for scales its seconds, hence the division.
+            # Below SCALE 2/3 this wait is shorter than the watcher's 10 seconds of polls. At SCALE 1
+            # it leaves 5 seconds for all the rest of the chain's work that falls in this wait: the
+            # sup_freeze polls before the TERM and, when any process outlasts the 100th poll, again
+            # before the KILL, the /proc reads of every poll, the fork of each external sleep, the
+            # KILL step, and the exit of each process it signals and of the watcher itself. So a
+            # run that needs most of the polls can fail the case; it then fails loudly rather than
+            # hiding a failure, and this wait does not cover that path. wait_for scales its
+            # seconds, hence the division.
             gone_bound = max(15 * SCALE, 2)
             gone = wait_for(lambda: not tree.leftovers() and not group_alive(pid), gone_bound / SCALE)
             term.pump(lambda: False, 1)

@@ -1229,7 +1229,7 @@ def main():
                       needle="'HEAD' does not name a commit", parser=None)
         # Without the pinned parser, the gate cannot check the count and the build refuses: each
         # runs with a lock pinning a markdown-it-py version other than the installed one, so
-        # both run on every host.
+        # all three run on every host.
         count += case(nothing, expected=2, parser=None, lock=other_lock(),
                       needle=SKILL + "'s guide count is checked with the pinned parser: ")
         # The findings made before the parser is needed are still printed, before the line that
