@@ -55,6 +55,7 @@ drops is not archived; it stays in git history and pull request bodies.
 - Text outside this changelog and the project records no longer gives the site deployment's name or describes the project as more than one repository. Contributor instructions now call `main` the release branch, and the contributing guide no longer presents the marketplace file as an install route. Release notes reword the two earlier bullets here that give that name, and a test refuses it in other tracked files, paths and symlink targets (PR 64)
 - Six `site-src/content.json` source fields carry the shared absence mark exactly, and a licence source names baseline `1.17.0` for `site/assets/baseline/NOTICE.md`. The home start, About tile, About heading and next-step sources cite pull requests and `scripts/build-site.py` lines, with no undefined decision numbers. The home start source marks mockup `home.html` absent from this repository, and the About tile marks its four-card choice unrecorded (PR 65)
 - Source fields in `site-src/content.json` write every pull request citation in one form and replace undefined decision identifiers with checkable sources or a not-recorded statement. Two home tile sources and the disclosure lead's source mark their mockup or prompt absent, and the licence note's source claims no unrecorded replacement. The About page's source for how changes are checked names both pages that link the quality page (PR 66)
+- This pull request raises the patch part of the version for a patch release (PR 67)
 
 ## 2026-12-12
 

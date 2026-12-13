@@ -20,6 +20,61 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
 
 ## Rulings
 
+- **Rulings of 2026-12-13 that chose a patch release for 1.1.2, PR 37 and six later merges included (PR 67).**
+  Maintainer Prime chose the option "Cut 1.1.2 now", whose description read: "A patch release from current main,
+  after its checks, then export it; zips go live and posluns moves the listing; needs the site-name ruling first".
+  The choice was given at 14:10Z on 2026-12-13, after PR 37 had merged at 00:55Z that day. Main then ended at PR 61,
+  merged at 14:01Z. By inference from the choice of a patch release, the merges on main at 14:10Z, from `v1.1.1`
+  through PR 61 with PR 37 included, are patch-level; that classification is not the maintainer's own wording.
+  - Later merges. PR 62, PR 53, PR 63, PR 65, PR 64 and PR 66 merged after the 14:10Z choice, so that choice does
+    not classify them. At 20:16Z on 2026-12-13 the maintainer was asked whether 1.1.2 should include these six
+    merges and chose the option "Yes, include them", whose description read: "1.1.2 is cut from current main with
+    all six; I record your answer as the ruling and finish the release". Under the rule in `CONTRIBUTING.md` that
+    the author and the reviewer record a change's class, the author and the reviewer of PR 67 classify each later
+    merge as patch-level, because none changes how the plugin or skill works or the structure of the project.
+    - PR 62 rewords the export paragraph of `CONTRIBUTING.md` to say that `scripts/export-site.py` cannot check the
+      whole suite, to name three of its refusals and to cite its docstring. It rewords that docstring to say the
+      script reads the remote-tracking ref and local `main` as they stand, checking neither what wrote that ref nor
+      the remote's repository, to give the ASCII-only `--remote` name rule and to say its list omits some refusals.
+      It also adds its own `CHANGELOG.md` bullet.
+    - PR 53 makes `tools/check_release.py` state both ends of a release's window in the release notes, explain
+      legacy pull request numbers and label the release body's two groups as numbered before and after pull
+      request numbers started again, with tests in `tools/test_release.py`.
+      It extends `tools/check_changelog_bullets.py`, with tests in `tools/test_changelog_bullets.py`, to refuse
+      internal labels, bare versions, scope claims and unqualified whole-suite claims in `CHANGELOG.md` sections
+      dated from 2026-12-12. It rewords thirteen `CHANGELOG.md` bullets to pass that check and adds its own bullet
+      there.
+      In `CONTRIBUTING.md` it adds those wording rules and the version-bump bullet rule, and there and in the
+      header text of `tools/run_all_checks.sh` and `tools/select_gates.py` it says that non-draft pull requests run
+      the whole suite.
+    - PR 63 makes two home tile sources and the About heading and next-step sources in `site-src/content.json`
+      credit older template terms to that older version, absent from the pinned copy, and makes the home
+      introduction's source mark its absent template section in the wording other fields use. It also adds its own
+      `CHANGELOG.md` bullet.
+    - PR 65 makes six source fields in `site-src/content.json` carry the shared absence mark exactly, and a licence
+      source name baseline `1.17.0` for `site/assets/baseline/NOTICE.md`. It makes the home start, About tile, About
+      heading and next-step sources cite pull requests and `scripts/build-site.py` lines, with no undefined
+      decision numbers, and marks mockup `home.html` absent and the About tile's four-card choice unrecorded.
+      It also adds its own `CHANGELOG.md` bullet.
+    - PR 64 removes the site repository's name, and wording that implies a separate repository, from `AGENTS.md`,
+      `CLAUDE.md`, `CONTRIBUTING.md`, `README.md`, `PENDING-DECISIONS.md`, three files in `export/`, the bundled
+      skill's references README with its manifest hash, `site/llms-full.txt`, two scripts and four tools.
+      `AGENTS.md`, `CLAUDE.md`, `SECURITY.md` and the `CHANGELOG.md` introduction now call `main` the release
+      branch, and `CONTRIBUTING.md` no longer presents `.claude-plugin/marketplace.json` as an install route.
+      It makes `tools/check_release.py` reword the PR 37 and PR 40 bullets in the release notes and build no
+      release while a notes or body line still holds the name, and it adds tests in `tools/test_release.py`, one
+      of which refuses the name in other tracked files, paths and symlink targets.
+      It also records its rulings in `DECISIONS.md`, adds `TODO.md` row 3.149 for the export's rendering of
+      `CHANGELOG.md`, and adds its own `CHANGELOG.md` bullet.
+    - PR 66 makes the source fields in `site-src/content.json` write every pull request citation in one form and
+      replace undefined decision identifiers with checkable sources or a statement that the choice is not recorded.
+      It makes two home tile sources and the disclosure lead's source mark their mockup or prompt absent, makes
+      the licence note's source claim no unrecorded replacement, and makes the About page's source for how changes
+      are checked name both pages that link the quality page. It also adds its own `CHANGELOG.md` bullet.
+  - Effect, applied in PR 67: the release raises the patch part of the version, and its `CHANGELOG.md` bullet says
+    only what PR 67 itself changes, as `CONTRIBUTING.md` requires of a version-bump bullet.
+  - Revert. The revert path is a later ruling that replaces these rulings.
+
 - **Rulings of 2026-12-13 that keep where the site is deployed from out of public text and describe one repository (PR 64).**
   Maintainer Prime ruled "Remove it publicly" at 2026-12-13T14:10Z: public text no longer names the site
   repository, and public text does not imply separate development repositories ("i don't want to imply separate
