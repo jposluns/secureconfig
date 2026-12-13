@@ -22,7 +22,9 @@ WHAT IT CHECKS, for one commit (HEAD unless --rev names another):
   `git ls-files` and fails when git cannot, so there it lists exactly the commit's files. The
   variables `git rev-parse --local-env-vars` lists, such as GIT_DIR and GIT_INDEX_FILE, and
   GIT_DEFAULT_HASH are dropped for those steps and the builds, so no other repository or index
-  is read, and every git call in the export runs with hooks turned off;
+  is read, and every git call in the export runs with hooks turned off. No git call this gate
+  makes, in the repository or the export, follows replace refs, so a replace ref in the
+  repository changes neither the export's files nor its index;
 - plugin/plugin.json as committed is a JSON object whose top-level "version" is a string equal
   to VERSION as committed, read the way scripts/build-plugin.sh reads it (`$(cat VERSION)`,
   which drops trailing newlines). This runs before any build, so a bump without a rebuild is
@@ -75,12 +77,14 @@ site/llms-full.txt, site/secureconfig-instructions.md and plugin/. `git archive`
 attributes; .gitattributes sets neither today, and one set on a build input would make the
 export differ from the commit.
 
-Deterministic and offline: `git archive` and `git status` read the local repository, the steps
-that make the export a repository run no hook, read no user or system Git configuration and
-write only inside the export, and the builds read only the export and, through its alternates
-file, the repository's objects. Exit 0 is a pass, 1 a finding, and 2 a commit that could not be
-checked; when the export cannot be made a repository, the findings already made are printed
-before the line that says so.
+Deterministic and offline: `git rev-parse`, `git archive` and `git status` read the local
+repository with the caller's environment and Git configuration. The 3 steps that make the
+export a repository, init, read-tree and update-ref, run no hook, read neither the user's nor
+the system's Git configuration and write only inside the export. The builds read only the
+export and, through its alternates file, the repository's objects; their git calls run no hook
+but do read the user's and the system's Git configuration. Exit 0 is a pass, 1 a finding, and 2
+a commit that could not be checked; when the pinned parser cannot run or the export cannot be
+made a repository, the findings already made are printed before the line that says so.
 """
 import argparse
 import io
@@ -122,16 +126,31 @@ class CannotCheck(Exception):
     """A Git step failed, so nothing was compared."""
 
 
+def subcommand(args):
+    """The git subcommand args name, past the leading options, such as -c and -C with their
+    values, that come before it."""
+    rest = iter(args)
+    for arg in rest:
+        if arg in ("-c", "-C"):
+            next(rest, None)
+        elif not arg.startswith("-"):
+            return arg
+    return " ".join(args) or "with no arguments"
+
+
 def git(root, *args, env=None):
-    """Run git in root and return its standard output as bytes."""
+    """Run git in root, not following replace refs, and return its standard output as bytes.
+
+    An error names the subcommand, such as init, read-tree or update-ref, not an option before
+    it."""
     try:
-        done = subprocess.run(["git", *args], cwd=root, capture_output=True, timeout=300,
-                              env=env)
+        done = subprocess.run(["git", "--no-replace-objects", *args], cwd=root,
+                              capture_output=True, timeout=300, env=env)
     except (OSError, subprocess.SubprocessError) as exc:
-        raise CannotCheck(f"git {args[0]} could not run: {exc}") from exc
+        raise CannotCheck(f"git {subcommand(args)} could not run: {exc}") from exc
     if done.returncode:
         detail = done.stderr.decode("utf-8", "replace").strip() or f"exit {done.returncode}"
-        raise CannotCheck(f"git {args[0]} failed: {detail}")
+        raise CannotCheck(f"git {subcommand(args)} failed: {detail}")
     return done.stdout
 
 
@@ -161,7 +180,8 @@ def export(root, commit, dest):
 # --local-env-vars` lists, read at run time so that a later git's list is used. GIT_DEFAULT_HASH
 # is not among them but picks the object format of a new repository, so it is dropped too. The
 # steps in the export and the builds run without them, so they read the export's repository and
-# no other, and every git call in the export runs with hooks turned off.
+# no other, and every git call in the export runs with hooks turned off and replace refs not
+# followed (GIT_NO_REPLACE_OBJECTS, itself on that list, is set again).
 ALSO_DROPPED = ("GIT_DEFAULT_HASH",)
 NO_HOOKS = ("core.hooksPath", os.devnull)
 OBJECT_FORMAT = re.compile(r"[a-z0-9]+")
@@ -177,12 +197,15 @@ def local_variables(root):
 
 def export_environment(dropped):
     """This process's environment for git in the export: without the variables in dropped or
-    any GIT_CONFIG_KEY_ or GIT_CONFIG_VALUE_ pair, and with hooks turned off for every git call,
-    those of the builds included."""
+    any GIT_CONFIG_KEY_ or GIT_CONFIG_VALUE_ pair, and with hooks turned off and replace refs not
+    followed for every git call, those of the builds included. It keeps the caller's other
+    variables, GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM and GIT_CONFIG_NOSYSTEM among them, so the
+    builds' git calls still read the user's and the system's Git configuration."""
     env = {key: value for key, value in os.environ.items()
            if key not in dropped and key != "GIT_CONFIG_COUNT"
            and not key.startswith("GIT_CONFIG_KEY_") and not key.startswith("GIT_CONFIG_VALUE_")}
-    env.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0=NO_HOOKS[0], GIT_CONFIG_VALUE_0=NO_HOOKS[1])
+    env.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0=NO_HOOKS[0], GIT_CONFIG_VALUE_0=NO_HOOKS[1],
+               GIT_NO_REPLACE_OBJECTS="1")
     return env
 
 
@@ -206,8 +229,16 @@ def make_repository(root, commit, tree):
     as a detached HEAD. A shallow root's shallow file is copied in, so a walk of the history stops
     where root's does. `git ls-files` in the export then lists the commit's files, whatever root's
     working tree, index and untracked files hold, wherever the temporary directory is mounted.
-    Each git call here runs with hooks turned off and without the user's or the system's Git
-    configuration, so none runs a hook and each writes only inside the export.
+
+    What is isolated: the 3 git calls that make the export a repository, init, read-tree and
+    update-ref, run without the variables local_variables() lists, with hooks turned off, replace
+    refs not followed, GIT_CONFIG_NOSYSTEM set and GIT_CONFIG_GLOBAL naming the null device, so
+    they read neither the system's nor the user's global Git configuration, only the export's
+    own .git/config, run no hook and write only inside the export. What is not: the 4
+    `git rev-parse` calls before them run in root with the caller's whole environment and Git
+    configuration, though they only read and run no hook, and the environment returned for the
+    builds, export_environment(), keeps the user's and the system's Git configuration, with
+    hooks turned off and replace refs not followed.
     """
     dropped = local_variables(root)
     form = git(root, "rev-parse", "--show-object-format").decode("ascii", "replace").strip()
@@ -437,6 +468,9 @@ def main(argv=None):
             findings += version_findings(version_text, manifest_text)
             problem = parser_failure()
             if problem:
+                # As below: the findings already made stand, and the guide count is unchecked.
+                for finding in findings:
+                    print(f"  FAIL  {label}: {finding}")
                 print(f"  FAIL  cannot check {label}: {problem}")
                 return 2
             findings += skill_findings(version_text, skill_text, count)

@@ -32,10 +32,13 @@ parser is absent or another version,
 every case that needs it is skipped and counted in a "skip" line naming the reason, and so is
 each when the parser cannot be loaded at all. The cases that exercise the export's repository
 (PR 56) instead run a copy of the gate beside a lock pinning the installed markdown-it-py and
-mdurl, so they run on any host with both installed and are skipped only where either is absent.
-2 cases run on every host and confirm that the gate
+mdurl, so they run on any host with both installed and are skipped only where either is absent;
+one more imports the gate to check what a failing setup step reports, and needs no parser.
+3 cases run on every host and confirm that the gate
 and the real build refuse when the parser is not the pinned one: each runs on a copy of the tools
-whose lock pins a markdown-it-py version other than the installed one. 8 more run on every host
+whose lock pins a markdown-it-py version other than the installed one, and one of the gate's
+also shows that a finding made before the parser is needed is printed first. 8 more run on
+every host
 and confirm that when the parser cannot be loaded at all, with no lock, a lock that cannot be
 parsed or a markdown_it package without the version metadata of markdown-it-py or mdurl, the gate
 reports the commit as not checked and the real build refuses, each in one line naming the cause.
@@ -358,14 +361,16 @@ def environment(root):
 
 
 def run(root, *command):
+    """Run command in root, which must exit 0, and return its standard output."""
     done = subprocess.run(command, cwd=root, capture_output=True, text=True,
                           env=environment(root), timeout=120)
     assert done.returncode == 0, (command, done.returncode, done.stdout + done.stderr)
+    return done.stdout
 
 
 def git(root, *args):
-    run(root, "git", "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid",
-        "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main", *args)
+    return run(root, "git", "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid",
+               "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main", *args)
 
 
 def write(root, relative, text):
@@ -538,7 +543,9 @@ cat guide.md > site/llms-full.txt
 def installed_lock():
     """A lock pinning the installed markdown-it-py and mdurl, or None when either is absent, so
     the cases that exercise the export's repository run on a copy of the gate beside it on every
-    host with a parser installed; their fixture's SKILL.md reads alike in each version."""
+    host with a parser installed. They read their fixture's SKILL.md with the installed version
+    only, not the pinned one, and each passes only where that version finds the count sentence
+    once, naming the commit's 1 guide, as the gate requires."""
     try:
         return lock_text(version("markdown-it-py"), version("mdurl"))
     except PackageNotFoundError:
@@ -592,6 +599,94 @@ def selectors(root):
     and builds must not read, and a default object format other than the fixture's."""
     return {"GIT_DIR": str(root / ".git"), "GIT_INDEX_FILE": str(root / ".git" / "index"),
             "GIT_DEFAULT_HASH": "sha256"}
+
+
+def source_state(root):
+    """What a setup step run against the fixture's repository would change: its index, with
+    its staged files, its symbolic HEAD, the commit HEAD names, and its refs."""
+    return (git(root, "ls-files", "--stage"), git(root, "symbolic-ref", "HEAD"),
+            git(root, "rev-parse", "HEAD"), git(root, "for-each-ref"))
+
+
+def unchanged_source(change):
+    """change, and an after check that the gate left the fixture's repository as change left it:
+    staged.md still staged, HEAD still the branch main, and no index, HEAD or ref rewritten."""
+    before = []
+
+    def recorded(root):
+        target = change(root)
+        before.append(source_state(root))
+        return target
+
+    def after(root):
+        state = source_state(root)
+        assert "\tstaged.md\n" in state[0], ("staged.md is no longer staged", state[0])
+        assert state[1] == "refs/heads/main\n", ("HEAD is no longer the branch main", state[1])
+        assert state == before[0], ("the gate changed the source repository", before[0], state)
+    return recorded, after
+
+
+def replaced(root):
+    """Commit LISTING_BUILD as commit A, then make a commit B whose guide.md differs and whose
+    generated files were not rebuilt, and replace A with B, so an export that followed the
+    replace ref would carry B's stale files while its index held A's tree."""
+    git_listing(False)(root)
+    original = git(root, "rev-parse", "HEAD").strip()
+    write(root, "guide.md", "replacement text\n")
+    git(root, "add", "--", "guide.md")
+    tree = git(root, "write-tree").strip()
+    replacement = git(root, "commit-tree", tree, "-m", "replacement").strip()
+    git(root, "checkout", "-q", "HEAD", "--", "guide.md")
+    git(root, "replace", original, replacement)
+    assert git(root, "show", "HEAD:guide.md") == "replacement text\n", "the replace ref is unused"
+
+
+# Imports the gate in a fixture's environment and makes an export a repository three ways that
+# fail at a different setup step each: in a directory that does not exist (init), for a commit
+# id naming no object (read-tree), and for the id of a tree, not a commit (update-ref). Each
+# CannotCheck message is printed on a line of its own.
+SETUP_STEPS = r"""
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from check_generated_committed import CannotCheck, git, make_repository
+root, scratch = Path(sys.argv[2]), Path(sys.argv[3])
+tree_id = git(root, "rev-parse", "HEAD^{tree}").decode("ascii").strip()
+for name, commit in (("absent", "0" * len(tree_id)), ("unknown", "0" * len(tree_id)),
+                     ("tree", tree_id)):
+    target = scratch / name
+    if name != "absent":
+        target.mkdir()
+    try:
+        make_repository(root, commit, target)
+    except CannotCheck as exc:
+        print(" ".join(str(exc).split()))
+    else:
+        print("no failure")
+"""
+
+
+def setup_steps():
+    """A failing setup step names its git subcommand, init, read-tree or update-ref, and not
+    the -c option that precedes it (PR 58). Needs no parser: it imports the gate only."""
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory) / "repo"
+        write(root, "guide.md", "first text\n")
+        git(root, "init", "-q")
+        commit(root)
+        scratch = Path(directory) / "exports"
+        scratch.mkdir()
+        done = subprocess.run([sys.executable, "-I", "-B", "-c", SETUP_STEPS, str(GATE.parent),
+                               str(root), str(scratch)],
+                              capture_output=True, text=True, env=environment(root), timeout=300)
+        output = done.stdout + done.stderr
+        assert done.returncode == 0, ("setup steps", done.returncode, output)
+        found = output.splitlines()
+        assert len(found) == 3, ("setup steps", output)
+        for line, step in zip(found, ("git init could not run: ", "git read-tree failed: ",
+                                      "git update-ref failed: ")):
+            assert line.startswith(step), (step, output)
+    return 1
 
 
 def hooked(root):
@@ -838,8 +933,8 @@ def main():
         # The same beyond a plain repository at HEAD: a linked worktree, a commit that is not
         # HEAD, a depth-1 clone whose history walk needs its shallow file, and a SHA-256
         # repository, whose export must be SHA-256 too.
-        listed = dict(also=(REBUILT,), absent=("exited 1",), lock=INSTALLED,
-                      parser=INSTALLED is None)
+        listed = dict(also=("SKILL.md names it and states 1 guides, and " + REBUILT,),
+                      absent=("exited 1",), lock=INSTALLED, parser=INSTALLED is None)
         count += case(listing_worktree, args=rebuild, **listed)
         count += case(listing_parent, args=("--rev", "HEAD~1"), **listed)
         count += case(listing_shallow, args=rebuild, **listed)
@@ -847,10 +942,17 @@ def main():
                       **listed)
         # A caller whose GIT_DIR and GIT_INDEX_FILE name the fixture's repository and index,
         # whose staged.md must not reach the export, and whose GIT_DEFAULT_HASH is not the
-        # fixture's object format; and a user hook, which must not run in the export.
-        count += case(git_listing(True), caller=selectors, **listed)
+        # fixture's object format, and whose repository, staged.md and HEAD the setup steps must
+        # leave unchanged (PR 58); and a user hook, which must not run in the export.
+        recorded, untouched = unchanged_source(git_listing(True))
+        count += case(recorded, caller=selectors, after=untouched, **listed)
         count += case(git_listing(False), args=rebuild, caller=hooked, after=no_hook_ran,
                       **listed)
+        # A replace ref in the source changes neither the export's files nor its index: the
+        # commit checked is the one stored, not its replacement (PR 58).
+        count += case(replaced, args=rebuild, **listed)
+        # A failing setup step names its subcommand, not the -c option before it (PR 58).
+        count += setup_steps()
 
         # A build that fails on the commit is a finding, with the build's own message.
         count += case(bad_version, expected=1, args=rebuild,
@@ -1130,6 +1232,14 @@ def main():
         # both run on every host.
         count += case(nothing, expected=2, parser=None, lock=other_lock(),
                       needle=SKILL + "'s guide count is checked with the pinned parser: ")
+        # The findings made before the parser is needed are still printed, before the line that
+        # says the commit could not be checked: here a VERSION bump without plugin.json (PR 58).
+        count += case(bump(False), expected=2, parser=None, lock=other_lock(), lines=2,
+                      needle="plugin/plugin.json as committed names version '1.0.5' but "
+                             "VERSION as committed is '1.0.6'; run bash scripts/build-llms-full.sh"
+                             ", bash scripts/build-plugin.sh and bash scripts/build-instructions.sh"
+                             ", then commit every file they change\n  FAIL  cannot check commit ",
+                      also=(SKILL + "'s guide count is checked with the pinned parser: ",))
         count += real_build(SKILL_MD, 1, "SKILL.md's guide count is checked with the pinned "
                             "parser: ", parser=None, lock=other_lock())
         # When the parser cannot be loaded at all, the gate reports the commit as not checked and
