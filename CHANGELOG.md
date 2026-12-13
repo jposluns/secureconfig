@@ -58,6 +58,7 @@ drops is not archived; it stays in git history and pull request bodies.
 - Release `v1.1.1` targets `f56be8cea5f4ca4f844df7eb4ff602d6a27b69ee`, the merge of PR 34, and was published 2026-12-12T22:05:33Z. It covers 27 pull requests merged after release `v1.1.0`'s target, up to and including its own target (PR 36)
 - The contributor instructions now say the live site is exported to the private `secureconfig_site` repository, which Cloudflare Pages serves with no build step. Only a `main` commit whose whole suite passed is exported, and drafts are copied from this repository's `draft` branch to its `draft` branch. `scripts/pages-build.sh`, `tools/test_pages_build.py` and the suite's `pages-build` section are removed, since a full suite run covers every check the script ran (PR 37)
 - README.md no longer gives this repository's own marketplace as an install route; its install section shows only the shared catalogue `jposluns/plugins`. The marketplace file `.claude-plugin/marketplace.json` stays as an unpublished backup (PR 39)
+- `DECISIONS.md` records Maintainer Prime's rulings that confirm the `secureconfig_site` name and keep last-push approval off on its `main` ruleset. `PENDING-DECISIONS.md` closes P7 and P8, and `TODO.md` rows 3.134 and 3.135 move to `DONE.md` (PR 40)
 
 ## 2026-12-11
 

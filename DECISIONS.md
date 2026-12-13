@@ -17,6 +17,21 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
 
 ## Rulings
 
+- **Rulings of 2026-12-13 that confirm the `_site` repository name and keep last-push approval off (PR 40).**
+  The rulings were given at 00:46Z on 2026-12-13 (19:46 EST on 2026-12-12) in a decision dialog, on P8 as "Confirm
+  the name (Recommended)" and on P7 as "Keep it off (Recommended)". No reasoning was recorded beyond those words and
+  the questions' own text in `PENDING-DECISIONS.md`.
+  - P8, sites standard rule 1.4. This project's `_site` repository name, `secureconfig_site`, is confirmed, so no
+    rename or cutover follows.
+  - P7, sites standard rule 3a.2. Approval of the most recent push stays off on the `main` ruleset of
+    `secureconfig_site`. The orchestrator read that ruleset live at 00:45Z on 2026-12-13: its `pull_request` rule
+    requires 0 approving reviews, and `require_last_push_approval` is false.
+  - Effect, applied in PR 40: `PENDING-DECISIONS.md` no longer lists P7 and P8 as open, and `TODO.md` rows 3.134 and
+    3.135 move to `DONE.md`.
+  - Revert. The revert path is a later ruling that replaces these rulings. For P7, the owner then turns on
+    `require_last_push_approval` in that ruleset; for P8, the owner renames the repository after the exports so far,
+    with a cutover.
+
 - **Rulings of 2026-12-12 that adopt fleet standard rules 2, 3, 11, 12 and 18 here (PR 29).**
   The rulings were given between 15:01Z and 15:10Z on 2026-12-12, each in the words "adopt the fleet standard",
   with the fleet standard's rule numbers. No reasoning was recorded beyond those words and the rules' own text.
