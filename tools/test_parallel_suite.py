@@ -60,10 +60,10 @@ THE CASES (numbered as in the implementation plan, which is not in this reposito
       section's heading, and within max(10 x SCALE, 6) seconds the section's shell and its gate are
       gone and the gate wrote nothing late (row 3.49, which the serial run's supervisor fixed). A
       KILL and a USR1 sent only to the driver's PID in a whole run of 2 sections end the driver by
-      that signal, and no output follows the exit: within 15 x SCALE seconds the section's shell,
-      its gate and the rest of the driver's process group are gone, the gate wrote nothing late and
-      the second section never started (the supervisor's watcher). Without a pseudo-terminal the
-      group prints a SKIP line saying why.
+      that signal, and no output follows the exit: within max(15 x SCALE, 2) seconds the section's
+      shell, its gate and the rest of the driver's process group are gone, the gate wrote nothing
+      late and the second section never started (the supervisor's watcher). Without a
+      pseudo-terminal the group prints a SKIP line saying why.
   T18 a TMPDIR holding a newline, beside a folder named as its first line that holds a file: the
       real plugin section and 2 stand-in sections end with 0 and serial's output in both modes,
       that folder keeps its file, with the same bytes, and nothing else, TMPDIR is left empty and
@@ -664,11 +664,18 @@ def sleepers(n):
             for i in range(1, n + 1)]
 
 
+class SignalRunNotStarted(Exception):
+    """signal_run's sections did not all record a child while the driver still ran, so no signal
+    was sent; the message says why, for the case's own failure line."""
+
+
 def signal_run(text, sig, injected=None, wait_names=("s1", "s2", "s3"), late=(), extra_bin=None):
     """Run the parallel suite, send sig to the driver once every wait_names child runs (at once when
-    injected), and return (exit, output, leftovers, temp entries left). With late, once the driver
-    is gone, first wait up to 3 seconds for those files under the tree, which a section forked
-    just before the signal writes when it is not stopped; launched.pid among them also counts every
+    injected), and return (exit, output, leftovers, temp entries left). The wait for those children
+    is max(60 x SCALE, 2) seconds; when it ends with one missing and the driver still running, no
+    sig is sent and SignalRunNotStarted is raised. With late, once the driver is gone, first wait
+    up to max(3 x SCALE, 2) seconds for those files under the tree, which a section forked just
+    before the signal writes when it is not stopped; launched.pid among them also counts every
     live process of that PID's process group as left over. extra_bin maps a name to the text of a
     stand-in command put first on PATH."""
     t = Tree(injected or text)
@@ -678,8 +685,31 @@ def signal_run(text, sig, injected=None, wait_names=("s1", "s2", "s3"), late=(),
     try:
         p = t.start((), "4")
         if injected is None:
-            wait_for(lambda: all((t.d / f"{n}.child").exists() for n in wait_names)
-                     or p.poll() is not None, 60)
+            # The wait for every child covers a driver's start-up, its stand-in preflight and the
+            # launch of each section up to its sleep 60 &, so like T17's start-up wait it is
+            # 60 x SCALE but never below 2 seconds (60 x SCALE alone is 0.6 seconds at SCALE 0.01).
+            # It ends as soon as every child is recorded, so it lengthens no run. A signal sent
+            # before the sections run would let a driver that leaves them running pass, so a wait
+            # that runs out while the driver still runs fails the case on its own line instead.
+            # The TERM sent then only cleans up, letting the driver stop what it started. wait_for
+            # scales its seconds, hence the division.
+            start_wait = max(60 * SCALE, 2)
+
+            def children():
+                return all((t.d / f"{n}.child").exists() for n in wait_names)
+
+            wait_for(lambda: children() or p.poll() is not None, start_wait / SCALE)
+            if p.poll() is None and not children():
+                missing = [n for n in wait_names if not (t.d / f"{n}.child").exists()]
+                p.terminate()
+                try:
+                    out, _ = p.communicate(timeout=max(60 * SCALE, 30))
+                except subprocess.TimeoutExpired:
+                    os.killpg(p.pid, signal.SIGKILL)
+                    out, _ = p.communicate()
+                raise SignalRunNotStarted(
+                    f"the children of {missing!r} were not all recorded within {start_wait:g} "
+                    f"seconds while the driver ran, so no {sig.name} was sent: {out!r}")
             if p.poll() is None:
                 p.send_signal(sig)
         # The bound is 60 x SCALE but never below 30, so that it covers T9's failed fork. Measured
@@ -692,8 +722,13 @@ def signal_run(text, sig, injected=None, wait_names=("s1", "s2", "s3"), late=(),
             os.killpg(p.pid, signal.SIGKILL)
             out, _ = p.communicate()
             return None, out, ["the driver"], []
+        # The wait for the late files, which runs once the driver is gone, is 3 x SCALE but never
+        # below 2 seconds, the floor of T17's start-up wait, since a section forked just before the
+        # signal may still have its start-up to run (by inference, 0.03 seconds at SCALE 0.01 can
+        # be shorter than a bash's start-up on a loaded host). It ends once every file exists.
+        # wait_for scales its seconds, hence the division.
         if late:
-            wait_for(lambda: all((t.d / n).exists() for n in late), 3)
+            wait_for(lambda: all((t.d / n).exists() for n in late), max(3 * SCALE, 2) / SCALE)
 
         def left():
             found = t.leftovers()
@@ -706,8 +741,14 @@ def signal_run(text, sig, injected=None, wait_names=("s1", "s2", "s3"), late=(),
                     found.append("launched.pid unreadable")
             return found
 
-        # What the group's sections left is given a moment to end after the driver is gone.
-        wait_for(lambda: not left(), 5)
+        # What the group's sections left is given a moment to end after the driver is gone: 5 x
+        # SCALE but never below 1 second (0.05 seconds at SCALE 0.01). The floor cannot hide a
+        # failure: every caller's sections are sleepers, each running an unscaled sleep 60 and
+        # waiting for it, so a section left running still runs long after this wait. The wait ends
+        # once nothing is left, so the floor lengthens only a run that leaves something running,
+        # such as the USR1 case's, whose sections run on by design, and by at most that second.
+        # wait_for scales its seconds, hence the division.
+        wait_for(lambda: not left(), max(5 * SCALE, 1) / SCALE)
         return p.returncode, out, left(), sorted(x.name for x in (t.d / "tmp").iterdir())
     finally:
         t.close()
@@ -717,7 +758,11 @@ def t9_signals():
     failures = []
     text = synthetic(sleepers(3), [], [])
     for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
-        rc, out, left, tmp = signal_run(text, sig)
+        try:
+            rc, out, left, tmp = signal_run(text, sig)
+        except SignalRunNotStarted as exc:
+            failures.append(f"T9 {sig.name} to the driver: {exc}")
+            continue
         check(failures, f"T9 {sig.name} to the driver", rc == -sig and not left and not tmp,
               f"exit {rc}, still running {left!r}, temp left {tmp!r}: {out!r}")
     # A TERM sent just before the record of a launch's PID is held and acted on once it is.
@@ -727,13 +772,20 @@ def t9_signals():
     # signal removes its temp folder before the section's bash has opened its script, the section
     # ends by itself, and the broken hold goes unseen (6 of 10 runs of that mutant). Once the
     # driver is gone the case waits, bounded, for s1.pid and s1.child, and then judges what is left,
-    # counting every live process of the launched group.
+    # counting every live process of the launched group. The driver's wait for the section is
+    # hold tries of an unscaled 0.01-second sleep, 1000 x SCALE but never below 200, so at least 2
+    # seconds, like T17's start-up wait. The floor is a precaution, not a fix for a seen miss: the
+    # tree before it, whose 10 tries at SCALE 0.01 end in about 0.1 seconds, still caught a driver
+    # that does not hold the signal in each host run at SCALE 0.01 reported for this change (2 of
+    # 2), and was not run at SCALE 0.02. By inference, a section's start-up on a loaded host
+    # can outlast 0.1 seconds, and then the TERM would come before the section runs. The wait ends
+    # once the section's .pid file exists, so the floor lengthens no run whose section starts.
     line = "  par_pid[i]=$!\n"
     src = synthetic(sleepers(3), [], [])
     if src.count(line) != 1:
         failures.append(f"T9 the record of a section's PID, {line!r}, is not in the driver once")
     else:
-        hold = max(1, int(1000 * SCALE))
+        hold = max(200, int(1000 * SCALE))
         injected = src.replace(line, '  printf "%s\\n" "$!" > "$STANDIN_DIR/launched.pid"\n'
                                      f'  for _ in $(seq {hold}); do [ -e "$STANDIN_DIR/$name.pid" ] && break; '
                                      'sleep 0.01; done\n'
@@ -1257,16 +1309,19 @@ def t17_terminal(notes):
     start_bound = max(5 * SCALE, 2)
     start_output = max(SCALE, 0.5)
     # The time limits of a case's waits add up to at most max(27 x SCALE + 5, 14 x SCALE + 13,
-    # 9 x SCALE + 15) seconds, 32 at SCALE 1, where SCALE is SECURECONFIG_TEST_LOAD_SCALE. A KILL
-    # or a USR1 to the driver's PID gives 27 x SCALE + 5 from SCALE 0.5 (start_bound, start_output,
-    # 5 for the end, 15 for what is left and 1 for late output, each scaled, and 5 for
-    # Terminal.close). Below SCALE 1, Ctrl-Z then fg gives 14 x SCALE + 13 from SCALE 0.4 and
-    # 9 x SCALE + 15 below it (start_bound, then 5 for the stop, 3 for the stopped processes and 1
+    # 9 x SCALE + 15, 6 x SCALE + 16) seconds, 32 at SCALE 1, where SCALE is
+    # SECURECONFIG_TEST_LOAD_SCALE. A KILL or a USR1 to the driver's PID gives 27 x SCALE + 5 from
+    # SCALE 0.5 (start_bound, start_output, 5 for the end, 15 for what is left and 1 for late
+    # output, each scaled, and 5 for Terminal.close). Below SCALE 1, Ctrl-Z then fg gives
+    # 14 x SCALE + 13 from SCALE 0.4, 9 x SCALE + 15 from SCALE 1/3 and 6 x SCALE + 16 below it
+    # (start_bound, then 5 for the stop, 3 for the stopped processes, floored at 1 second, and 1
     # for the output, each scaled, 8 for the end, end_bound's floor, and 5 for Terminal.close). The
-    # KILL and USR1 sum is the largest above SCALE 8/13 and Ctrl-Z's below it; the other floors,
-    # stop_bound's and the stty tostop case's end_bound's, give their cases less. A wait can run a
-    # little past its limit, which is checked between steps, and Terminal.close's wait for JOBCTL
-    # after a SIGKILL has no limit.
+    # KILL and USR1 sum is the largest above SCALE 8/13 and Ctrl-Z's below it. Below SCALE 0.5 the
+    # floors of start_output (0.5 seconds) and gone_bound (2 seconds) make the KILL and USR1 sum
+    # 26 x SCALE + 5.5 from SCALE 0.4, 21 x SCALE + 7.5 from SCALE 2/15 and 6 x SCALE + 9.5 below
+    # it, each under Ctrl-Z's; the other floors, stop_bound's and the stty tostop case's
+    # end_bound's, give their cases less. A wait can run a little past its limit, which is checked
+    # between steps, and Terminal.close's wait for JOBCTL after a SIGKILL has no limit.
     def run(label, sleep, act, tostop=False, args=("--sections", "g"), more=()):
         """Start the run, wait for the section's shell and its gate, then act(term, tree); every
         case ends its run. more holds sections after g."""
@@ -1358,11 +1413,25 @@ def t17_terminal(notes):
             os.kill(pid, sig)
             term.pump(term.ended, 5)
             at_exit = term.out
-            gone = wait_for(lambda: not tree.leftovers() and not group_alive(pid), 15)
+            # The supervisor's watcher (sup_watcher in tools/run_all_checks.sh) acts only once it
+            # reads the end of its input, when the driver has ended. It then freezes the driver's
+            # child (as read from the script, a second run of the driver) and each process under
+            # it, such as the section's shell, the gate and the gate's sleep, with sup_freeze,
+            # which waits until each one has stopped, up to 1 second each, polling with an
+            # external sleep 0.01. It sends TERM and CONT, polls what it stopped with an unscaled
+            # sleep 0.1 until none runs, and only then exits. By inference from the script, the
+            # watcher, a coprocess, is in the driver's process group, so this wait, which also
+            # counts that group, covers the watcher's own exit too. The wait is 15 x SCALE but
+            # never below 2 seconds, the floor of the start-up waits, for that chain of forks on a
+            # loaded host (below SCALE 2/15, 15 x SCALE alone is shorter). It ends once nothing is
+            # left, so the floor lengthens no passing run. wait_for scales its seconds, hence the
+            # division.
+            gone_bound = max(15 * SCALE, 2)
+            gone = wait_for(lambda: not tree.leftovers() and not group_alive(pid), gone_bound / SCALE)
             term.pump(lambda: False, 1)
             check(failures, f"T17 a {sig.name} to the driver's PID in a whole run ends it by "
                   f"{sig.name}, and no section output appears after the exit: within "
-                  f"{15 * SCALE:g} seconds the section's shell, its gate and the rest of the "
+                  f"{gone_bound:g} seconds the section's shell, its gate and the rest of the "
                   "driver's process group are gone, the gate wrote nothing late and section h "
                   "never started (M1 of #1377's QA)",
                   term.reports[1:] == [f"exit {-sig}"] and at_exit == head and term.out == at_exit
@@ -1375,7 +1444,14 @@ def t17_terminal(notes):
     def ctrl_z(term, tree):
         os.write(term.master, b"\x1a")
         term.pump(lambda: term.report("stopped") is not None or term.ended(), 5)
-        all_stopped = wait_for(lambda: stopped(tree.d / "g.pid") and stopped(tree.d / "gate.pid"), 3)
+        # The wait for the section's shell and its gate to be stopped is 3 x SCALE but never below
+        # 1 second (0.03 seconds at SCALE 0.01). The floor cannot hide a failure: the wait passes
+        # only once both are seen stopped at the same poll, a process that is never stopped is
+        # never seen stopped however long the wait, and the check also needs the stopped report
+        # read before it. It ends once both are stopped, so it lengthens no passing run. wait_for
+        # scales its seconds, hence the division.
+        all_stopped = wait_for(lambda: stopped(tree.d / "g.pid") and stopped(tree.d / "gate.pid"),
+                               max(3 * SCALE, 1) / SCALE)
         check(failures, "T17 Ctrl-Z stops the driver by TSTP, and the section's shell and its gate "
               "with it", term.reports[1:] == [f"stopped {int(signal.SIGTSTP)}"] and all_stopped,
               f"reports {term.reports!r}, output {term.out!r}")
@@ -1402,14 +1478,19 @@ def t17_terminal(notes):
     run("TERM to the driver's PID", stop_sleep, term_to_driver(TERMINAL_HEAD, "under --sections"))
     run("TERM to the driver's PID in a whole run", stop_sleep,
         term_to_driver(TERMINAL_WHOLE_HEAD, "in a whole run"), args=())
-    # The gate sleeps for 4 seconds, scaled, so that a run the driver's death does not stop prints
-    # the gate's line and section h well within the 15 seconds, scaled, the case waits. As with
-    # stop_sleep, the sleep is never below 1 second, above the waits that can pass before the
-    # signal is sent once the gate records its PID, pump's unscaled 0.05-second select and at most
-    # start_output, SCALE but never below 0.5 (4 x SCALE alone is shorter below SCALE 0.125), so the
-    # gate cannot end first and write gate.late. start_bound ends when the gate records its PID,
-    # before its sleep, so that floor lengthens no sleep. Below SCALE 1/15 a gate that survives the
-    # driver's death is still running when the 15 x SCALE wait ends, so it fails as left over.
+    # The gate sleeps for 4 seconds, scaled, but never below 1 second. As with stop_sleep, the
+    # floor keeps the sleep above the waits that can pass before the signal is sent once the gate
+    # records its PID, pump's unscaled 0.05-second selects and at most start_output, SCALE but
+    # never below 0.5 (4 x SCALE alone is shorter at small SCALE), so the gate cannot end first and
+    # write gate.late. start_bound ends when the gate records its PID, before its sleep, so that
+    # floor lengthens no sleep. A gate process that survives the driver's death fails the case at
+    # any SCALE: still running when the wait for nothing left ends, it is left over; ended before
+    # then, it has printed its line and written gate.late, each of which fails it. Which of the
+    # two happens also depends on the time before that wait starts (the head, the signal and the
+    # exit report), so no exact SCALE separates them. That covers the gate process, not its
+    # children: a gate's sleep left running after the gate itself was stopped writes nothing and
+    # ends by itself within max(4 x SCALE, 1) seconds of its start, so at any SCALE it ends before
+    # the wait for nothing left, max(15 x SCALE, 2) seconds, runs out, and the case passes.
     for sig in (signal.SIGKILL, signal.SIGUSR1):
         run(f"{sig.name} to the driver's PID in a whole run", max(4 * SCALE, 1),
             untrapped_to_driver(sig), args=(), more=(section("h"),))
@@ -1616,9 +1697,18 @@ def t22_preflight_signal():
     # The stand-in preflight's sleep is the window in which the signal must arrive. It is 2 x SCALE
     # but never below 1 second, well above wait_for's unscaled 0.05-second poll: at SCALE 0.02 a
     # 0.04-second sleep can end before a poll sees its PID, and then no signal is sent and the run
-    # ends with 0, as it did there. The wait for the driver's end and the read of its output each
-    # add that sleep to 60 x SCALE.
+    # ends with 0, as it did there. The wait for preflight.pid covers a driver's start-up (bash,
+    # the driver and the preflight's shell), so like T17's start-up wait it is 60 x SCALE but never
+    # below 2 seconds (60 x SCALE alone is 0.6 seconds at SCALE 0.01); it ends as soon as the PID
+    # is recorded, so it lengthens no run. The wait for the driver's end and the read of its output
+    # are each end_wait, that sleep plus the same max(60 x SCALE, 2), so at least 2 seconds remain
+    # for the driver's trap handling and exit after the sleep. Each wait ends as soon as the driver
+    # has ended or its output is closed, so the floor lengthens no passing run; a driver that ends
+    # while the preflight runs still leaves it running when judged, and a driver that never ends,
+    # or output held open past end_wait, still fails.
     pre_sleep = max(2 * SCALE, 1)
+    pre_start = max(60 * SCALE, 2)
+    end_wait = pre_sleep + max(60 * SCALE, 2)
     slow = ('#!/usr/bin/env bash\nprintf "%s\\n" "$$" > "$STANDIN_DIR/preflight.pid"\n'
             f"sleep {pre_sleep:g}\nprintf '{PREFLIGHT_OK}\\n'\n")
     heading = "== gate parser preflight: this python3 has the pinned markdown-it-py ==\n"
@@ -1629,14 +1719,15 @@ def t22_preflight_signal():
         try:
             (t.d / "bin" / "python3").write_text(slow, encoding="utf-8")
             p = t.start((), "4")
-            wait_for(lambda: alive(t.d / "preflight.pid") or p.poll() is not None, 60)
+            # wait_for scales its seconds, hence the division.
+            wait_for(lambda: alive(t.d / "preflight.pid") or p.poll() is not None, pre_start / SCALE)
             if p.poll() is None:
                 if target == "the driver":
                     p.send_signal(sig)
                 else:
                     os.killpg(p.pid, sig)
             try:
-                p.wait(timeout=60 * SCALE + pre_sleep)
+                p.wait(timeout=end_wait)
             except subprocess.TimeoutExpired:
                 os.killpg(p.pid, signal.SIGKILL)
             # Judged as soon as the driver has ended, before its output is read, since a shell of
@@ -1645,7 +1736,7 @@ def t22_preflight_signal():
             # Output still held open past that wait fails this case on its own line.
             held = False
             try:
-                out, _ = p.communicate(timeout=60 * SCALE + pre_sleep)
+                out, _ = p.communicate(timeout=end_wait)
             except subprocess.TimeoutExpired:
                 held = True
                 try:
@@ -1658,7 +1749,7 @@ def t22_preflight_signal():
             check(failures, f"T22 {sig.name} to {target} while the preflight runs",
                   p.returncode == -sig and out == want and not left and not ran and not tmp
                   and not held,
-                  f"exit {p.returncode}, output held open past {60 * SCALE + pre_sleep:g} seconds "
+                  f"exit {p.returncode}, output held open past {end_wait:g} seconds "
                   f"{held}, still running {left!r}, sections started {ran!r}, temp left {tmp!r}: "
                   f"{out!r}")
         finally:
@@ -1798,15 +1889,20 @@ def t23_stale_folder():
         (t.d / "a.pid").unlink(missing_ok=True)
         p = t.start((), "4")
         keeper = 0
-        if wait_for(lambda: (t.d / "a.pid").exists() or p.poll() is not None, 60) and p.poll() is None:
+        # The wait for a.pid covers a driver's start-up (bash, the driver, its keeper and section
+        # a's shell), so like T17's start-up wait it is 60 x SCALE but never below 2 seconds (60 x
+        # SCALE alone is 0.6 seconds at SCALE 0.01). It ends as soon as a.pid exists, before section
+        # a's sleep has run for more than a poll. wait_for scales its seconds, hence the division.
+        if (wait_for(lambda: (t.d / "a.pid").exists() or p.poll() is not None, max(60 * SCALE, 2) / SCALE)
+                and p.poll() is None):
             keeper = keeper_of(p.pid)
             if keeper:
                 os.kill(keeper, signal.SIGKILL)
         # The healthy driver still runs section a's unscaled 1-second sleep, so its wait is 60 x
         # SCALE but never below 6 seconds, 5 past that sleep (below SCALE 1/60, 60 x SCALE would
-        # be shorter). T23's other waits need no floor: t.run's are RUN_BOUND_SECONDS times
-        # max(SCALE, 1), the wait for a.pid ends before that sleep starts, and the read after a
-        # KILL has no limit.
+        # be shorter). Besides these two floored waits, T23's waits need no floor: t.run's are
+        # RUN_BOUND_SECONDS times max(SCALE, 1), never below that bound, and the read after a KILL
+        # has no limit.
         try:
             out, _ = p.communicate(timeout=max(60 * SCALE, 6))
         except subprocess.TimeoutExpired:
