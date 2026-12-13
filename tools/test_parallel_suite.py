@@ -57,8 +57,9 @@ THE CASES (numbered as in the implementation plan, which is not in this reposito
       section's shell and the gate, and fg resumes them to a run that ends with 0; under `stty
       tostop` the run ends with 0 and no stop. A TERM sent only to the driver's PID, under
       --sections and in a whole run, ends the driver by TERM with nothing printed after the
-      section's heading, and 3 seconds later the section's shell and its gate are gone and the
-      gate wrote nothing late (row 3.49, which the serial run's supervisor fixed). A KILL and a
+      section's heading, and within max(10 x SCALE, 6) seconds the section's shell and its gate
+      are gone and the gate wrote nothing late (row 3.49, which the serial run's supervisor
+      fixed). A KILL and a
       USR1 sent only to the driver's PID in a whole run of 2 sections end the driver by that
       signal, and no output follows the exit: within 15 seconds the section's shell, its gate and
       the rest of the driver's process group are gone, the gate wrote nothing late and the second
@@ -1271,13 +1272,23 @@ def t17_terminal(notes):
         term.pump(lambda: len(term.out) >= len(want), 1)
         return term.out == want
 
+    # The bound, in seconds, within which the Ctrl-C and TERM cases judge, and their gate's sleep.
+    # The bound is 10 x SCALE but never below 6, so that it covers the supervisor's unscaled wait
+    # of up to 5 seconds for what it stopped; the sleep exceeds it by 2 x SCALE but never by less
+    # than 1, well above pump's 0.05-second select, so that a gate that survives still runs then.
+    stop_bound = max(10 * SCALE, 6)
+    stop_sleep = stop_bound + max(2 * SCALE, 1)
+
     def ctrl_c(term, tree):
         os.write(term.master, b"\x03")
         # The supervisor ends the driver only after its child and, for up to 5 seconds, every
         # process it stopped have ended, so the exit report can come well after the gate and the
-        # section's shell are gone. Keep reading the reports until both hold, within a bound
-        # shorter than the gate's sleep, and judge both at the same moment.
-        term.pump(lambda: term.ended() and not tree.leftovers(), 10)
+        # section's shell are gone. Keep reading the reports until both hold, within stop_bound,
+        # and judge both at the same moment. A recorded process that outlives the signal but ends
+        # without a trace inside that window would pass; the cases are sound only because the
+        # gate's sleep, stop_sleep, is longer than stop_bound, so a surviving gate is still
+        # running, and recorded, when they judge. pump scales its seconds, hence the division.
+        term.pump(lambda: term.ended() and not tree.leftovers(), stop_bound / SCALE)
         gone = not tree.leftovers()
         check(failures, "T17 Ctrl-C ends the run by INT, with the gate and the section's shell gone, "
               "and the terminal shows ^C after the section's heading",
@@ -1290,9 +1301,9 @@ def t17_terminal(notes):
         def act(term, tree):
             os.kill(int(term.report("pid")), signal.SIGTERM)
             # As in ctrl_c, the exit report can come well after the section's shell and its gate
-            # are gone. Keep reading the reports until both hold, within a bound shorter than the
-            # gate's sleep, and judge both at the same moment.
-            term.pump(lambda: term.ended() and not tree.leftovers(), 10)
+            # are gone. Keep reading the reports until both hold, within stop_bound, shorter than
+            # the gate's sleep, and judge both at the same moment.
+            term.pump(lambda: term.ended() and not tree.leftovers(), stop_bound / SCALE)
             gone = not tree.leftovers()
             reports = list(term.reports)
             check(failures, f"T17 a TERM to the driver's PID {shape} ends it by TERM, with nothing "
@@ -1300,7 +1311,7 @@ def t17_terminal(notes):
                   and settled(term, terminal_text(head)),
                   f"reports {reports!r}, still running {tree.leftovers()!r}, output {term.out!r}")
             check(failures, f"T17 a TERM to the driver's PID {shape} stops the section's shell and "
-                  f"its gate within {10 * SCALE:g} seconds, and the gate writes nothing late "
+                  f"its gate within {stop_bound:g} seconds, and the gate writes nothing late "
                   "(row 3.49)", gone and not (tree.d / "gate.late").exists(),
                   f"reports {reports!r}, still running {tree.leftovers()!r}, the gate wrote late "
                   f"{(tree.d / 'gate.late').exists()}, output {term.out!r}")
@@ -1352,11 +1363,11 @@ def t17_terminal(notes):
               and settled(term, terminal_text(TERMINAL_HEAD + TERMINAL_TAIL)),
               f"TOSTOP set {term.tostop}, reports {term.reports!r}, output {term.out!r}")
 
-    run("Ctrl-C", 12 * SCALE, ctrl_c)
-    # The gate's sleep is scaled like the waits before the TERM cases judge, and longer than their
-    # bound of 10 x SCALE seconds, so that a gate that survives is still running when they judge.
-    run("TERM to the driver's PID", 12 * SCALE, term_to_driver(TERMINAL_HEAD, "under --sections"))
-    run("TERM to the driver's PID in a whole run", 12 * SCALE,
+    run("Ctrl-C", stop_sleep, ctrl_c)
+    # The gate's sleep, stop_sleep, is longer than the bound, stop_bound, within which the TERM
+    # cases judge, so that a gate that survives is still running when they judge.
+    run("TERM to the driver's PID", stop_sleep, term_to_driver(TERMINAL_HEAD, "under --sections"))
+    run("TERM to the driver's PID in a whole run", stop_sleep,
         term_to_driver(TERMINAL_WHOLE_HEAD, "in a whole run"), args=())
     # The gate sleeps for 4 seconds, scaled, so that a run the driver's death does not stop prints
     # the gate's line and section h well within the 15 seconds the case waits.
