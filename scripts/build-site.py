@@ -153,8 +153,8 @@ INSTALL_FORMS = {key: ("one" if key.endswith(("_session", "_shell")) else
 # install_marketplace() gives it, that the route in those positions must add. This binds the
 # route's labels to its own commands and lets the build refuse a block adding another marketplace.
 INSTALL_ROUTES = (((0, 1, 2, 3, 4), "jposluns/plugins"),)
-# The blocks the pages publish: the shared catalogue, the only route README.md gives (Maintainer
-# Prime's direction and ruling of 2026-12-12).
+# The blocks the pages publish: the shared catalogue, the only route README.md gives
+# (Maintainer Prime's direction and ruling of 2026-12-12).
 PUBLISHED_ROUTE = tuple(key for key, _, _ in INSTALL_FENCES)
 # The two-step blocks for older versions, which both pages put in 1 details element collapsed by
 # default after the published route's one-line block(s), under the summary line
@@ -628,8 +628,9 @@ def attr(text):
 
 def quality_cell(cell):
     """A quality matrix cell as the page shows it: each `?` segment (a criterion not scored)
-    reads "not scored", so `?` is "not scored" and `?(B1)` is "not scored(B1)", by Maintainer
-    Prime's ruling of 2026-12-01. tools/guide_quality.tsv and the gates that read it keep `?`."""
+    reads "not scored", so `?` is "not scored" and `?(B1)` is "not scored(B1)", by
+    Maintainer Prime's ruling of 2026-12-01. tools/guide_quality.tsv and the gates that read it
+    keep `?`."""
     return " ".join("not scored" + seg[1:] if seg.startswith("?") else seg
                     for seg in cell.split(" "))
 
@@ -1085,8 +1086,9 @@ class Builder:
                  f'<p>{self.inline(inst["lead"]["text"])}</p>']
         # Show only the default route (PUBLISHED_ROUTE; Maintainer Prime's direction of
         # 2026-12-12), with 1 copy block per command format: the one-line blocks stay in view and
-        # the older-version blocks sit in 1 collapsed details element (install_steps(); Maintainer
-        # Prime's request of 2026-12-10). The note that tooling for other AI assistants is coming
+        # the older-version blocks sit in 1 collapsed details element (install_steps();
+        # Maintainer Prime's request of 2026-12-10). The note that tooling for other AI
+        # assistants is coming
         # soon (Maintainer Prime's request of 2026-12-05) follows the route, once.
         default = [key for key in self.install if key in PUBLISHED_ROUTE]
         body += [*self.install_steps(inst, default),

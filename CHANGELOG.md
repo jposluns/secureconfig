@@ -32,6 +32,7 @@ drops is not archived; it stays in git history and pull request bodies.
 - The second-route check now covers all of `README.md` and `site/llms-full.txt`, and also matches the route's GitHub URL forms. The build drops the unreachable one-route error in `older_summary()`, and two comments that already described one install route are reworded (PR 42)
 - The release check now writes a legacy merge as `legacy PR N` in the body's merge list and as a release target. Three security.txt lines over 100 columns are rewrapped, two in the gate without changing any message and one in its test (PR 43)
 - The release check's docstring now says a legacy target is named `legacy PR N`. The PR 43 bullet now says one rewrapped line is in the gate's test. One more security.txt gate line is rewrapped to at most 100 columns without changing any message (PR 44)
+- Four source comments now keep the title Maintainer Prime on one line, so a search for it finds them (PR 46)
 
 ## 2026-12-12
 
