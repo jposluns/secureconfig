@@ -25,13 +25,12 @@ release's tag (or --first) and a release directory holding `body.md` and `assets
    `Merge pull request #N from `, a squash commit's ends in `(#N)`, and a squash commit after
    the pinned boundary commit may end in `(PR N)` instead. The body and notes name it
    `legacy PR N` when it is a legacy merge and `PR N` otherwise, and the chain may hold all
-   three shapes, as it does when a repository moves from
-   merge commits to squash merges. Here and below, a merge is a first-parent commit whose
-   subject that rule reads as a pull request; the body lists the range's legacy merges and its
-   development merges in two groups. The target is the
-   last first-parent merge of its UTC date on that chain so far. That date may be today's: a
-   release covers the merges on the target's date only up to the target, and a merge that
-   lands on that date afterwards is covered by the next release, as check 6 requires.
+   three shapes, as it does when a repository moves from merge commits to squash merges. Here
+   and below, a merge is a first-parent commit whose subject that rule reads as a pull request;
+   the body lists the range's legacy merges and its development merges in two groups. The
+   target is the last first-parent merge of its UTC date on that chain so far. That date may be
+   today's: a release covers the merges on the target's date only up to the target, and a merge
+   that lands on that date afterwards is covered by the next release, as check 6 requires.
    `.github/workflows/checks.yml` exists at the target as a regular file and its top-level
    `on:` block mapping has a `workflow_dispatch` key, read as THE DISPATCH TRIGGER below says.
    A merge after the boundary commit is a development merge on any UTC date, the boundary day
@@ -1852,7 +1851,8 @@ def main(argv=None):
         epilog=f"{ASSET_NAMES} v<X.Y.Z>, given alone, prints the release's asset names instead "
                "(THE ASSET NAMES in the module docstring)")
     parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parent.parent)
-    parser.add_argument("--main", default="main", help="the branch whose first-parent chain holds the target")
+    parser.add_argument("--main", default="main",
+                        help="the branch whose first-parent chain holds the target")
     parser.add_argument("--target", required=True,
                         help="the full id of the pull request's merge commit or squash commit")
     parser.add_argument("--tag", required=True, help="the new tag, v plus VERSION at the target")
