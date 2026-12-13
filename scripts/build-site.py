@@ -48,13 +48,13 @@ name; only the two-step form names `@` and the marketplace the route's source re
 (INSTALL_MARKETPLACES). Each block of the route that adds a marketplace adds the route's
 marketplace, and each block that installs installs INSTALL_PLUGIN from it. The 5 blocks must add
 jposluns/plugins (INSTALL_ROUTES), so a block adding another marketplace the build knows is
-refused. Both pages show the default route (PUBLISHED_ROUTE; Maintainer Prime's direction of
-2026-12-12). README.md gives no second route: this repository's .claude-plugin/marketplace.json
-stays as an unpublished backup (Maintainer Prime's ruling of 2026-12-12). The one-line command
-stays in view and the two-step blocks for older versions (OLDER_STEPS) sit after it in a native
-<details> element, collapsed by default (no open attribute), whose summary names
-the minimum version the one-line caption gives and the route (older_summary(); Maintainer Prime's
-request of 2026-12-10). Marketplaces are compared without case,
+refused. Both pages show the shared catalogue's route (PUBLISHED_ROUTE; Maintainer Prime's
+direction of 2026-12-12). README.md gives no second route: this repository's
+.claude-plugin/marketplace.json stays as an unpublished backup (Maintainer Prime's ruling of
+2026-12-12). The one-line command stays in view and the two-step blocks for older versions
+(OLDER_STEPS) sit after it in a native <details> element, collapsed by default (no open
+attribute), whose summary names the minimum version the one-line caption gives and the route
+(older_summary(); Maintainer Prime's request of 2026-12-10). Marketplaces are compared without case,
 and an owner/repo and its GitHub URL are the same marketplace. Any other count, a block holding
 2 forms and anything else is refused (exit 2), and so is a README with no such section or
 more than 1. The reader does not know HTML comments, indented code blocks, lists or block
@@ -166,8 +166,8 @@ MIN_VERSION = re.compile(r"\bv(\d+(?:\.\d+)+) or later\b")
 # The form each one-line block is in, as older_summary() names it.
 ONE_LINE_FORM = {"_session": "in a session", "_shell": "in a shell"}
 # The route each install block is in, as older_summary() names it; a key with no listed prefix is
-# refused.
-ROUTE_NAME = {"shared_": "default route"}
+# refused. The name is the route's source, the one route the pages give, so it implies no other.
+ROUTE_NAME = {"shared_": "shared catalogue"}
 # The plugin the route installs, and the name of the marketplace each `marketplace add` source
 # registers, keyed by its owner/repo in lower case (install_marketplace()): the install line's
 # argument must be that plugin, `@`, and that name. The shared catalogue's name is the `name`
@@ -181,16 +181,16 @@ INSTALL_MARKETPLACES = {"jposluns/secureconfig": "secureconfig", "jposluns/plugi
 # An owner/repo, or its GitHub URL, as a `marketplace add` argument.
 GITHUB_REPO = re.compile(r"(?:https?://(?:www\.)?github\.com/)?([\w.-]+)/([\w.-]+?)(?:\.git)?/?",
                          re.ASCII | re.IGNORECASE)
-# A nonempty route name enables aria-labelledby in copyblock(). The rendered
-# caption comes from content.json. tools/test_build_site.py checks that it
-# equals the route name followed by a colon. A one-line label carries its minimum Claude Code
+# The label of each install block. A nonempty label enables aria-labelledby in copyblock(). The
+# rendered caption comes from content.json. tools/test_build_site.py checks that it equals the
+# label followed by a colon. A one-line label carries its minimum Claude Code
 # version (code.claude.com/docs/en/plugins/install.md, read 2026-12-09).
 INSTALL_LABELS = {
-    "shared_session": "Default route (shared catalogue), in a session, Claude Code v2.1.275 or later",
-    "shared_shell": "Default route (shared catalogue), in a shell, Claude Code v2.1.292 or later",
-    "shared_session_add": "Default route, older versions, in a session, step 1",
-    "shared_session_get": "Default route, older versions, in a session, step 2",
-    "shared_shell_steps": "Default route, older versions, in a shell"}
+    "shared_session": "Install from the shared catalogue, in a session, Claude Code v2.1.275 or later",
+    "shared_shell": "Install from the shared catalogue, in a shell, Claude Code v2.1.292 or later",
+    "shared_session_add": "Older versions, in a session, step 1",
+    "shared_session_get": "Older versions, in a session, step 2",
+    "shared_shell_steps": "Older versions, in a shell"}
 COPIED = "assets/baseline/"  # the copied template files, which this build does not write
 SITE_CSS = "assets/site.css"  # the optional per-site constants file (baseline README), hand-written
 # The files the root holds beside the pages and the copied template files; a root --check refuses
@@ -589,10 +589,10 @@ def install_id(key):
 def older_summary(captions):
     """The summary line of 1 route's collapsed older-version blocks, from the (key, caption text)
     of each one-line block shown before it, so it names the version the page itself gives and the
-    route, as ROUTE_NAME names it: 'For Claude Code older than v2.1.292 (default route)' when the
-    captions give 1 version, else each version with its form, as in 'For Claude Code older than
-    v2.1.275 in a session or v2.1.292 in a shell (default route)'. SourceError when a caption
-    gives no minimum version or more than 1, so none is invented; when a key ends in no
+    route, as ROUTE_NAME names it: 'For Claude Code older than v2.1.292 (shared catalogue)' when
+    the captions give 1 version, else each version with its form, as in 'For Claude Code older
+    than v2.1.275 in a session or v2.1.292 in a shell (shared catalogue)'. SourceError when a
+    caption gives no minimum version or more than 1, so none is invented; when a key ends in no
     ONE_LINE_FORM suffix or starts with no ROUTE_NAME prefix; or when captions is empty. ROUTE_NAME
     has 1 prefix, so every key accepted is in the same route."""
     versions = []
@@ -1084,7 +1084,7 @@ class Builder:
         body += ['<p class="lbl sec">Install</p>',
                  f'<h2 id="install">{esc(inst["h2"]["text"])}</h2>',
                  f'<p>{self.inline(inst["lead"]["text"])}</p>']
-        # Show only the default route (PUBLISHED_ROUTE; Maintainer Prime's direction of
+        # Show only the shared catalogue's route (PUBLISHED_ROUTE; Maintainer Prime's direction of
         # 2026-12-12), with 1 copy block per command format: the one-line blocks stay in view and
         # the older-version blocks sit in 1 collapsed details element (install_steps();
         # Maintainer Prime's request of 2026-12-10). The note that tooling for other AI assistants

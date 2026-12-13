@@ -56,25 +56,25 @@ The [lifecycle page](https://posluns.ca/lifecycle/) shows where SecureConfig fit
 
 The route has a one-line command for recent Claude Code versions ([installing plugins](https://code.claude.com/docs/en/plugins/install)). These install commands need Claude Code v2.1.275 or later in a session, or v2.1.292 or later from your shell. In a session before v2.1.339, you confirm a marketplace you haven't added yet, then choose an install scope in the plugin's details. On older versions, use the two-step form after it.
 
-Default route (shared catalogue), in a session, Claude Code v2.1.275 or later:
+Install from the shared catalogue, in a session, Claude Code v2.1.275 or later:
 
 ```text
 /plugin install secureconfig --marketplace jposluns/plugins
 ```
 
-Default route (shared catalogue), in a shell, Claude Code v2.1.292 or later:
+Install from the shared catalogue, in a shell, Claude Code v2.1.292 or later:
 
 ```bash
 claude plugin install secureconfig --marketplace jposluns/plugins
 ```
 
-Default route, older versions, in a session, step 1:
+Older versions, in a session, step 1:
 
 ```text
 /plugin marketplace add jposluns/plugins
 ```
 
-Default route, older versions, in a session, step 2:
+Older versions, in a session, step 2:
 
 ```text
 /plugin install secureconfig@jposluns
@@ -82,7 +82,7 @@ Default route, older versions, in a session, step 2:
 
 In a session, run these 2 commands in turn. If the install command does not install the plugin, update Claude Code and use the commands above.
 
-Default route, older versions, in a shell:
+Older versions, in a shell:
 
 ```bash
 claude plugin marketplace add jposluns/plugins

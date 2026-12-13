@@ -42,23 +42,25 @@ marketplace; a marketplace whose name the build does not know; an extra argument
 install line; and the route moved to this repository's marketplace, as written, in another case
 or by its GitHub URL, since the 5 blocks must add jposluns/plugins (INSTALL_ROUTES).
 By Maintainer Prime's direction and ruling of 2026-12-12 README.md and the For AI assistants and
-Install pages give only the default route (PUBLISHED_ROUTE): the build has no SECOND_ROUTE, no
-content.json second_summary line, and no page at either base, nor site/llms.txt, site/llms-full.txt
-or any part of README.md, shows this repository's add line, one-line --marketplace form or install
-argument (OWN_ROUTE_TEXTS), as owner/repo or by GitHub URL, a check that must flag a planted copy
-of each, by https or http, with or without www. (GITHUB_URL_FORMS). The README.md check is one
-function that reads the whole README file it is given, run on README.md itself; it must flag a
-scratch copy of README.md with each of them, each URL form or SECOND_SUMMARY planted, separately,
-each as written, in upper case and with each space replaced by a run of mixed whitespace (LF, space,
-tab: README_PLANT_RUN), before the first "## " heading, inside the install section, after the last
-"## " section, inside a whole HTML comment, inside a backtick-fenced code block, inside a
-tilde-fenced code block and inside an inline code span; it must report a copy with no install
-section heading and a copy with no "## " section after its install section.
+Install pages give only the shared catalogue's route (PUBLISHED_ROUTE): the build has no
+SECOND_ROUTE, no content.json second_summary line, and no page at either base, nor site/llms.txt,
+site/llms-full.txt or any part of README.md, shows this repository's add line, one-line
+--marketplace form or install argument (OWN_ROUTE_TEXTS), as owner/repo or by GitHub URL, a check
+that must flag a planted copy of each, by https or http, with or without www.
+(GITHUB_URL_FORMS). The README.md check is one function that reads the whole README file it is
+given, run on README.md itself (the self-test fails when that call is missing or its result is
+not added to the failures, README_CHECKED); it must flag a scratch copy of README.md with each
+of them, each URL form or SECOND_SUMMARY planted, separately, each as written, in upper case and
+with each space replaced by a run of mixed whitespace (LF, space, tab: README_PLANT_RUN), before
+the first "## " heading, inside the install section, after the last "## " section, inside a whole
+HTML comment, inside a backtick-fenced code block, inside a tilde-fenced code block and inside an
+inline code span; it must report a copy with no install section heading and a copy with no "## "
+section after its install section.
 By Maintainer Prime's request of 2026-12-10 the route's one-line blocks stay in view and its
 older-version blocks (OLDER_STEPS) sit together in 1 more details element, closed by default,
 whose summary names the minimum version of the page's own one-line caption and the route ("For
-Claude Code older than v2.1.292 (default route)"), holding no one-line block and no other route's
-block, and each summary is also pinned as literal text.
+Claude Code older than v2.1.292 (shared catalogue)"), holding no one-line block and no other
+route's block, and each summary is also pinned as literal text.
 README.md may hold no raw HTML outside a whole HTML comment (the README reader gate), so its
 install section holds no <details> or <summary>; it holds each of the 5 blocks once, under its
 label, and README.md holds SECOND_SUMMARY or any of OWN_ROUTE_TEXTS in none of the places, letter
@@ -797,6 +799,40 @@ GITHUB_URL_FORMS = ("https://github.com/", "http://github.com/", "https://www.gi
 # holds no CR: readme_second_route_failures() reads README.md with universal newlines, which turn
 # each CR into LF before the check sees the text, so a planted CR would test only that read mode.
 README_PLANT_RUN = "\n \t"
+# Each result readme_second_route_failures() has returned (ReadmeFailures), in call order. main()
+# fails when no result for README.md itself is among them, or when such a result was never read
+# or holds a failure main() did not add, so deleting the main call on ROOT / "README.md", or
+# discarding its result, fails this self-test even though the plants, which read scratch copies
+# only, still pass.
+README_CHECKED = []
+
+
+class ReadmeFailures:
+    """The failures readme_second_route_failures() found in the README file at path, resolved.
+    Iterating over it, as `failures += ...` does, sets read, so main() can tell a result added to
+    its failures from one thrown away even when it holds no failure."""
+
+    def __init__(self, path, failures):
+        self.path = Path(path).resolve()
+        self.failures = tuple(failures)
+        self.read = False
+
+    def __iter__(self):
+        self.read = True
+        return iter(self.failures)
+
+
+def readme_result_failures(checked, readme, failures):
+    """The failures for the README_CHECKED-style list checked: none unless it holds a result for
+    the README file readme that was read and whose every failure is in failures."""
+    mine = [r for r in checked if r.path == Path(readme).resolve()]
+    if not mine:
+        return ["readme_second_route_failures() was not run on README.md itself, so no check read "
+                "the whole README for this repository's route"]
+    if not all(r.read and all(f in failures for f in r.failures) for r in mine):
+        return ["readme_second_route_failures() ran on README.md itself, but its result was not "
+                "added to the failures, so a README showing this repository's route would pass"]
+    return []
 
 
 def shows_own_route(text):
@@ -817,7 +853,8 @@ def readme_second_route_failures(path):
     tilde-fenced code block and inside an inline code span. In each place it plants each of
     OWN_ROUTE_TEXTS, each URL form and SECOND_SUMMARY, each as written, in upper case and with
     each space replaced by README_PLANT_RUN, and it reports a copy with no install section heading
-    or with no "## " section after it."""
+    or with no "## " section after it. The failures are returned as a ReadmeFailures, which is
+    also recorded in README_CHECKED."""
     readme = Path(path).read_text(encoding="utf-8")
     failures = []
     install_at = readme.find(f"\n{build_site.INSTALL}\n")
@@ -828,7 +865,9 @@ def readme_second_route_failures(path):
             or shows_own_route(readme)):
         failures.append(f"{path} holds the summary line SECOND_SUMMARY or this repository's "
                         "route (OWN_ROUTE_TEXTS)")
-    return failures
+    result = ReadmeFailures(path, failures)
+    README_CHECKED.append(result)
+    return result
 
 
 def own_route_pages(pages):
@@ -1240,10 +1279,11 @@ def main():
         failures.append("install/index.html does not carry the lifecycle sentence once, as the "
                         "first paragraph of its body")
     # Maintainer Prime's request of 2026-12-05: each page notes once, in its install section, that
-    # tooling for other AI assistants is coming soon, as a paragraph of its own after the default
-    # route's last block. The For AI assistants page shows it after the default route's shell
-    # block; the Install page, in the session form, after the default route's session block. The
-    # sentence is written out here, so a content.json edit cannot change the expectation too.
+    # tooling for other AI assistants is coming soon, as a paragraph of its own after the shared
+    # catalogue's last block. The For AI assistants page shows it after the shared catalogue's
+    # shell block; the Install page, in the session form, after the shared catalogue's session
+    # block. The sentence is written out here, so a content.json edit cannot change the
+    # expectation too.
     soon = "Tooling for other AI assistants is coming soon."
     for name, note, default_key in (
             ("for-ai/index.html", install.get("soon", {}).get("text"), "shared_shell_steps"),
@@ -1253,16 +1293,16 @@ def main():
         para = f"<p>{builder.inline(soon)}</p>"
         default = install_block(builder, default_key, builder.install[default_key])
         at, end = page.find(para), page.find(default) + len(default)
-        # The default route's last block now sits in its collapsed older-version element
+        # The shared catalogue's last block now sits in its collapsed older-version element
         # (Maintainer Prime's request of 2026-12-10), so the note follows that element's end tag.
         closed = page.find("</details>", end)
         if (note != soon or page.count(soon) != 1 or page.count(para) != 1
                 or page.count(default) != 1 or closed < 0 or not end <= closed < at):
             failures.append(f"{name} does not carry the coming-soon note once, as a paragraph "
-                            f"after the default route's {default_key} block")
+                            f"after the shared catalogue's {default_key} block")
     # The fleet wording of 2026-12-10, item 2: the Install page, published (base /) and draft
     # (base /draft/, written to site/draft/install/index.html), shows it exactly once, verbatim,
-    # as a paragraph of its own directly after the default route's older-version in-session
+    # as a paragraph of its own directly after the shared catalogue's older-version in-session
     # two-step commands (the shared_session_get block), with only whitespace between them, and
     # before the coming-soon note. The sentences are written out here, so a content.json edit
     # cannot change the expectation too.
@@ -1281,8 +1321,9 @@ def main():
                 or page.count(default) != 1 or at < end or page[end:at].strip()
                 or not at < soon_at):
             failures.append(f"base {base}: install/index.html does not carry the older-version "
-                            f"session wording once, as a paragraph directly after the default "
-                            f"route's shared_session_get block and before the coming-soon note")
+                            f"session wording once, as a paragraph directly after the shared "
+                            f"catalogue's shared_session_get block and before the coming-soon "
+                            f"note")
     # No second route (Maintainer Prime's direction and ruling of 2026-12-12): the build has no
     # SECOND_ROUTE, neither page carries the collapsed second-route element of Maintainer Prime's
     # ruling of 2026-12-05 or its summary line, and content.json carries no second_summary line.
@@ -1321,9 +1362,9 @@ def main():
     # stays in view and the route's older-version blocks (with their captions) sit together in 1
     # details element that is closed by default (no open attribute, nor any other), under a
     # summary naming the minimum version the page's own one-line caption gives and the route ("For
-    # Claude Code older than v2.1.292 (default route)"; on the For AI assistants page, whose element
-    # holds both forms, each version with its form). That element holds no one-line block and no
-    # other route's block.
+    # Claude Code older than v2.1.292 (shared catalogue)"; on the For AI assistants page, whose
+    # element holds both forms, each version with its form). That element holds no one-line block
+    # and no other route's block.
     def version(text):
         found = re.findall(r"\bv(\d+(?:\.\d+)+) or later\b", text)
         return found[0] if len(found) == 1 else None
@@ -1334,7 +1375,7 @@ def main():
         forms = [("in a session" if key.endswith("_session") else
                   "in a shell" if key.endswith("_shell") else None,
                   version(content[key]["text"])) for key in ones]
-        routes = {"default route" if key.startswith("shared_") else None for key in ones}
+        routes = {"shared catalogue" if key.startswith("shared_") else None for key in ones}
         if (not forms or any(f is None or v is None for f, v in forms) or len(routes) != 1
                 or None in routes):
             return None
@@ -1349,11 +1390,11 @@ def main():
     literal_summaries = {
         ("for-ai/index.html", ("shared_session", "shared_shell")):
             "For Claude Code older than v2.1.275 in a session or v2.1.292 in a shell "
-            "(default route)",
+            "(shared catalogue)",
         ("install/index.html", ("shared_session",)):
-            "For Claude Code older than v2.1.275 (default route)",
+            "For Claude Code older than v2.1.275 (shared catalogue)",
         ("install/index.html", ("shared_shell",)):
-            "For Claude Code older than v2.1.292 (default route)"}
+            "For Claude Code older than v2.1.292 (shared catalogue)"}
 
     # The published route's one-line blocks stay in view on the pages.
     one_line = [key for key in order if key.endswith(("_session", "_shell")) and key in published]
@@ -1428,14 +1469,14 @@ def main():
         if f"\n{readme_labels.get(key)}:\n\n{block[key]}" not in readme:
             failures.append(f"README.md does not introduce the {key} block with its label")
     # README.md may hold no raw HTML outside a whole HTML comment (the README reader gate), so its
-    # install section holds the default route's blocks and no <details> or <summary> tag. No part
-    # of README.md gives a second route (Maintainer Prime's ruling of 2026-12-12): no
+    # install section holds the shared catalogue's blocks and no <details> or <summary> tag. No
+    # part of README.md gives a second route (Maintainer Prime's ruling of 2026-12-12): no
     # SECOND_SUMMARY line and none of this repository's route texts (shows_own_route()).
     section = readme.split(f"\n{build_site.INSTALL}\n", 1)[-1].split("\n## ", 1)[0]
     if (re.search(r"(?i)</?(?:details|summary)\b", section)
             or any(section.count(block[key]) != 1 for key in keys)):
-        failures.append("README.md's install section does not hold the default route's 5 blocks "
-                        "once each, or it holds a <details> or <summary> tag")
+        failures.append("README.md's install section does not hold the shared catalogue's 5 "
+                        "blocks once each, or it holds a <details> or <summary> tag")
     failures += readme_second_route_failures(ROOT / "README.md")
     # Maintainer Prime's direction of 2026-12-12: no page, at either base, shows this repository's
     # own marketplace route again in any form (OWN_ROUTE_TEXTS), and neither do the hand-maintained
@@ -1518,6 +1559,23 @@ def main():
                            for f in readme_second_route_failures(copy)):
                     failures.append(f"readme_second_route_failures() does not report a README.md "
                                     f"copy with {name}")
+    # The plants above read scratch copies only, so they pass without the main call on README.md
+    # itself; this fails when that call is deleted or its result is discarded (README_CHECKED).
+    # The check must itself flag a missing result, an unread one and one holding a failure the
+    # failures lack, and pass a read result whose failures were all added.
+    failures += readme_result_failures(README_CHECKED, ROOT / "README.md", failures)
+    for name, read, held, added, flagged in (
+            ("no result for README.md", None, (), [], True),
+            ("an unread result holding no failure", False, (), [], True),
+            ("a read result holding a failure not added", True, ("planted",), [], True),
+            ("a read result whose failure was added", True, ("planted",), ["planted"], False)):
+        checked = []
+        if read is not None:
+            checked.append(ReadmeFailures(ROOT / "README.md", held))
+            checked[0].read = read
+        if bool(readme_result_failures(checked, ROOT / "README.md", added)) != flagged:
+            failures.append(f"readme_result_failures() does not {'flag' if flagged else 'pass'} "
+                            f"{name}")
     s1, s2, sa, sg, ss = (block[f"shared{s}"] for s in ("_session", "_shell", "_session_add",
                                                          "_session_get", "_shell_steps"))
     session, shell = text["shared_session"], text["shared_shell"]
