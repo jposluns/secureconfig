@@ -37,20 +37,20 @@ The install commands have 1 source, README.md's "Install in Claude Code" section
 site-src/content.json carries none of them. The build reads that section with install_blocks()
 below, a small standard-library fence reader, not a Markdown parser. The section must hold exactly
 5 fenced blocks, each opened at the start of a line and closed by a fence of the same character
-and length, and each holding 1 route in 1 form, so that each block's Copy button copies 1 route
-and never 2 slash commands (fleet decision Q-INSTALL1). For the shared catalogue, the only route
-(Maintainer Prime's ruling of 2026-12-12), in INSTALL_FENCES order: the one-line form in a session (info string `text`, `/plugin
-install <plugin> --marketplace <source>`, no space in the source) and in a shell (info string
-`bash`, the same after `claude plugin `), then the two-step form for older versions: `/plugin
-marketplace add <source>` and `/plugin install <plugin>@<marketplace>` in 2 in-session blocks,
-and both lines in 1 shell block. The one-line form takes the bare plugin name; only the two-step
-form names `@` and the marketplace the route's source registers (INSTALL_MARKETPLACES). Each
-block of the route that adds a marketplace adds the route's marketplace, and each block that
-installs installs INSTALL_PLUGIN from it. The 5 blocks must add jposluns/plugins
-(INSTALL_ROUTES), so a block adding another marketplace the build knows is refused. Both pages
-show the default route (PUBLISHED_ROUTE; Maintainer Prime's direction of 2026-12-12). README.md
-gives no second route: this repository's .claude-plugin/marketplace.json stays as an unpublished
-backup (Maintainer Prime's ruling of 2026-12-12). The one-line command
+and length, and each holding 1 form of the 1 route, the shared catalogue's (Maintainer Prime's
+ruling of 2026-12-12), so that each block's Copy button copies 1 form and never 2 slash commands
+(fleet decision Q-INSTALL1). In INSTALL_FENCES order: the one-line form in a session (info string
+`text`, `/plugin install <plugin> --marketplace <source>`, no space in the source) and in a shell
+(info string `bash`, the same after `claude plugin `), then the two-step form for older
+versions: `/plugin marketplace add <source>` and `/plugin install <plugin>@<marketplace>` in 2
+in-session blocks, and both lines in 1 shell block. The one-line form takes the bare plugin
+name; only the two-step form names `@` and the marketplace the route's source registers
+(INSTALL_MARKETPLACES). Each block of the route that adds a marketplace adds the route's
+marketplace, and each block that installs installs INSTALL_PLUGIN from it. The 5 blocks must add
+jposluns/plugins (INSTALL_ROUTES), so a block adding another marketplace the build knows is
+refused. Both pages show the default route (PUBLISHED_ROUTE; Maintainer Prime's direction of
+2026-12-12). README.md gives no second route: this repository's .claude-plugin/marketplace.json
+stays as an unpublished backup (Maintainer Prime's ruling of 2026-12-12). The one-line command
 stays in view and the two-step blocks for older versions (OLDER_STEPS) sit after it in a native
 <details> element, collapsed by default (no open attribute), whose summary names
 the minimum version the one-line caption gives and the route (older_summary(); Maintainer Prime's
@@ -593,9 +593,9 @@ def older_summary(captions):
     captions give 1 version, else each version with its form, as in 'For Claude Code older than
     v2.1.275 in a session or v2.1.292 in a shell (default route)'. SourceError when a caption
     gives no minimum version or more than 1, so none is invented; when a key ends in no
-    ONE_LINE_FORM suffix or starts with no ROUTE_NAME prefix; when captions is empty; or when the
-    keys are in more than 1 route."""
-    versions, routes = [], set()
+    ONE_LINE_FORM suffix or starts with no ROUTE_NAME prefix; or when captions is empty. ROUTE_NAME
+    has 1 prefix, so every key accepted is in the same route."""
+    versions = []
     for key, text in captions:
         found = MIN_VERSION.findall(text)
         if len(found) != 1:
@@ -609,13 +609,9 @@ def older_summary(captions):
             raise SourceError(f"the one-line install block {key!r} ends in none of "
                               f"{sorted(ONE_LINE_FORM)} or starts with none of {sorted(ROUTE_NAME)}")
         versions.append((form, found[0]))
-        routes.add(route)
     if not versions:
         raise SourceError("older-version install blocks follow no one-line block")
-    if len(routes) != 1:
-        raise SourceError(f"the one-line install blocks {[key for key, _ in captions]!r} are not "
-                          f"in 1 route")
-    named = f" ({routes.pop()})"
+    named = f" ({route})"
     if len({version for _, version in versions}) == 1:
         return f"For Claude Code older than v{versions[0][1]}{named}"
     return ("For Claude Code older than " + " or ".join(f"v{v} {form}" for form, v in versions)

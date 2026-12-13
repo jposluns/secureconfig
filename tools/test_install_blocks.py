@@ -11,8 +11,9 @@ parser:
   - PLAIN: README.md may hold no raw HTML outside a whole HTML comment (the README reader gate),
     so the collapsed section of Maintainer Prime's ruling of 2026-12-05 is on the site pages only:
     to the pinned parser the install section holds no HTML block and no inline HTML; README.md
-    with the older-version blocks wrapped in a <details> block fails that check. README.md holds
-    only the shared catalogue's route (Maintainer Prime's ruling of 2026-12-12);
+    with the older-version blocks wrapped in a <details> block fails that check. README.md gives
+    1 route, the shared catalogue's (Maintainer Prime's ruling of 2026-12-12, which
+    tools/test_build_site.py checks);
   - MISREAD: layouts install_blocks() accepts but reads differently from CommonMark fail, and
     install_blocks() is first shown to accept each, so the gate is what catches it, and each fails
     for its own reason: the in-session block commented out, the in-session block inside an HTML

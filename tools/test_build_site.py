@@ -43,9 +43,17 @@ install line; and the route moved to this repository's marketplace, as written, 
 or by its GitHub URL, since the 5 blocks must add jposluns/plugins (INSTALL_ROUTES).
 By Maintainer Prime's direction and ruling of 2026-12-12 README.md and the For AI assistants and
 Install pages give only the default route (PUBLISHED_ROUTE): the build has no SECOND_ROUTE, no
-content.json second_summary line, and no page at either base, nor site/llms.txt, shows this
-repository's add line, one-line --marketplace form or install argument (OWN_ROUTE_TEXTS), a check
-that must flag a planted copy of each.
+content.json second_summary line, and no page at either base, nor site/llms.txt, site/llms-full.txt
+or any part of README.md, shows this repository's add line, one-line --marketplace form or install
+argument (OWN_ROUTE_TEXTS), as owner/repo or by GitHub URL, a check that must flag a planted copy
+of each, by https or http, with or without www. (GITHUB_URL_FORMS). The README.md check is one
+function that reads the whole README file it is given, run on README.md itself; it must flag a
+scratch copy of README.md with each of them, each URL form or SECOND_SUMMARY planted, separately,
+each as written, in upper case and with each space replaced by a run of mixed whitespace (CR LF,
+space, tab: README_PLANT_RUN), before the first "## " heading, inside the install section, after
+the last "## " section, inside a whole HTML comment, inside a fenced code block and inside an
+inline code span; it must report a copy with no install section heading and a copy with no "## "
+section after its install section.
 By Maintainer Prime's request of 2026-12-10 the route's one-line blocks stay in view and its
 older-version blocks (OLDER_STEPS) sit together in 1 more details element, closed by default,
 whose summary names the minimum version of the page's own one-line caption and the route ("For
@@ -53,7 +61,8 @@ Claude Code older than v2.1.292 (default route)"), holding no one-line block and
 block, and each summary is also pinned as literal text.
 README.md may hold no raw HTML outside a whole HTML comment (the README reader gate), so its
 install section holds no <details> or <summary>; it holds each of the 5 blocks once, under its
-label, and neither SECOND_SUMMARY nor any of OWN_ROUTE_TEXTS.
+label, and README.md holds SECOND_SUMMARY or any of OWN_ROUTE_TEXTS in none of the places, letter
+cases and whitespace forms the plants above test.
 This repository's .claude-plugin/marketplace.json stays as an unpublished backup, so its name must
 stay the one INSTALL_MARKETPLACES records for jposluns/secureconfig and it must list
 INSTALL_PLUGIN. None of these cases needs a Markdown parser. What the
@@ -773,19 +782,56 @@ def name_cases():
 # unpublished backup): the summary line README.md used to put before it, and the text that marks it.
 SECOND_SUMMARY = "If the shared catalogue does not work for you"
 # Each form of that route's commands: the two-step add line, the one-line form and the install
-# argument. llms-full.txt is a generated copy of README.md, regenerated separately, so it is the
-# one published file not checked for them here; README.md's install section is checked itself.
+# argument. Every published file is checked for them, README.md whole and its generated copy
+# site/llms-full.txt included.
 OWN_ROUTE_TEXTS = ("marketplace add jposluns/secureconfig", "--marketplace jposluns/secureconfig",
                    "secureconfig@secureconfig")
-README_COPIES = ("llms-full.txt",)
+# The GitHub URL prefix a source may carry instead of the plain owner/repo (as install_marketplace()
+# in scripts/build-site.py reads it): https or http, with or without `www.`.
+GITHUB_PREFIX = re.compile(r"(?:https?://)?(?:www\.)?github\.com/")
+# Each GitHub URL form GITHUB_PREFIX reads, planted before owner/repo so the checks must flag it.
+GITHUB_URL_FORMS = ("https://github.com/", "http://github.com/", "https://www.github.com/",
+                    "http://www.github.com/")
+# The run of mixed whitespace the README self-test plants in place of each space of a form.
+README_PLANT_RUN = "\r\n \t"
+
+
+def shows_own_route(text):
+    """Whether text shows any of OWN_ROUTE_TEXTS, in any letter case, with any run of whitespace
+    between words, and with the repository given as owner/repo or by its GitHub URL."""
+    flat = GITHUB_PREFIX.sub("", re.sub(r"\s+", " ", text.lower()))
+    return any(own in flat for own in OWN_ROUTE_TEXTS)
+
+
+def readme_second_route_failures(path):
+    """The failures for the README file at path, which this function reads whole itself, so no
+    caller can hand it only a part: the file must have its install section heading
+    (build_site.INSTALL) and a "## " section after it, and the whole text, lower-cased with each
+    run of whitespace read as one space, may not hold the SECOND_SUMMARY line or any of
+    OWN_ROUTE_TEXTS (shows_own_route()). The self-test proves this for the places it plants in
+    only: before the first "## " heading, inside the install section, after the last "## "
+    section, inside a whole HTML comment, inside a fenced code block and inside an inline code
+    span. In each place it plants each of OWN_ROUTE_TEXTS, each URL form and SECOND_SUMMARY, each
+    as written, in upper case and with each space replaced by README_PLANT_RUN, and it reports a
+    copy with no install section heading or with no "## " section after it."""
+    readme = Path(path).read_text(encoding="utf-8")
+    failures = []
+    install_at = readme.find(f"\n{build_site.INSTALL}\n")
+    if install_at < 0 or readme.rfind("\n## ") <= install_at:
+        failures.append(f"{path} has no install section heading, or no \"## \" section after its "
+                        "install section, so the whole-README check was not run outside it")
+    if (SECOND_SUMMARY.lower() in re.sub(r"\s+", " ", readme.lower())
+            or shows_own_route(readme)):
+        failures.append(f"{path} holds the summary line SECOND_SUMMARY or this repository's "
+                        "route (OWN_ROUTE_TEXTS)")
+    return failures
 
 
 def own_route_pages(pages):
-    """The names, sorted, of the files in pages (name to text), other than README_COPIES, that
-    show any of OWN_ROUTE_TEXTS, in any letter case and with any run of whitespace between words."""
+    """The names, sorted, of the files in pages (name to text) that show this repository's route
+    (shows_own_route())."""
     return sorted(name for name, page in pages.items()
-                  if name.rsplit("/", 1)[-1] not in README_COPIES and isinstance(page, str)
-                  and any(text in re.sub(r"\s+", " ", page.lower()) for text in OWN_ROUTE_TEXTS))
+                  if isinstance(page, str) and shows_own_route(page))
 
 
 # Each SourceError branch of older_summary(): (label, captions, substring its message must carry).
@@ -1377,36 +1423,92 @@ def main():
         if f"\n{readme_labels.get(key)}:\n\n{block[key]}" not in readme:
             failures.append(f"README.md does not introduce the {key} block with its label")
     # README.md may hold no raw HTML outside a whole HTML comment (the README reader gate), so its
-    # install section holds the default route's blocks and no <details> or <summary> tag. It gives
-    # no second route (Maintainer Prime's ruling of 2026-12-12): no SECOND_SUMMARY line and none
-    # of this repository's route texts (OWN_ROUTE_TEXTS), in any letter case or spacing.
+    # install section holds the default route's blocks and no <details> or <summary> tag. No part
+    # of README.md gives a second route (Maintainer Prime's ruling of 2026-12-12): no
+    # SECOND_SUMMARY line and none of this repository's route texts (shows_own_route()).
     section = readme.split(f"\n{build_site.INSTALL}\n", 1)[-1].split("\n## ", 1)[0]
-    flat = re.sub(r"\s+", " ", section.lower())
     if (re.search(r"(?i)</?(?:details|summary)\b", section)
-            or SECOND_SUMMARY.lower() in flat
-            or any(own in flat for own in OWN_ROUTE_TEXTS)
             or any(section.count(block[key]) != 1 for key in keys)):
         failures.append("README.md's install section does not hold the default route's 5 blocks "
-                        "once each, or it holds a <details> or <summary> tag, the summary line "
-                        "SECOND_SUMMARY or this repository's route (OWN_ROUTE_TEXTS)")
+                        "once each, or it holds a <details> or <summary> tag")
+    failures += readme_second_route_failures(ROOT / "README.md")
     # Maintainer Prime's direction of 2026-12-12: no page, at either base, shows this repository's
-    # own marketplace route again in any form (OWN_ROUTE_TEXTS), and neither does the
-    # hand-maintained site/llms.txt. The check itself must flag a file that does, in each form.
+    # own marketplace route again in any form (OWN_ROUTE_TEXTS), and neither do the hand-maintained
+    # site/llms.txt and README.md's generated copy site/llms-full.txt. The check itself must flag a
+    # file that does, in each form, as owner/repo and by GitHub URL.
     llms = (ROOT / "site" / "llms.txt").read_text(encoding="utf-8")
-    shown = own_route_pages({**pages, "llms.txt": llms}) + [
+    llms_full = (ROOT / "site" / "llms-full.txt").read_text(encoding="utf-8")
+    shown = own_route_pages({**pages, "llms.txt": llms, "llms-full.txt": llms_full}) + [
         f"/draft/{name}" for name in own_route_pages(draft_builder.build())]
     if shown:
         failures.append(f"these pages show this repository's route {OWN_ROUTE_TEXTS!r} again: "
                         f"{shown!r}")
-    for own in OWN_ROUTE_TEXTS:
+    url_forms = tuple(own.replace("jposluns/", f"{prefix}jposluns/")
+                      for own in OWN_ROUTE_TEXTS if "jposluns/" in own
+                      for prefix in GITHUB_URL_FORMS)
+    for own in OWN_ROUTE_TEXTS + url_forms:
         planted = {name: page for name, page in pages.items() if isinstance(page, str)}
         planted["for-ai/index.html"] = pages["for-ai/index.html"].replace(
             "</pre>", f"\n/plugin install secureconfig {own}</pre>", 1)
         planted["install/index.html"] = pages["install/index.html"].replace(
             "</main>", f"<p>claude plugin {own.upper().replace(' ', chr(10))}</p></main>", 1)
         planted["llms.txt"] = llms + f"\n/plugin {own}\n"
-        if own_route_pages(planted) != ["for-ai/index.html", "install/index.html", "llms.txt"]:
+        planted["llms-full.txt"] = llms_full + f"\n/plugin {own}\n"
+        if own_route_pages(planted) != ["for-ai/index.html", "install/index.html",
+                                        "llms-full.txt", "llms.txt"]:
             failures.append(f"own_route_pages() does not flag a page that shows {own!r}")
+    # readme_second_route_failures() is the README check above, which reads the README file it
+    # is given whole. The plants are the full product of the 6 places below and the forms: each
+    # of OWN_ROUTE_TEXTS, each URL form and SECOND_SUMMARY, each as written, in upper case and
+    # with each space replaced by README_PLANT_RUN. A scratch copy of README.md with each plant,
+    # separately, must be flagged. A copy with no install section heading, or with no "## "
+    # section after it, must be reported.
+    install_at = readme.find(f"\n{build_site.INSTALL}\n")
+    first_at = readme.find("\n## ")
+    if install_at < 0 or not 0 <= first_at < install_at:
+        failures.append("README.md has no \"## \" section before its install section, so the "
+                        "README second-route plants were not run")
+    else:
+        after_install = install_at + len(f"\n{build_site.INSTALL}\n")
+        places = {
+            "before the first \"## \" heading":
+                lambda line: f"{readme[:first_at]}\n\n{line}\n{readme[first_at:]}",
+            "inside the install section":
+                lambda line: f"{readme[:after_install]}\n{line}\n{readme[after_install:]}",
+            "after the last \"## \" section":
+                lambda line: f"{readme.rstrip(chr(10))}\n\n{line}\n",
+            "inside a whole HTML comment":
+                lambda line: f"{readme.rstrip(chr(10))}\n\n<!--\n{line}\n-->\n",
+            "inside a fenced code block":
+                lambda line: f"{readme[:first_at]}\n\n```text\n{line}\n```\n{readme[first_at:]}",
+            "inside an inline code span":
+                lambda line: f"{readme[:first_at]}\n\nRun `{line}` once.\n{readme[first_at:]}",
+        }
+        readme_plants = []
+        for form in OWN_ROUTE_TEXTS + url_forms + (SECOND_SUMMARY,):
+            line = form if form == SECOND_SUMMARY else f"/plugin {form}"
+            readme_plants += [(repr(line), line), (f"{line!r} in upper case", line.upper()),
+                              (f"{line!r} with {README_PLANT_RUN!r} for each space",
+                               line.replace(" ", README_PLANT_RUN))]
+        with tempfile.TemporaryDirectory() as d:
+            copy = Path(d) / "README.md"
+            for own, line in readme_plants:
+                for where, plant in places.items():
+                    copy.write_bytes(plant(line).encode("utf-8"))
+                    if not any("holds the summary line" in f
+                               for f in readme_second_route_failures(copy)):
+                        failures.append(f"readme_second_route_failures() does not flag a "
+                                        f"README.md copy showing {own} {where}")
+            for name, broken in (
+                    ("no install section heading",
+                     readme.replace(f"\n{build_site.INSTALL}\n", "\n## Install\n", 1)),
+                    ("no \"## \" section after its install section",
+                     readme[:after_install] + readme[after_install:].split("\n## ", 1)[0])):
+                copy.write_text(broken, encoding="utf-8")
+                if not any("whole-README check was not run" in f
+                           for f in readme_second_route_failures(copy)):
+                    failures.append(f"readme_second_route_failures() does not report a README.md "
+                                    f"copy with {name}")
     s1, s2, sa, sg, ss = (block[f"shared{s}"] for s in ("_session", "_shell", "_session_add",
                                                          "_session_get", "_shell_steps"))
     session, shell = text["shared_session"], text["shared_shell"]
