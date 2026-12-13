@@ -35,6 +35,7 @@ drops is not archived; it stays in git history and pull request bodies.
 - The rule 3a.8 read-back in `DONE.md` row 3.135 moved to a new `TODO.md` row 3.135, which says row 3.147 carries it. The PR 38 bullet again says the hosted `v1.1.1` zips are byte copies of the release's assets. One release check docstring paragraph is reflowed and one line over 100 columns is rewrapped without changing any message (PR 45)
 - Three source comments and the `quality_cell()` docstring in `scripts/build-site.py` now keep the title Maintainer Prime on one line, so a search for it finds them (PR 46)
 - The PR 45 bullet now says only what changed, and the PR 46 bullet names the docstring among its edits. `DECISIONS.md` now notes the `TODO.md` row 3.135 that PR 45 added. Two orphaned comment lines in `scripts/build-site.py` and `tools/run_all_checks.sh` are rejoined to their paragraphs (PR 47)
+- T17's Ctrl-C case and its two TERM cases now read reports until the exit report has arrived and no process is left. Each judges both at once within 10 seconds, scaled, and its gate sleeps 12 seconds, scaled, so a surviving gate still fails. They no longer fail when the supervisor's exit report comes more than 5 seconds after the signal (PR 48)
 
 ## 2026-12-12
 

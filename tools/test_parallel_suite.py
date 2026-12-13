@@ -1273,8 +1273,12 @@ def t17_terminal(notes):
 
     def ctrl_c(term, tree):
         os.write(term.master, b"\x03")
-        term.pump(term.ended, 5)
-        gone = wait_for(lambda: not tree.leftovers(), 3)
+        # The supervisor ends the driver only after its child and, for up to 5 seconds, every
+        # process it stopped have ended, so the exit report can come well after the gate and the
+        # section's shell are gone. Keep reading the reports until both hold, within a bound
+        # shorter than the gate's sleep, and judge both at the same moment.
+        term.pump(lambda: term.ended() and not tree.leftovers(), 10)
+        gone = not tree.leftovers()
         check(failures, "T17 Ctrl-C ends the run by INT, with the gate and the section's shell gone, "
               "and the terminal shows ^C after the section's heading",
               term.reports[1:] == ["exit -2"] and gone and not (tree.d / "gate.late").exists()
@@ -1285,16 +1289,20 @@ def t17_terminal(notes):
         """A TERM sent only to the driver's PID, judged against the output head of the run."""
         def act(term, tree):
             os.kill(int(term.report("pid")), signal.SIGTERM)
-            term.pump(term.ended, 5)
+            # As in ctrl_c, the exit report can come well after the section's shell and its gate
+            # are gone. Keep reading the reports until both hold, within a bound shorter than the
+            # gate's sleep, and judge both at the same moment.
+            term.pump(lambda: term.ended() and not tree.leftovers(), 10)
+            gone = not tree.leftovers()
+            reports = list(term.reports)
             check(failures, f"T17 a TERM to the driver's PID {shape} ends it by TERM, with nothing "
-                  "printed after the section's heading", term.reports[1:] == ["exit -15"]
+                  "printed after the section's heading", reports[1:] == ["exit -15"]
                   and settled(term, terminal_text(head)),
-                  f"reports {term.reports!r}, output {term.out!r}")
-            gone = wait_for(lambda: not tree.leftovers(), 3)
+                  f"reports {reports!r}, still running {tree.leftovers()!r}, output {term.out!r}")
             check(failures, f"T17 a TERM to the driver's PID {shape} stops the section's shell and "
-                  "its gate within 3 seconds, and the gate writes nothing late (row 3.49)",
-                  gone and not (tree.d / "gate.late").exists(),
-                  f"still running {tree.leftovers()!r}, the gate wrote late "
+                  f"its gate within {10 * SCALE:g} seconds, and the gate writes nothing late "
+                  "(row 3.49)", gone and not (tree.d / "gate.late").exists(),
+                  f"reports {reports!r}, still running {tree.leftovers()!r}, the gate wrote late "
                   f"{(tree.d / 'gate.late').exists()}, output {term.out!r}")
         return act
 
@@ -1344,11 +1352,11 @@ def t17_terminal(notes):
               and settled(term, terminal_text(TERMINAL_HEAD + TERMINAL_TAIL)),
               f"TOSTOP set {term.tostop}, reports {term.reports!r}, output {term.out!r}")
 
-    run("Ctrl-C", 8, ctrl_c)
-    # The gate's sleep is scaled like the waits before the TERM cases judge, so that a larger scale
-    # does not give the gate the time to end on its own first.
-    run("TERM to the driver's PID", 8 * SCALE, term_to_driver(TERMINAL_HEAD, "under --sections"))
-    run("TERM to the driver's PID in a whole run", 8 * SCALE,
+    run("Ctrl-C", 12 * SCALE, ctrl_c)
+    # The gate's sleep is scaled like the waits before the TERM cases judge, and longer than their
+    # bound of 10 x SCALE seconds, so that a gate that survives is still running when they judge.
+    run("TERM to the driver's PID", 12 * SCALE, term_to_driver(TERMINAL_HEAD, "under --sections"))
+    run("TERM to the driver's PID in a whole run", 12 * SCALE,
         term_to_driver(TERMINAL_WHOLE_HEAD, "in a whole run"), args=())
     # The gate sleeps for 4 seconds, scaled, so that a run the driver's death does not stop prints
     # the gate's line and section h well within the 15 seconds the case waits.
