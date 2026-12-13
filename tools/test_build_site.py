@@ -23,42 +23,40 @@ before the first stylesheet, with data-cfasync="false" before src and no defer o
 The landing page carries the About line of baseline 1.7.0 (SPECIFICATION 7.24) exactly once, with
 1 ordinary space after each dot span and none before it.
 The For AI assistants page carries the Claude Code install commands of README.md's install
-section as 4 copy blocks, 1 route in 1 form each (the shared catalogue's marketplace in a session
-and in a shell, then this repository's), read from that section only (site-src/content.json
+section as 5 copy blocks, 1 route in 1 form each (the shared catalogue's marketplace, the only
+route README.md gives, in each form), read from that section only (site-src/content.json
 carries none) by the build's standard-library reader, install_blocks(). A README whose shell
-block is edited, or edited and fenced with tildes, or whose in-session block or either shared
-catalogue block is edited (each edit naming the block's marketplace by its GitHub URL), or whose
+block is edited and fenced with tildes, or whose in-session, shell or older-version add or
+shell blocks are edited (each edit naming the block's marketplace by its GitHub URL), or whose
 shared shell block names its marketplace in upper case, puts that block on the page, and the
 reader reads the same blocks at the same lines with CRLF or CR line endings. The build refuses a
-section of 3 blocks, of 5 blocks and of 2 blocks that each hold both routes (the merged
-layout), and 4 blocks of which 1 holds both routes. It also refuses a section with the
-in-session block commented out beside a visible
-replacement (which it reads as a fifth block), mismatched fence lengths on either block (an
+section of 4 blocks and of 6 blocks, and a block holding 2 slash commands or its commands twice.
+It also refuses a section with the in-session block commented out beside a visible
+replacement (which it reads as a sixth block), mismatched fence lengths on either block (an
 opening fence longer than its closing one, or shorter), the blocks swapped, the shell block
-holding the in-session commands, a route's shell block adding the other route's marketplace, both
-routes adding the same marketplace, an empty in-session block, an indented fence, and a README
+holding the in-session commands, a block adding another known marketplace than the rest of the
+route, an empty in-session block, an indented fence, and a README
 with no install section or a second one. It refuses an install line that installs from another
-marketplace than the 1 its block's add line registers (either route), another plugin, or no
-marketplace; a marketplace whose name the build does not know; both routes adding 1 marketplace
-named in another case or by its GitHub URL; an extra argument on an add or an install line; and
-the 2 routes swapped, since the first 2 blocks must add jposluns/plugins and the last 2
-jposluns/secureconfig.
-By Maintainer Prime's direction of 2026-12-12 the For AI assistants and Install pages show only
-the default route (PUBLISHED_ROUTE): no second-route (SECOND_ROUTE) block, caption or summary
-line, no content.json caption or second_summary line for one, and no page at either base, nor
-site/llms.txt, showing that route's add line, one-line --marketplace form or install argument
-(OWN_ROUTE_TEXTS), a check that must flag a planted copy of each.
-By Maintainer Prime's request of 2026-12-10 each route's one-line blocks stay in view and its
+marketplace than the 1 its route's add lines register, another plugin, or no
+marketplace; a marketplace whose name the build does not know; an extra argument on an add or an
+install line; and the route moved to this repository's marketplace, as written, in another case
+or by its GitHub URL, since the 5 blocks must add jposluns/plugins (INSTALL_ROUTES).
+By Maintainer Prime's direction and ruling of 2026-12-12 README.md and the For AI assistants and
+Install pages give only the default route (PUBLISHED_ROUTE): the build has no SECOND_ROUTE, no
+content.json second_summary line, and no page at either base, nor site/llms.txt, shows this
+repository's add line, one-line --marketplace form or install argument (OWN_ROUTE_TEXTS), a check
+that must flag a planted copy of each.
+By Maintainer Prime's request of 2026-12-10 the route's one-line blocks stay in view and its
 older-version blocks (OLDER_STEPS) sit together in 1 more details element, closed by default,
 whose summary names the minimum version of the page's own one-line caption and the route ("For
 Claude Code older than v2.1.292 (default route)"), holding no one-line block and no other route's
 block, and each summary is also pinned as literal text.
-README.md keeps the second route as a backup and may hold no raw HTML outside a whole HTML
-comment (the README reader gate), so its install section holds no <details> or <summary>: the
-second route follows the default route as plain Markdown, introduced by SECOND_SUMMARY and a colon
-as a paragraph of its own.
-The marketplace name and plugin the build expects for this repository's route are those of
-.claude-plugin/marketplace.json. None of these cases needs a Markdown parser. What the
+README.md may hold no raw HTML outside a whole HTML comment (the README reader gate), so its
+install section holds no <details> or <summary>; it holds each of the 5 blocks once, under its
+label, and neither SECOND_SUMMARY nor any of OWN_ROUTE_TEXTS.
+This repository's .claude-plugin/marketplace.json stays as an unpublished backup, so its name must
+stay the one INSTALL_MARKETPLACES records for jposluns/secureconfig and it must list
+INSTALL_PLUGIN. None of these cases needs a Markdown parser. What the
 reader cannot see, such as a block hidden in an HTML comment, is for tools/check_install_blocks.py
 to catch, with its cases in tools/test_install_blocks.py.
 --check must report a one-byte change, an extra page (.html or .htm in any case) and a missing
@@ -69,9 +67,9 @@ another case, a nested copy); a card file that is a symbolic link is refused lik
 there, not detected as a link, so that case shows only that a link is no exception. The root
 refuses the crop view, which is not a published file. At the root it refuses a staged build written under draft/ beside the pages (SPECIFICATION
 section 4.1 item 3: `main` never carries the draft).
-older_summary() must raise SourceError, carrying its own message, on each of 6 refusal cases
+older_summary() must raise SourceError, carrying its own message, on each of 5 refusal cases
 (OLDER_SUMMARY_CASES): a caption with no minimum version, a caption with 2 minimum versions, a
-key in no one-line form, a key in no route, no captions, and keys from 2 routes.
+key in no one-line form, a key in no route, and no captions.
 The unlisted advisory is written at advisories/n8n-2026-11-07-jposluns.html only, with its
 one-line summary as the first paragraph under the Title heading and Maintainer Prime's reporter
 details. Its plain-text copy, advisories/n8n-2026-11-07-jposluns.txt, is the one text file the
@@ -770,20 +768,13 @@ def name_cases():
     return failures
 
 
-# This repository's own marketplace route, which README.md keeps as a backup and no page shows
-# (Maintainer Prime's direction of 2026-12-12): the summary line README.md puts before it, its
-# README labels (no page label, since no page shows it), and the text that marks it on a page.
+# This repository's own marketplace route, which neither README.md nor any page gives (Maintainer
+# Prime's direction and ruling of 2026-12-12; .claude-plugin/marketplace.json stays as an
+# unpublished backup): the summary line README.md used to put before it, and the text that marks it.
 SECOND_SUMMARY = "If the shared catalogue does not work for you"
-SECOND_ROUTE_LABELS = {
-    "project_session": "Second option (this repository, jposluns/secureconfig), in a session, "
-                       "Claude Code v2.1.275 or later",
-    "project_shell": "Second option (this repository, jposluns/secureconfig), in a shell, "
-                     "Claude Code v2.1.292 or later",
-    "project_session_add": "Second option, older versions, in a session, step 1",
-    "project_session_get": "Second option, older versions, in a session, step 2",
-    "project_shell_steps": "Second option, older versions, in a shell"}
 # Each form of that route's commands: the two-step add line, the one-line form and the install
-# argument. llms-full.txt is a copy of README.md, so it is the one published file that may show them.
+# argument. llms-full.txt is a generated copy of README.md, regenerated separately, so it is the
+# one published file not checked for them here; README.md's install section is checked itself.
 OWN_ROUTE_TEXTS = ("marketplace add jposluns/secureconfig", "--marketplace jposluns/secureconfig",
                    "secureconfig@secureconfig")
 README_COPIES = ("llms-full.txt",)
@@ -809,9 +800,6 @@ OLDER_SUMMARY_CASES = (
     ("a key in no route", [("other_session", "v2.1.275 or later")],
      "'other_session' ends in none of"),
     ("no captions", [], "older-version install blocks follow no one-line block"),
-    ("keys from 2 routes",
-     [("shared_session", "v2.1.275 or later"), ("project_shell", "v2.1.292 or later")],
-     "are not in 1 route"),
 )
 
 
@@ -1030,7 +1018,7 @@ def main():
         # The route's caption, whose id the Copy button's aria-labelledby names, then its block.
         return (f'<p class="lbl blk" id="{pids[key]}-label">{build_site.esc(copy_names[key])}:'
                 f'</p>\n' + built.copyblock(pids[key], text, copy_names[key]))
-    order = tuple(f"{r}{s}" for r in ("shared", "project")
+    order = tuple(f"{r}{s}" for r in ("shared",)
                   for s in ("_session", "_shell", "_session_add", "_session_get", "_shell_steps"))
     if tuple(builder.install) != order:
         failures.append(f"the build reads the install blocks in this order: {list(builder.install)!r}")
@@ -1047,23 +1035,17 @@ def main():
                 or (key.endswith(("_session", "_add", "_get")) and body.count("/plugin ") != 1)):
             failures.append(f"for-ai/index.html: the copy block {build_site.install_id(key)} is "
                             f"not 1 route in its {form!r} form")
-    # Maintainer Prime's direction of 2026-12-12: the pages publish the shared catalogue only
-    # (PUBLISHED_ROUTE, the first 5 blocks). README.md keeps this repository's route as a backup,
-    # so the build still reads all 10 blocks, but neither page shows a second-route block or its
-    # caption, and content.json carries no caption for one.
+    # Maintainer Prime's direction and ruling of 2026-12-12: README.md and the pages give the
+    # shared catalogue only (PUBLISHED_ROUTE, its 5 blocks), and the build reads only those, on 1
+    # route that must add jposluns/plugins (INSTALL_ROUTES).
     published = tuple(getattr(build_site, "PUBLISHED_ROUTE", ()))
-    if published != order[:5]:
+    if published != order:
         failures.append(f"PUBLISHED_ROUTE is {published!r}, not the shared catalogue's 5 blocks")
+    routes_wanted = (((0, 1, 2, 3, 4), "jposluns/plugins"),)
+    if tuple(getattr(build_site, "INSTALL_ROUTES", ())) != routes_wanted:
+        failures.append(f"INSTALL_ROUTES is {getattr(build_site, 'INSTALL_ROUTES', None)!r}, not "
+                        f"{routes_wanted!r}")
     for key, pid in pids.items():
-        if key not in published:
-            for name, content in (("for-ai/index.html", install),
-                                  ("install/index.html", builder.c["install"])):
-                if f'id="{pid}"' in pages[name] or f'id="{pid}-label"' in pages[name]:
-                    failures.append(f"{name} shows the second route's {key} block or caption")
-                if key in content:
-                    failures.append(f"site-src/content.json carries a caption for the second "
-                                    f"route's {key} block, which no page shows")
-            continue
         if "commands" in install[key]:
             failures.append(f"site-src/content.json for_ai.install.{key} carries commands; they "
                             f"come from README.md only")
@@ -1251,14 +1233,12 @@ def main():
             failures.append(f"base {base}: install/index.html does not carry the older-version "
                             f"session wording once, as a paragraph directly after the default "
                             f"route's shared_session_get block and before the coming-soon note")
-    # The second route (SECOND_ROUTE) is README.md's backup only (Maintainer Prime's direction of
-    # 2026-12-12): the build still reads its 5 blocks there, but neither page carries the
-    # collapsed second-route element of Maintainer Prime's ruling of 2026-12-05 or its summary
-    # line, and content.json carries no second_summary line for one.
-    second_route = getattr(build_site, "SECOND_ROUTE", ())
-    if tuple(second_route) != order[5:]:
-        failures.append(f"SECOND_ROUTE is {second_route!r}, not this repository's 5 blocks")
-    shared_keys = [key for key in keys if key not in second_route]
+    # No second route (Maintainer Prime's direction and ruling of 2026-12-12): the build has no
+    # SECOND_ROUTE, neither page carries the collapsed second-route element of Maintainer Prime's
+    # ruling of 2026-12-05 or its summary line, and content.json carries no second_summary line.
+    if hasattr(build_site, "SECOND_ROUTE"):
+        failures.append("scripts/build-site.py still defines SECOND_ROUTE, a route README.md no "
+                        "longer gives")
     for name, content in (("for-ai/index.html", install), ("install/index.html",
                                                            builder.c["install"])):
         if "second_summary" in content:
@@ -1304,8 +1284,7 @@ def main():
         forms = [("in a session" if key.endswith("_session") else
                   "in a shell" if key.endswith("_shell") else None,
                   version(content[key]["text"])) for key in ones]
-        routes = {"default route" if key.startswith("shared_") else
-                  "second option" if key.startswith("project_") else None for key in ones}
+        routes = {"default route" if key.startswith("shared_") else None for key in ones}
         if (not forms or any(f is None or v is None for f, v in forms) or len(routes) != 1
                 or None in routes):
             return None
@@ -1326,8 +1305,7 @@ def main():
         ("install/index.html", ("shared_shell",)):
             "For Claude Code older than v2.1.292 (default route)"}
 
-    # Only the published route's one-line blocks are on the pages; the second route's are on
-    # neither (checked above with the other second-route blocks).
+    # The published route's one-line blocks stay in view on the pages.
     one_line = [key for key in order if key.endswith(("_session", "_shell")) and key in published]
     for name, content, routes in (
             ("for-ai/index.html", install,
@@ -1376,8 +1354,9 @@ def main():
                     f'<pre id="{pids[key]}"' in inner for _, _, inner in older_elements):
                 failures.append(f"{name}: the one-line {key} block is missing or collapsed with "
                                 f"the older-version blocks")
-    # The name the build expects this repository's install line to end with, and the plugin it
-    # installs, are those of .claude-plugin/marketplace.json.
+    # This repository's .claude-plugin/marketplace.json stays as an unpublished backup (Maintainer
+    # Prime's ruling of 2026-12-12), so it must stay valid: its name is the one INSTALL_MARKETPLACES
+    # records for jposluns/secureconfig, and it lists the plugin INSTALL_PLUGIN.
     catalogue = json.loads((ROOT / ".claude-plugin" / "marketplace.json")
                            .read_text(encoding="utf-8"))
     names = getattr(build_site, "INSTALL_MARKETPLACES", {})
@@ -1390,33 +1369,26 @@ def main():
     info = {key: fence for key, fence, _ in build_site.INSTALL_FENCES}
     text = {key: builder.install.get(key, "") for key in keys}
     block = {key: f"```{info[key]}\n{text[key]}\n```\n" for key in keys}
-    # Each published block's README label is its page label (INSTALL_LABELS); the second route's
-    # README labels, which no page shows, are pinned here (SECOND_ROUTE_LABELS).
-    readme_labels = {**SECOND_ROUTE_LABELS, **copy_names}
+    # Each block's README label is its page label (INSTALL_LABELS).
+    readme_labels = copy_names
     if tuple(copy_names) != published:
         failures.append(f"INSTALL_LABELS names {list(copy_names)!r}, not the published blocks only")
     for key in keys:
         if f"\n{readme_labels.get(key)}:\n\n{block[key]}" not in readme:
             failures.append(f"README.md does not introduce the {key} block with its label")
-    # README.md keeps the second route as a backup. It may hold no raw HTML outside a whole HTML
-    # comment (the README reader gate): the install section holds the default route, then the
-    # summary line SECOND_SUMMARY, with a colon, as a plain paragraph of its own, then the second
-    # route, caption and block in each form, and no <details> or <summary> tag;
-    # tools/test_install_blocks.py checks the same layout with the pinned parser.
-    summary = SECOND_SUMMARY
+    # README.md may hold no raw HTML outside a whole HTML comment (the README reader gate), so its
+    # install section holds the default route's blocks and no <details> or <summary> tag. It gives
+    # no second route (Maintainer Prime's ruling of 2026-12-12): no SECOND_SUMMARY line and none
+    # of this repository's route texts (OWN_ROUTE_TEXTS), in any letter case or spacing.
     section = readme.split(f"\n{build_site.INSTALL}\n", 1)[-1].split("\n## ", 1)[0]
-    intro = f"\n\n{summary}:\n\n"
-    at = section.find(intro)
-    # The split keeps the newline that ends the default route's last fence in `before`.
-    after, before = (section[at + 1:], section[:at + 1]) if at >= 0 else ("", "")
-    if (section.count(intro) != 1
-            or re.search(r"(?i)</?(?:details|summary)\b", section)
-            or any(f"\n{readme_labels.get(key)}:\n\n{block[key]}" not in after
-                   for key in second_route)
-            or any(block[key] not in before for key in shared_keys)):
-        failures.append("README.md's install section does not introduce the second route, after "
-                        "the default route, with the summary line SECOND_SUMMARY as a plain "
-                        "paragraph of its own, or it holds a <details> or <summary> tag")
+    flat = re.sub(r"\s+", " ", section.lower())
+    if (re.search(r"(?i)</?(?:details|summary)\b", section)
+            or SECOND_SUMMARY.lower() in flat
+            or any(own in flat for own in OWN_ROUTE_TEXTS)
+            or any(section.count(block[key]) != 1 for key in keys)):
+        failures.append("README.md's install section does not hold the default route's 5 blocks "
+                        "once each, or it holds a <details> or <summary> tag, the summary line "
+                        "SECOND_SUMMARY or this repository's route (OWN_ROUTE_TEXTS)")
     # Maintainer Prime's direction of 2026-12-12: no page, at either base, shows this repository's
     # own marketplace route again in any form (OWN_ROUTE_TEXTS), and neither does the
     # hand-maintained site/llms.txt. The check itself must flag a file that does, in each form.
@@ -1437,12 +1409,10 @@ def main():
             failures.append(f"own_route_pages() does not flag a page that shows {own!r}")
     s1, s2, sa, sg, ss = (block[f"shared{s}"] for s in ("_session", "_shell", "_session_add",
                                                          "_session_get", "_shell_steps"))
-    p1, p2, pa, pg, ps = (block[f"project{s}"] for s in ("_session", "_shell", "_session_add",
-                                                          "_session_get", "_shell_steps"))
-    session, shell = text["project_session"], text["project_shell"]
+    session, shell = text["shared_session"], text["shared_shell"]
     install_cases = 0
     if any(readme.count(b) != 1 for b in block.values()):
-        failures.append("README.md does not hold the 10 install blocks the build read, each once "
+        failures.append("README.md does not hold the 5 install blocks the build read, each once "
                         "as a ```text or a ```bash block, so the install cases were not run")
     else:
         # An edit that keeps the block 1 route: its source names the same marketplace by its
@@ -1459,22 +1429,28 @@ def main():
                 src = src.replace(f"\0{n}a", b, 1).replace(f"\0{n}b", a, 1)
             return src
 
+        def own(commands):
+            """commands moved to this repository's marketplace, each still consistent with
+            itself: its source jposluns/secureconfig and its install line @secureconfig."""
+            return (commands.replace("jposluns/plugins", "jposluns/secureconfig")
+                    .replace("@jposluns", "@secureconfig"))
+
         def as_project(src, edit=lambda b: b):
-            """src with each shared-catalogue block replaced by this repository's, edited."""
-            for a, b in zip((s1, s2, sa, sg, ss), (p1, p2, pa, pg, ps)):
-                src = src.replace(a, edit(b), 1)
+            """src with each shared-catalogue block moved to this repository's marketplace,
+            edited."""
+            for a in (s1, s2, sa, sg, ss):
+                src = src.replace(a, edit(own(a)), 1)
             return src
 
         edited_shell = by_url(shell)
         wrong = "/plugin install wrong@wrong"
-        both = (s1, s2, sa, sg, ss), (p1, p2, pa, pg, ps)
         # (README text, the part of the refusal that names its reason)
         refused_cases = {
-            "9 blocks, the shared one-line shell block removed":
-                (readme.replace(s2, "", 1), "holds 9 fenced blocks"),
-            "11 blocks, a block added":
+            "4 blocks, the shared one-line shell block removed":
+                (readme.replace(s2, "", 1), "holds 4 fenced blocks"),
+            "6 blocks, a block added":
                 (readme.replace(s2, s2 + "\n```bash\nclaude plugin install other@other\n```\n", 1),
-                 "holds 11 fenced blocks"),
+                 "holds 6 fenced blocks"),
             # Fleet decision Q-INSTALL1: a block never holds 2 slash commands.
             "2 slash commands in 1 in-session block":
                 (readme.replace(sa, f"```text\n{text['shared_session_add']}\n"
@@ -1491,7 +1467,7 @@ def main():
                 (readme.replace(s1, s1.replace(" --marketplace ", " --source ", 1), 1),
                  "takes exactly the plugin, '--marketplace'"),
             "a space in an in-session source":
-                (readme.replace(p1, p1.replace("jposluns/secureconfig", "'./my plugins'", 1), 1),
+                (readme.replace(s1, s1.replace("jposluns/plugins", "'./my plugins'", 1), 1),
                  "with no space in it"),
             "an extra argument after the one-line form":
                 (readme.replace(s2, s2.replace("plugins\n", "plugins extra\n", 1), 1),
@@ -1502,13 +1478,10 @@ def main():
             "the two-step in-session install from the other marketplace":
                 (readme.replace(sg, sg.replace("@jposluns", "@secureconfig", 1), 1),
                  "must install 'secureconfig@jposluns'"),
-            "the shared two-step shell block holding both routes":
+            "the shared two-step shell block holding its commands twice":
                 (readme.replace(ss, f"```bash\n{text['shared_shell_steps']}\n"
-                                    f"{text['project_shell_steps']}\n```\n", 1),
+                                    f"{text['shared_shell_steps']}\n```\n", 1),
                  "is not 1 route in 1 form"),
-            "the second route's step 2 installing @jposluns":
-                (readme.replace(pg, pg.replace("@secureconfig", "@jposluns", 1), 1),
-                 "must install 'secureconfig@secureconfig'"),
             "the two-step shell block installing from the other marketplace":
                 (readme.replace(ss, ss.replace("@jposluns", "@secureconfig", 1), 1),
                  "its add line registers 'jposluns/plugins', the marketplace named 'jposluns'"),
@@ -1518,16 +1491,8 @@ def main():
             "a marketplace whose name the build does not know":
                 (readme.replace(s1, s1.replace("jposluns/plugins", "other/plugins", 1), 1),
                  "whose name the build does not know"),
-            "a route's one-line shell block adding the other route's marketplace":
-                (readme.replace(p2, s2, 1), "add different marketplaces"),
-            "both routes adding the same marketplace":
-                (as_project(readme), "each route adds its own"),
-            "both routes adding this repository's marketplace, the first in another case":
-                (as_project(readme, lambda b: b.replace("jposluns/secureconfig",
-                                                        "JPosluns/SecureConfig")),
-                 "each route adds its own"),
-            "both routes adding this repository's marketplace, the first by its GitHub URL":
-                (as_project(readme, by_url), "each route adds its own"),
+            "the one-line shell block adding another known marketplace":
+                (readme.replace(s2, own(s2), 1), "add different marketplaces"),
             "an extra argument after the add line's argument":
                 (readme.replace(sa, sa.replace("plugins\n", "plugins extra\n", 1), 1),
                  "has an extra argument"),
@@ -1535,43 +1500,47 @@ def main():
                 (readme.replace(sg, sg.replace("@jposluns", "@jposluns extra", 1), 1),
                  "has an extra argument"),
             "the in-session block commented out beside a visible replacement":
-                (readme.replace(p1, f"<!--\n{p1}-->\n\n```text\n{wrong}\n```\n", 1),
-                 "holds 11 fenced blocks"),
+                (readme.replace(s1, f"<!--\n{s1}-->\n\n```text\n{wrong}\n```\n", 1),
+                 "holds 6 fenced blocks"),
             "mismatched fence lengths on the in-session block":
-                (readme.replace(p1, f"````text\n{session}\n```\n", 1), "is not closed"),
+                (readme.replace(s1, f"````text\n{session}\n```\n", 1), "is not closed"),
             "mismatched fence lengths on the shell block":
-                (readme.replace(p2, f"````bash\n{shell}\n```\n", 1), "is not closed"),
+                (readme.replace(s2, f"````bash\n{shell}\n```\n", 1), "is not closed"),
             "a closing fence longer than the opening one":
-                (readme.replace(p1, f"```text\n{session}\n````\n", 1), "is not closed"),
+                (readme.replace(s1, f"```text\n{session}\n````\n", 1), "is not closed"),
             "an empty in-session block":
-                (readme.replace(p1, "```text\n```\n", 1), "fenced block 6"),
+                (readme.replace(s1, "```text\n```\n", 1), "fenced block 1"),
             "the shell block indented in a list item":
-                (readme.replace(p2, "- From a shell:\n\n  " + p2.replace(
+                (readme.replace(s2, "- From a shell:\n\n  " + s2.replace(
                     "\n", "\n  ").rstrip(" ") + "\n", 1), "is an indented fence"),
             "the blocks swapped":
-                (swap(readme, [(p1, p2)]), "fenced block 6"),
+                (swap(readme, [(s1, s2)]), "fenced block 1"),
             "the shell block given the in-session commands":
-                (readme.replace(p2, f"```bash\n{session}\n```\n", 1), "fenced block 7"),
+                (readme.replace(s2, f"```bash\n{session}\n```\n", 1), "fenced block 2"),
             "no install section":
                 (readme.replace(build_site.INSTALL + "\n", "## Installing\n", 1), "has 0 lines"),
             "a second install section":
-                (readme + f"\n{build_site.INSTALL}\n\n{p1}\n{p2}", "has 2 lines"),
-            # Each route is tied to its positions, so the 2 routes swapped, each still consistent
-            # with itself, are refused rather than put under the other route's labels.
-            "the 2 routes swapped":
-                (swap(readme, list(zip(*both))), "must add 'jposluns/plugins'"),
+                (readme + f"\n{build_site.INSTALL}\n\n{s1}\n{s2}", "has 2 lines"),
+            # The route is tied to its positions, so a route adding another marketplace the build
+            # knows, still consistent with itself, is refused rather than put under the labels,
+            # whether that marketplace is named as written, in another case or by its GitHub URL.
+            "the route adding this repository's marketplace":
+                (as_project(readme), "must add 'jposluns/plugins'"),
+            "the route adding this repository's marketplace in another case":
+                (as_project(readme, lambda b: b.replace("jposluns/secureconfig",
+                                                        "JPosluns/SecureConfig")),
+                 "must add 'jposluns/plugins'"),
+            "the route adding this repository's marketplace by its GitHub URL":
+                (as_project(readme, by_url), "must add 'jposluns/plugins'"),
         }
         # (README text, key, the commands the page must then carry for that key)
         followed_cases = {
-            "the shell block edited":
-                (readme.replace(p2, f"```bash\n{edited_shell}\n```\n", 1), "project_shell",
-                 edited_shell),
             "the shell block edited and fenced with tildes":
-                (readme.replace(p2, f"~~~bash\n{edited_shell}\n~~~\n", 1), "project_shell",
+                (readme.replace(s2, f"~~~bash\n{edited_shell}\n~~~\n", 1), "shared_shell",
                  edited_shell),
         }
-        for key in ("project_session", "shared_session", "shared_shell", "shared_session_add",
-                    "shared_shell_steps", "project_shell_steps"):
+        for key in ("shared_session", "shared_shell", "shared_session_add",
+                    "shared_shell_steps"):
             edited = by_url(text[key])
             followed_cases[f"the {key.replace('_', ' ')} block edited"] = (
                 readme.replace(block[key], f"```{info[key]}\n{edited}\n```\n", 1), key, edited)
@@ -1607,15 +1576,6 @@ def main():
                 continue
             for name, page in (("for-ai/index.html", built.for_ai()),
                                ("install/index.html", built.install_page())):
-                # A second-route block is README.md's backup only: the build still reads the
-                # edited block, and no page shows it.
-                if key not in published:
-                    if (built.install[key] != want or f'id="{pids[key]}"' in page
-                            or build_site.esc(want) in page):
-                        failures.append(f"install source, {desc}: the build does not read the "
-                                        f"README's backup {key} block {want!r}, or {name} "
-                                        f"shows it")
-                    continue
                 if (built.install[key] != want
                         or page.count(install_block(built, key, want)) != 1):
                     failures.append(f"install source, {desc}: {name} does not carry the README's "
@@ -1998,10 +1958,11 @@ def main():
           f"previews at their full values and canonicals, none on a staged build, the light and dark "
           f"switch and scheme.js on every page at both bases, the landing page's About line, the "
           f"install commands read from README.md only, with {install_cases} install-section cases "
-          f"(9 and 11 blocks, 2 slash commands in 1 block, an @marketplace name in the one-line "
+          f"(4 and 6 blocks, 2 slash commands in 1 block, an @marketplace name in the one-line "
           f"form, a space in an in-session source, mismatched fence "
           f"lengths, an indented fence, the blocks swapped, the shell block edited, an install "
-          f"line naming another route's marketplace, an extra argument, the 2 routes swapped, CRLF "
+          f"line naming another marketplace, an extra argument, the route moved to this "
+          f"repository's marketplace, CRLF "
           f"and CR line endings "
           f"and more), and "
           f"--check on a changed, an extra "
@@ -2034,8 +1995,8 @@ def main():
           f"forged ok line, an ESC and a byte that is not UTF-8, each printing the paths that "
           f"hold the folder escaped")
     print(f"  ok    {len(OLDER_SUMMARY_CASES)} older_summary() refusals, each a SourceError: no "
-          f"minimum version, 2 versions, a key in no one-line form, a key in no route, no "
-          f"captions and keys from 2 routes")
+          f"minimum version, 2 versions, a key in no one-line form, a key in no route and no "
+          f"captions")
     if os.geteuid() == 0:
         print("  note  run as root, so the 3 unlistable downloads/ cases were skipped")
     return 0
