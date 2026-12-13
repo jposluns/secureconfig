@@ -3,10 +3,11 @@
 
 scripts/build-site.py takes the Claude Code install commands on the For AI assistants page from
 README.md's "Install in Claude Code" section with install_blocks(), a small standard-library fence
-reader, because the Cloudflare Pages build (scripts/pages-build.sh) that runs it needs only bash
-and Python and installs nothing. That reader knows only lines, so an HTML comment or HTML block,
-an indented code block, a setext heading, a list or a block quote can make it read a block that
-CommonMark hides, or miss one that CommonMark shows. This CI gate reads the same README.md with
+reader, because the build runs with Python alone and installs nothing (the site reaches
+Cloudflare Pages by export, with no build there). That reader knows only lines, so an HTML
+comment or HTML block, an indented code block, a setext heading, a list or a block quote can
+make it read a block that CommonMark hides, or miss one that CommonMark shows.
+This CI gate reads the same README.md with
 the pinned CommonMark parser (gate_parser(required=True) in tools/check_verify_marking.py, pinned
 by tools/requirements-gates.txt) and fails unless:
 

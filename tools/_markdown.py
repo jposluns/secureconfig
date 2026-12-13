@@ -36,16 +36,14 @@ reason each one captures: WAIVER_RE in both, C4_WAIVER_RE, which applies only to
 WAIVER_RE has matched, and INLINE_WAIVER_RE. tools/export_lists.py calls it after its
 split_lines() has refused any line that holds a control or format character. The two parsers of
 tools/redirects_allowlist.txt, allowlist_entries() in tools/check_draft.py and read_allowlist()
-in tools/gen_hosted.py, import it from tools/_reason.py instead. The Pages build,
-scripts/pages-build.sh, runs tools/check_draft.py directly and reaches tools/gen_hosted.py
-only through the imports of tools/check_hosted.py and scripts/build-site.py, which it runs.
-tools/test_pages_build.py requires every module that build reaches, by an import at any depth,
-to import only the standard library and this repository's modules. It follows the import in
-body_lines() here to tools/version_basis.py, which imports markdown-it-py, so it fails when
-either parser imports this module. Two other modules use the parser in tools/gen_hosted.py
-rather than one of their own: tools/check_hosted.py calls its read_allowlist() directly and
-through its redirects_text(), and scripts/build-site.py calls it through redirects_text(). A
-search of the tree of #1369 found seven places that judged a reason without reason_present(),
+in tools/gen_hosted.py, import it from tools/_reason.py instead, because the import in
+body_lines() here reaches tools/version_basis.py, which imports markdown-it-py. (The Cloudflare
+Pages build check that once required those parsers to reach only the standard library was
+retired when the site moved to an export of the built tree.) Two other modules use the parser
+in tools/gen_hosted.py rather than one of their own: tools/check_hosted.py calls its
+read_allowlist() directly and through its redirects_text(), and scripts/build-site.py calls it
+through redirects_text().
+A search of the tree of #1369 found seven places that judged a reason without reason_present(),
 and TODO row 3.111 recorded them; the search may have missed some. All seven now call it. A
 self-test fixture that copies this module needs tools/_reason.py too.
 """

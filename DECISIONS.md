@@ -42,6 +42,24 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
   - Revert. The revert path is a later ruling that replaces these rulings, then a pull request that reverts PR 29,
     which restores the scoped pull request run, the serial `gates` check and the earlier instruction text.
 
+- **Ruling of 2026-12-12 that adopts fleet standard rules 4, 10 and 14, the site-export standard, here (PR 37).**
+  The ruling was given at 15:05Z on 2026-12-12 as option 2, "Adopt _site export", of a deviation dialog whose
+  question named fleet standard rules 4, 10 and 14. No reasoning was recorded beyond those words and the rules' own
+  text.
+  - Rules 4, 10 and 14. A built site is exported by pull request to a private `<project>_site` repository that
+    Cloudflare Pages serves, copying files only, with no build step.
+  - Supersedes. This entry supersedes the 2026-11-30 ruling on how far the site hold reaches (#1521) below where it
+    bars exports. The maintainer so ruled at 23:37Z on 2026-12-12, choosing "Hold superseded (Recommended)", and
+    cited the maintainer's direction of 13:20Z on 2026-12-10, verbatim: "publish the draft site to live!". The site
+    has since been published by export to `secureconfig_site`. That entry carries a line pointing here.
+  - Effect, applied in PR 37: `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md`, `README.md`, `scripts/build-site.py`,
+    `tools/run_all_checks.sh` and `tools/check_draft.py` say what is above, and `scripts/pages-build.sh` and
+    `tools/test_pages_build.py` are removed.
+  - Revert. The revert path is a later ruling that replaces this ruling, then a pull request that reverts PR 37,
+    which restores `scripts/pages-build.sh`, `tools/test_pages_build.py` and the earlier instruction text. The path
+    also needs the owner to re-point the Cloudflare Pages project back to this repository, and that project must
+    also get its build command, `bash scripts/pages-build.sh`, back.
+
 - **Maintainer ruling of 2026-12-11 that removes the boundary-date rule.**
   The maintainer gave this ruling at 17:34 UTC on 2026-12-11. This entry quotes its
   wording, verbatim: "the merge date boundary rule is stupid. we should just keep merging, and if there's a
@@ -247,6 +265,7 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
   separation, and the rule 3a.8 report is complete.
   - Effect. `TODO.md` rows 3.145 and 3.146 record the hold, and row 3.147 tracks the rule 3a.8 report.
   - Revert. The revert path is a later maintainer ruling that replaces this one.
+  The 2026-12-12 ruling above (PR 37) supersedes this where it bars exports, by a ruling of 23:37Z that day.
 
 - **Maintainer ruling of 2026-11-30 that the empty draft root lands with the site move (#1521).**
   The maintainer gave this ruling on 2026-11-30, choosing "With the move (Recommended)". No reasoning was recorded beyond those words. The sites standard's

@@ -2876,15 +2876,14 @@ fi
 # gates below run through run_gate, defined before the first section, and the pages are checked
 # fresh before the CSP gate reads them.
 # section: gate-runners
-echo "== run_gate and scripts/pages-build.sh still fail closed =="
-# tools/test_gate_runners.py runs run_gate, read out of this file, on stand-in gates, and runs
-# scripts/pages-build.sh, as committed and in its promoted form at /, with a stand-in python3 that
-# reports 3.10 or 3.11; its docstring lists the cases. It runs no real gate. It is checked here
-# directly rather than through run_gate, so a broken run_gate cannot pass its own test.
+echo "== run_gate still fails closed =="
+# tools/test_gate_runners.py runs run_gate, read out of this file, on stand-in gates; its
+# docstring lists the cases. It runs no real gate. It is checked here directly rather than
+# through run_gate, so a broken run_gate cannot pass its own test.
 if gate_runners=$(python3 -I -B tools/test_gate_runners.py 2>&1); then
   printf '%s\n' "$gate_runners"
   if grep -q '^  FAIL  ' <<< "$gate_runners" ||
-     ! grep -qE '^  ok    [0-9]+ run_gate cases and [0-9]+ pages-build\.sh cases ' <<< "$gate_runners"; then
+     ! grep -qE '^  ok    [0-9]+ run_gate cases, the palette gate in the suite, ' <<< "$gate_runners"; then
     bad "test_gate_runners.py exited 0 without a clean ok result"
   fi
 else
@@ -2974,6 +2973,12 @@ run_gate test_copy_baseline.py python3 -I -B tools/test_copy_baseline.py
 # scripts/copy-baseline.py also refuses a baseline whose hashes.txt row is missing, carries another
 # digest or reads as withdrawn; its cases run on fixture registers under TMPDIR, offline.
 run_gate test_copy_baseline_withdrawal.py python3 -I -B tools/test_copy_baseline_withdrawal.py
+# Fail-closed Python floor, kept from the retired Pages build script: the site gates need tomllib.
+if python3 -I -B -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
+  ok "Python is 3.11 or later, as the site gates need (tomllib)"
+else
+  bad "the site gates need Python 3.11 or later (tomllib)"
+fi
 run_gate check_baseline_pin.py python3 -I -B tools/check_baseline_pin.py
 
 # section: palette
@@ -2987,7 +2992,6 @@ echo "== the site palette passes the template's contrast gate =="
 # 0 fails, a crash (1) or a signal included. Only the message reads the output: an exit 1 whose
 # output holds a `Traceback (most recent call last):` line says the gate crashed, since Python exits
 # 1 on an uncaught exception. secureconfig.ai has no site-palette.css.
-# scripts/pages-build.sh runs the same call under set -e.
 if palette=$(python3 -I -B .baseline/check_palette.py --site secureconfig --palettes site/assets/baseline/palettes.css 2>&1); then
   printf '%s\n' "$palette"
   ok "check_palette.py: the secureconfig palette passes in both schemes"
@@ -3213,7 +3217,7 @@ fi
 # section: install-blocks
 echo "== the site build reads README.md's install section as the pinned parser does =="
 # scripts/build-site.py reads the install commands with a small standard-library fence reader,
-# because the Cloudflare Pages build that runs it needs only bash and Python and installs nothing.
+# because it runs with Python alone and installs nothing (the site reaches Pages by export).
 # This gate, CI only, reads the same section with the pinned parser and fails unless it finds
 # exactly the blocks the build read, with the same content, so an HTML comment or an indented
 # block cannot change what the page shows unnoticed. The self-test runs first, so what runs
@@ -3225,10 +3229,6 @@ run_gate check_install_blocks.py python3 -I -B tools/check_install_blocks.py
 echo "== the site is self-contained, only the 404 is noindex, and there is no /draft/ =="
 run_gate test_draft.py python3 -I -B tools/test_draft.py
 run_gate check_draft.py python3 -I -B tools/check_draft.py
-
-# section: pages-build
-echo "== the Pages build check's Python files parse as Python 3.11 =="
-run_gate test_pages_build.py python3 -I -B tools/test_pages_build.py
 
 # section: site-csp
 echo "== every site page fits the template page model and the CSP is the shared policy =="
@@ -3242,11 +3242,13 @@ echo "== every site page fits the template page model and the CSP is the shared 
 # <script>, an on* handler, a javascript: URL or inline style (rows 3.18 and P5). The hash model
 # it enforced on the old hand-written pages, and #1181's temporary 'unsafe-inline' acceptance,
 # left with those pages: there is no inline block anywhere to pin or permit.
-if csp=$(python3 tools/check_csp_hashes.py 2>&1); then
+if csp=$(python3 -I -B tools/check_csp_hashes.py 2>&1); then
   printf '%s\n' "$csp"
-  # A gate that exits 0 while printing findings would otherwise read as a pass.
+  # A gate that exits 0 while printing findings, or with no ok line, would otherwise read as a pass.
   if grep -q '^  FAIL  ' <<< "$csp"; then
     bad "check_csp_hashes.py printed findings but exited 0"
+  elif ! grep -q '^  ok    ' <<< "$csp"; then
+    bad "check_csp_hashes.py exited 0 without reporting an ok line"
   fi
 elif grep -qE '^Traceback \(most recent call last\):|^[A-Za-z_.]+Error: ' <<< "$csp"; then
   bad "check_csp_hashes.py crashed; the CSP hashes are unverified"

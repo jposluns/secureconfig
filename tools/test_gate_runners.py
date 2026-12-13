@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Cases for the 2 shell runners of the site gates: run_gate in tools/run_all_checks.sh, and
-scripts/pages-build.sh, the Cloudflare Pages build command.
+"""Cases for the shell runner of the site gates, run_gate in tools/run_all_checks.sh, and for the
+suite blocks and scripts named below.
 
 RUN_GATE: the function and the ok and bad helpers it calls are read out of tools/run_all_checks.sh
 (a missing or reshaped definition is a finding) and run with bash on stand-in gates. Each case
@@ -13,26 +13,13 @@ checks what it prints and whether it set fail=1:
   - a non-zero exit with no FAIL line fails ("exited non-zero without reporting a result"), an ok
     line or not.
 
-PAGES-BUILD.SH: the script is copied into a scratch tree and run with bash, with a stand-in python3
-first on PATH that records each call and runs no gate. It runs the script's own `-c` version check
-with this interpreter and sys.version_info set to the version it reports (3.10.12 or 3.11.5), so
-an inverted or wrong comparison fails the cases below. The gates are read from the script (every
-`python3 -I -B <file>.py` call on a line whose first non-blank character is not `#`, wherever it
-sits on that line, a trailing comment included), so the cases hold when the script's gate list
-changes. The site is promoted to the root, so the script runs only the root gates: it reads no
-BASE from tools/check_draft.py and holds no staged-draft branch (a read of BASE or an
-`if [ "$base" = "/" ]` block is a finding). The cases:
-  - a python3 that reports 3.10: exit 1, the message naming Python 3.11 on standard error, and no
-    gate run (only the version check and `python3 --version` are called);
-  - a python3 that reports 3.11: the version check, then every gate in the script's order, each
-    once, then exit 0 and "Pages build check passed.";
-  - each gate in turn exiting 1: the build exits non-zero at that gate, runs no later gate, and
-    does not print the passed line.
+THE SITE-BUILD BASE READ of tools/run_all_checks.sh (from `if ! site_build_base=$(` to its `fi`)
+and the ok and bad helpers are read out of the file and run with bash, with stand-ins for python3
+and run_gate: a read printing / runs the build-site.py --check gate, and a read printing /draft/,
+failing or printing nothing is a FAIL line and no gate.
 
-THE PALETTE GATE (mandatory on every site from baseline 1.6.0): both runners must carry the exact call
-PALETTE_CALL outside a comment, pages-build.sh right after the pin gate that holds the copied gate
-to its pin, so that the cases above run it in order and a failure there stops the deploy; a
-pages-build.sh in which the call is not read as a gate is a finding too.
+THE PALETTE GATE (mandatory on every site from baseline 1.6.0): tools/run_all_checks.sh must carry
+the exact call PALETTE_CALL outside a comment.
 
 THE PALETTE BLOCK of tools/run_all_checks.sh, which holds the palette gate to its exit code (the
 baseline 1.6.1 README: 0 pass, 1 fail or unreadable input, 2 usage error; never the wording of
@@ -171,7 +158,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SUITE = ROOT / "tools" / "run_all_checks.sh"
-BUILD = ROOT / "scripts" / "pages-build.sh"
 # Every wait below is multiplied by this, so a host under heavy load (the parallel suite makes that
 # the normal case) is given longer by setting SECURECONFIG_TEST_LOAD_SCALE, never by running a
 # failed case again. The default is 1.
@@ -182,22 +168,15 @@ SCALE = float(os.environ.get("SECURECONFIG_TEST_LOAD_SCALE", "1"))
 STOP_SECONDS = 30
 HELPER = re.compile(r"^(?:ok|bad)\(\)\s+\{.*\}$", re.M)
 RUN_GATE = re.compile(r"^run_gate\(\) \{\n.*?^\}$", re.M | re.S)
-# A gate call: `python3 -I -B`, a .py file and its arguments, up to a shell operator or line end.
-GATE = re.compile(r"python3 -I -B ([\w./-]+\.py(?: [^\s;&|)]+)*)")
-PASSED = "Pages build check passed."
 # The read of tools/check_draft.py's BASE (the one staged-draft switch) that the overflow section
-# makes, as the stand-in records it, and the shape of a block that branches on it, which
-# pages-build.sh must no longer hold after the promotion. STAGED_BASE is the value the draft
-# branch set, which the suite's site-build cases still run with.
+# makes, as the stand-in records it. STAGED_BASE is the value the draft branch set, which the
+# suite's site-build cases still run with.
 BASE_CODE = 'import sys; sys.path.insert(0, "tools"); import check_draft; print(check_draft.BASE)'
 BASE_READ = f"-I -B -c {BASE_CODE}"
-BASE_BRANCH = re.compile(r'^if \[ "\$base" = "/" \]; then\n(.*?)^else\n(.*?)^fi$', re.M | re.S)
 STAGED_BASE = "/draft/"
-# The palette gate's call in both runners (secureconfig.ai has no site-palette.css), and the gate
-# that pages-build.sh runs just before it.
+# The palette gate's call in the suite (secureconfig.ai has no site-palette.css).
 PALETTE_CALL = ("python3 -I -B .baseline/check_palette.py --site secureconfig "
                 "--palettes site/assets/baseline/palettes.css")
-PIN_GATE = "-I -B tools/check_baseline_pin.py"
 # The palette block of tools/run_all_checks.sh, from its call to its `fi`.
 PALETTE_BLOCK = re.compile(r"^if palette=\$\(python3 .*?^fi$", re.M | re.S)
 PALETTE_OK = "  ok    check_palette.py: the secureconfig palette passes in both schemes"
@@ -393,26 +372,6 @@ case "$*" in
     exec "$STANDIN_PYTHON" "$@" ;;
 esac
 printf '  ok    gate parser preflight: stand-in\\n'
-"""
-# The stand-in python3: it records its arguments, runs the script's `-c` version check with this
-# interpreter and sys.version_info set to STANDIN_VERSION, answers --version from STANDIN_VERSION,
-# fails the 1 call named by STANDIN_FAIL, and answers the script's read of tools/check_draft.py's
-# BASE (BASE_READ) with STANDIN_BASE.
-STANDIN = """#!/usr/bin/env bash
-printf '%s\\n' "$*" >> "$STANDIN_LOG"
-case "$1" in
-  -c) exec "$STANDIN_PYTHON" -I -B -c 'import sys; sys.version_info = tuple(map(int, sys.argv[1].split("."))); exec(sys.argv[2])' "$STANDIN_VERSION" "$2" ;;
-  --version) printf 'Python %s\\n' "$STANDIN_VERSION"; exit 0 ;;
-esac
-if [ "$*" = "$STANDIN_FAIL" ]; then
-  printf '  FAIL  stand-in finding\\n'
-  exit 1
-fi
-if [ "$*" = "$STANDIN_BASE_READ" ]; then
-  printf '%s\\n' "$STANDIN_BASE"
-  exit 0
-fi
-printf '  ok    stand-in\\n'
 """
 
 # (stand-in gate body, fail=1 expected, texts the output must hold, texts it must not hold)
@@ -627,57 +586,9 @@ def run_gate_failures():
     return failures
 
 
-def build(script_text, version, fail="", base="/"):
-    """Run a copy of pages-build.sh with the stand-in python3, which answers the read of BASE with
-    base: (exit, stdout, stderr, calls)."""
-    d = Path(tempfile.mkdtemp())
-    try:
-        (d / "scripts").mkdir()
-        (d / "bin").mkdir()
-        (d / "scripts" / "pages-build.sh").write_text(script_text, encoding="utf-8")
-        standin = d / "bin" / "python3"
-        standin.write_text(STANDIN, encoding="utf-8")
-        standin.chmod(0o755)
-        log = d / "calls.log"
-        log.write_text("", encoding="utf-8")
-        env = dict(os.environ, SECURECONFIG_SUITE_JOBS="1", PATH=f"{d / 'bin'}{os.pathsep}{os.environ.get('PATH', '')}",
-                   STANDIN_LOG=str(log), STANDIN_VERSION=version, STANDIN_PYTHON=sys.executable,
-                   STANDIN_FAIL=fail, STANDIN_BASE_READ=BASE_READ, STANDIN_BASE=base)
-        r = subprocess.run(["bash", str(d / "scripts" / "pages-build.sh")], capture_output=True,
-                           text=True, timeout=60, env=env)
-        return r.returncode, r.stdout, r.stderr, log.read_text(encoding="utf-8").splitlines()
-    finally:
-        shutil.rmtree(d, ignore_errors=True)
-
-
-def gates_of(text):
-    """The stand-in's record of each gate call in a pages-build.sh text, on every line whose first
-    non-blank character is not `#` (a call in a trailing comment included)."""
-    return ["-I -B " + g for line in text.splitlines() if not line.lstrip().startswith("#")
-            for g in GATE.findall(line)]
-
-
-def version_check(calls):
-    """True when the first call is the script's Python 3.11 check."""
-    return bool(calls) and calls[0].startswith("-c ") and "(3, 11)" in calls[0]
-
-
-def root_gates(text):
-    """The gates of a pages-build.sh text in the script's order. Raises LookupError when the
-    script still reads BASE or holds a BASE_BRANCH block, the staged-draft steps the promotion
-    removed."""
-    if BASE_CODE in text or "check_draft.BASE" in text:
-        raise LookupError("the script still reads BASE from tools/check_draft.py, a staged-draft "
-                          "step the promotion removed")
-    if BASE_BRANCH.search(text) or '"$base"' in text:
-        raise LookupError("the script still branches on BASE, a staged-draft step the promotion "
-                          "removed")
-    return gates_of(text)
-
-
 # The suite's site-build block that reads BASE and branches on it, and its cases: (what the
 # stand-in read of BASE does, its exit, the gates run, whether a FAIL line is printed). A failed
-# or empty read fails closed: a FAIL line and no gate, as set -e stops pages-build.sh.
+# or empty read fails closed: a FAIL line and no gate.
 SUITE_BASE_BLOCK = re.compile(r"^if ! site_build_base=\$\(.*?^fi$", re.M | re.S)
 SUITE_BASE_CASES = (
     ("/", 0, ["build-site.py --check"], False),
@@ -716,60 +627,14 @@ def suite_base_failures():
     return failures, len(SUITE_BASE_CASES)
 
 
-def pages_build_failures():
-    failures, count = [], 0
-    committed = BUILD.read_text(encoding="utf-8")
-    forms = {"the committed script": committed}
-    for name, text in forms.items():
-        if not gates_of(text):
-            failures.append(f"pages-build.sh, {name}: no `python3 -I -B` gate call was found")
-            continue
-        try:
-            gates = root_gates(text)
-        except LookupError as exc:
-            failures.append(f"pages-build.sh, {name}: {exc}")
-            continue
-        rc, out, err, calls = build(text, "3.10.12")
-        count += 1
-        if (rc != 1 or "python3 is Python 3.10.12" not in err or "Python 3.11 or later" not in err
-                or not version_check(calls) or calls[1:] != ["--version"] or PASSED in out):
-            failures.append(f"pages-build.sh, {name}, with a python3 that reports 3.10 should stop "
-                            f"before any gate: exit {rc}, calls {calls!r}, stdout {out!r}, "
-                            f"stderr {err!r}")
-        rc, out, err, calls = build(text, "3.11.5")
-        count += 1
-        if (rc != 0 or not version_check(calls) or calls[1:] != gates
-                or out.rstrip("\n").split("\n")[-1] != PASSED):
-            failures.append(f"pages-build.sh, {name}, with Python 3.11 should run the version "
-                            f"check and then the gates {gates!r} in order: exit {rc}, calls "
-                            f"{calls!r}, stdout {out!r}, stderr {err!r}")
-        for i, gate in enumerate(gates):
-            rc, out, err, calls = build(text, "3.11.5", fail=gate)
-            count += 1
-            if (rc == 0 or not version_check(calls) or calls[1:] != gates[:i + 1]
-                    or PASSED in out):
-                failures.append(f"pages-build.sh, {name}, with {gate!r} failing should stop there "
-                                f"without passing: exit {rc}, calls {calls!r}, stdout {out!r}")
-    return failures, count, list(forms)
-
-
 def palette_gate_failures():
-    """Both runners carry PALETTE_CALL outside a comment; pages-build.sh right after the pin gate."""
+    """The suite carries PALETTE_CALL outside a comment."""
     failures = []
-    for path in (BUILD, SUITE):
-        lines = [line for line in path.read_text(encoding="utf-8").splitlines()
-                 if not line.lstrip().startswith("#")]
-        if not any(PALETTE_CALL in line for line in lines):
-            failures.append(f"{path.relative_to(ROOT)} does not run the palette gate as "
-                            f"{PALETTE_CALL!r}")
-    gates = gates_of(BUILD.read_text(encoding="utf-8"))
-    want = PALETTE_CALL[len("python3 "):]
-    if want not in gates:
-        failures.append(f"scripts/pages-build.sh: the palette call is not read as a gate, so the "
-                        f"cases above do not run it: {gates!r}")
-    elif PIN_GATE not in gates or gates.index(want) != gates.index(PIN_GATE) + 1:
-        failures.append(f"scripts/pages-build.sh runs the palette gate, but not right after "
-                        f"{PIN_GATE}, the gate that holds it to its pin: {gates!r}")
+    lines = [line for line in SUITE.read_text(encoding="utf-8").splitlines()
+             if not line.lstrip().startswith("#")]
+    if not any(PALETTE_CALL in line for line in lines):
+        failures.append(f"{SUITE.relative_to(ROOT)} does not run the palette gate as "
+                        f"{PALETTE_CALL!r}")
     return failures
 
 
@@ -1506,8 +1371,6 @@ def llms_failures():
 
 def main():
     failures = run_gate_failures()
-    build_failures, build_cases, forms = pages_build_failures()
-    failures += build_failures
     suite_base_cases_failures, suite_base_cases = suite_base_failures()
     failures += suite_base_cases_failures
     if not suite_base_cases_failures:
@@ -1527,10 +1390,8 @@ def main():
         for f in failures:
             print(f"  FAIL  {f}")
         return 1
-    print(f"  ok    {len(RUN_GATE_CASES)} run_gate cases and {build_cases} pages-build.sh cases "
-          f"(Python 3.10 refused before any gate; with 3.11, every gate in order, and each gate's "
-          f"failure stopping the build, in {' and '.join(forms)}), the palette gate in both "
-          f"runners, {len(PALETTE_CASES)} cases of run_all_checks.sh's palette block (decided "
+    print(f"  ok    {len(RUN_GATE_CASES)} run_gate cases, the palette gate in the suite, "
+          f"{len(PALETTE_CASES)} cases of run_all_checks.sh's palette block (decided "
           f"by the exit code only: 0 passes, 1, 2, any other code and a crash fail, and an "
           f"exit 1 with a traceback line is reported as a crash), {overflow_cases} cases of its "
           f"overflow section (a SKIP or, when required, a FAIL without node or Chromium; 0 "

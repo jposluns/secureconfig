@@ -201,9 +201,16 @@ baseline 1.11.0). A draft is built on a branch named `draft` with
 only. The template's item 1 also puts the baseline files under the draft
 (`/draft/assets/baseline/`); from the repository root, copy the pinned files there with
 `python3 -I -c "import shutil; shutil.copytree('site/assets/baseline', 'site/draft/assets/baseline')"`,
-which refuses to run if that folder exists. Cloudflare Pages (project `secureconfig`) deploys
-that branch at `https://draft.secureconfig.pages.dev` once its Pages build passes, so Maintainer
-Prime reviews the draft at `https://draft.secureconfig.pages.dev/draft/`. `main` never carries
+which refuses to run if that folder exists. The gated site is exported by pull request to the
+private `secureconfig_site` repository, with an export record of the source commit at its root;
+Cloudflare Pages serves its `site/` directory with no build step, so no check runs at deploy.
+`scripts/export-site.py` cannot verify that the gates passed, so only a commit on `main` whose
+run of the whole suite (`tools/run_all_checks.sh`, every section) passed, such as a release
+target, is exported. A draft built on this repository's `draft` branch, with its staged `/draft/`
+pages, is copied to the `secureconfig_site` `draft` branch, which Cloudflare Pages serves at
+https://draft.secureconfig.pages.dev, so the draft is reviewed at
+https://draft.secureconfig.pages.dev/draft/. `scripts/export-site.py` does not do that copy: it
+exports `main` only and refuses `site/draft`. `main` never carries
 `/draft/`: the root build writes no page there, `scripts/build-site.py --check` refuses every file
 under `site/draft/` but skips folders, so an empty folder there passes it, and
 `tools/check_draft.py` refuses any `site/` entry named `draft` in any case, folder or file, empty
@@ -215,11 +222,10 @@ list is not known to be complete. `tools/check_csp_hashes.py`'s head-line and sc
 the staged pages, and it refuses any `X-Robots-Tag` rule, so that branch's exclusion must admit
 the `X-Robots-Tag: noindex` rule for `/draft/*` that item 2 requires. The overflow list refuses
 every `.html` or `.htm` page under the draft, though not other files or an empty folder, and
-`tools/check_site.py` refuses every internal link it cannot resolve. `scripts/pages-build.sh` runs
-the first 3, so the `draft` branch's Pages build fails until they are handled; the other 2 run
-only in the gate suite. Before review, the `draft` branch runs `scripts/pages-build.sh` and the
-whole suite (`tools/run_all_checks.sh`), and gives every check that refuses the staged tree an
-explicit `/draft/` exclusion or makes it cover the draft under the template's rules (item 3),
+`tools/check_site.py` refuses every internal link it cannot resolve. Before review, the `draft`
+branch runs the whole suite (`tools/run_all_checks.sh`), and gives every check that refuses the
+staged tree an explicit `/draft/` exclusion or makes it cover the draft under the template's
+rules (item 3),
 removing each exclusion at promotion. The gates' self-tests that copy the real `site/`, for
 example `tools/test_draft.py`, change together with each exclusion. The staged For AI and Guides
 pages link `/draft/llms.txt` and `/draft/llms-full.txt`, which the build and copy above do not

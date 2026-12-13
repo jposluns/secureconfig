@@ -65,7 +65,7 @@ NOT_A_GUIDE = re.search(r"    (CONTRIBUTING\.md\|.*?)\) return 0", SUITE_TEXT)[1
 RECORDS = ("CHANGELOG.md", "TODO.md", "DONE.md", "DECISIONS.md", "PENDING-DECISIONS.md")
 ANY = ("secrets", "local-links", "llms-full-links", "export-lists")
 SITE = ("copy-buttons", "baseline-pin", "palette", "overflow", "site-build", "install-blocks",
-        "site-draft", "pages-build", "site-csp", "security-txt", "sitemap", "guide-wiring", "guide-categories",
+        "site-draft", "site-csp", "security-txt", "sitemap", "guide-wiring", "guide-categories",
         "llms-txt", "llms-full", "plugin", "instructions", "generated-committed",
         "prose-conventions", "aiqt-baseline") + ANY
 MARKDOWN = ("bare-urls", "verify-tls", "guard-conventions", "unfiltered-ss", "listener-scheme",
@@ -173,7 +173,7 @@ EVERY = (
     ("a tools fixture", ["tools/fixtures/lychee.json"], None),
     ("the gate requirements", ["tools/requirements-gates.txt"], "**/*requirements*"),
     ("the site builder", ["scripts/build-site.py"], None),
-    ("the pages build", ["scripts/pages-build.sh"], None),
+    ("the site export", ["scripts/export-site.py"], None),
     ("Markdown under scripts/", ["scripts/card/TAGS.md"], None),
     ("the baseline pin", [".baseline/pin.toml"], None),
     ("a baseline gate", [".baseline/check_palette.py"], None),

@@ -63,9 +63,8 @@ request on that same day. If the squash commit records another date, because it 
 later day or in an offset whose date differs, this gate fails after that merge until a pull
 request that changes only site/sitemap.xml sets the `lastmod` to the date the finding names.
 
-WHERE IT RUNS: in tools/run_all_checks.sh only, after tools/check_sitemap.py. It is not in
-scripts/pages-build.sh, the Pages build check, because that build may run without the history,
-where this gate fails closed.
+WHERE IT RUNS: in tools/run_all_checks.sh only, after tools/check_sitemap.py. It needs the git
+history, without which this gate fails closed.
 
 WHAT IT DOES NOT CHECK: the sitemap's form and coverage, which tools/check_sitemap.py checks; that
 a committer recorded a true date, since git takes the committer date from the committer; or what a

@@ -26,13 +26,14 @@ never listed here; the id is taken). P1 and P2 are struck below.
   owner disposes of it on the read-back facts in this project's rule 3a.8 report; TODO row 3.135 tracks it.
 - **P8. Is this project's `_site` repository name confirmed?** Raised 2026-11-30 as a sites standard rule 10 item
   (rule 1.4): the owner confirms each remaining `_site` name at creation. Whether this project's name is
-  confirmed is not recorded. Options: A, the owner confirms the name; B, the owner chooses another name before
-  the first export. Recommendation: A, unless the owner has a reason to choose another; none is recorded here.
-  TODO row 3.134 tracks it.
+  confirmed is not recorded. The first export to `secureconfig_site` has already happened. Options: A, the owner
+  confirms the name; B, the owner chooses another name and the repository is renamed after the exports so far, with
+  a cutover. Recommendation: A, unless the owner has a reason to choose another; none is recorded here. TODO row
+  3.134 tracks it.
 
 Two sites standard questions, the site hold scope and the empty draft root timing, were put to the maintainer
-directly and ruled on 2026-11-30, so they were never listed here; both are recorded in `DECISIONS.md`, and TODO
-rows 3.143, 3.145 and 3.146 cite them.
+directly and ruled on 2026-11-30, so they were never listed here; both are recorded in `DECISIONS.md`. TODO
+rows 3.143 and 3.146 cite them, as does row 3.145, which PR 37 moved to `DONE.md`.
 
 ## Struck
 

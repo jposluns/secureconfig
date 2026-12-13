@@ -7,7 +7,9 @@ from the site root. A root-relative link that names no file ships a broken page;
 on this site's own host bypasses that check and can pin a scheme or an alias this gate cannot
 read; a stray robots meta on an indexable page, or a lost one on the 404 page, silently changes
 what search engines index. From baseline 1.11.0 (SPECIFICATION section 4.1 items 0 and 3) a
-draft for review is built on the `draft` branch and reviewed at
+draft for review is built on this repository's `draft` branch, copied to the private
+secureconfig_site repository's `draft` branch, which Cloudflare Pages serves at
+https://draft.secureconfig.pages.dev, and reviewed at
 https://draft.secureconfig.pages.dev/draft/; the production branch (`main`) carries no /draft/
 page, and no live page or published index refers to one (item 2). Nothing else in the suite
 checks any of that. On the `draft` branch this gate meets the staged tree under site/draft/ and
@@ -1243,8 +1245,10 @@ def check(root):
             if in_draft(Path(entry.name)):
                 kind = "folder" if entry.is_dir() else "file"
                 findings.append(f"{str(SITE / entry.name)!a} exists ({kind}); the live site carries no "
-                                f"/draft/ tree: a draft is built and reviewed on the `draft` branch "
-                                f"at https://draft.secureconfig.pages.dev/draft/ (baseline "
+                                f"/draft/ tree: a draft is built on this repository's `draft` "
+                                f"branch, copied to the secureconfig_site `draft` branch "
+                                f"and reviewed at https://draft.secureconfig.pages.dev/draft/ "
+                                f"(baseline "
                                 f"SPECIFICATION section 4.1 items 0 and 3)")
     findings.extend(redirect_findings(root))
     if (root / SITE).is_dir():

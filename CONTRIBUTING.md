@@ -500,9 +500,10 @@ request that changes that section changes the snippet with it; no gate compares 
 placeholder gate scans the snippet though it skips the rest of `plugin/`. The For AI assistants
 page takes its install commands from README.md's section itself, so the page never carries a
 copy. `scripts/build-site.py` reads the section with a small standard-library fence reader,
-because the Cloudflare Pages build that runs it needs only bash and Python and installs nothing,
-and refuses to build unless the section holds exactly 2 fenced blocks, the in-session block and
-then the shell block, each closed by a fence of the same character and length as its opening
+because it runs with Python alone and installs nothing (the site reaches Cloudflare Pages by
+export, with no build there), and refuses to build unless the section holds exactly 2 fenced
+blocks, the in-session block and then the shell block, each closed by a fence of the same
+character and length as its opening
 one. That reader does not know HTML comments or indented code blocks, so
 `tools/check_install_blocks.py`, the suite's `install-blocks` section, reads the same section
 with the pinned parser and fails unless it finds exactly those 2 blocks with the same content.

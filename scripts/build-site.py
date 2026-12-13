@@ -15,9 +15,11 @@ tools/version_basis_guides.txt for 1 count on the Disclosure page. Counts are co
 guide or rule makes `--check` report the pages stale. Internal links and assets take the base path
 (`/` since promotion; `/draft/` builds the staging form). The live site carries no /draft/ page
 (baseline 1.11.0 onward, SPECIFICATION.md section 4.1 items 0 and 3): a draft for review is
-built on the `draft` branch with `--base /draft/ --out site/draft`, which Cloudflare Pages deploys
-at https://draft.secureconfig.pages.dev, so Maintainer Prime reviews
-https://draft.secureconfig.pages.dev/draft/, and `main` never carries site/draft/. The root build
+built on this repository's `draft` branch with `--base /draft/ --out site/draft` and copied to
+the `draft` branch of the private secureconfig_site repository, which Cloudflare Pages serves at
+https://draft.secureconfig.pages.dev, so the draft is reviewed at
+https://draft.secureconfig.pages.dev/draft/ (scripts/export-site.py exports `main` only and
+refuses site/draft), and `main` never carries site/draft/. The root build
 writes no page under draft/, and its `--check` refuses any file there, with no exception for a
 staged tree. A staged build is noindex
 everywhere and carries no canonical or link previews. At the root base every page is indexable
@@ -104,8 +106,8 @@ that names the key, never a traceback.
 
 Exit status: 0 on success (or no difference), 1 on a refusal or a difference, 2 on a read error
 or a source the build cannot read as it needs.
-Standard library only, because scripts/pages-build.sh runs `--check` on Cloudflare Pages, needs
-only bash and Python, and installs nothing. No network.
+Standard library only, so `--check` needs only Python and installs nothing; the site reaches
+Cloudflare Pages by an export of the built tree, with no build step there. No network.
 """
 import argparse
 import html
@@ -425,11 +427,12 @@ def install_blocks(text):
     """[(key, line, commands)] for INSTALL_FENCES, in order, read from README.md's install
     section; line is the 1-based line of the block's opening fence. SourceError for anything else.
 
-    This reader is deliberately simple, because the Cloudflare Pages build (scripts/pages-build.sh)
-    runs this script, needs only bash and Python, and installs nothing. It reads lines,
-    as CommonMark splits them (at \\n, \\r\\n or a lone \\r). The section runs from the 1 line that
-    reads INSTALL, trailing spaces or tabs aside, to the next line, outside a fence, that starts a
-    level-1 or level-2 ATX heading. A fence opens at the start of a line with 3 or more backticks or
+    This reader is deliberately simple, because this script uses the standard library only and
+    installs nothing; the site reaches Cloudflare Pages by export, with no build there. It reads
+    lines, as CommonMark splits them (at \\n, \\r\\n or a lone \\r). The section runs from the 1
+    line that reads INSTALL, trailing spaces or tabs aside, to the next line, outside a fence,
+    that starts a level-1 or level-2 ATX heading.
+    A fence opens at the start of a line with 3 or more backticks or
     tildes. The first later line made only of that character, at least as long, with any spaces or
     tabs around it, ends the fence, and the build refuses it unless it is the opening run exactly,
     at the start of the line. A fence
