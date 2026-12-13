@@ -1087,9 +1087,8 @@ class Builder:
         # Show only the default route (PUBLISHED_ROUTE; Maintainer Prime's direction of
         # 2026-12-12), with 1 copy block per command format: the one-line blocks stay in view and
         # the older-version blocks sit in 1 collapsed details element (install_steps();
-        # Maintainer Prime's request of 2026-12-10). The note that tooling for other AI
-        # assistants is coming
-        # soon (Maintainer Prime's request of 2026-12-05) follows the route, once.
+        # Maintainer Prime's request of 2026-12-10). The note that tooling for other AI assistants
+        # is coming soon (Maintainer Prime's request of 2026-12-05) follows the route, once.
         default = [key for key in self.install if key in PUBLISHED_ROUTE]
         body += [*self.install_steps(inst, default),
                  f'<p>{self.inline(inst["soon"]["text"])}</p>',

@@ -2061,10 +2061,9 @@ done
 # section: changelog-bullets
 echo "== CHANGELOG bullets: at most 3 sentences, each at most 25 words =="
 # Maintainer Prime's 2026-11-27 ruling and a D-1096 vote of 2026-11-27, confirmed by
-# Maintainer Prime on 2026-11-28 (DECISIONS.md). New and changed bullets must comply; the older
-# ones listed by
-# hash in tools/changelog_bullets_legacy.txt are exempt until their batch rewrites them. The
-# self-test runs first, so what runs against the changelog is the shipped gate.
+# Maintainer Prime on 2026-11-28 (DECISIONS.md). New and changed bullets must comply; the older ones
+# listed by hash in tools/changelog_bullets_legacy.txt are exempt until their batch rewrites them.
+# The self-test runs first, so what runs against the changelog is the shipped gate.
 for bullets_check in test_changelog_bullets.py check_changelog_bullets.py; do
   if changelog_bullets=$(python3 -I -B "tools/$bullets_check" 2>&1); then
     printf '%s\n' "$changelog_bullets"

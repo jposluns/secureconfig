@@ -27,7 +27,8 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
     `secureconfig_site`. The orchestrator read that ruleset live at 00:45Z on 2026-12-13: its `pull_request` rule
     requires 0 approving reviews, and `require_last_push_approval` is false.
   - Effect, applied in PR 40: `PENDING-DECISIONS.md` no longer lists P7 and P8 as open, and `TODO.md` rows 3.134 and
-    3.135 move to `DONE.md`.
+    3.135 move to `DONE.md`. On 2026-12-13, PR 45 then added a new `TODO.md` row 3.135 for the rule 3a.8
+    report's read-back of the parameter.
   - Revert. The revert path is a later ruling that replaces these rulings. For P7, the owner then turns on
     `require_last_push_approval` in that ruleset; for P8, the owner renames the repository after the exports so far,
     with a cutover.

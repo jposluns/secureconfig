@@ -32,8 +32,9 @@ drops is not archived; it stays in git history and pull request bodies.
 - The second-route check now covers all of `README.md` and `site/llms-full.txt`, and also matches the route's GitHub URL forms. The build drops the unreachable one-route error in `older_summary()`, and two comments that already described one install route are reworded (PR 42)
 - The release check now writes a legacy merge as `legacy PR N` in the body's merge list and as a release target. Three security.txt lines over 100 columns are rewrapped, two in the gate without changing any message and one in its test (PR 43)
 - The release check's docstring now says a legacy target is named `legacy PR N`. The PR 43 bullet now says one rewrapped line is in the gate's test. One more security.txt gate line is rewrapped to at most 100 columns without changing any message (PR 44)
-- `DONE.md` row 3.135 now closes only the owner's disposal of the parameter, and a new `TODO.md` row 3.135 says row 3.147 carries its read-back. The PR 38 bullet again says the hosted `v1.1.1` zips are byte copies of the release's assets. One release check docstring paragraph is reflowed and one line over 100 columns is rewrapped without changing any message (PR 45)
-- Four source comments now keep the title Maintainer Prime on one line, so a search for it finds them (PR 46)
+- The rule 3a.8 read-back in `DONE.md` row 3.135 moved to a new `TODO.md` row 3.135, which says row 3.147 carries it. The PR 38 bullet again says the hosted `v1.1.1` zips are byte copies of the release's assets. One release check docstring paragraph is reflowed and one line over 100 columns is rewrapped without changing any message (PR 45)
+- Three source comments and the `quality_cell()` docstring in `scripts/build-site.py` now keep the title Maintainer Prime on one line, so a search for it finds them (PR 46)
+- The PR 45 bullet now says only what changed, and the PR 46 bullet names the docstring among its edits. `DECISIONS.md` now notes the `TODO.md` row 3.135 that PR 45 added. Two orphaned comment lines in `scripts/build-site.py` and `tools/run_all_checks.sh` are rejoined to their paragraphs (PR 47)
 
 ## 2026-12-12
 
