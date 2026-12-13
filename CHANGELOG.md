@@ -41,6 +41,7 @@ drops is not archived; it stays in git history and pull request bodies.
 - Two `DECISIONS.md` rulings now quote their dialog labels and option text, and the PR 29 entry's window and dialog wording are corrected. The file's hosting entry now says where the checksums went, and its header lets an entry name any row. One `DONE.md` row and the PR 46 bullet are corrected, and a test docstring is rewrapped (PR 51)
 - T9's signal runs wait at least 30 seconds, T22's driver waits add its preflight sleep, now at least 1 second, and T23's wait is floored. T17's start-up wait (at least 2 seconds) and KILL/USR1 gate sleep get floors; Ctrl-Z and `stty tostop` wait at least 6 seconds past their sleeps. The KILL/USR1 text and a reflowed docstring paragraph give the 15 x SCALE bound, and the PR 50 bullet names its docstring fix (PR 52)
 - At small load scales, KILL and USR1 cleanup, three start-up waits, the late-file and signal-hold waits, and preflight end waits get at least 2 seconds. Two short waits get at least 1 second, signal cases whose sections never start fail on their own line, and docstrings give the new bounds. PR 52 also required the shell's PID file at pseudo-terminal start-up, floored the output-head wait at 0.5 seconds and failed held preflight output (PR 54)
+- Signal cases whose sections never start now name the cleanup signals sent, and name missing sections from one read of their files. Comments now restate the supervisor watcher's bounded polls, external sleeps and final KILL, and drop an unverifiable count of host runs (PR 55)
 
 ## 2026-12-12
 
