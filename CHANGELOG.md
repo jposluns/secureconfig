@@ -47,6 +47,7 @@ drops is not archived; it stays in git history and pull request bodies.
 - The committed-generated-files gate's setup errors now name the failing git subcommand, and a parser-failure exit prints the findings already made. Its git calls no longer follow replace refs, so a replace ref cannot change the export. Docstrings now state which Git configuration the export's steps and builds read, and the self-test checks that the source repository stays unchanged (PR 58)
 - Source fields in `site-src/content.json` that cite site template documents now name the template version and say when the pinned copy lacks the document. Some also cite the pinned template files that hold their text. Line numbers cited from `README.md`, `CONTRIBUTING.md` and `nginx.md` now match those files (PR 59)
 - Signal-case docstrings and the KILL fallback's cleanup message now say the cleanup TERM is sent only if the driver still runs. Comments now name the KILL's bound, list all the watcher work that falls in a 15 x SCALE wait, and count three parser-mismatch cases (PR 60)
+- Source fields in `site-src/content.json` now cite the pinned site template version where its owner found a section or page unchanged in meaning. The install page's update-script line citation and the home introduction's section-order claim now match the files they cite. Fields that cited site template 1.1 now cite the 1.17.0 section they follow, except the home start link, whose hero section changed (PR 61)
 
 ## 2026-12-12
 
