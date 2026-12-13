@@ -20,6 +20,35 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
 
 ## Rulings
 
+- **Rulings of 2026-12-13 that cut 1.1.2 and host its zips on secureconfig.ai, the owner's go for `site/` (PR 70).**
+  The two rulings that cut the release were given by Maintainer Prime in two decision dialogs.
+  At 14:10Z on 2026-12-13 (09:10 EST) the maintainer chose "(QUORUM): Cut 1.1.2 now", whose description was,
+  verbatim: "A patch release from current main, after its checks, then export it; zips go live and posluns moves
+  the listing; needs the site-name ruling first".
+  At 20:16Z on 2026-12-13 (15:16 EST) the maintainer chose "Yes, include them (Recommended)", whose description
+  was, verbatim: "1.1.2 is cut from current main with all six; I record your answer as the ruling and finish the
+  release". No reasoning was recorded beyond those words; the PR 67 entry below records how they set its scope.
+  - Release. Release `v1.1.2` targets `127023599e9d733411fe36e79619eae0221ce9cc`, the merge of PR 67, and was
+    published at 2026-12-13T21:37:38Z as an immutable release. Its `SHA256SUMS` asset has the sha256
+    `5fc42687f67dafe6cf88ef12c6cc6523c9d7f02948e3d51d75efe0ea5517589a`.
+  - Owner's go. The 2026-11-30 ruling on how far the site hold reaches below keeps `site/` and `site-src/` held for
+    the owner's go; the ruling of 23:37Z on 2026-12-12 (PR 37) below supersedes it only where it bars exports.
+    At 22:15Z on 2026-12-13 (17:15 EST), in the decision dialog on finishing the 1.1.2 hosting change and exporting
+    main to the live site, the maintainer chose "Run both (Recommended)", whose description was, verbatim: "Hosting
+    change merges and exports after its checks pass; the 1.18.0 draft goes to the draft site only". This ruling is
+    the owner's go for this change under the 2026-11-30 hold, and the hold on `site/` and `site-src/` otherwise
+    stands. That entry carries a line pointing here.
+  - Effect, applied in PR 70: the three 1.1.2 zips are copied byte for byte into `site/downloads/` beside the
+    1.1.1 and 1.0.x zips, which stay. The five lines of the release's `SHA256SUMS` asset head `releases/SHA256SUMS`,
+    `export/public-allowlist.txt` gains one `copy` line per zip, and `site/marketplace.json` and `site/_redirects`
+    are regenerated from that record, so the three latest links and the plugin catalog name 1.1.2.
+  - Revert. The revert path is a later ruling that replaces these, then a pull request that reverts PR 70's
+    hosting changes: it removes the 1.1.2 zips and their record and allowlist lines and restores the earlier
+    generated files. That pull request keeps this entry and the line pointing here, which record these rulings,
+    and names the ruling that replaces them. The immutable `v1.1.2` release stays published; no revert removes it.
+    If the change has been exported, the path also needs a new export of `site/` and posluns to move the listing
+    back to the previous release.
+
 - **Rulings of 2026-12-13 that chose a patch release for 1.1.2, PR 37 and six later merges included (PR 67).**
   Maintainer Prime chose the option "Cut 1.1.2 now", whose description read: "A patch release from current main,
   after its checks, then export it; zips go live and posluns moves the listing; needs the site-name ruling first".
@@ -389,6 +418,7 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
   - Revert. The revert path is a later maintainer ruling that replaces this one.
   The 2026-12-12 ruling above (PR 37) supersedes this where it bars exports, by a ruling of 23:37Z that day.
   The ruling of 23:27Z on 2026-12-12 above (PR 38) is the owner's go for hosting the 1.1.1 zips in `site/`.
+  The ruling of 22:15Z on 2026-12-13 above (PR 70) is the owner's go for hosting the 1.1.2 zips there.
 
 - **Maintainer ruling of 2026-11-30 that the empty draft root lands with the site move (#1521).**
   The maintainer gave this ruling on 2026-11-30, choosing "With the move (Recommended)". No reasoning was recorded beyond those words. The sites standard's

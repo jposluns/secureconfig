@@ -198,6 +198,9 @@ copy	site/_redirects	optional
 # secureconfig-flat-<X.Y.Z>.zip among them; the 1.0.<N> releases listed below predate it and
 # carry two each.
 copy	releases/SHA256SUMS	optional
+copy	site/downloads/secureconfig-1.1.2.zip	required
+copy	site/downloads/secureconfig-flat-1.1.2.zip	required
+copy	site/downloads/secureconfig-plugin-1.1.2.zip	required
 copy	site/downloads/secureconfig-1.1.1.zip	required
 copy	site/downloads/secureconfig-flat-1.1.1.zip	required
 copy	site/downloads/secureconfig-plugin-1.1.1.zip	required

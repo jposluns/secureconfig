@@ -57,6 +57,7 @@ drops is not archived; it stays in git history and pull request bodies.
 - Source fields in `site-src/content.json` write every pull request citation in one form and replace undefined decision identifiers with checkable sources or a not-recorded statement. Two home tile sources and the disclosure lead's source mark their mockup or prompt absent, and the licence note's source claims no unrecorded replacement. The About page's source for how changes are checked names both pages that link the quality page (PR 66)
 - This pull request raises the patch part of the version for a patch release (PR 67)
 - The export script's docstring now says its list gives the conditions for an export and which last segments of `--out` are refused. It also says its test exercises the special-file refusal with a FIFO and a Unix-domain socket. New test cases cover a stubbed git's unsupported object format, a working-copy socket, and an `--out` of `.`, `/`, empty or ending `/.` (PR 68)
+- Release `v1.1.2`, cut under two rulings that `DECISIONS.md` now records, targets `127023599e9d733411fe36e79619eae0221ce9cc`, the merge of PR 67, and was published 2026-12-13T21:37:38Z. It covers pull requests merged on 2026-12-12 after release `v1.1.1`'s target, through 2026-12-13 up to and including its own target. `site/downloads/` now hosts the `v1.1.2` zips and every older zip stays; the release record, plugin catalog, allowlist and latest links name the new zips (PR 70)
 
 ## 2026-12-12
 
