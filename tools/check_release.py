@@ -580,13 +580,14 @@ def leftover_references(text):
 
 
 def pr_groups(legacy, development):
-    """The body's list of merged pull requests, as `PR N` in two groups labelled by namespace:
-    the legacy merges, at or before the boundary commit, then the development merges after it.
-    An empty group is left out."""
+    """The body's list of merged pull requests, in two groups labelled by namespace: the legacy
+    merges, at or before the boundary commit, each written `legacy PR N` as the notes write it,
+    then the development merges after it, each written `PR N`. An empty group is left out."""
     groups = []
-    for numbers, when in ((legacy, "Legacy merges"), (development, "Development merges")):
+    for numbers, when, label in ((legacy, "Legacy merges", "legacy PR"),
+                                 (development, "Development merges", "PR")):
         if numbers:
-            listed = ", ".join(f"PR {n}" for n in sorted(set(numbers)))
+            listed = ", ".join(f"{label} {n}" for n in sorted(set(numbers)))
             groups.append(f"{when}: {listed}.")
     return " ".join(groups)
 
@@ -1218,7 +1219,8 @@ def examine(root, main_ref, target, tag, previous, gates_run):
     pr_list = pr_groups(legacy, development)
     changelog_url = f"{REPOSITORY}/blob/{tag}/{CHANGELOG}"
     llms, *zip_names, notes_name, sums_name = names(tag)
-    own = f"PR {own_pr}"
+    # A legacy target reads `legacy PR N`, as every legacy pull request does in the release.
+    own = f"legacy PR {own_pr}" if own_pr.namespace == ns.LEGACY else f"PR {own_pr}"
     if previous is None:
         covered = f"up to {target_date} UTC (that date only up to the target)"
         notes = (f"# secureconfig {tag} release notes\n\n"

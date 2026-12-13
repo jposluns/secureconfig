@@ -961,7 +961,7 @@ def switch_cases(tmp):
     body = built(first / "body.md")
     expect("its body names the squash-landed target's pull request and the whole range",
            (0, body), 0, "the merge of PR 13.",
-           f"Pull requests merged in that range (5). {LEGACY_GROUP}PR 9. "
+           f"Pull requests merged in that range (5). {LEGACY_GROUP}legacy PR 9. "
            f"{DEVELOPED}PR 10, PR 11, PR 12, PR 13.\n")
     git(repo, "tag", "v1.0.11", c[11])
     expect("a merge-commit target followed on its date by a squash merge is refused",
@@ -2881,7 +2881,7 @@ def cases(tmp):
     # development merges, each in its own group.
     expect("the first release's body lists every pull request up to the target",
            (0, body), 0,
-           f"Pull requests merged in that range (3). {LEGACY_GROUP}PR 9. "
+           f"Pull requests merged in that range (3). {LEGACY_GROUP}legacy PR 9. "
            f"{DEVELOPED}PR 10, PR 11.\n",
            "This is the first tagged release.", "/blob/v1.0.11/CHANGELOG.md",
            "follow the moving branch", SINCE_1194, DISPATCH_BODY,
@@ -3810,11 +3810,34 @@ def namespace_cases(tmp):
     expect("a target at F is read as legacy, as before the boundary",
            release(repo, c[13], "v1.0.13", None, tmp / "ns-legacy-out", boundary=c[13]),
            0, OK, RECORDED)
+    # A legacy target is written `legacy PR N`, as every legacy pull request is in the release.
+    built = tmp / "ns-legacy-out" / "body.md"
+    text = built.read_text(encoding="utf-8") if built.is_file() else ""
+    expect("its body names the legacy target as `legacy PR 13`, never as a plain `PR 13`",
+           (0, text), 0, "the merge of legacy PR 13.\n", absent=("merge of PR 13",))
+    built = tmp / "ns-legacy-out" / "assets" / "RELEASE-NOTES-v1.0.13.md"
+    text = built.read_text(encoding="utf-8") if built.is_file() else ""
+    expect("its notes name the legacy target as `legacy PR 13`, never as a plain `PR 13`",
+           (0, text), 0, "the merge of legacy PR 13 on ", absent=("merge of PR 13",))
     expect("F missing from the target's first-parent chain fails on structure",
            gate(repo, c[13], "v1.0.13", None, tmp / "ns-missing-out", boundary="0" * 40), 2,
            "is not on the target's first-parent chain")
     expect("a target before F fails on structure, since F is not on its chain",
            gate(repo, c[11], "v1.0.11", None, tmp / "ns-before-out", boundary=c[13]), 2, "is not on the target's first-parent chain")
+    git(repo, "tag", "v1.0.11", c[11])
+    later = tmp / "ns-legacy-later"
+    expect("a later release whose target is a legacy merge passes",
+           release(repo, c[13], "v1.0.13", "v1.0.11", later, boundary=c[13]), 0, OK, RECORDED)
+    built = later / "assets" / "RELEASE-NOTES-v1.0.13.md"
+    text = built.read_text(encoding="utf-8") if built.is_file() else ""
+    expect("its notes name the legacy target as `legacy PR 13`, never as a plain `PR 13`",
+           (0, text), 0, "the merge of legacy PR 13. ", absent=("merge of PR 13",))
+    built = later / "body.md"
+    text = built.read_text(encoding="utf-8") if built.is_file() else ""
+    expect("its body lists the range's legacy merges as `legacy PR N`",
+           (0, text), 0, "the merge of legacy PR 13.\n",
+           "Pull requests merged in that range (2). Legacy merges: legacy PR 12, legacy PR 13.\n",
+           absent=("merge of PR 13", "Development merges"))
 
     # The same N in both namespaces is two merges: legacy #10 and development PR 10.
     for name, dev_bullet, code, needles in [
@@ -3982,16 +4005,19 @@ def reference_cases(tmp):
     groups = check_release.pr_groups
     expect("the body lists legacy and development merges in two groups, each sorted once",
            (0, groups([13, 12, 12], [2, 1])), 0,
-           "Legacy merges: PR 12, PR 13. Development merges: PR 1, PR 2.")
+           "Legacy merges: legacy PR 12, legacy PR 13. Development merges: PR 1, PR 2.")
     expect("the same number in both groups is listed in each",
            (0, groups([2], [2])), 0,
-           "Legacy merges: PR 2. Development merges: PR 2.")
+           "Legacy merges: legacy PR 2. Development merges: PR 2.")
     expect("an empty legacy group is left out",
            (0, groups([], [3])), 0, "Development merges: PR 3.",
-           absent=("Legacy merges",))
+           absent=("Legacy merges", "legacy PR"))
     expect("an empty development group is left out",
-           (0, groups([4], [])), 0, "Legacy merges: PR 4.",
+           (0, groups([4], [])), 0, "Legacy merges: legacy PR 4.",
            absent=("Development merges",))
+    expect("the legacy group writes each legacy merge as `legacy PR N`, never as a plain `PR N`",
+           (0, groups([7, 5], [])), 0, "Legacy merges: legacy PR 5, legacy PR 7.",
+           absent=("merges: PR", ", PR "))
 
     # The tail ends in `(PR 12)` again, so the bullet stays PR 12's own entry for check 6.
     repo = tmp / "shapes"
@@ -4045,7 +4071,7 @@ def reference_cases(tmp):
     text = body.read_text(encoding="utf-8") if body.is_file() else ""
     expect("its body lists the legacy merge and the development merges in their own groups",
            (0, text), 0,
-           "Pull requests merged in that range (3). Legacy merges: PR 11. "
+           "Pull requests merged in that range (3). Legacy merges: legacy PR 11. "
            "Development merges: PR 12, PR 13.\n",
            absent=("#1",))
     repo = tmp / "groups-dev"

@@ -105,8 +105,8 @@ def check(root):
             findings.append(f"{FILE} carries the {name} field {len(got)} times; it must carry it "
                             f"exactly once, as {name}: {value}")
         elif got[0][1] != value:
-            findings.append(f"{FILE}:{got[0][0]} sets {name} to {got[0][1]!r}; Maintainer Prime's value is "
-                            f"{value!r}")
+            findings.append(f"{FILE}:{got[0][0]} sets {name} to {got[0][1]!r}; "
+                            f"Maintainer Prime's value is {value!r}")
     for name, got in sorted(seen.items()):
         findings.append(f"{FILE}:{got[0][0]} carries the field {name}, which is not one of the six "
                         f"this gate records ({', '.join(n for n, _ in EXPECTED)})")
@@ -120,8 +120,8 @@ def main() -> int:
         for finding in findings:
             print(f"  FAIL  {finding}")
         return 1
-    print(f"  ok    {FILE} carries exactly Maintainer Prime's {len(EXPECTED)} fields with their values "
-          f"({', '.join(n for n, _ in EXPECTED)})")
+    print(f"  ok    {FILE} carries exactly Maintainer Prime's {len(EXPECTED)} fields with their "
+          f"values ({', '.join(n for n, _ in EXPECTED)})")
     return 0
 
 
