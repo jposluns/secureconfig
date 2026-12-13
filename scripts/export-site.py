@@ -16,10 +16,10 @@ this repository's main may be exported. Of history it checks only that the commi
 first-parent history of refs/remotes/<remote>/main and that local main is not ahead of or
 diverged from that ref, reading both refs as they stand when it runs. It does not check what
 last wrote refs/remotes/<remote>/main (normally a fetch) or which repository the remote is, so
-whoever exports must first fetch main from this repository. The list below covers the checks
-of the commit, its history and the remote, but not every refusal: the script also refuses, for
-example, a path under site/ with an empty, `.` or `..` segment, and an --out parent folder that
-cannot be opened or that changes while it is checked.
+whoever exports must first fetch main from this repository. The list below gives the conditions
+for an export, not every refusal: the script also refuses, for example, a path under site/ with
+an empty, `.` or `..` segment, and an --out parent folder that cannot be opened or that changes
+while it is checked.
 
 A --remote value is a usage error (exit 2, no FAIL line) unless it is one or more segments of
 ASCII letters, ASCII digits, `_` and `-` joined by single dots, beginning with an ASCII letter
@@ -51,11 +51,13 @@ writing nothing, unless all of these hold:
     holds whatever attributes or filters the checkout applied. A FIFO, device or other special
     file is refused without waiting on it: the file's type is checked before it is opened, and it
     is opened without blocking;
-  - --out names a new folder (its last segment is not empty, `.` or `..`), its parent folder
-    exists, and the folder does not exist yet and lies outside this repository's working tree.
-    The parent is resolved first, following symbolic links before any `..` segment as the system
-    does, and is opened once, when it is checked; the folder is then created and written through
-    that open handle, so a path component swapped later cannot redirect the export.
+  - --out names a new folder, its parent folder exists, and the folder does not exist yet and
+    lies outside this repository's working tree. argparse reads --out as a path, which drops
+    each `.` segment and a trailing `/`, so `new/.` names `new`; the script then refuses a last
+    segment that is empty (`--out .`, `--out /` or an empty value) or `..`. The parent is
+    resolved first, following symbolic links before any `..` segment as the system does, and is
+    opened once, when it is checked; the folder is then created and written through that open
+    handle, so a path component swapped later cannot redirect the export.
 
 The files are read from the working tree only after those checks, and each is hashed again as it
 is copied. The export folder is created in one step that fails if anything already holds its name
@@ -67,7 +69,10 @@ commit entry of mode 100755. Every file the commit holds under site/ is copied, 
 Git runs without inherited GIT_ variables, without the system and user configuration, attributes
 and global excludes files, with hooks and replace refs off, without optional locks and in the C
 locale. Standard library only. No network. Exit 0 on an export, 1 on a refusal, 2 on a usage
-error. tools/test_export_site.py runs the export and a case for each refusal listed above.
+error. tools/test_export_site.py runs the export and a case for each refusal in the list above.
+It exercises the special-file refusal with a FIFO and a Unix-domain socket, not a device file,
+since making one needs privileges, and it reaches the object-format refusal through a stubbed
+git, since git reports only SHA-1 or SHA-256.
 """
 import argparse
 import hashlib

@@ -28,10 +28,13 @@ commit, a --remote whose main ref is missing, a --remote that is not a configure
 a hand-written refs/remotes/<name>/main holds the commit, a symbolic refs/remotes/origin/main, an
 entry named `draft` or `Draft` (a folder or a file) at the top of site/, a symbolic link or a
 submodule committed under site/, a file whose working copy differs from the commit, is a
-symbolic link, is a FIFO or is reached through a folder that is a symbolic link while git status
-is told to ignore it, an existing --out (an empty folder included), an --out whose last segment
-is `..`, an --out whose parent is missing, an --out inside the repository (also when named
-through a symbolic link and `..`), and a commit with no file under site/. A failure part-way
+symbolic link, is a FIFO, is a Unix-domain socket or is reached through a folder that is a
+symbolic link while git status is told to ignore it, an existing --out (an empty folder
+included, also when named with a trailing `/.`, which argparse's path drops), an --out whose
+last segment is `..` or empty (`.`, `/` or an empty value), an --out whose parent is missing, an
+--out inside the repository (also when named through a symbolic link and `..`), and a commit
+with no file under site/. An object format other than SHA-1 or SHA-256 is refused the same way;
+git reports no other, so the script's git is stubbed in process to report one. A failure part-way
 through the copy removes the folder it created. Between the check of --out and the export, a
 parent folder swapped for a symbolic link does not redirect the export, and an entry created at
 --out is refused and left as it was. A usage error (no argument, an abbreviated option, a
@@ -42,10 +45,13 @@ The helpers here are checked too: an extra folder in an export, a folder left af
 
 Exit 0 ok, 1 on a finding.
 """
+import contextlib
 import hashlib
 import importlib.util
+import io
 import os
 import shutil
+import socket
 import stat
 import subprocess
 import sys
@@ -338,8 +344,8 @@ def refusal_cases(failures):
                          "first-parent history", repo, feature, out)
         git(repo, "checkout", "-q", "main")
 
-        # The working copy differs from the commit, is a symbolic link or is a FIFO, while git
-        # status is told to ignore it.
+        # The working copy differs from the commit, is a symbolic link, a FIFO or a Unix-domain
+        # socket, while git status is told to ignore it.
         git(repo, "update-index", "--assume-unchanged", "site/index.html")
         page.write_bytes(b"hidden change\n")
         count += refused(failures, "a working copy that differs while git status ignores it",
@@ -353,6 +359,19 @@ def refusal_cases(failures):
         os.mkfifo(page)
         count += refused(failures, "a working copy that is a FIFO while git status ignores it",
                          "not a regular file in the working tree", repo, new_head, out, limit=20)
+        page.unlink()
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+            # A socket path is limited to about 108 bytes and TMPDIR can be long, so bind a short
+            # relative name from inside the page's folder and change back at once.
+            previous = os.getcwd()
+            os.chdir(page.parent)
+            try:
+                sock.bind(page.name)
+            finally:
+                os.chdir(previous)
+            count += refused(failures, "a working copy that is a Unix-domain socket while git "
+                             "status ignores it", "not a regular file in the working tree", repo,
+                             new_head, out, limit=20)
         page.unlink()
         git(repo, "update-index", "--no-assume-unchanged", "site/index.html")
         git(repo, "checkout", "-q", "--", "site/index.html")
@@ -389,7 +408,17 @@ def refusal_cases(failures):
         count += refused(failures, "an --out whose last segment is `..`",
                          "does not name a new folder", repo, new_head, f"{base}/fresh/..",
                          may_exist=True)
+        # argparse's path drops a trailing `/.`, so this names the existing folder fresh.
+        count += refused(failures, "an existing --out named with a trailing `/.`",
+                         "already exists", repo, new_head, f"{base}/fresh/.", may_exist=True)
         (base / "fresh").rmdir()
+        # An empty last segment: `.`, `/` and an empty value (which argparse's path reads as `.`).
+        count += refused(failures, "an --out of `.`", "does not name a new folder", repo,
+                         new_head, ".", may_exist=True)
+        count += refused(failures, "an --out of `/`", "does not name a new folder", repo,
+                         new_head, "/", may_exist=True)
+        count += refused(failures, "an empty --out", "does not name a new folder", repo,
+                         new_head, "")
         count += refused(failures, "an --out inside the repository", "inside the repository",
                          repo, new_head, repo / "export")
         (base / "outside").mkdir()
@@ -582,6 +611,35 @@ def cleanup_cases(failures):
     return 1
 
 
+def object_format_cases(failures):
+    """An object format other than SHA-1 or SHA-256 is refused with one FAIL line, writing
+    nothing. Git reports no other format, so the loaded script's git is stubbed to report one."""
+    module = load_script()
+    real_git = module.git
+
+    def stub_git(root, *args):
+        if args == ("rev-parse", "--show-object-format"):
+            return b"sha512\n"
+        return real_git(root, *args)
+
+    module.git = stub_git
+    with tempfile.TemporaryDirectory() as d:
+        base = Path(d)
+        repo, head = make_repo(base)
+        out = base / "export"
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            code = module.main(["--source-commit", head, "--out", str(out), "--root", str(repo)])
+        why = "object format 'sha512' is not supported"
+        fail_lines = [line for line in said.getvalue().splitlines() if line.startswith("  FAIL  ")]
+        if code != 1 or len(fail_lines) != 1 or why not in fail_lines[0]:
+            failures.append(f"an unsupported object format: should be refused with exit 1 and "
+                            f"one FAIL line saying {why!r}, not exit {code}: {said.getvalue()!r}")
+        elif os.path.lexists(out):
+            failures.append(f"an unsupported object format: was refused but left {out}")
+    return 1
+
+
 def race_cases(failures):
     """Between the check of --out and the export, a swapped parent folder does not redirect
     the export, and an entry created at --out is refused and left alone."""
@@ -677,7 +735,8 @@ def main():
     failures = []
     try:
         count = (helper_cases(failures) + export_cases(failures) + refusal_cases(failures)
-                 + cleanup_cases(failures) + race_cases(failures))
+                 + object_format_cases(failures) + cleanup_cases(failures)
+                 + race_cases(failures))
     except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
         print(f"  FAIL  export-site cases could not run: {exc!r}")
         return 1

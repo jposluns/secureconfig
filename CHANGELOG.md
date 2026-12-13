@@ -56,6 +56,7 @@ drops is not archived; it stays in git history and pull request bodies.
 - Six `site-src/content.json` source fields carry the shared absence mark exactly, and a licence source names baseline `1.17.0` for `site/assets/baseline/NOTICE.md`. The home start, About tile, About heading and next-step sources cite pull requests and `scripts/build-site.py` lines, with no undefined decision numbers. The home start source marks mockup `home.html` absent from this repository, and the About tile marks its four-card choice unrecorded (PR 65)
 - Source fields in `site-src/content.json` write every pull request citation in one form and replace undefined decision identifiers with checkable sources or a not-recorded statement. Two home tile sources and the disclosure lead's source mark their mockup or prompt absent, and the licence note's source claims no unrecorded replacement. The About page's source for how changes are checked names both pages that link the quality page (PR 66)
 - This pull request raises the patch part of the version for a patch release (PR 67)
+- The export script's docstring now says its list gives the conditions for an export and which last segments of `--out` are refused. It also says its test exercises the special-file refusal with a FIFO and a Unix-domain socket. New test cases cover a stubbed git's unsupported object format, a working-copy socket, and an `--out` of `.`, `/`, empty or ending `/.` (PR 68)
 
 ## 2026-12-12
 
