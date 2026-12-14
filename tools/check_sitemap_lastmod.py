@@ -24,16 +24,19 @@ WHAT IT CHECKS, reading only local git objects and the working tree:
   - a page that git status shows as changed (staged, unstaged or untracked) has no commit date
     yet, so its `lastmod` must be today's date in UTC, the date its commit gets when made today
     in UTC. This project runs the suite on the staged tree before committing, so that run passes
-    for an edited page. After the commit, CI applies the `%cs` rule: if the recorded committer
-    date (in the committer's own offset) differs from the `lastmod`, for example because the
-    commit was made on a later day or in an offset whose date differs, CI fails until the
-    `lastmod` is set to it. The check reads git's own status, so a file a contributor marked
-    assume-unchanged or skip-worktree shows no change and is dated as committed; that deliberate
-    mark is outside this check;
-  - for a page with no such change, the `lastmod` equals `git log -1 --format=%cs -- <page>`: the
-    committer date, in the offset the committer recorded, of the last commit that changed the
-    file, which CI checks on the committed tree. A mismatch names the page, the commit, both dates
-    and the date to write.
+    for an edited page. After the commit, CI applies the committed rule below: if the commit's
+    committer date in UTC differs from the `lastmod`, because the commit was made on a later UTC
+    day, CI fails until the `lastmod` is set to it. The check reads git's own status, so a file a
+    contributor marked assume-unchanged or skip-worktree shows no change and is dated as
+    committed; that deliberate mark is outside this check;
+  - for a page with no such change, the `lastmod` equals the UTC date of the committer time of
+    the last commit that changed the file, which CI checks on the committed tree. The gate reads
+    `git log -1 --format=%ct -- <page>`, the committer time in seconds since the epoch, and
+    converts it to a calendar date in UTC. The offset the committer recorded does not change
+    that date: a commit at 21:15 -0500 on 2026-12-13 is 02:15 UTC on 2026-12-14, so it dates its
+    page 2026-12-14. Both rules thus use UTC, as the owner's ruling of 2026-12-11 that records use
+    UTC requires; DECISIONS.md holds no entry for that ruling as of this change. A mismatch names
+    the page, the commit, both dates and the date to write.
 
 MERGES: the log uses git's default history simplification, not --first-parent. A merge whose
 version of the page equals one parent's is not counted, and the log follows that parent, so a
@@ -45,23 +48,26 @@ differs from both parents, because both sides changed it, is counted with its ow
 Rewriting a commit (an amend, a rebase, a cherry-pick, or a squash or rebase merge) gives it a
 new committer date, so its `lastmod` must be set again.
 
-KEEPING IT GREEN: change the page and set its `lastmod` to the date you commit on, in the time
-zone your commit records, in one commit, and rerun this gate. A run before the commit accepts
-today's UTC date for the edited page; commit on that UTC day, or set the date again, so CI passes
-on the committed tree. On a mismatch, set the `lastmod` to the date the finding names; a commit
-that changes only site/sitemap.xml does not move that date.
+KEEPING IT GREEN: change the page and set its `lastmod` to the UTC date you commit on, in one
+commit, and rerun this gate. A run before the commit accepts today's UTC date for the edited page;
+commit on that UTC day, or set the date again, so CI passes on the committed tree. On a mismatch,
+set the `lastmod` to the date the finding names; a commit that changes only site/sitemap.xml does
+not move that date.
 
 SQUASH MERGES: Maintainer Prime's ruling of 2026-11-21 in DECISIONS.md moves this repository to
-squash merges and keeps this gate's rule as it is. A squash commit is then the last commit that
-changed the page, and it is dated when the pull request is squash-merged, in the offset it
-records. A pull request's own run dates the page by its branch commit, as MERGES above infers,
-so that run cannot catch a landing on a later day. The landing-day procedure keeps the gate
-green: on the day the pull request is to land, recommit the change to the page so that its
-commit carries that day's date (an amend does, as does a rebase that rewrites it), set the
-page's `lastmod` to that date as KEEPING IT GREEN says, rerun the gates, and squash the pull
-request on that same day. If the squash commit records another date, because it landed on a
-later day or in an offset whose date differs, this gate fails after that merge until a pull
-request that changes only site/sitemap.xml sets the `lastmod` to the date the finding names.
+squash merges and, by its chosen option's description, keeps this gate's rule that a page is dated
+by the last commit that changed it. That ruling's entry names no zone for reading the commit's
+date; this gate reads it in UTC under the owner's ruling of 2026-12-11 that records use UTC,
+which DECISIONS.md lacks, as WHAT IT CHECKS says. A squash commit is then the last commit that
+changed the page, and it is dated by the UTC day on which the pull request is squash-merged,
+whatever offset it records. A pull request's own run dates the page by its branch commit, as
+MERGES above infers, so that run cannot catch a landing on a later UTC day. The landing-day
+procedure keeps the gate green: on the UTC day the pull request is to land, recommit the change
+to the page so that its commit carries that UTC day's date (an amend does, as does a rebase that
+rewrites it), set the page's `lastmod` to that date as KEEPING IT GREEN says, rerun the gates,
+and squash the pull request on that same UTC day. If the squash commit falls on another UTC day,
+this gate fails after that merge until a pull request that changes only site/sitemap.xml sets
+the `lastmod` to the date the finding names.
 
 WHERE IT RUNS: in tools/run_all_checks.sh only, after tools/check_sitemap.py. It needs the git
 history, without which this gate fails closed.
@@ -157,20 +163,27 @@ def check(root):
                 findings.append(f"{line}: {page} has a change that is not committed ({status!r}), "
                                 f"so its lastmod must be today's UTC date, {today}, the date its "
                                 f"commit gets when made today in UTC, but its lastmod is "
-                                f"{lastmod!r}; after committing, CI fails if the recorded "
-                                f"committer date differs from the lastmod")
+                                f"{lastmod!r}; after committing, CI fails if the commit's "
+                                f"committer date in UTC differs from the lastmod")
             continue
-        last = git(root, "log", "-1", "--format=%h %cs", "--", page.as_posix()).split()
+        last = git(root, "log", "-1", "--format=%h %ct", "--", page.as_posix()).split()
         if len(last) != 2:
             findings.append(f"{line}: no commit in this history changed {page}, so its lastmod "
                             f"cannot be dated")
             continue
-        commit, changed = last
+        commit, stamp = last
+        try:
+            changed = datetime.fromtimestamp(int(stamp), timezone.utc).date().isoformat()
+        except (ValueError, OverflowError, OSError) as exc:
+            findings.append(f"{line}: commit {commit}, the last to change {page}, has committer "
+                            f"time {stamp!r}, which is not a UTC date ({exc}), so its lastmod "
+                            f"cannot be dated")
+            continue
         checked += 1
         if lastmod != changed:
-            findings.append(f"{line}: {page} last changed in commit {commit} on {changed} "
-                            f"(git log -1 --format=%cs -- {page}), but its lastmod is "
-                            f"{lastmod!r}; set the lastmod of {loc} to {changed}")
+            findings.append(f"{line}: {page} last changed in commit {commit} on {changed}, its "
+                            f"committer date in UTC (git log -1 --format=%ct -- {page}), but its "
+                            f"lastmod is {lastmod!r}; set the lastmod of {loc} to {changed}")
     return findings, checked
 
 
@@ -187,9 +200,9 @@ def main() -> int:
         for finding in findings:
             print(f"  FAIL  {finding}")
         return 1
-    print(f"  ok    all {count} lastmod(s) in {SITEMAP} equal the committer date of the last "
-          f"commit that changed their page (git log -1 --format=%cs), or today's UTC date for a "
-          f"page with a change that is not committed")
+    print(f"  ok    all {count} lastmod(s) in {SITEMAP} equal the committer date in UTC of the "
+          f"last commit that changed their page (git log -1 --format=%ct), or today's UTC date "
+          f"for a page with a change that is not committed")
     return 0
 
 

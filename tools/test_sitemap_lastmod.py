@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 """Cases for check_sitemap_lastmod.py: a current lastmod passes; a stale one or no history fails.
 
+The gate dates a committed page by its committer time in UTC, so cases with commits west and east
+of UTC, whose offset date differs from their UTC date, pass on the UTC date and fail on the
+offset date. The host running this test is likely on UTC, where a gate that dated commits in the
+host's zone would pass those cases too, so the squash cases also run the gate with TZ set to
+EST5, five hours west of UTC: such a gate would date that squash 2026-12-13 there and fail.
+
 Each case builds a throwaway git repository whose commits carry fixed committer dates, with folder
 pages, site/robots.txt and site/sitemap.xml under site/. It copies the shipped gate and the one
 module it imports (check_sitemap.py) into the fixture's tools/, untracked, and runs the gate as a
@@ -111,11 +117,23 @@ def install(root):
         shutil.copy(TOOLS / gate, root / "tools" / gate)
 
 
-def run(root, ceiling, gate="check_sitemap_lastmod.py"):
+def run(root, ceiling, gate="check_sitemap_lastmod.py", zone=None):
+    """Run the shipped gate in root; `zone`, when given, is the TZ of its environment."""
     install(root)
+    env = environment(ceiling)
+    if zone:
+        env["TZ"] = zone
     r = subprocess.run([sys.executable, "-I", "-B", f"tools/{gate}"], cwd=root,
-                       env=environment(ceiling), capture_output=True, text=True, timeout=60)
+                       env=env, capture_output=True, text=True, timeout=60)
     return r.returncode, (r.stdout + r.stderr).strip()
+
+
+def zone_offset(zone):
+    """The UTC offset in seconds that a subprocess run with TZ=`zone` uses, or its error."""
+    probe = "import time; print(time.localtime(0).tm_gmtoff)"
+    r = subprocess.run([sys.executable, "-I", "-c", probe], env={**os.environ, "TZ": zone},
+                       capture_output=True, text=True, timeout=60)
+    return (r.stdout + r.stderr).strip()
 
 
 def build(base, out):
@@ -155,8 +173,25 @@ def one_commit(tmp):
 
 
 def west_of_utc(lastmod):
-    # 23:30 at UTC-5 is 04:30 UTC the next day; %cs prints the committer's own date.
+    # 23:30 at UTC-5 is 04:30 UTC the next day; the gate dates the commit by that UTC day.
     return lambda tmp: start(tmp, lastmod, "2026-10-01T23:30:00-05:00").root
+
+
+def east_of_utc(lastmod):
+    # 01:30 at UTC+5 is 20:30 UTC the day before; the gate dates the commit by that UTC day.
+    return lambda tmp: start(tmp, lastmod, "2026-10-02T01:30:00+05:00").root
+
+
+def squash_west_of_utc(lastmod):
+    """A squash commit at 21:15 -0500 on 2026-12-13, which is 02:15 UTC on 2026-12-14."""
+    def fixture(tmp):
+        repo = start(tmp)
+        repo.commit("2026-12-13T21:15:34-05:00", {"site/index.html": page("home, squashed"),
+                                                  "site/sitemap.xml": sitemap(("/", lastmod))})
+        # The fixture is only meaningful while the offset date and the UTC date differ.
+        assert repo.git("log", "-1", "--format=%cs") == "2026-12-13"
+        return repo.root
+    return fixture
 
 
 def merged_later(tmp):
@@ -367,10 +402,20 @@ CASES = [
     ("a later commit to the sitemap alone that sets the named date", fixed_later, 0,
      ()),
     ("the page edit and its lastmod in one commit", one_commit, 0, ()),
-    ("a committer west of UTC, dated in its own offset", west_of_utc("2026-10-01"), 0,
+    ("a committer west of UTC, dated by the UTC day", west_of_utc("2026-10-02"), 0,
      ()),
-    ("a committer west of UTC, dated by the UTC day", west_of_utc("2026-10-02"), 1,
-     ("on 2026-10-01", "its lastmod is '2026-10-02'")),
+    ("a committer west of UTC, dated in its own offset", west_of_utc("2026-10-01"), 1,
+     ("on 2026-10-02, its committer date in UTC", "its lastmod is '2026-10-01'",
+      "set the lastmod of https://secureconfig.ai/ to 2026-10-02")),
+    ("a committer east of UTC, dated by the UTC day", east_of_utc("2026-10-01"), 0,
+     ()),
+    ("a committer east of UTC, dated in its own offset", east_of_utc("2026-10-02"), 1,
+     ("on 2026-10-01, its committer date in UTC", "its lastmod is '2026-10-02'",
+      "set the lastmod of https://secureconfig.ai/ to 2026-10-01")),
+    ("a squash at 21:15 -0500, dated by the UTC day", squash_west_of_utc("2026-12-14"), 0,
+     ()),
+    ("a squash at 21:15 -0500, dated in its own offset", squash_west_of_utc("2026-12-13"), 1,
+     ("on 2026-12-14, its committer date in UTC", "its lastmod is '2026-12-13'")),
     ("a pull request merged on a later day keeps its own commit's date", merged_later,
      0, ()),
     ("a merge whose page differs from both parents is dated by the merge", merged_both_sides, 1,
@@ -389,7 +434,8 @@ CASES = [
      ()),
     ("a staged page edit dated another day", staged_edit(False), 1,
      ("site/index.html has a change that is not committed", "must be today's UTC date",
-      "its lastmod is '2026-10-01'", "after committing, CI fails if the recorded committer date differs from the lastmod")),
+      "its lastmod is '2026-10-01'",
+      "after committing, CI fails if the commit's committer date in UTC differs from the lastmod")),
     ("a sitemap with no url", empty_sitemap, 1, ("lists no <url>",)),
     ("a loc this gate cannot map to a page", unmapped, 1,
      ("the only URL form this gate maps to a page", "cannot be dated")),
@@ -423,6 +469,16 @@ FORM_CASES = [
     ("check_sitemap.py on a promoted sitemap listing /draft/", promoted_draft_loc, 1,
      ("is a /draft/ page; the live site carries no /draft/ page",)),
 ]
+# A POSIX TZ value for UTC-5 with no daylight saving, which needs no time zone database.
+WEST = "EST5"
+# The gate run with TZ=WEST on 2 of the fixtures above (same columns as CASES, then the TZ).
+ZONE_CASES = [
+    (f"with TZ={WEST}: a squash at 21:15 -0500, dated by the UTC day",
+     squash_west_of_utc("2026-12-14"), 0, (), WEST),
+    (f"with TZ={WEST}: a squash at 21:15 -0500, dated in its own offset",
+     squash_west_of_utc("2026-12-13"), 1,
+     ("on 2026-12-14, its committer date in UTC", "its lastmod is '2026-12-13'"), WEST),
+]
 
 
 def verdict(desc, rc, out, expected, wanted):
@@ -442,33 +498,39 @@ def verdict(desc, rc, out, expected, wanted):
     return failures
 
 
+def attempt(desc, fixture, expected, wanted, **options):
+    """Build one fixture in a temporary directory, run a gate on it, and return the failures."""
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        root = fixture(tmp)
+        rc, out = run(root, tmp, **options)
+        return verdict(desc, rc, out, expected, wanted)
+    except AssertionError as exc:
+        return [f"{desc}: the fixture could not be built: {exc}"]
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def main() -> int:
     failures = []
-    for desc, fixture, expected, wanted in CASES:
-        tmp = Path(tempfile.mkdtemp())
-        try:
-            root = fixture(tmp)
-            rc, out = run(root, tmp)
-            failures += verdict(desc, rc, out, expected, wanted)
-        except AssertionError as exc:
-            failures.append(f"{desc}: the fixture could not be built: {exc}")
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-    for desc, fixture, expected, wanted in FORM_CASES:
-        tmp = Path(tempfile.mkdtemp())
-        try:
-            root = fixture(tmp)
-            rc, out = run(root, tmp, gate="check_sitemap.py")
-            failures += verdict(desc, rc, out, expected, wanted)
-        except AssertionError as exc:
-            failures.append(f"{desc}: the fixture could not be built: {exc}")
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
+    for case in CASES:
+        failures += attempt(*case)
+    for case in FORM_CASES:
+        failures += attempt(*case, gate="check_sitemap.py")
+    # A host that ignored TZ would run the zone cases in UTC, where they prove nothing.
+    offset = zone_offset(WEST)
+    if offset != "-18000":
+        failures.append(f"TZ={WEST} does not put a subprocess 5 hours west of UTC on this host "
+                        f"(offset {offset!r}, not '-18000'), so the zone cases cannot run")
+    else:
+        for *case, zone in ZONE_CASES:
+            failures += attempt(*case, zone=zone)
     if failures:
         for f in failures:
             print(f"  FAIL  {f}")
         return 1
-    print(f"  ok    {len(CASES) + len(FORM_CASES)} recorded cases for the sitemap lastmod gate")
+    count = len(CASES) + len(FORM_CASES) + len(ZONE_CASES)
+    print(f"  ok    {count} recorded cases for the sitemap lastmod gate")
     return 0
 
 

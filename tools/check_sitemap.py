@@ -39,11 +39,11 @@ tools/check_draft.py refuses any site/draft/ tree.
 
 WHAT IT DOES NOT CHECK: that a `lastmod` is the date the page last changed. That needs git
 history, and this gate reads none, so it runs the same with or without a repository;
-tools/check_sitemap_lastmod.py compares each `lastmod` with `git log -1 --format=%cs -- <page>`
-for the page that page_of maps its `loc` to. This gate does not check how a host or crawler
-treats either file, or the protocol's size limits, which one URL is far inside. The robots
-`noindex` reading is a lexical scan of `<meta>` tags with html.parser, not a browser's reading of
-the page.
+tools/check_sitemap_lastmod.py compares each `lastmod` with the UTC date of
+`git log -1 --format=%ct -- <page>` for the page that page_of maps its `loc` to. This gate does
+not check how a host or crawler treats either file, or the protocol's size limits, which one URL
+is far inside. The robots `noindex` reading is a lexical scan of `<meta>` tags with html.parser,
+not a browser's reading of the page.
 
 Exit 0 with one ok line, or 1 with one FAIL line per finding.
 """

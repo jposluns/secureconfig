@@ -457,14 +457,14 @@ exists, so a local run checks `origin/main`, and a direct commit on local `main`
 been pushed is not checked locally; the gate checks it once it reaches `origin/main`.
 
 Under squash merges, a pull request that changes a page listed in `site/sitemap.xml` keeps that
-page's `lastmod` right by landing on the day it names. The squash commit is then the last commit
-that changed the page, and `tools/check_sitemap_lastmod.py` compares the `lastmod` with that
-commit's committer date, in the offset that commit records, which the pull request's own run
-cannot see. On the day it is to land, recommit the change to the page so that its commit carries
-that day's date (an amend does), set the page's `lastmod` to that date, rerun the gates, and
-squash it on that same day. If the squash commit records another date, because it lands on a
-later day or because its committer offset gives a different date even on the same day, the gate
-fails after that merge until a pull request that changes only `site/sitemap.xml` sets the
+page's `lastmod` right by landing on the UTC day it names. The squash commit is then the last
+commit that changed the page, and `tools/check_sitemap_lastmod.py` compares the `lastmod` with
+that commit's committer date in UTC, whatever offset the commit records, which the pull request's
+own run cannot see. A squash at 21:15 -0500 on 2026-12-13 is 02:15 UTC on 2026-12-14, so it dates
+the page 2026-12-14. On the UTC day it is to land, recommit the change to the page so that its
+commit carries that UTC day's date (an amend does), set the page's `lastmod` to that date, rerun
+the gates, and squash it on that same UTC day. If the squash commit falls on another UTC day, the
+gate fails after that merge until a pull request that changes only `site/sitemap.xml` sets the
 `lastmod` to the date the gate names. The gate's docstring gives the rule and this procedure.
 
 A pull request that changes `VERSION` or a guide also runs `bash scripts/build-llms-full.sh` and

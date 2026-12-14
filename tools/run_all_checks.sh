@@ -3309,8 +3309,8 @@ echo "== site/sitemap.xml lists the live pages dated by their last change, and r
 # with a lastmod and no /draft/ page (the live site carries none), and robots.txt carries one
 # Sitemap line. tools/check_sitemap.py parses the sitemap with expat and maps each loc to its page
 # under site/, reading no git history.
-# tools/check_sitemap_lastmod.py then requires each lastmod to equal the date of the last commit
-# that changed its page (git log -1 --format=%cs), or today's UTC date for a listed page with
+# tools/check_sitemap_lastmod.py then requires each lastmod to equal the UTC committer date of the
+# last commit that changed its page (git log -1 --format=%ct), or today's UTC date for a page with
 # uncommitted or staged changes, and fails closed in a shallow clone or a tree without its
 # history, so this suite needs the full history that CI's checkout fetches. Each self-test runs
 # before its gate, so what runs against the files is the shipped gate.
