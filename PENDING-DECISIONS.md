@@ -13,9 +13,10 @@ site-wiring gates for that reason; see `not_a_guide()` in `tools/run_all_checks.
 
 ## Open
 
-No question is open. P7 (how the extra-approval parameter of the `main` ruleset behind the site deployment is
-set) and P8 (whether the site deployment's name is confirmed), both raised 2026-11-30, were ruled on 2026-12-13,
-each as option A, and are recorded in `DECISIONS.md`. P3, P4 and P5 were ruled on 2026-09-25, and P6 (a
+No question is open. P9 (whether 1.1.3 ships as a patch release with PRs 68, 70, 69 and 71), raised 2026-12-14
+by PR 72, was ruled on 2026-12-14 as option A and is recorded in `DECISIONS.md`. P7 (how the extra-approval
+parameter of the `main` ruleset behind the site deployment is set) and P8 (whether the site deployment's name is
+confirmed), both raised 2026-11-30, were ruled on 2026-12-13, each as option A, and are recorded in `DECISIONS.md`. P3, P4 and P5 were ruled on 2026-09-25, and P6 (a
 claim-length gate, raised 2026-10-22 by #796) was ruled on 2026-10-23 as option C, a failing baseline gate at 400
 characters; all four are recorded in `DECISIONS.md` (P5 was put to the maintainer directly from the row 3.18
 plan and ruled the same day, so it was never listed here; the id is taken). P1 and P2 are struck below.

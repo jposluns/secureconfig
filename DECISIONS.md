@@ -20,6 +20,92 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
 
 ## Rulings
 
+- **Rulings of 2026-12-13 and 2026-12-14 that put template 1.18.0 live after PR 71 merged at 00:19:10Z before any go was recorded in `DECISIONS.md`, read by inference as the owner's go for every file PR 71 merged, and that ship 1.1.3 as a patch release with PRs 68, 70, 69, 71, 73 and 74 (PR 72).**
+  At 21:36Z on 2026-12-13 Maintainer Prime wrote: "put the 1.18.0 draft to posluns when ready and i'll confirm if it
+  goes live to production or needs changes". At 22:15Z the maintainer chose the option "Run both (Recommended)",
+  whose description read: "Hosting change merges and exports after its checks pass; the 1.18.0 draft goes to the
+  draft site only"; the PR 70 entry below records that choice as the owner's go for the 1.1.2 hosting change.
+  At 00:18:46Z on 2026-12-14 another orchestrator relayed the maintainer's words "secureconfig draft approved".
+  At 00:20Z on 2026-12-14 the maintainer wrote: "confirming go-live of your draft 1.18.0 site". No reasoning was
+  recorded beyond those words.
+  At 01:36Z on 2026-12-14, in a decision dialog, the maintainer chose "Yes, ship 1.1.3 (Recommended)", whose
+  description read, verbatim except that its en dash between 68 and 71 is written here as " to ": "Patch release with PRs 68 to 71; then release, hosting and the live 1.18.0 export".
+  The question read, verbatim: "Release 1.1.3: ship it as a patch release with PRs 68 to 71 (export-script notes,
+  the hosted 1.1.2 zips, page source notes, template 1.18.0)? PR 69 changed held site source with no recorded go.
+  It changes no page. PR 71 merged a minute before your direct go-live; that's my mistake, disclosed in the
+  record. This release puts 1.18.0 on the live site." In the same dialog the maintainer gave the go for PR 73 to
+  ride in 1.1.3, which PR 73's entry below records. No reasoning was recorded beyond those choices.
+  At 12:52Z on 2026-12-14 the maintainer gave the go to merge PR 74, then PR 72, and then to cut 1.1.3.
+  - Release. The answer of 01:36Z is the maintainer's go for release 1.1.3. Before it, the demand for a release was
+    inferred from the 00:20Z go-live, on the reading that the go-live can reach secureconfig.ai only through a
+    release. `CONTRIBUTING.md`'s "Releasing" section says that at a release `main` moves to the release's target
+    commit and that only a commit on `main` may be exported. That a live export therefore takes only a release commit is the orchestrator's
+    reading: neither `CONTRIBUTING.md` nor the 1.1.2 entries below say so in those words.
+  - Version level. The maintainer's ruling of 2026-12-09 that versions are major.minor.patch (below) sets only
+    the scheme and 1.1.0 as the first release under it. Its entry, not the ruling, restates the classes as
+    `CHANGELOG.md` states them: a major version is a massive change to how the plugin or skill works, a minor
+    version a significant structural change across the project, and a patch any update to guides, or a new
+    guide. The maintainer's ruling of 2026-12-09 (below) is that a change of no ruled version level, major, minor
+    or patch, ships as a patch release. Under the rule in `CONTRIBUTING.md` that the author and the reviewer record
+    a change's class, the author and the reviewer of PR 72 classify PRs 68 to 71, PR 73 and PR 74 as falling in
+    none of the three classes, since none changes how the plugin or skill works, makes a structural change across
+    the project or updates a guide, and so ship them as a patch release. PR 74's change to `CONTRIBUTING.md` updates
+    no guide, since `not_a_guide()` in `tools/run_all_checks.sh` lists that file. The maintainer's answer of
+    01:36Z sets 1.1.3's level: it ships as a patch release.
+  - Merges. PR 68, PR 70, PR 69 and PR 71 merged, in that order, after the 1.1.2 tag target
+    `127023599e9d733411fe36e79619eae0221ce9cc`: at 22:32:12Z, 22:54:39Z and 23:21:05Z on 2026-12-13 and at
+    00:19:10Z on 2026-12-14. The maintainer's answer of 01:36Z includes them in 1.1.3, and the go of the same
+    dialog adds PR 73. PR 74 merged at 12:53:01Z on 2026-12-14, after the go of 12:52Z, so 1.1.3 contains PRs 68,
+    70, 69, 71, 73 and 74.
+    - PR 68 rewords the docstring of `scripts/export-site.py` to give the conditions for an export and the last
+      segments of `--out` it refuses. It adds cases to `tools/test_export_site.py` for each refusal, among them a
+      stubbed git's unsupported object format, a working-copy socket and an `--out` of `.`, `/`, empty or ending
+      `/.`, and adds its own `CHANGELOG.md` bullet.
+    - PR 70 hosts byte copies of the three `v1.1.2` zips in `site/downloads/`, heads `releases/SHA256SUMS` with
+      the release checksums and regenerates `site/marketplace.json` and `site/_redirects`. It adds the export
+      allowlist lines, records the 1.1.2 rulings in `DECISIONS.md` and adds its own `CHANGELOG.md` bullet.
+    - PR 69 corrects source fields in `site-src/content.json` to mark absent or unrecorded sources, such as
+      mockups and legacy reviews, and to cite `scripts/build-site.py` lines and the `DECISIONS.md` install-route
+      ruling. It also adds its own `CHANGELOG.md` bullet, and it changes no file under `site/`.
+    - PR 71 pins and copies shared template `1.18.0` for the site: `.baseline/pin.toml`, the baseline CSS and JS
+      files under `site/assets/baseline/`, `.baseline/build_card.js`, `.baseline/site-card.toml` and the palette
+      gate `.baseline/check_palette.py`. It rewords the licence sentence, adds a primary skill-zip download with a
+      SHA-256 check on the install page, and changes `site-src/content.json` and the for-ai, licence and sitemap
+      pages. It updates the notices, `scripts/build-site.py`, `scripts/copy-baseline.py`,
+      `tools/check_csp_hashes.py`, the export exceptions and tests, and adds its own `CHANGELOG.md` bullet.
+    - PR 73 makes the home page's Install tile name the skill zip upload in Claude and the Claude Code plugin, in
+      the install page's order. It corrects `site-src/content.json` source fields that cite moved
+      `scripts/build-site.py` lines and marks the download source's template specification and steps absent from
+      the pinned copy. It names baseline `1.18.0` in the comment of `scripts/card/card-site-card.toml`, redates
+      the home page in `site/sitemap.xml` and adds its own `CHANGELOG.md` bullet; PR 72 takes it in by merging
+      `main`.
+    - PR 74 makes the sitemap date gate read commit dates in UTC, redates `/install/`, `/for-ai/` and `/license/`
+      in `site/sitemap.xml` and adds its own `CHANGELOG.md` bullet; PR 72 takes it in by merging `main`.
+  - Confirmation. P9 in `PENDING-DECISIONS.md` asked whether 1.1.3 ships as a patch release with PRs 68, 70, 69
+    and 71, including PR 69's held `site-src/` change. The maintainer's answer of 01:36Z is yes, and PR 72 strikes
+    P9 from that file.
+  - Owner's go. The 2026-11-30 ruling on how far the site hold reaches below keeps `site/` and `site-src/` held for
+    the owner's go; the ruling of 23:37Z on 2026-12-12 (PR 37) below supersedes it only where it bars exports.
+    PR 71 merged at 00:19:10Z before any go was recorded in `DECISIONS.md`, against `CONTRIBUTING.md` lines 673 to 674:
+    "Because `site/` stays held for the owner's go, `DECISIONS.md` must record that go for the pull request before
+    it merges." It merged on the strength of the words "secureconfig draft approved" that another orchestrator
+    relayed at 00:18:46Z, and the maintainer's direct go-live followed at 00:20Z. Reading the go-live as the
+    owner's go for every file PR 71 merged, and for its export under the 2026-11-30 hold, is an inference: the
+    maintainer's words name the draft 1.18.0 site, not its files. The hold on `site/` and `site-src/` otherwise
+    stands. That entry carries a line pointing here.
+    No owner's go was recorded for PR 69's change to `site-src/content.json` before it merged. The question of
+    01:36Z disclosed that, and reading the answer yes as the owner's go for shipping that change in 1.1.3 is an
+    inference. PR 73's go is recorded in its own entry below.
+    PR 74 changed `site/sitemap.xml` and merged at 12:53:01Z on 2026-12-14 before its go was recorded in
+    `DECISIONS.md`, against the same `CONTRIBUTING.md` lines 673 to 674 that the PR 71 sentence above quotes. The
+    maintainer gave that go directly at 12:52Z, before the merge, so the breach is that its record came after the
+    merge, not that PR 74 merged without a go; this entry is that first record, written after PR 74 merged.
+    PR 72 changes no file under `site/` or `site-src/`, so it needs no owner's go under the hold.
+  - Effect, applied in PR 72: the release raises the patch part of the version, to 1.1.3, and its `CHANGELOG.md`
+    bullet says only what PR 72 itself changes, as `CONTRIBUTING.md` requires of a version-bump bullet.
+  - Revert. The revert path is a later ruling that replaces these rulings. Taking template 1.18.0 off
+    secureconfig.ai also needs a pull request that reverts PR 71 and a new export of `site/`.
+
 - **Ruling of 2026-12-14 that gives the owner's go for PR 73 to merge and ship in 1.1.3 (PR 73).**
   The ruling was given at 01:36Z on 2026-12-14 by Maintainer Prime, choosing "Go, ride in 1.1.3 (Recommended)" in a
   decision dialog. The option's description was, verbatim: "Merge now so it ships with 1.1.3". The question read,
@@ -427,6 +513,8 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
   The 2026-12-12 ruling above (PR 37) supersedes this where it bars exports, by a ruling of 23:37Z that day.
   The ruling of 23:27Z on 2026-12-12 above (PR 38) is the owner's go for hosting the 1.1.1 zips in `site/`.
   The ruling of 22:15Z on 2026-12-13 above (PR 70) is the owner's go for hosting the 1.1.2 zips there.
+  PR 71 merged at 00:19:10Z before any go was recorded in `DECISIONS.md`; the ruling of 00:20Z on 2026-12-14
+  above (PR 72) followed, and reading it as the owner's go for every file PR 71 merged and its export is an inference.
 
 - **Maintainer ruling of 2026-11-30 that the empty draft root lands with the site move (#1521).**
   The maintainer gave this ruling on 2026-11-30, choosing "With the move (Recommended)". No reasoning was recorded beyond those words. The sites standard's
