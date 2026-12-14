@@ -48,12 +48,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DEST = Path("site") / "assets" / "baseline"
 PIN = Path(".baseline") / "pin.toml"
-VERSION = "1.17.0"
+VERSION = "1.18.0"
 UPSTREAM = f"https://posluns.ca/baseline/{VERSION}/"
 # The archive's digest in https://posluns.ca/baseline/SHA256SUMS, and the digest of the version's
-# SHA256SUMS in https://posluns.dev/hashes.txt (its "baseline 1.17.0" row, verified 2026-12-05).
-ARCHIVE_SHA256 = "0610142fbaf0721eb7bdd65f57ff2c5e5a3607de4d733961b068fd15f8b90ea4"
-SUMS_SHA256 = "254b59bbc51fa27f93c0e720ad6df255aba6b762460b300c8b0c37adae1fcab1"
+# SHA256SUMS in https://posluns.dev/hashes.txt (its "baseline 1.18.0" row, verified 2026-12-13).
+ARCHIVE_SHA256 = "57d5276d895ce08578fb0105c2451424d48e3860ca0abbabf51e61bc31878f18"
+SUMS_SHA256 = "6cbf8b33b95a0cd8edc0acdbf0c5187e9a71153ad481f0f58449e5b66807a5bd"
 # The published archive is about 1.5 MB; verify_archive reads at most this many bytes plus one (the
 # extra byte detects an over-size file).
 MAX_ARCHIVE_BYTES = 64 * 1024 * 1024

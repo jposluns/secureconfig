@@ -524,7 +524,25 @@ def schema_cases():
                  "invalid or out-of-order paragraph start 'No such sentence' in rule 1"),
                 ("paragraph starts out of order", ("for_ai", "rule_points", 1),
                  lambda p: p.__setitem__("starts", ["A tailnet", "A public DNS name"]),
-                 "invalid or out-of-order paragraph start 'A public DNS name' in rule 2")):
+                 "invalid or out-of-order paragraph start 'A public DNS name' in rule 2"),
+                # The Install page's primary download takes only the skill zip's name and a
+                # 64-character lowercase hex digest (SKILL_ZIP, SHA256_HEX).
+                *((f"a download file name {bad!r}", ("install", "download"),
+                   lambda p, bad=bad: p.__setitem__("file", bad),
+                   f"install.download.file {bad!r} is not a skill zip name, "
+                   f"secureconfig-<X.Y.Z>.zip")
+                  for bad in ("secureconfig-flat-1.1.2.zip", "secureconfig-plugin-1.1.2.zip",
+                              "secureconfig-1.1.2.tar.gz", "secureconfig-1.1.zip",
+                              "../secureconfig-1.1.2.zip", "Secureconfig-1.1.2.zip", "")),
+                *((f"a download digest {desc}", ("install", "download"),
+                   lambda p, bad=bad: p.__setitem__("sha256", bad),
+                   "install.download.sha256 is not 64 lowercase hexadecimal characters")
+                  for desc, bad in (("in uppercase", "D1C5" + "0" * 60),
+                                    ("of 63 characters", "0" * 63),
+                                    ("of 65 characters", "0" * 65),
+                                    ("with a non-hex character", "g" + "0" * 63),
+                                    ("with a trailing newline", "0" * 64 + "\n"),
+                                    ("that is empty", "")))):
             count += 1
             why = attempt(edited(where, change))
             if why != f"SourceError: {build_site.CONTENT}: {expected}":
@@ -976,6 +994,69 @@ def out_cases():
     return failures, count
 
 
+def download_page_cases(builder, pages):
+    """The Install page's primary download and hash check (maintainer ruling of 2026-12-13,
+    17:20 EST; baseline 1.18.0 SPECIFICATION sections 7.11 and 7.41): 1 `div.download.primary`
+    linking the skill zip at /downloads/, then directly the closed `details.hashcheck` with the
+    zip's digest, both before the Claude Code plugin route, which stays; and the digest equals the
+    line for that zip in releases/SHA256SUMS, the release record."""
+    failures = []
+    page = pages["install/index.html"]
+    download = builder.c["install"]["download"]
+    name, digest = download["file"], download["sha256"]
+    record = build_site.ROOT / "releases" / "SHA256SUMS"
+    try:
+        lines = record.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeError) as exc:
+        return [f"cannot read {record}: {exc}"]
+    listed = [line.split("  ", 1)[0] for line in lines if line.split("  ", 1)[-1] == name]
+    if listed != [digest]:
+        failures.append(f"install/index.html gives {digest} as the SHA-256 of {name}, but "
+                        f"releases/SHA256SUMS lists {listed or 'no line'} for it")
+    # The block's file line, its size line naming the zip's version and the fixed zip line of
+    # steps 2.0.0 common.zip_line, in that order and nothing else, then the hash check.
+    version = build_site.SKILL_ZIP.fullmatch(name)[1]
+    block = (f'<div class="download primary">\n<p class="file"><a href="/downloads/{name}">'
+             f'{build_site.esc(download["text"])}</a></p>\n'
+             f'<p class="lbl size">zip, version {version}</p>\n'
+             f'<p>Upload the zip file as you downloaded it. Do not unzip it.</p>\n')
+    check = (f'</div>\n<details class="hashcheck"><summary>Optional: check the SHA-256 hash.'
+             f'</summary>\n<p class="lbl">SHA-256 of {name}</p>\n<code class="sum">{digest}</code>\n')
+    # Where the zip is uploaded, in Claude only, follows the hash check (install.claude).
+    claude = ('</details>\n<p class="lbl sec">In Claude</p>\n'
+              '<h2 id="claude">Upload the zip in Claude</h2>\n'
+              f'<p>{builder.inline(builder.c["install"]["claude"]["text"])}</p>\n')
+    route = '<p class="lbl sec">In a session</p>'
+    if (page.count(block) != 1 or page.count(check) != 1 or page.count(claude) != 1
+            or page.count(route) != 1):
+        failures.append("install/index.html does not carry the primary download of the skill zip "
+                        "with its size and zip lines, its hash check and its upload in Claude "
+                        "exactly once")
+    elif not page.index(block) < page.index(check) < page.index(claude) < page.index(route):
+        failures.append("install/index.html does not put the hash check directly under the "
+                        "primary download and the upload in Claude after it, before the Claude "
+                        "Code plugin route")
+    for phrase in ("Plugins", "Upload plugin", "upload the zip file as you downloaded it"):
+        if phrase not in page.partition(claude[:40])[2].partition(route)[0]:
+            failures.append(f"install/index.html's upload in Claude lacks {phrase!r}")
+    if page.count('<details class="hashcheck"') != 1 or "<details open" in page:
+        failures.append("install/index.html does not carry 1 hash check, closed by default")
+    if page.count(digest) != 1 or "code class=\"sum\"" in page.partition("<details")[0]:
+        failures.append("install/index.html shows the digest other than once, inside the hash check")
+    for command in (f"shasum -a 256 {name}", f"sha256sum {name}",
+                    f"Get-FileHash {name} -Algorithm SHA256"):
+        if page.count(f"<code>{command}</code>") != 1:
+            failures.append(f"install/index.html lacks the hash check command {command!r}")
+    if 'class="navmenu"' in page:
+        failures.append("install/index.html carries an Install menu on this one-path site")
+    # The name and the digest are held once, in content.json, not repeated in the builder.
+    source = (build_site.ROOT / "scripts" / "build-site.py").read_text(encoding="utf-8")
+    if name in source or digest in source:
+        failures.append("scripts/build-site.py repeats the zip name or digest held in "
+                        "site-src/content.json")
+    return failures
+
+
 def main():
     failures = []
     try:
@@ -1221,14 +1302,18 @@ def main():
                         "only callout")
     for fragment in ("guides, configuration samples, code and site are licensed under the "
                      "Apache License, Version 2.0, with the exceptions below",
-                     'From version 1.15.0, the shared site template uses the Apache License, '
-                     'Version 2.0, as stated in its <a href="/assets/baseline/NOTICE.md">notice</a>.',
-                     "baseline 1.17.0, copyright 2026 Jeff Posluns) is licensed under "
+                     '<li>The shared site template uses the Apache License, Version 2.0, as its '
+                     '<a href="/assets/baseline/NOTICE.md">notice</a> now states.',
+                     "baseline 1.18.0, copyright 2026 Jeff Posluns) is licensed under "
                      "Apache License 2.0 with 3 exceptions: the fonts, the third-party "
                      "icons, and the project names on the logos and the projects' domain names",
                      "are trademarks of their owners"):
         if fragment not in licence:
             failures.append(f"license/index.html lacks {fragment!r}")
+    # The maintainer's ruling of 17:15 EST on 2026-12-13: the template sentence states the
+    # licence as the 1.18.0 notice does, with no version cutoff.
+    if "1.15.0" in licence:
+        failures.append("license/index.html still names a 1.15.0 cutoff for the template licence")
     font_section = licence.partition("<h2>SIL Open Font License 1.1</h2>")[2]
     font_section = font_section.partition('<div class="next">')[0].strip()
     font_paragraphs = (
@@ -1407,6 +1492,10 @@ def main():
               (("shared_shell",), ("shared_shell_steps",))))):
         page = pages[name]
         elements = details_elements(page)
+        # The Install page's hash check (details.hashcheck, download_page_cases()) is the one
+        # other details element; it is not an older-version element.
+        if elements is not None:
+            elements = [e for e in elements if e[0] != ' class="hashcheck"']
         if elements is None or len(elements) != len(routes):
             failures.append(f"{name} does not carry exactly 1 balanced details element per form "
                             f"for its older-version blocks, and no other")
@@ -2115,6 +2204,7 @@ def main():
     more, out_count = out_cases()
     failures += more
     failures += template_cases(builder, pages)
+    failures += download_page_cases(builder, pages)
     failures += quality_matrix_cases(pages)
     failures += staged_tree_cases()
 

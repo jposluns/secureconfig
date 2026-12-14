@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the secureconfig.ai pages on the shared site template (baseline 1.17.0).
+"""Build the secureconfig.ai pages on the shared site template (baseline 1.18.0).
 
 Usage:
   python3 -I -B scripts/build-site.py                 write the pages under site/
@@ -213,6 +213,19 @@ DOWNLOADS = "downloads/"
 DOWNLOAD_NAME = re.compile(
     rf"secureconfig(?:-flat|-plugin)?-(?:{gen_hosted.VERSION_SHAPE.pattern})\.zip")
 DOWNLOAD_MAX = 20 * 1024 * 1024
+# The Install page's primary download (maintainer ruling of 2026-12-13, 17:20 EST): the skill zip
+# that site-src/content.json names in install.download, with its SHA-256 there, the only place
+# the name and the digest are held. Baseline 1.18.0 SPECIFICATION.md section 7.11 gives the block
+# (`div.download.primary`, the size line and the fixed zip line of steps 2.0.0 common.zip_line)
+# and section 7.41 the collapsed hash check under it (wording and the 3 commands of steps 2.0.0
+# common.hashcheck; no More link, as this site has no verify page). Only the skill zip's name
+# (not the flat or plugin zip) and a 64-character lowercase hex digest are accepted.
+SKILL_ZIP = re.compile(rf"secureconfig-({gen_hosted.VERSION_SHAPE.pattern})\.zip")
+SHA256_HEX = re.compile(r"[0-9a-f]{64}")
+ZIP_LINE = "Upload the zip file as you downloaded it. Do not unzip it."
+HASHCHECK_SUMMARY = "Optional: check the SHA-256 hash."
+HASHCHECK_COMMANDS = (("macOS", "shasum -a 256 {file}"), ("Linux", "sha256sum {file}"),
+                      ("Windows PowerShell", "Get-FileHash {file} -Algorithm SHA256"))
 DOWNLOADS_TOTAL_MAX = 200 * 1024 * 1024
 # The 2 generated hosted files a root --check admits beside the pages, each only when it equals
 # what tools/gen_hosted.py writes from the release record and the gated redirect allowlist read
@@ -324,9 +337,10 @@ CONTENT_SCHEMA = {
                "next": NEXT},
     "for_humans": {"description": TEXT, "meta": TEXT,
                    "tasks": [{"id": str, "title": str, "prompt": str}], "next": NEXT},
-    "install": {**{key: TEXT for key in ("description", "h1", "lifecycle", "meta", "routes",
-                                         "shell", "copy",
+    "install": {**{key: TEXT for key in ("description", "h1", "lead", "lifecycle", "meta",
+                                         "claude", "routes", "shell", "copy",
                                          *PUBLISHED_ROUTE, "session_steps", "soon")},
+                "download": {"text": str, "file": str, "sha256": str},
                 "next": NEXT},
     "checklist": {"description": TEXT, "meta": TEXT, "record?": TEXT, "scope": TEXT, "rule": TEXT,
                   "rows": [Either("code", {"quote": str, "check": str, "code": str},
@@ -719,6 +733,13 @@ class Builder:
                 raise SourceError(f"checklist row {i}: its quote {row['quote']!r} is not in "
                                   f"{README} checklist item {i}")
         self.install = {key: body for key, _, body in install_blocks(readme)}
+        download = self.c["install"]["download"]
+        if not SKILL_ZIP.fullmatch(download["file"]):
+            raise SourceError(f"{CONTENT}: install.download.file {download['file']!r} is not a "
+                              f"skill zip name, secureconfig-<X.Y.Z>.zip")
+        if not SHA256_HEX.fullmatch(download["sha256"]):
+            raise SourceError(f"{CONTENT}: install.download.sha256 is not 64 lowercase "
+                              f"hexadecimal characters")
 
     def split_rules(self):
         """Split the edited README rules at the indicated sentence starts."""
@@ -953,13 +974,17 @@ class Builder:
                        for n, c in items)
         return f'<div class="wide"><div class="figures">{figs}</div></div>'
 
-    def copyblock(self, pid, text, name=None, *, scroll=False):
+    def copyblock(self, pid, text, name=None):
         # name, where given, tells several Copy buttons apart by their accessible names: the
         # button's own text (Copy, or Copied while copy.js shows that) and then the caption the
         # caller puts before the block with the id {pid}-label, so the name follows the text.
+        # Every copy block is the specification's plain code block (baseline 1.18.0 SPECIFICATION
+        # section 7.11): `pre.hascopy` on --code-bg, wrapping (pre-wrap, overflow-wrap: anywhere),
+        # so a long line wraps inside the block and the page never scrolls sideways. A block
+        # carries no .tablewrap: from 1.18.0 that class draws its edge shadows with a background
+        # shorthand that would replace the code background, and it belongs on a table's wrapper.
         label = f' id="{pid}-button" aria-labelledby="{pid}-button {pid}-label"' if name else ""
-        pre_attrs = ('class="hascopy mono tablewrap" tabindex="0"' if scroll else 'class="hascopy"')
-        return (f'<pre id="{pid}" {pre_attrs}><button class="copy" type="button" '
+        return (f'<pre id="{pid}" class="hascopy"><button class="copy" type="button" '
                 f'data-copy="{pid}"{label} hidden>Copy</button>{esc(text)}</pre>')
 
     def collapsed(self, summary, parts):
@@ -1076,7 +1101,7 @@ class Builder:
                  '<p class="lbl sec">Fetch</p>', '<h2 id="fetch">Fetch the guides</h2>',
                  f'<p>{self.inline(a["fetch"]["text"])}</p>',
                  '<p class="lbl blk" id="raw-pattern-label">guide URL pattern</p>',
-                 self.copyblock("raw-pattern", a["pattern"], "guide URL pattern", scroll=True),
+                 self.copyblock("raw-pattern", a["pattern"], "guide URL pattern"),
                  f'<p>{self.inline(a["files"]["text"])}</p>']
         if "attach" in a:
             body.append(f'<p>{self.inline(a["attach"]["text"])}</p>')
@@ -1118,6 +1143,26 @@ class Builder:
                          self.doc("Use it", "Ready-made tasks for your assistant", rail, body),
                          scripts=("copy.js", "rail.js"), **self.indexable("for_humans", "use/"))
 
+    def download_block(self, download):
+        # The primary download (SPECIFICATION 7.11, from 1.18.0) and the hash check directly
+        # under it, closed by default (SPECIFICATION 7.41), as the baseline's install-one.html
+        # writes them for a one-page install section. The zip is served only at the root, so its
+        # link takes no base, as FIXED_ROOT_FILES do; no code.sum sits in the open.
+        name = download["file"]
+        version = SKILL_ZIP.fullmatch(name)[1]
+        commands = "\n".join(f"<li>{esc(os_name)}: <code>{esc(cmd.format(file=name))}</code></li>"
+                             for os_name, cmd in HASHCHECK_COMMANDS)
+        return ['<div class="download primary">',
+                f'<p class="file"><a href="/{DOWNLOADS}{attr(name)}">{esc(download["text"])}</a></p>',
+                f'<p class="lbl size">zip, version {esc(version)}</p>',
+                f"<p>{esc(ZIP_LINE)}</p>",
+                "</div>",
+                f'<details class="hashcheck"><summary>{esc(HASHCHECK_SUMMARY)}</summary>',
+                f'<p class="lbl">SHA-256 of {esc(name)}</p>',
+                f'<code class="sum">{esc(download["sha256"])}</code>',
+                f"<ul>\n{commands}\n</ul>",
+                "</details>"]
+
     def install_page(self):
         # The human install page at /install/ (D-455: a page for a person, with the machine-facing
         # detail left on the For AI assistants page and in README.md). It carries the same 5
@@ -1141,9 +1186,18 @@ class Builder:
             return self.install_steps(p, list(keys), steps) + list(note)
 
         # Maintainer Prime's shared install-page sentence (ruling of 2026-12-05) is the first
-        # paragraph of the page body, above the intro and the install steps.
+        # paragraph of the page body, above the intro and the install steps. The primary download
+        # of the skill zip and its collapsed hash check (download_block()) follow the intro and
+        # come before the Claude Code plugin route, which stays (maintainer ruling of 2026-12-13,
+        # 17:20 EST). The intro opens with the lead that names both routes, the zip first, as the
+        # baseline's reference/install-one.html does in its lead; the zip's upload in Claude, in
+        # the template's Claude steps (install.claude), follows the hash check, before the route.
         body = [f'<p>{self.inline(p["lifecycle"]["text"])}</p>',
-                f'<p class="meta">{self.inline(p["meta"]["text"])}</p>',
+                f'<p class="meta">{self.inline(p["lead"]["text"])} '
+                f'{self.inline(p["meta"]["text"])}</p>',
+                *self.download_block(p["download"]),
+                '<p class="lbl sec">In Claude</p>', '<h2 id="claude">Upload the zip in Claude</h2>',
+                f'<p>{self.inline(p["claude"]["text"])}</p>',
                 '<p class="lbl sec">In a session</p>', '<h2 id="session">In a Claude Code session</h2>',
                 f'<p>{self.inline(p["routes"]["text"])}</p>',
                 *blocks(session, [f'<p>{self.inline(p["session_steps"]["text"])}</p>'],

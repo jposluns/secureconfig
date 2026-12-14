@@ -218,7 +218,9 @@ MALFORMED_END = re.compile(r"</(?![A-Za-z])")
 # to the gate; see ELEMENT ALLOWLIST in the docstring. `details` and `summary` carry the second
 # install route on the For AI assistants and Install pages, collapsed by default (Maintainer Prime's
 # ruling of 2026-12-05); both are ordinary HTML flow elements that need no script and no inline
-# style.
+# style. From baseline 1.18.0 (SPECIFICATION section 11: a one-path site, no Install menu) the
+# list also accepts `details`, `summary` and `code` inside the Install page's collapsed hash
+# check, `details.hashcheck` (section 7.41); all 3 were already listed, so no element is added.
 PAGE_ELEMENTS = frozenset((
     "html", "head", "meta", "title", "link", "script", "body", "a", "header", "nav", "main",
     "footer", "section", "div", "span", "p", "h1", "h2", "h3", "em", "strong", "small", "code",

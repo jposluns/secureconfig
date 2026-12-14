@@ -164,6 +164,15 @@ def fixture():
     return _FIXTURE[0]
 
 
+def stage_archives(d):
+    """Give the scratch tree d the fixture's stand-ins for the archives staged under the real
+    site/downloads/, so a built page's /downloads/ link names a file under site/ there as it
+    does on the real site."""
+    staged_dir = fixture() / "site" / "downloads"
+    if staged_dir.is_dir():
+        shutil.copytree(staged_dir, d / "site" / "downloads")
+
+
 MOVED = "tools/moved_redirects.txt"
 # The root 301s of the moved root pages, each source in its slash and bare forms.
 MOVED_RULES = ("/for-humans/ /use/ 301\n/for-humans /use/ 301\n"
@@ -1190,6 +1199,7 @@ def generated(edit_content, extra=None):
             (d / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / rel, d / rel)
         shutil.copytree(ROOT / "site" / "assets", d / "site" / "assets")
+        stage_archives(d)
         for name in ("_headers", "llms.txt", "llms-full.txt", "secureconfig-instructions.md",
                      "robots.txt", "sitemap.xml", "favicon.svg"):
             if (ROOT / "site" / name).is_file():
@@ -1222,6 +1232,7 @@ def staged():
             (d / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / rel, d / rel)
         shutil.copytree(ROOT / "site" / "assets", d / "site" / "assets")
+        stage_archives(d)
         build = str(d / "scripts" / "build-site.py")
         out = []
         for args in ([], ["--base", "/draft/", "--out", "site/draft"]):
