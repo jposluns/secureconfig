@@ -20,6 +20,14 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
 
 ## Rulings
 
+- **Ruling of 2026-12-14 that gives the owner's go for PR 73 to merge and ship in 1.1.3 (PR 73).**
+  The ruling was given at 01:36Z on 2026-12-14 by Maintainer Prime, choosing "Go, ride in 1.1.3 (Recommended)" in a
+  decision dialog. The option's description was, verbatim: "Merge now so it ships with 1.1.3". The question read,
+  verbatim: "PR 73 changes the site (both families PASS, whole suite passed): the home install tile becomes 'Install
+  SecureConfig: zip or plugin', matching the install page; plus stale source line references, a card comment and the
+  home sitemap date. It needs your go before it merges. Go?" No reasoning was recorded beyond that choice.
+  - Effect: PR 73 may merge; the choice intends it to ship in release 1.1.3.
+
 - **Rulings of 2026-12-13 that cut 1.1.2 and host its zips on secureconfig.ai, the owner's go for `site/` (PR 70).**
   The two rulings that cut the release were given by Maintainer Prime in two decision dialogs.
   At 14:10Z on 2026-12-13 (09:10 EST) the maintainer chose "(QUORUM): Cut 1.1.2 now", whose description was,
