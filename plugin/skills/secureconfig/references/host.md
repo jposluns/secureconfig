@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against OpenSSH documentation (no recorded version), OpenSSH 8.2 server manual V_8_2_P1, OpenSSH 8.1 server manual V_8_1_P1, OpenSSH 10.6p2 source V_10_6_P2, DNF 4.14.0, cloud-init 26.2 and 20.1, iproute2 ss manual v6.12.0, and BusyBox 1_36_1; 9 further sources are pinned to a commit and 9 carry no recorded version. Metadata reviewed 2026-10-18; documentation checked September 2026. The guide records 24 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against OpenSSH documentation (no recorded version), OpenSSH 8.2 server manual V_8_2_P1, OpenSSH 8.1 server manual V_8_1_P1, OpenSSH 10.6p2 source V_10_6_P2, ufw source 0.36.2, DNF 4.14.0, cloud-init 26.2 and 20.1, and iproute2 ss manual v6.12.0, plus 1 more recorded basis; 9 further sources are pinned to a commit and 10 carry no recorded version. Metadata reviewed 2026-10-18; documentation checked September 2026. The guide records 28 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach Maintainer Prime as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -69,31 +69,75 @@ Post-quantum key exchange: as this guide's advice, hybrid post-quantum key excha
 
 ## 2. Firewall: default deny inbound
 
+If you used an earlier form of this guide's firewall commands, which denied or removed access before admitting yours, and SSH no longer answers, use your provider's console; you need a local password there. If you have none, set one from the provider's rescue mode, then start the host normally. Then run block 1 for your firewall at the console (with firewalld, also `sudo firewall-cmd --reload`), and test a new login with `ssh -o ControlPath=none`.
+
+Keep your current session open. Test every new login with `ssh -o ControlPath=none`: a shared connection would reuse your open session and not test the firewall. Run this block alone first:
+
 ```bash
-# Debian/Ubuntu (ufw)
-sudo ufw default deny incoming
-sudo ufw default allow outgoing
-sudo ufw delete allow OpenSSH                # only if an earlier run of this guide added it: a new rule does not replace an old one
-sudo ufw allow proto tcp from REPLACE_WITH_ADMIN_RANGE to any port 22   # confirm your current address is inside REPLACE_WITH_ADMIN_RANGE first
+# Debian/Ubuntu (ufw), block 1 of 2: admit your own way in first, since ufw may already be active
+echo "$SSH_CONNECTION"   # your address as the server sees it, its port, the server's address, the SSH port you use now
+sudo ss -tulnp                                    # what the host serves now: ask its owner which listeners to keep
+sudo sshd -T | grep -iE '^(port|listenaddress) '  # the configured SSH port; if the ss line of the running sshd shows another, use that one
+# The range must hold the first field and the port must be the last field. Repeat the allow for each other sshd port you keep.
+# If the echo prints nothing or may be old (console, root shell, tmux, screen), run it in a new SSH login; at a console, use the address from which your own computer reaches this server (over the internet, your own network's public address).
+# If you also connect over IPv6, run the line again with your IPv6 range.
+sudo ufw allow proto tcp from REPLACE_WITH_ADMIN_RANGE to any port REPLACE_WITH_SSH_PORT
+```
+
+Go on only if the allow succeeded and `sudo ufw show added` lists it. The first matching rule wins, so if an older deny or reject above it covers you, delete the new rule and add it again with `ufw prepend allow`. Where ufw is already active, test a new login now with `ssh -o ControlPath=none`, though an older, broader rule may be what admits it.
+
+Add to the next block an allow for each other listener to keep, your VPN's port and other administrators' addresses included. If this host forwards traffic, such as for VPN clients or containers, add its `ufw route allow` rules first: as shipped, ufw denies forwarded traffic by default.
+
+```bash
+# Debian/Ubuntu (ufw), block 2 of 2: only after block 1 succeeded
 sudo ufw allow 80/tcp
 sudo ufw allow 443/tcp
+# your other allows go here, before the deny
+sudo ufw delete allow OpenSSH                # only if an earlier run of this guide added it: a new rule does not replace an old one
+sudo ufw default deny incoming
+sudo ufw default allow outgoing              # skip this line if the host already restricts outbound traffic
 sudo ufw enable
 ```
+
+Test a new login with `ssh -o ControlPath=none` before you close the session. Enabling ufw may drop existing connections such as SSH, so have console access ready. As shipped, ufw 0.36.2 leaves loopback open and handles IPv6 (`IPV6=yes` in `/etc/default/ufw`). A rule that names no address covers IPv6 too; a rule with an IPv4 range does not.
 
 SSH stays closed to the world here for the same reason rule 3 in [cloud-firewalls.md](cloud-firewalls.md) keeps it off the cloud firewall: `ufw allow OpenSSH` opens port 22 to every address on the internet. Restrict it to the range you administer from. AWS SSM Session Manager SSH uses the SSM Agent's outbound TLS connection to Session Manager endpoints and needs no inbound port on the managed node; allow outbound HTTPS 443 to the documented endpoints. A tailnet ordinarily needs no inbound internet firewall port for Tailscale, and Tailscale SSH accepts traffic from the tailnet on port 22 ([tailscale.md](tailscale.md)). GCP IAP TCP forwarding requires a cloud ingress allow from `35.235.240.0/20` (`2600:2d00:1:7::/64` for IPv6 VMs) to SSH's default port 22 or its configured port; where an NSG is applied to the target VM subnet, Azure Bastion requires an inbound SSH rule on default port 22 or a custom port with Standard or Premium SKU. Microsoft's best practice scopes that rule's source to the `AzureBastionSubnet` IP address range. As this guide's advice, check the effective host firewall rules for the broker paths; the cited IAP, Bastion and Tailscale pages do not specify which UFW or firewalld rules, if any, are needed. See [cloud-firewalls.md](cloud-firewalls.md).
 
 RHEL-family systems use firewalld (`firewall-cmd --permanent --add-service=https` and so on) with the same posture, and that includes SSH: `--add-service=ssh` opens port 22 to every address exactly as `ufw allow OpenSSH` does. Open only the ports the TLS-terminating layer needs; databases and app servers stay unreachable from outside per their guides. With Docker Engine's default Linux bridge firewall rules, published container traffic is diverted before ufw's rules; see [docker.md](docker.md) before relying on the firewall. As this guide's assessment, other modes and paths, including the userland proxy, need separate review in that guide.
 
 ```bash
-# firewalld, where an earlier run enabled the ssh service: a rich rule does not supersede it.
-# Every command below names the zone: without --zone they act on the default zone, which is not
+# firewalld, block 1 of 2: add the narrow rule first.
+# Name the zone in each command: without --zone they act on the default zone, which is not
 # necessarily the one holding the internet-facing interface.
-sudo firewall-cmd --get-active-zones            # find the zone your public interface is in
-sudo firewall-cmd --permanent --zone=REPLACE_WITH_PUBLIC_ZONE --remove-service=ssh
-sudo firewall-cmd --permanent --zone=REPLACE_WITH_PUBLIC_ZONE --add-rich-rule='rule family="ipv4" source address="REPLACE_WITH_ADMIN_RANGE" service name="ssh" accept'   # confirm your current address is inside REPLACE_WITH_ADMIN_RANGE first
-sudo firewall-cmd --reload                      # --permanent writes the stored config only; nothing changes until this
-sudo firewall-cmd --zone=REPLACE_WITH_PUBLIC_ZONE --list-all   # confirm nothing reaches 22 from an unauthorized source: no `ssh` (or other 22/tcp) service, no `22/tcp` or a port range covering 22, no protocol-wide or broad-source rule, the zone target is not ACCEPT, only the admin rich rule matches; check other applicable zones too
+echo "$SSH_CONNECTION"   # your address as the server sees it, its port, the server's address, the SSH port you use now
+sudo ss -tulnp                                    # what the host serves now: ask its owner which listeners to keep
+sudo sshd -T | grep -iE '^(port|listenaddress) '  # the configured SSH port; if the ss line of the running sshd shows another, use that one
+sudo firewall-cmd --get-active-zones              # find the zone your public interface is in
+sudo firewall-cmd --list-all-zones              # the running rules, every zone
+sudo firewall-cmd --permanent --list-all-zones  # the stored rules: a running rule missing here is lost at the reload, so store it first if it must stay
+# At priority 0 a reject or drop rich rule is applied before an accept: look for an older one in this zone that covers you.
+# If one does, write after the word rule in yours a priority lower than the older rule's, such as priority="-1" if it has none, in each family: lower numbers are applied first.
+# policies, compared the same way; as this guide's reasoning, if firewalld refuses the option, it has no policies to compare. A policy with a priority below 0 is applied before every zone rule: if one blocks you, change that policy with `--permanent`.
+sudo firewall-cmd --list-all-policies
+sudo firewall-cmd --permanent --list-all-policies
+# The range must hold the first field and the port must be the last field. Repeat the allow for each other sshd port you keep.
+# If the echo prints nothing or may be old (console, root shell, tmux, screen), run it in a new SSH login; at a console, use the address from which your own computer reaches this server (over the internet, your own network's public address).
+# The family must match the range: write family="ipv6" for an IPv6 range, and run the line once for each family you connect over.
+sudo firewall-cmd --permanent --zone=REPLACE_WITH_PUBLIC_ZONE --add-rich-rule='rule family="ipv4" source address="REPLACE_WITH_ADMIN_RANGE" port port="REPLACE_WITH_SSH_PORT" protocol="tcp" accept'
 ```
+
+Go on only if that succeeded and `sudo firewall-cmd --permanent --zone=REPLACE_WITH_PUBLIC_ZONE --list-rich-rules` lists it. Before the next block, add such a rule for each other administrator's range, and permanently open each other service to keep, with `--permanent --zone=REPLACE_WITH_PUBLIC_ZONE --add-service=NAME`, or with `--add-port=PORT/tcp` (or `/udp`) in place of `--add-service=NAME` where firewalld has no service for it.
+
+```bash
+# firewalld, block 2 of 2: only after block 1 succeeded.
+# Where an earlier run enabled the ssh service, a rich rule does not supersede it, so remove it.
+sudo firewall-cmd --permanent --zone=REPLACE_WITH_PUBLIC_ZONE --remove-service=ssh && sudo firewall-cmd --reload   # --permanent writes the stored config only; nothing changes until the reload
+sudo firewall-cmd --zone=REPLACE_WITH_PUBLIC_ZONE --list-all   # confirm nothing reaches the SSH port (22 unless block 1 showed another) from an unauthorized source: no `ssh` (or other) service, port or port range covering it, no protocol-wide or broad-source rule, the zone target is not ACCEPT, only the admin rich rules you added match; check other applicable zones too
+```
+
+Where rootful Podman containers run, each firewalld reload, the one above for a locked-out reader included, deletes the firewall rules they need: run `sudo podman network reload --all` after it.
+
+Test a new login with `ssh -o ControlPath=none` before you close the session.
 
 ## 3. Brute-force protection and updates
 
@@ -118,7 +162,7 @@ REASONED: listener and firewall inventory; no exposed/fixed run is recorded in t
     set -- "$1" unlisted
   fi
   if command -v ufw > /dev/null || [ -x /usr/sbin/ufw ]; then
-    sudo ufw status verbose || { echo "ufw status exit $?: the firewall status failed; inconclusive"; set -- 3 "$2"; }   # default deny incoming; then `sudo ufw show raw` (status verbose omits rules loaded from /etc/ufw): every allowance that can reach 22 (a port-22 rule OR a broader "from <range> to any" allow) is scoped to your admin range, never Anywhere
+    sudo ufw status verbose || { echo "ufw status exit $?: the firewall status failed; inconclusive"; set -- 3 "$2"; }   # default deny incoming; then `sudo ufw show raw` (status verbose omits rules loaded from /etc/ufw): every allowance that can reach the SSH port, 22 by default (a rule for that port OR a broader "from <range> to any" allow) is scoped to your admin range, never Anywhere
   else
     # with no ufw, as on a firewalld host, this block never exits 0: it exits 2, or 3 if a listener list failed
     echo "ufw is not installed here, so its status was not read: on a firewalld system read the zone with firewall-cmd --list-all as section 2 shows; not checking"
@@ -136,7 +180,8 @@ REASONED: listener and firewall inventory; no exposed/fixed run is recorded in t
 # REASONED: disallowed-source SSH reachability follows the cited netcat, BusyBox, UFW and firewalld sources; no external probe machine is available in the authoring environment.
 # Run this block from an address outside the admin range. It never exits 0: a connection is the finding (1), and
 # any failure to connect is inconclusive (3), because a refusal or timeout alone does not show that the host
-# firewall denied it; it exits 2 if it refuses its input.
+# firewall denied it; it exits 2 if it refuses its input. If sshd listens on another port, write that port in
+# place of 22 in the nc line and its message.
 (                                 # a subshell, so your own script arguments are untouched
   set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_YOUR_PUBLIC_IP'   # replace inside the quotes, keeping them
   [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
@@ -168,6 +213,7 @@ REASONED: listener and firewall inventory; no exposed/fixed run is recorded in t
 # its prompts, so the block always exits 0.
 (                                 # a subshell, so the exit below ends only the subshell
   set +e                          # errexit off here, so the keys-only check's expected failure does not end the block before the MFA check
+  # If sshd listens on another port, add -p PORT to both ssh lines.
   # guard-conventions: allow probe of an illustrative user@host; no reader-substituted placeholder in this probe's argv
   ssh -o ControlPath=none -o PreferredAuthentications=password -o PubkeyAuthentication=no user@host   # keys-only: require immediate failure with NO password prompt AND a Permission denied (...) method list naming neither password nor keyboard-interactive. As this guide's reasoning, the client prints the server's remaining methods in that list; "Permission denied (publickey)" is expected when only publickey remains; a password prompt or a method list naming either method means that path is still on
   # guard-conventions: allow probe of an illustrative user@host; no reader-substituted placeholder in this probe's argv
@@ -184,6 +230,8 @@ REASONED: preceding block; key-only login and PAM MFA comparisons follow the cit
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
 
 - OpenSSH sshd_config manual: https://man.openbsd.org/sshd_config
+- OpenSSH sshd(8) manual, for `-T` and a command-line port that overrides `Port` (checked December 2026): https://man.openbsd.org/sshd.8
+- OpenSSH ssh(1) manual, ENVIRONMENT, for the four fields of `SSH_CONNECTION` (checked December 2026): https://man.openbsd.org/ssh.1
 - CentOS Stream 9 OpenSSH patch identifier, at 0b69a3828606595828fc3b878a7c70652303ad67 (checked October 2026): https://gitlab.com/redhat/centos-stream/rpms/openssh/-/blob/0b69a3828606595828fc3b878a7c70652303ad67/openssh.spec#L135-L135
 - cloud-init 20.1 default sshd_config path, at 20.1 (checked October 2026): https://github.com/canonical/cloud-init/blob/20.1/cloudinit/ssh_util.py#L17-L18
 - OpenSSH 8.1 adjacent server keyword entries, at V_8_1_P1 (checked October 2026): https://github.com/openssh/openssh-portable/blob/V_8_1_P1/sshd_config.5#L793-L804
@@ -209,9 +257,11 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Azure Bastion target VM subnet NSG rule, at 8ef1ae8a3759ddb2ed2e437bf38083aa2268c39f (checked October 2026): https://github.com/MicrosoftDocs/azure-docs/blob/8ef1ae8a3759ddb2ed2e437bf38083aa2268c39f/articles/bastion/bastion-nsg.md#L77-L84
 - Tailscale firewall ports (rolling) (checked October 2026): https://tailscale.com/docs/reference/faq/firewall-ports
 - Tailscale SSH tailnet port 22 (rolling) (checked October 2026): https://tailscale.com/docs/features/tailscale-ssh#why-it-matters
-- ufw(8), for `default deny incoming`, `allow` and `status verbose`: https://manpages.ubuntu.com/manpages/noble/man8/ufw.8.html
-- firewall-cmd(1), for `--permanent --add-service` and `--add-rich-rule`: https://firewalld.org/documentation/man-pages/firewall-cmd.html
-- firewalld.richlanguage(5), for the `source address` / `service name` / `accept` rule form: https://firewalld.org/documentation/man-pages/firewalld.richlanguage.html
+- ufw(8), for `default deny incoming`, `allow` and `status verbose`, and (checked December 2026) for `show added`, `prepend`, `route allow`, the forward policy, the first match, IPv6 and dropped connections at `enable`: https://manpages.ubuntu.com/manpages/noble/man8/ufw.8.html
+- ufw 0.36.2 source archive, `conf/before.rules` and `conf/before6.rules` for loopback, `conf/ufw.defaults` for `IPV6=yes` (checked December 2026): https://launchpad.net/ufw/0.36/0.36.2/+download/ufw-0.36.2.tar.gz
+- firewall-cmd(1), for `--permanent --add-service` and `--add-rich-rule`, and (checked December 2026) for `--add-port`, what a policy's priority does, `--list-rich-rules`, `--list-all-zones`, `--list-all-policies`, `--remove-service` and what `--reload` drops: https://firewalld.org/documentation/man-pages/firewall-cmd.html
+- firewalld.richlanguage(5), for the `family` / `source address` / `port` / `accept` rule form and `priority` (checked December 2026): https://firewalld.org/documentation/man-pages/firewalld.richlanguage.html
+- podman-network-reload(1), for what a firewalld reload does to rootful Podman networking (checked December 2026): https://docs.podman.io/en/latest/markdown/podman-network-reload.1.html
 - fail2ban: https://github.com/fail2ban/fail2ban
 - CrowdSec: https://www.crowdsec.net/
 - google-authenticator-libpam: https://github.com/google/google-authenticator-libpam
@@ -279,7 +329,9 @@ Components (recorded basis):
 - ubuntu-focal: Ubuntu focal OpenSSH source (1b842ea8f368b6c7a913ae9e3f253107fb0aa1cc)
 - rhel-c9s: CentOS Stream 9 OpenSSH packaging (0b69a3828606595828fc3b878a7c70652303ad67)
 - ufw: UFW documentation (unknown)
+- ufw-source: ufw source (0.36.2)
 - firewalld: firewalld documentation (unknown)
+- podman: Podman documentation (unknown)
 - ubuntu-uu: Ubuntu noble unattended-upgrades source (0570be65234e2392d420308470d26920fa4cd21a)
 - ubuntu-apt: Ubuntu noble-updates apt source (835f914ef5657b923fbb8b357f134b00de24c6fd)
 - c9s-dnf: CentOS Stream 9 dnf packaging (3d5ca2af8635e0ef77219625f734d503b9900208)
@@ -312,18 +364,22 @@ Claims (full source mapping in the JSON block below):
 - mfa-methods (REASONED; ssh, duo): UsePAM yes and AuthenticationMethods publickey,keyboard-interactive require both methods; keep password/root login disabled and public keys enabled.
 - legacy-name (REASONED; ssh, duo): Older configurations use ChallengeResponseAuthentication for KbdInteractiveAuthentication; enable the spelling present when configuring PAM MFA.
 - pq-kex (REASONED; openssh106): OpenSSH 10.6p2 client and server default KexAlgorithms start with mlkem768x25519-sha256 and the server default omits diffie-hellman-group methods. ssh -Q kex lists supported methods; WarnWeakCrypto defaults to yes and flags non-post-quantum KEX. Guide advice: leave it on; hybrid KEX is recommended, not required, pure ML-KEM is approved, and home-made combiners are a finding.
-- ufw-default (REASONED; ufw): Guide advice: set deny incoming and allow outgoing, then enable UFW; permit TCP 80 and 443 for the TLS layer.
-- ufw-ssh (REASONED; ufw): Remove any broad OpenSSH allow before adding an admin-source TCP 22 rule; adding a narrower rule does not replace the old allowance.
+- ufw-default (REASONED; ufw): Guide advice: list the listeners and ask which to keep. Admit SSH first, then TCP 80 and 443 for the TLS layer and each kept service; then set deny incoming, allow outgoing unless the host already restricts outbound traffic, and enable UFW. Keep the open session until a new login works. A forwarding host needs its ufw route allow rules before enable, as ufw ships with forwarded traffic denied.
+- ufw-ssh (REASONED; ssh, ufw): Guide advice: add the admin-source allow for the port sshd listens on first and alone. Only if it succeeded and ufw show added lists it, remove any broad OpenSSH allow, which a narrower rule does not replace. The first matching rule wins, so an older deny or reject above the new allow can still block SSH.
+- ssh-connection (REASONED; ssh): Guide advice: check the range and the port against SSH_CONNECTION, which holds the client address first and the server port last.
+- ufw-shipped (REASONED; ufw, ufw-source): As ufw 0.36.2 ships, before.rules and before6.rules accept all loopback traffic, and ufw.defaults sets IPV6=yes, with which rules that match both address families apply to both. The ufw manual warns that enabling ufw may drop existing connections such as SSH.
 - brokered-ssh (REASONED; ufw, aws-ssm, gcp-iap, azure-docs, tailscale-docs): SSM SSH uses the agent's outbound TLS connection and needs no inbound port on the managed node; allow outbound HTTPS 443 to the documented Systems Manager endpoints. A tailnet ordinarily needs no inbound internet firewall port, and Tailscale SSH accepts tailnet traffic on port 22. IAP requires cloud ingress from 35.235.240.0/20, or 2600:2d00:1:7::/64 for IPv6 VMs, to SSH's default port 22 or its configured port; where an NSG is applied to the target VM subnet, Bastion requires an inbound SSH rule on default port 22 or a custom port with Standard or Premium SKU. Microsoft's best practice scopes that rule's source to the AzureBastionSubnet IP range. As this guide's advice, check the host firewall for these broker paths; the cited IAP, Bastion and Tailscale pages do not specify which UFW or firewalld rules, if any, are needed.
-- firewalld-zone (REASONED; firewalld): Find the public interface zone explicitly; remove its broad ssh service, add the IPv4 admin rich rule permanently, then reload to activate it.
-- firewalld-audit (REASONED; firewalld): Guide advice: inspect applicable zones for other services, port ranges, protocol/source allowances or ACCEPT targets that reopen 22. The narrow rich rule does not supersede them.
+- firewalld-zone (REASONED; firewalld): Guide advice: find the public interface zone explicitly. First add the admin rich rule for sshd's port permanently, with family ipv4 or ipv6 to match the range. Only if that succeeded, remove the zone's broad ssh service, reload to activate both changes, and test a new login. A reload drops runtime-only rules.
+- firewalld-before-reload (REASONED; firewalld): Guide advice: a lower priority number puts your rule before an older reject or drop rule in the same zone. Before the reload, compare every zone and, where firewalld has them, every policy, and store the other administrators' rules and kept services.
+- firewalld-audit (REASONED; firewalld): Guide advice: inspect applicable zones for other services, port ranges, protocol/source allowances or ACCEPT targets that reopen the SSH port. The narrow rich rule does not supersede them.
+- firewalld-podman (REASONED; podman): Podman's documentation says that rootful Podman relies on firewall rules, that firewall-cmd --reload deletes them, and that podman network reload restores connectivity.
 - docker-bypass (REASONED; ufw, docker): With Docker Engine default Linux bridge firewall rules, published container traffic is diverted before UFW settings; consult docker.md before relying on the host firewall. As this guide's assessment, other modes and paths, including the userland proxy, need separate review in that guide.
 - fail2ban (REASONED; fail2ban): Use fail2ban to ban repeated authentication failures against SSH/login services.
 - crowdsec (REASONED; crowdsec): CrowdSec is the alternative protection for repeated authentication failures.
 - updates (REASONED; ssh, ubuntu-uu, ubuntu-apt, c9s-dnf, dnf4): Automate security patches with unattended-upgrades on Debian/Ubuntu or dnf-automatic on RHEL-family systems, configured to install them. Ubuntu noble's postinst conditionally writes 20auto-upgrades, and apt-daily-upgrade invokes unattended-upgrade when its periodic interval permits; its allowed origins include the release and security pockets. CentOS Stream 9 packages dnf-automatic. Upstream DNF 4.14.0 ships the cited automatic.conf defaults apply_updates=no and upgrade_type=default and the cited timers; enable dnf-automatic-install.timer and select upgrade_type=security for security-only installation. CentOS Stream 9 applies downstream dnf-automatic patches this guide has not reviewed, so its packaged defaults remain unestablished. Other Debian and RHEL-family package defaults remain unestablished.
 - verify-listeners (REASONED; ufw, iproute2, ubuntu-nc, c9s-nmap, busybox, openssh106): Inventory intended TCP/UDP listeners and addresses in both IP families with explicit ss -4 and -6 runs. Ubuntu noble netcat-openbsd supports -v, -z and -w; CentOS Stream 9 packages Ncat as an nc alternative, but behaviour of packaged 7.92 remains unestablished. BusyBox 1.36.1 small nc lacks -v while its 1.10-compatible applet lists -v. As this guide's assessment, refusal or timeout proves only that this connection failed; local errors, unsupported options and exit 1 without output are inconclusive. The OpenSSH 10.6p2 client options select password, disable public key; the literal Permission denied (publickey) is this guide's reasoned expectation dependent on server-advertised methods, while immediate failure with NO password prompt and a Permission denied (...) method list naming neither password nor keyboard-interactive are required. As this guide's reasoning, the client prints the server's remaining methods in that list.
 - verify-firewall (REASONED; ufw): UFW status should show default-deny ingress and admin-scoped SSH allowances; also inspect show raw because status omits /etc/ufw rules.
-- verify-external (REASONED; ufw, firewalld): Guide advice: disallowed-source TCP 22 must fail while allowed SSH works; correlate effective rules. As this guide's assessment, refusal alone, local errors and unsupported netcat options are inconclusive.
+- verify-external (REASONED; ufw, firewalld): Guide advice: a disallowed source must fail to reach the SSH port (TCP 22 by default) while allowed SSH works; correlate effective rules. As this guide's assessment, refusal alone, local errors and unsupported netcat options are inconclusive.
 - verify-password (REASONED; ssh, openssh106): A password-only SSH attempt must fail immediately without a password prompt and show a Permission denied (...) method list naming neither password nor keyboard-interactive. As this guide's reasoning, the client prints the server's remaining methods in that list; a prompt or a list naming either method means that path is still on.
 - verify-mfa (REASONED; ssh, totp, duo): After key acceptance require a code, reject wrong/omitted codes and unenrolled users without nullok, and use Duo failmode=secure; test before closing the working session.
 
@@ -332,13 +388,15 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-18",
   "documentation_checked": "2026-09",
-  "body_sha256": "2b9da850f1b2918e4d6926b1d6e101d744d09bf4d7638312266e47eaef99e0bb",
+  "body_sha256": "5f5c928f3d15af75d92d3027e13df6f3e0d7a0fec62a348f276a5526ac053e75",
   "components": {
     "ssh": {
       "name": "OpenSSH documentation",
       "basis": "unknown",
       "sources": {
-        "s44f73ffcb41e": "https://man.openbsd.org/sshd_config"
+        "s44f73ffcb41e": "https://man.openbsd.org/sshd_config",
+        "sb997c8b05d0d": "https://man.openbsd.org/sshd.8",
+        "s4bb49725d2ad": "https://man.openbsd.org/ssh.1"
       }
     },
     "openssh82": {
@@ -399,12 +457,26 @@ Claims (full source mapping in the JSON block below):
         "scff3a017f30b": "https://manpages.ubuntu.com/manpages/noble/man8/ufw.8.html"
       }
     },
+    "ufw-source": {
+      "name": "ufw source",
+      "basis": "0.36.2",
+      "sources": {
+        "s87ce8cc44caf": "https://launchpad.net/ufw/0.36/0.36.2/+download/ufw-0.36.2.tar.gz"
+      }
+    },
     "firewalld": {
       "name": "firewalld documentation",
       "basis": "unknown",
       "sources": {
         "sa1a1385129f1": "https://firewalld.org/documentation/man-pages/firewall-cmd.html",
         "sc1cb4d135f3b": "https://firewalld.org/documentation/man-pages/firewalld.richlanguage.html"
+      }
+    },
+    "podman": {
+      "name": "Podman documentation",
+      "basis": "unknown",
+      "sources": {
+        "sb4c4e8c4ad6b": "https://docs.podman.io/en/latest/markdown/podman-network-reload.1.html"
       }
     },
     "ubuntu-uu": {
@@ -581,18 +653,22 @@ Claims (full source mapping in the JSON block below):
     "mfa-methods": {"text": "UsePAM yes and AuthenticationMethods publickey,keyboard-interactive require both methods; keep password/root login disabled and public keys enabled.", "components": ["ssh", "duo"], "sources": ["ssh:s44f73ffcb41e", "duo:s18b76ce18df1"], "status": "REASONED"},
     "legacy-name": {"text": "Older configurations use ChallengeResponseAuthentication for KbdInteractiveAuthentication; enable the spelling present when configuring PAM MFA.", "components": ["ssh", "duo"], "sources": ["ssh:s44f73ffcb41e", "duo:s18b76ce18df1"], "status": "REASONED"},
     "pq-kex": {"text": "OpenSSH 10.6p2 client and server default KexAlgorithms start with mlkem768x25519-sha256 and the server default omits diffie-hellman-group methods. ssh -Q kex lists supported methods; WarnWeakCrypto defaults to yes and flags non-post-quantum KEX. Guide advice: leave it on; hybrid KEX is recommended, not required, pure ML-KEM is approved, and home-made combiners are a finding.", "components": ["openssh106"], "sources": ["openssh106:s5b47124d3ea9", "openssh106:sc588ffff053e", "openssh106:sacdcb6d74b7c", "openssh106:s8584184dc73c", "openssh106:sbb876d631b3d"], "status": "REASONED"},
-    "ufw-default": {"text": "Guide advice: set deny incoming and allow outgoing, then enable UFW; permit TCP 80 and 443 for the TLS layer.", "components": ["ufw"], "sources": ["ufw:scff3a017f30b"], "status": "REASONED"},
-    "ufw-ssh": {"text": "Remove any broad OpenSSH allow before adding an admin-source TCP 22 rule; adding a narrower rule does not replace the old allowance.", "components": ["ufw"], "sources": ["ufw:scff3a017f30b"], "status": "REASONED"},
+    "ufw-default": {"text": "Guide advice: list the listeners and ask which to keep. Admit SSH first, then TCP 80 and 443 for the TLS layer and each kept service; then set deny incoming, allow outgoing unless the host already restricts outbound traffic, and enable UFW. Keep the open session until a new login works. A forwarding host needs its ufw route allow rules before enable, as ufw ships with forwarded traffic denied.", "components": ["ufw"], "sources": ["ufw:scff3a017f30b"], "status": "REASONED"},
+    "ufw-ssh": {"text": "Guide advice: add the admin-source allow for the port sshd listens on first and alone. Only if it succeeded and ufw show added lists it, remove any broad OpenSSH allow, which a narrower rule does not replace. The first matching rule wins, so an older deny or reject above the new allow can still block SSH.", "components": ["ssh", "ufw"], "sources": ["ssh:sb997c8b05d0d", "ufw:scff3a017f30b"], "status": "REASONED"},
+    "ssh-connection": {"text": "Guide advice: check the range and the port against SSH_CONNECTION, which holds the client address first and the server port last.", "components": ["ssh"], "sources": ["ssh:s4bb49725d2ad"], "status": "REASONED"},
+    "ufw-shipped": {"text": "As ufw 0.36.2 ships, before.rules and before6.rules accept all loopback traffic, and ufw.defaults sets IPV6=yes, with which rules that match both address families apply to both. The ufw manual warns that enabling ufw may drop existing connections such as SSH.", "components": ["ufw", "ufw-source"], "sources": ["ufw:scff3a017f30b", "ufw-source:s87ce8cc44caf"], "status": "REASONED"},
     "brokered-ssh": {"text": "SSM SSH uses the agent's outbound TLS connection and needs no inbound port on the managed node; allow outbound HTTPS 443 to the documented Systems Manager endpoints. A tailnet ordinarily needs no inbound internet firewall port, and Tailscale SSH accepts tailnet traffic on port 22. IAP requires cloud ingress from 35.235.240.0/20, or 2600:2d00:1:7::/64 for IPv6 VMs, to SSH's default port 22 or its configured port; where an NSG is applied to the target VM subnet, Bastion requires an inbound SSH rule on default port 22 or a custom port with Standard or Premium SKU. Microsoft's best practice scopes that rule's source to the AzureBastionSubnet IP range. As this guide's advice, check the host firewall for these broker paths; the cited IAP, Bastion and Tailscale pages do not specify which UFW or firewalld rules, if any, are needed.", "components": ["ufw", "aws-ssm", "gcp-iap", "azure-docs", "tailscale-docs"], "sources": ["ufw:scff3a017f30b", "aws-ssm:s06a2a8e07062", "aws-ssm:s0f77b30546ee", "gcp-iap:s7e6eda97f950", "azure-docs:s6d46120d991b", "tailscale-docs:scf48029376f6", "tailscale-docs:s44f0b2a0a8ba"], "status": "REASONED"},
-    "firewalld-zone": {"text": "Find the public interface zone explicitly; remove its broad ssh service, add the IPv4 admin rich rule permanently, then reload to activate it.", "components": ["firewalld"], "sources": ["firewalld:sa1a1385129f1", "firewalld:sc1cb4d135f3b"], "status": "REASONED"},
-    "firewalld-audit": {"text": "Guide advice: inspect applicable zones for other services, port ranges, protocol/source allowances or ACCEPT targets that reopen 22. The narrow rich rule does not supersede them.", "components": ["firewalld"], "sources": ["firewalld:sa1a1385129f1", "firewalld:sc1cb4d135f3b"], "status": "REASONED"},
+    "firewalld-zone": {"text": "Guide advice: find the public interface zone explicitly. First add the admin rich rule for sshd's port permanently, with family ipv4 or ipv6 to match the range. Only if that succeeded, remove the zone's broad ssh service, reload to activate both changes, and test a new login. A reload drops runtime-only rules.", "components": ["firewalld"], "sources": ["firewalld:sa1a1385129f1", "firewalld:sc1cb4d135f3b"], "status": "REASONED"},
+    "firewalld-before-reload": {"text": "Guide advice: a lower priority number puts your rule before an older reject or drop rule in the same zone. Before the reload, compare every zone and, where firewalld has them, every policy, and store the other administrators' rules and kept services.", "components": ["firewalld"], "sources": ["firewalld:sa1a1385129f1", "firewalld:sc1cb4d135f3b"], "status": "REASONED"},
+    "firewalld-audit": {"text": "Guide advice: inspect applicable zones for other services, port ranges, protocol/source allowances or ACCEPT targets that reopen the SSH port. The narrow rich rule does not supersede them.", "components": ["firewalld"], "sources": ["firewalld:sa1a1385129f1", "firewalld:sc1cb4d135f3b"], "status": "REASONED"},
+    "firewalld-podman": {"text": "Podman's documentation says that rootful Podman relies on firewall rules, that firewall-cmd --reload deletes them, and that podman network reload restores connectivity.", "components": ["podman"], "sources": ["podman:sb4c4e8c4ad6b"], "status": "REASONED"},
     "docker-bypass": {"text": "With Docker Engine default Linux bridge firewall rules, published container traffic is diverted before UFW settings; consult docker.md before relying on the host firewall. As this guide's assessment, other modes and paths, including the userland proxy, need separate review in that guide.", "components": ["ufw", "docker"], "sources": ["ufw:scff3a017f30b", "docker:sc920c6946fcf", "docker:sb5ca9f87b1f3"], "status": "REASONED"},
     "fail2ban": {"text": "Use fail2ban to ban repeated authentication failures against SSH/login services.", "components": ["fail2ban"], "sources": ["fail2ban:s7a37ae416e85"], "status": "REASONED"},
     "crowdsec": {"text": "CrowdSec is the alternative protection for repeated authentication failures.", "components": ["crowdsec"], "sources": ["crowdsec:s4efe4c22c69b"], "status": "REASONED"},
     "updates": {"text": "Automate security patches with unattended-upgrades on Debian/Ubuntu or dnf-automatic on RHEL-family systems, configured to install them. Ubuntu noble's postinst conditionally writes 20auto-upgrades, and apt-daily-upgrade invokes unattended-upgrade when its periodic interval permits; its allowed origins include the release and security pockets. CentOS Stream 9 packages dnf-automatic. Upstream DNF 4.14.0 ships the cited automatic.conf defaults apply_updates=no and upgrade_type=default and the cited timers; enable dnf-automatic-install.timer and select upgrade_type=security for security-only installation. CentOS Stream 9 applies downstream dnf-automatic patches this guide has not reviewed, so its packaged defaults remain unestablished. Other Debian and RHEL-family package defaults remain unestablished.", "components": ["ssh", "ubuntu-uu", "ubuntu-apt", "c9s-dnf", "dnf4"], "sources": ["ssh:s44f73ffcb41e", "ubuntu-uu:sf087d7bd33d0", "ubuntu-uu:s665816188e55", "ubuntu-apt:sca779f690beb", "ubuntu-apt:sfd64eba4bd67", "ubuntu-apt:s11bc9e19894d", "c9s-dnf:s9b090e2053b2", "c9s-dnf:s32a269377ebb", "c9s-dnf:s006862fe84d1", "c9s-dnf:s50216e5989bf", "dnf4:s97934a4740a2", "dnf4:sbd65ffa4b83c", "dnf4:s5619c2b76401", "dnf4:sb4ab6d87f528", "dnf4:s189a68fdfaad"], "status": "REASONED"},
     "verify-listeners": {"text": "Inventory intended TCP/UDP listeners and addresses in both IP families with explicit ss -4 and -6 runs. Ubuntu noble netcat-openbsd supports -v, -z and -w; CentOS Stream 9 packages Ncat as an nc alternative, but behaviour of packaged 7.92 remains unestablished. BusyBox 1.36.1 small nc lacks -v while its 1.10-compatible applet lists -v. As this guide's assessment, refusal or timeout proves only that this connection failed; local errors, unsupported options and exit 1 without output are inconclusive. The OpenSSH 10.6p2 client options select password, disable public key; the literal Permission denied (publickey) is this guide's reasoned expectation dependent on server-advertised methods, while immediate failure with NO password prompt and a Permission denied (...) method list naming neither password nor keyboard-interactive are required. As this guide's reasoning, the client prints the server's remaining methods in that list.", "components": ["ufw", "iproute2", "ubuntu-nc", "c9s-nmap", "busybox", "openssh106"], "sources": ["ufw:scff3a017f30b", "iproute2:s2afc4764d5bb", "iproute2:sfaa932c2ca13", "iproute2:sd295f82d643f", "iproute2:s65278ee45850", "iproute2:s8ecdaf9e9ea7", "iproute2:s4e1c28d5adad", "ubuntu-nc:s478aaf9a8975", "ubuntu-nc:sd7b31d3bc579", "ubuntu-nc:scc48da80246b", "c9s-nmap:sd06e83963e39", "busybox:sd707e18625cc", "busybox:s34bdee292f79", "busybox:s14b89daa008d", "c9s-nmap:s3ab25d24e37a", "ubuntu-nc:s5e260ceab82c", "openssh106:s38735d592379", "openssh106:s0a4ccab69d2b", "openssh106:s3a5e8a1b3e17", "openssh106:s24bb3528da44"], "status": "REASONED", "verify": [1, 2, 3]},
     "verify-firewall": {"text": "UFW status should show default-deny ingress and admin-scoped SSH allowances; also inspect show raw because status omits /etc/ufw rules.", "components": ["ufw"], "sources": ["ufw:scff3a017f30b"], "status": "REASONED", "verify": [1]},
-    "verify-external": {"text": "Guide advice: disallowed-source TCP 22 must fail while allowed SSH works; correlate effective rules. As this guide's assessment, refusal alone, local errors and unsupported netcat options are inconclusive.", "components": ["ufw", "firewalld"], "sources": ["ufw:scff3a017f30b", "firewalld:sa1a1385129f1"], "status": "REASONED", "verify": [2]},
+    "verify-external": {"text": "Guide advice: a disallowed source must fail to reach the SSH port (TCP 22 by default) while allowed SSH works; correlate effective rules. As this guide's assessment, refusal alone, local errors and unsupported netcat options are inconclusive.", "components": ["ufw", "firewalld"], "sources": ["ufw:scff3a017f30b", "firewalld:sa1a1385129f1"], "status": "REASONED", "verify": [2]},
     "verify-password": {"text": "A password-only SSH attempt must fail immediately without a password prompt and show a Permission denied (...) method list naming neither password nor keyboard-interactive. As this guide's reasoning, the client prints the server's remaining methods in that list; a prompt or a list naming either method means that path is still on.", "components": ["ssh", "openssh106"], "sources": ["ssh:s44f73ffcb41e", "openssh106:s3a5e8a1b3e17", "openssh106:s24bb3528da44", "openssh106:s38735d592379", "openssh106:s0a4ccab69d2b", "openssh106:s75103a8445a2"], "status": "REASONED", "verify": [3]},
     "verify-mfa": {"text": "After key acceptance require a code, reject wrong/omitted codes and unenrolled users without nullok, and use Duo failmode=secure; test before closing the working session.", "components": ["ssh", "totp", "duo"], "sources": ["ssh:s44f73ffcb41e", "totp:s6f787f7b4f18", "duo:s18b76ce18df1"], "status": "REASONED", "verify": [3]}
   }

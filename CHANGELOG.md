@@ -26,6 +26,11 @@ Each new or changed bullet has at most 3 sentences of at most 25 words each, as
 `VERSION` holds. Older bullets are rewritten to that rule in batches. The detail a rewrite
 drops is not archived; it stays in git history and pull request bodies.
 
+## 2026-12-26
+
+- The firewall commands in `host.md` could lock you out of SSH over IPv6, on another SSH port or after a refused range. The ufw and firewalld blocks now admit your range first, and the guide tells you to test a login (PR 261)
+- This change raises the patch part of the version for a patch release (PR 261)
+
 ## 2026-12-14
 
 - The sitemap date gate now reads the committer date of a page's last commit in UTC, not in its offset, and its docstring says so. The sitemap therefore redates `/install/`, `/for-ai/` and `/license/` from 2026-12-13 to 2026-12-14, and west of UTC self-test cases now expect the UTC day. New cases cover commits east of UTC and a -0500 squash, also under `TZ=EST5`; the contributing guide, `tools/check_sitemap.py` and `tools/run_all_checks.sh` state the rule (PR 74)
