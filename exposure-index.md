@@ -136,6 +136,7 @@ Open the guide before relying on either, because defaults change between release
 | 8081 | Argo CD repo-server gRPC, wildcard bind | TLS enabled; client certificate not required when the optional client CA is absent | [gitops-controllers.md](gitops-controllers.md) |
 | 8081 | Hasura's bundled data-connector agent, published beside the engine by the vendor quickstart Compose; also Spring Boot Actuator's management port | not stated | [headless-cms-instant-api.md](headless-cms-instant-api.md), [java.md](java.md) |
 | 8081 | Confluent Schema Registry's REST API: its `listeners` default is `http://0.0.0.0:8081`, plain HTTP on the wildcard address | not stated | [kafka.md](kafka.md) |
+| 8081 | mongo-express web UI | `admin`:`pass` when its web login is on and no credentials are set | [admin-uis.md](admin-uis.md) |
 | 8082 | Argo CD application-controller metrics and health | not stated | [gitops-controllers.md](gitops-controllers.md) |
 | 8082 | A Schema Registry named listener in the configuration reference's own example, `listeners=https://0.0.0.0:8081,INTERNAL://0.0.0.0:8082`; the port is chosen, not fixed | not stated | [kafka.md](kafka.md) |
 | 8083 | Argo CD server HTTP metrics and opt-in pprof, bound to the main `--address` (default `0.0.0.0`) | `/metrics` has no authentication; pprof returns 401 unless its enable file contains exactly `true`, then has no caller authentication | [gitops-controllers.md](gitops-controllers.md) |

@@ -18,11 +18,13 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against n8n listener source n8n@3.4.2, n8n runtime source n8n@3.4.2, n8n environment policy minimum 2.18.0, n8n SSRF filter minimum 2.12.0, n8n 2.0 default exclusion source n8n@2.0.0, n8n 1.x default exclusion source n8n@1.123.85, and n8n later 2.x default exclusion source n8n@2.43.8, plus 7 more recorded bases; 2 further sources are pinned to a commit and 2 carry no recorded version. Metadata reviewed 2026-12-02; documentation checked October 2026. The guide records 95 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against n8n listener source n8n@3.4.2, n8n runtime source n8n@3.4.2, n8n environment policy minimum 2.18.0, n8n SSRF filter minimum 2.12.0, n8n 2.0 default exclusion source n8n@2.0.0, n8n 1.x default exclusion source n8n@1.123.85, and n8n later 2.x default exclusion source n8n@2.43.8, plus 7 more recorded bases; 2 further sources are pinned to a commit and 2 carry no recorded version. Metadata reviewed 2026-12-02; documentation checked October 2026. The guide records 96 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach Maintainer Prime as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
 n8n includes user management (complete the owner setup on first run), but its network defaults deserve attention: `N8N_LISTEN_ADDRESS` defaults to `::` and `N8N_PORT` to `5678` (both as of n8n 3.4.2), so n8n listens on **all interfaces** over plain HTTP.
+
+**Did you use the n8n TLS block from release 1.1.4 or earlier of this guide?** If `docker run --env-file` or systemd `EnvironmentFile=` loaded it, check now: the comment became part of the value, and with `--env-file` n8n served plain HTTP. Docker Compose as run stripped the comments. See [how to check and repair](#if-you-used-the-earlier-n8n-tls-block).
 
 ## 1. Bind privately
 
@@ -40,11 +42,50 @@ Set the public URL fully, not just `N8N_HOST`: `N8N_PROTOCOL=https`, `N8N_WEBHOO
 
 ## 2. Or terminate TLS in n8n itself
 
+Keep each comment on its own line: some readers, such as `docker run --env-file` and systemd `EnvironmentFile=`, take a comment written after a value as part of the value.
+
 ```
-N8N_PROTOCOL=https        # default is http
+# default is http
+N8N_PROTOCOL=https
 N8N_SSL_KEY=/path/to/privkey.pem
 N8N_SSL_CERT=/path/to/fullchain.pem
 ```
+
+### If you used the earlier n8n TLS block
+
+Affected: a file in the earlier form loaded by `docker run --env-file` or by systemd `EnvironmentFile=`, both of which kept the comment as part of the value. With `--env-file` on a runner, n8n then served plain HTTP and no HTTPS. Under systemd only the variable was seen, not n8n running. Docker Compose as run (`env_file:` and a `.env` file) stripped the comments.
+
+To see whether a container is affected, run this. It prints only the names of the variables whose value begins with `#` or holds a blank and a `#`, never a value. Exit status 1 means affected, 0 means none found, and 2 means it was not checked. A value you meant to look like that is listed too.
+
+```bash
+( c=REPLACE_WITH_CONTAINER_NAME
+  env=$(docker container inspect -f '{{range .Config.Env}}{{printf "%q\n" .}}{{end}}' "$c") || { echo "NOT CHECKED: docker container inspect failed" >&2; exit 2; }
+  printf '%s\n' "$env" | awk '{ i = index($0, "="); v = substr($0, i + 1); if (i && (substr(v, 1, 1) == "#" || index(v, " #") || index(v, "\\t#"))) { print substr($0, 2, i - 2); found = 1 } } END { exit found }' )
+```
+
+For a systemd unit, this reads the environment of its running main process in the same way.
+
+```bash
+( u=REPLACE_WITH_UNIT_NAME
+  pid=$(systemctl show -p MainPID --value "$u") || pid=0
+  [ "${pid:-0}" -gt 0 ] || { echo "NOT CHECKED: no running process for $u" >&2; exit 2; }
+  env=$(sudo cat "/proc/$pid/environ" | tr '\n\0' ' \n') && [ "${env#*=}" != "$env" ] || { echo "NOT CHECKED: the environment could not be read" >&2; exit 2; }
+  printf '%s\n' "$env" | awk '{ i = index($0, "="); v = substr($0, i + 1); if (i && (substr(v, 1, 1) == "#" || index(v, " #") || index(v, "\t#"))) { print substr($0, 1, i - 1); found = 1 } } END { exit found }' )
+```
+
+If it is affected:
+
+1. Take it off the network: stop the container or unit. A container started with `--rm` is gone once it stops: close its routes, `docker pause` it and copy first.
+2. Before anything starts again, keep it closed to others, container or unit: publish or bind it on `127.0.0.1` only, and close every proxy or tunnel route to it. Correct the file. With no volume, copy the data out (`docker cp REPLACE_WITH_CONTAINER_NAME:/home/node/.n8n ./n8n-data`) and keep the stopped container, set to `docker update --restart=no REPLACE_WITH_CONTAINER_NAME`. A new one, under another name and with a volume this time, starts empty, so create your account before it is reachable; putting the data back was not run. With a volume, create the container again with the same data volume, removing the old one only if it had that volume. `docker restart` keeps the old values: on a runner, restarted containers behaved as before. For a unit, correct the file and restart the unit, since systemd reads the file at each start.
+3. Run the check again (status 0). Then look with the name your certificate is for, and add `--cacert /path/to/ca.pem` for your own CA. HTTPS must answer 200 and plain HTTP must not answer (`000`). A certificate or name error also prints `000`, with an error: HTTPS is then not shown to work.
+
+```bash
+curl -q -sS --noproxy '*' -m 10 -o /dev/null -w '%{http_code}\n' --resolve REPLACE_WITH_CERT_NAME:5678:127.0.0.1 https://REPLACE_WITH_CERT_NAME:5678/healthz
+curl -q -sS --noproxy '*' -m 10 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:5678/healthz
+```
+
+4. If it was reached over a network, treat what crossed it in plain HTTP as seen: change user passwords, API keys and stored credentials that were typed or sent, and look for users and workflows you did not make. If you changed a value in the file, create the container anew or restart the unit again.
+5. Only then make it reachable again.
 
 ## 3. Accounts and MFA
 
@@ -57,7 +98,7 @@ N8N_SSL_CERT=/path/to/fullchain.pem
 ## 4. Webhook authentication
 
 - A Webhook node left on **None** answers anyone who reaches its URL. For a webhook whose caller you control, set the node **Authentication** to **Basic auth**, **Header auth**, or **JWT auth** and attach the matching Webhook credential.
-- Webhook authentication is configured per node and is separate from the instance login and the public API key (`X-N8N-API-KEY`). Hardening the editor or `/api/v1` does nothing for webhook endpoints, so audit every Webhook node individually.
+- Webhook authentication is configured per node and is separate from the instance login and the public API key (`X-N8N-API-KEY`). Hardening the editor or `/api/v1` does nothing for webhook endpoints, so audit every Webhook, n8n Form Trigger, MCP Server Trigger, Wait and agent webhook entry. At n8n 3.4.2 the [Form Trigger](https://github.com/n8n-io/n8n/blob/n8n%403.4.2/packages/nodes-base/nodes/Form/v2/FormTriggerV2.node.ts#L102-L147), [MCP Server Trigger](https://github.com/n8n-io/n8n/blob/n8n%403.4.2/packages/%40n8n/nodes-langchain/nodes/mcp/McpTrigger/McpTrigger.node.ts#L142-L161) and [Wait in its form mode](https://github.com/n8n-io/n8n/blob/n8n%403.4.2/packages/nodes-base/nodes/Wait/Wait.node.ts#L349-L362) default to no authentication, and an [agent webhook](https://github.com/n8n-io/n8n/blob/n8n%403.4.2/packages/cli/src/modules/agents/integrations/platforms/webhook/webhook-channel.service.ts#L251-L272) uses its channel's own, which may be none.
 - Where a third party must call the webhook and cannot present your credential, **None** is unavoidable at the node, so the workflow itself must authenticate the request: validate the provider's signature (for example an HMAC header) in the first node after the Webhook trigger and reject a missing or wrong signature before any further processing. A **None** webhook with no such check is open.
 
 ## 5. Code-node isolation and outbound requests
@@ -286,6 +327,7 @@ REASONED: source limits and guide advice for the API probes below; no live n8n d
 
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
 
+- n8n@3.4.2 entry points besides the Webhook node: the authentication defaults of the [Form Trigger](https://github.com/n8n-io/n8n/blob/n8n%403.4.2/packages/nodes-base/nodes/Form/v2/FormTriggerV2.node.ts#L102-L147), [MCP Server Trigger](https://github.com/n8n-io/n8n/blob/n8n%403.4.2/packages/%40n8n/nodes-langchain/nodes/mcp/McpTrigger/McpTrigger.node.ts#L142-L161) and [Wait](https://github.com/n8n-io/n8n/blob/n8n%403.4.2/packages/nodes-base/nodes/Wait/Wait.node.ts#L349-L362) nodes, and the [agent webhook channel check](https://github.com/n8n-io/n8n/blob/n8n%403.4.2/packages/cli/src/modules/agents/integrations/platforms/webhook/webhook-channel.service.ts#L251-L272) (checked December 2026).
 - n8n deployment environment variables (N8N_LISTEN_ADDRESS, N8N_PROTOCOL, N8N_SSL_KEY, N8N_SSL_CERT, defaults): https://docs.n8n.io/deploy/host-n8n/configure-n8n/basic-configuration/use-environment-variables/deployment
 - n8n security policies (MFA enforcement 2.18.0+, licensing, SSO exception): https://docs.n8n.io/deploy/host-n8n/configure-n8n/security/manage-security-policies
 - n8n SSL setup: https://docs.n8n.io/deploy/host-n8n/configure-n8n/security/set-up-ssl
@@ -577,20 +619,25 @@ Claims (full source mapping in the JSON block below):
 - verify-editor (REASONED; runtime): Guide advice: confirm editor session login at /rest/login separately. The pinned login controller registers POST /login under the default rest endpoint, which is configurable. A protected public API does not prove editor protection.
 - verify-webhook (REASONED; docs, runtime): Guide advice: use each production /webhook/ method and valid payload with missing/wrong/valid credentials. The pinned Webhook handler returns 401 for missing Basic/JWT credentials and 403 for missing Header credentials when node credentials are configured. Guide advice: verify actions, not status alone.
 - verify-signature (REASONED; docs): For None plus workflow signature checks, unsigned calls must run no action; 404 from inactive/wrong path/method is not protection.
+- entry-auth (REASONED; server): At n8n 3.4.2 the Form Trigger and MCP Server Trigger nodes, and the Wait node's form mode, default to no authentication; an agent webhook checks its channel's own, which may be none.
 
 ````json
 {
   "schema": 1,
   "checked": "2026-12-02",
   "documentation_checked": "2026-10",
-  "body_sha256": "9d9169adeaf7aa174c04734e7c56f8532d6dc09c5866117057c05c44676ae6a1",
+  "body_sha256": "1f3f9aacf2ebac4c6f5adc06694f62f70bc425b84db5b689bc5d96ac602609ba",
   "components": {
     "server": {
       "name": "n8n listener source",
       "basis": "n8n@3.4.2",
       "sources": {
         "scebd80ba0093": "https://github.com/n8n-io/n8n/blob/n8n%403.4.2/packages/%40n8n/config/src/index.ts#L179-L186",
-        "sb3005f2d74db": "https://raw.githubusercontent.com/n8n-io/n8n/n8n@3.4.2/packages/cli/BREAKING-CHANGES.md"
+        "sb3005f2d74db": "https://raw.githubusercontent.com/n8n-io/n8n/n8n@3.4.2/packages/cli/BREAKING-CHANGES.md",
+        "sbf516f51b163": "https://github.com/n8n-io/n8n/blob/n8n%403.4.2/packages/nodes-base/nodes/Form/v2/FormTriggerV2.node.ts#L102-L147",
+        "s7c5e038a345f": "https://github.com/n8n-io/n8n/blob/n8n%403.4.2/packages/%40n8n/nodes-langchain/nodes/mcp/McpTrigger/McpTrigger.node.ts#L142-L161",
+        "sb1711ed44ec1": "https://github.com/n8n-io/n8n/blob/n8n%403.4.2/packages/nodes-base/nodes/Wait/Wait.node.ts#L349-L362",
+        "s29a4debae849": "https://github.com/n8n-io/n8n/blob/n8n%403.4.2/packages/cli/src/modules/agents/integrations/platforms/webhook/webhook-channel.service.ts#L251-L272"
       }
     },
     "runtime": {
@@ -1021,7 +1068,8 @@ Claims (full source mapping in the JSON block below):
     "verify-api": {"text": "At /api/v1/workflows, compare no X-N8N-API-KEY and a valid key (fixed proxy credentials, key on stdin); on success n8n 3.4.2 returns data and nextCursor JSON (spec: 200). This guide assesses 401 if no auth strategy authenticates a keyless call; rejection and 200 stay unobserved expectations; a rate limit (429) or a proxy can alter status.", "components": ["docs", "runtime"], "sources": ["docs:s7ce8bf5b35e8", "runtime:s861e08efc184", "runtime:s53e2bccae151", "runtime:s14e1e11eef00", "runtime:s9bcc6f4b1d1b", "runtime:s87d55143f181", "runtime:se47a047636e2", "runtime:s1f6bd3b480fc", "runtime:s1c4ae68d3b2c", "runtime:sef7e917825ee", "runtime:sc617baa86243", "runtime:se06d3a8019b3", "runtime:s972aa091eda5", "runtime:s242d9c035b82", "runtime:sa6df9dd90aaa", "runtime:sc26126fa9bb1", "runtime:s615baaf5b78e", "runtime:s5b1a1a75bc60", "runtime:s5cbda2de4186", "runtime:scffd93a4b752", "runtime:se4a3de468650", "runtime:s8171fad9f93f"], "status": "REASONED", "verify": [1]},
     "verify-editor": {"text": "Guide advice: confirm editor session login at /rest/login separately. The pinned login controller registers POST /login under the default rest endpoint, which is configurable. A protected public API does not prove editor protection.", "components": ["runtime"], "sources": ["runtime:s6507c36283be", "runtime:s97b5eb9d8da5"], "status": "REASONED", "verify": [1]},
     "verify-webhook": {"text": "Guide advice: use each production /webhook/ method and valid payload with missing/wrong/valid credentials. The pinned Webhook handler returns 401 for missing Basic/JWT credentials and 403 for missing Header credentials when node credentials are configured. Guide advice: verify actions, not status alone.", "components": ["docs", "runtime"], "sources": ["docs:s7b31c553d69e", "docs:s2841cfa69312", "runtime:s0956b3a748d1", "runtime:sb5c06d9c16ad", "runtime:s0e23acce5a29", "runtime:s5a7f7c3c71cb", "runtime:s9ec2f41bd61e"], "status": "REASONED", "verify": [1]},
-    "verify-signature": {"text": "For None plus workflow signature checks, unsigned calls must run no action; 404 from inactive/wrong path/method is not protection.", "components": ["docs"], "sources": ["docs:s7b31c553d69e", "docs:s2841cfa69312"], "status": "REASONED", "verify": [1]}
+    "verify-signature": {"text": "For None plus workflow signature checks, unsigned calls must run no action; 404 from inactive/wrong path/method is not protection.", "components": ["docs"], "sources": ["docs:s7b31c553d69e", "docs:s2841cfa69312"], "status": "REASONED", "verify": [1]},
+    "entry-auth": {"text": "At n8n 3.4.2 the Form Trigger and MCP Server Trigger nodes, and the Wait node's form mode, default to no authentication; an agent webhook checks its channel's own, which may be none.", "components": ["server"], "sources": ["server:sbf516f51b163", "server:s7c5e038a345f", "server:sb1711ed44ec1", "server:s29a4debae849"], "status": "REASONED"}
   }
 }
 ````

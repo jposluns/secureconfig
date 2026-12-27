@@ -24,6 +24,8 @@ A newer release of any of this software can make version-specific details here o
 
 PHP normally runs behind a web server (Apache with php-fpm or mod_php, nginx or Caddy with php-fpm), so TLS terminates there: follow [apache.md](apache.md), [nginx.md](nginx.md), or [caddy.md](caddy.md) with a certificate from [free-certificates.md](free-certificates.md). The PHP-specific exposures are the php-fpm FastCGI socket (the PHP manual: "An exposed FastCGI endpoint allows arbitrary code execution"), session cookies that PHP ships without `Secure`, `HttpOnly`, or `SameSite` (all three default off), `APP_DEBUG=true` left on in production, and cURL calls with certificate checks turned off.
 
+**Did you use the Laravel `.env` block from release 1.1.4 or earlier of this guide?** If `docker run --env-file` or systemd `EnvironmentFile=` loaded it, check now: with `--env-file`, Laravel 13 then ran with debug on and answered with its debug page. Laravel 12 was not run: treat it as affected. Docker Compose was not run with this block. See [how to check and repair](#if-you-used-the-earlier-laravel-block).
+
 ## 1. Keep php-fpm private
 
 `listen` is mandatory per pool. Prefer a Unix socket when the web server is on the same host; with TCP, list the allowed clients, because `listen.allowed_clients` is unset by default and then accepts any address. In containers, never publish the FPM port on the host.
@@ -57,14 +59,22 @@ Guide advice: for plain-PHP MFA, use a TOTP library or an identity layer in fron
 
 ## 3. Laravel
 
+Keep each comment on its own line: some readers, such as `docker run --env-file` and systemd `EnvironmentFile=`, take a comment written after a value as part of the value.
+
 ```ini
-APP_ENV=production              # .env stays out of source control
-APP_DEBUG=false                 # true in production exposes configuration values to end users
+# .env stays out of source control
+APP_ENV=production
+# true in production exposes configuration values to end users
+APP_DEBUG=false
 APP_URL=https://app.example.com
-APP_KEY=                        # php artisan key:generate; list old keys in APP_PREVIOUS_KEYS when rotating
-SESSION_SECURE_COOKIE=true      # config/session.php 'secure' has no default
-SESSION_HTTP_ONLY=true          # default true
-SESSION_SAME_SITE=lax           # default lax; strict for admin-only apps
+# php artisan key:generate; list old keys in APP_PREVIOUS_KEYS when rotating
+APP_KEY=
+# config/session.php 'secure' has no default
+SESSION_SECURE_COOKIE=true
+# default true
+SESSION_HTTP_ONLY=true
+# default lax; strict for admin-only apps
+SESSION_SAME_SITE=lax
 ```
 
 Behind a proxy, name it in `bootstrap/app.php` (Laravel 12.x docs; check the docs for your version) so `url()`, `request()->secure()`, and secure cookies see HTTPS:
@@ -104,6 +114,44 @@ $middleware->trustHosts(at: ['^app\.example\.com$'], subdomains: false);
 This statement goes inside the same callback, so the `Middleware` `use` line above covers it.
 
 Keep Telescope and Debugbar out of the production installation. Use Telescope's documented local-only installation, including conditional provider registration, so production does not attempt to load an omitted development dependency. Debugbar's maintainer also recommends omitting it from production. [Telescope local-only installation](https://laravel.com/framework/docs/12.x/telescope#local-only-installation), [Debugbar](https://github.com/fruitcake/laravel-debugbar).
+
+### If you used the earlier Laravel block
+
+Affected: a `.env` file in the earlier form loaded by `docker run --env-file` or by systemd `EnvironmentFile=`. On a runner, Laravel v13.49.0 with the earlier block and `--env-file` read `APP_DEBUG` as true and answered each page tried with 500 and its debug page, with `APP_KEY` filled in or not. Laravel 12 was not run: treat it as affected. The debug page showed the exception, the file paths of the framework, the Laravel and PHP versions and the visitor's own headers. A canary database password and `APP_KEY` were not on it for that error; another error can show more. Under systemd, with a cache built from that file, `php artisan serve` showed the debug page too. Docker Compose was not run with this block; it stripped the comments in other guides' blocks.
+
+To see whether a container is affected, run this. It prints only the names of the variables whose value begins with `#` or holds a blank and a `#`, never a value. Exit status 1 means affected, 0 means none found, and 2 means it was not checked. A value you meant to look like that is listed too.
+
+```bash
+( c=REPLACE_WITH_CONTAINER_NAME
+  env=$(docker container inspect -f '{{range .Config.Env}}{{printf "%q\n" .}}{{end}}' "$c") || { echo "NOT CHECKED: docker container inspect failed" >&2; exit 2; }
+  printf '%s\n' "$env" | awk '{ i = index($0, "="); v = substr($0, i + 1); if (i && (substr(v, 1, 1) == "#" || index(v, " #") || index(v, "\\t#"))) { print substr($0, 2, i - 2); found = 1 } } END { exit found }' )
+```
+
+For a systemd unit, this check reads the file the unit loads, not the running process; `systemctl cat REPLACE_WITH_UNIT_NAME` shows the file on its `EnvironmentFile=` line. The process is not enough: on a runner, the environment of a php-fpm master did not show the variables.
+
+```bash
+( f=REPLACE_WITH_ENVIRONMENT_FILE
+  sudo test -f "$f" || { echo "NOT CHECKED: $f could not be read" >&2; exit 2; }
+  sudo awk '{ i = index($0, "="); k = substr($0, 1, i - 1); v = substr($0, i + 1); sub(/^(\t| )+/, "", k); sub(/(\t| )+$/, "", k); c = substr(k, 1, 1); if (i && c != "#" && c != ";" && (substr(v, 1, 1) == "#" || index(v, " #") || index(v, "\t#"))) { p = (k != ""); for (j = 1; j <= length(k); j++) if (!index("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_0123456789", substr(k, j, 1))) p = 0; print (p ? k : "a line that is not a plain name"); found = 1 } } END { exit found }' "$f" )
+```
+
+If you corrected the file earlier, status 0 is not enough: an old process or configuration cache can still have debug on, so do the steps below too.
+
+If it is affected:
+
+1. Take it off the network: stop the container or unit. Uploads and a database file in a container that has no volume are lost with it: copy them out with `docker cp`, and keep the stopped container, set to `docker update --restart=no`, until the data has been seen in the new one. A container started with `--rm` is gone once it stops: close its routes and copy first.
+2. Before anything starts again, keep it closed to others, container or unit: publish or bind it on `127.0.0.1` only, and close every proxy or tunnel route to it. Correct the file.
+3. Create the container anew, with the saved data copied into it or into a volume, or restart the unit. Then run `php artisan config:clear`, not `config:cache`: with `docker exec` for a container, and as the unit's user in the application directory for a unit. Then restart the same container or unit once more. A plain shell does not see the unit's `EnvironmentFile=`: if that file names `APP_CONFIG_CACHE`, delete the file it names, and run `config:cache` only with that environment (on the runner, `systemd-run -p EnvironmentFile=`). On the runner, a new container that got an old cache showed the debug page until this was done. You may rebuild the cache after step 6.
+4. Check: the check above ends with status 0, and the cache file, `bootstrap/cache/config.php` or the one `APP_CONFIG_CACHE` names, is not there. If your start command builds the cache again, the file is there and should be built from the corrected values. For a container, run this too. It must print `no cache file` (`cache file present` where the start command builds it) and then a line ending in `false`.
+
+```bash
+( c=REPLACE_WITH_CONTAINER_NAME
+  docker exec -w REPLACE_WITH_APP_DIR "$c" sh -c 'test -f artisan || { echo "NOT CHECKED: no artisan here" >&2; exit 2; }; if [ -e "${APP_CONFIG_CACHE:-bootstrap/cache/config.php}" ]; then echo "cache file present"; else echo "no cache file"; fi'
+  docker exec -w REPLACE_WITH_APP_DIR "$c" php artisan config:show app.debug )
+```
+
+5. If it was reachable, treat debug pages as seen by others: change the credentials the application holds and `APP_KEY`, following Laravel's section on [rotating encryption keys](https://laravel.com/php/docs/13.x/encryption#gracefully-rotating-encryption-keys). Put the new values in the file, with the old key in `APP_PREVIOUS_KEYS` if data needs it, and do steps 3 and 4, even with no old key listed. Then re-encrypt the data, take the old key out of the file, since a listed key is still accepted, and do steps 3 and 4 again. Copy the data out before a container without a volume is replaced. Keep a copy of the data and the old key somewhere safe until the data has been read with the new key.
+6. Only then make it reachable again.
 
 ## 4. Client-side TLS discipline
 
@@ -456,6 +504,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - PHP cURL installation (the `--with-curl[=DIR]` build flag in its Installation section) (checked November 2026): https://www.php.net/manual/en/curl.installation.php
 - curl manual, exit codes 6, 7, 28 and 60 and the `exitcode` and `errormsg` write-out variables (added in curl 7.75.0) (checked October 2026): https://curl.se/docs/manpage.html
 - Laravel 12.x encryption (`APP_KEY`, `key:generate`, `APP_PREVIOUS_KEYS`): https://laravel.com/framework/docs/12.x/encryption
+- Laravel 13.x rotating encryption keys (checked December 2026): https://laravel.com/php/docs/13.x/encryption#gracefully-rotating-encryption-keys
 - Laravel 12.x requests (trusted proxies, trusted hosts): https://laravel.com/framework/docs/12.x/requests
 - Laravel 12.x `config/session.php` defaults: https://github.com/laravel/laravel/blob/f6b2e79bdbfc5bf4a37ad16466cc06ad79cc9e8f/config/session.php
 - Laravel 12.x `UrlGenerator::forceHttps()` and `forceScheme()`: https://api.laravel.com/docs/12.x/Illuminate/Routing/UrlGenerator.html
@@ -584,7 +633,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-18",
   "documentation_checked": "2026-09",
-  "body_sha256": "a125f4c36586aa1c3aa9d05e32d05b33f0583958802d3b44de56f8ecb5705fa9",
+  "body_sha256": "147e77426737e814ce219770ad8d436b2cb6e3e83ddb7c1e10bc4686d36a41e6",
   "components": {
     "php8": {
       "name": "PHP native configuration",

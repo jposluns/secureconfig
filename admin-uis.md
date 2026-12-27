@@ -24,18 +24,63 @@ A newer release of any of this software can make version-specific details here o
 
 Database and monitoring panels are the most-scanned targets on the internet, and several ship with known default credentials. One rule dominates everything tool-specific below: **an admin panel is never reachable from the public internet.** Bind it to loopback and reach it through SSH port forwarding, a VPN or tailnet ([tailscale.md](tailscale.md)), or Cloudflare Access ([cloudflare.md](cloudflare.md)); anything public sits behind a TLS proxy with its own authentication ([nginx.md](nginx.md), [caddy.md](caddy.md)) plus MFA ([mfa.md](mfa.md)).
 
+**Did you use the mongo-express block from release 1.1.4 or earlier of this guide?** If `docker run --env-file` or systemd `EnvironmentFile=` loaded it, check now: each comment became part of its value, and with `--env-file` mongo-express answered without a login. Docker Compose as run stripped the comments. See [how to check and repair](#if-you-used-the-earlier-mongo-express-block).
+
 ## mongo-express
 
 The web login is off by default on recent releases, and the enabling variable has changed across mongo-express versions: current releases read `ME_CONFIG_BASICAUTH_ENABLED` (the README marks the older `ME_CONFIG_BASICAUTH` deprecated but still honors it as a fallback), while some 1.0.x builds instead key the login off a non-empty `ME_CONFIG_BASICAUTH_USERNAME`. Rather than track the exact version boundary, set both flags, set your own non-empty credentials, and VERIFY that an unauthenticated request is rejected, because mongo-express can otherwise fall back to the widely-scanned `admin`:`pass`. Keep it private:
 
+Keep each comment on its own line: some readers, such as `docker run --env-file` and systemd `EnvironmentFile=`, take a comment written after a value as part of the value.
+
 ```
-ME_CONFIG_BASICAUTH=true                       # older, now-deprecated enable flag, still honored as a fallback
-ME_CONFIG_BASICAUTH_ENABLED=true               # the current enable flag; set both, then verify the login actually appears
-ME_CONFIG_BASICAUTH_USERNAME=<your-admin>      # otherwise defaults to admin
-ME_CONFIG_BASICAUTH_PASSWORD=<long random value>   # otherwise defaults to pass
+# older, now-deprecated enable flag, still honored as a fallback
+ME_CONFIG_BASICAUTH=true
+# the current enable flag; set both, then verify the login actually appears
+ME_CONFIG_BASICAUTH_ENABLED=true
+# otherwise defaults to admin
+ME_CONFIG_BASICAUTH_USERNAME=<your-admin>
+# otherwise defaults to pass
+ME_CONFIG_BASICAUTH_PASSWORD=<long random value>
 ```
 
 These control only the web login; MongoDB credentials go in `ME_CONFIG_MONGODB_URL` ([mongodb.md](mongodb.md) hardens the database itself).
+
+### If you used the earlier mongo-express block
+
+Affected: a file in the earlier form loaded by `docker run --env-file` or by systemd `EnvironmentFile=`, both of which kept the comment as part of the value. With `--env-file` on a runner, mongo-express then answered a request without any login. Under systemd only the variable was seen, not mongo-express running. Docker Compose as run (`env_file:` and a `.env` file) stripped the comments.
+
+To see whether a container is affected, run this. It prints only the names of the variables whose value begins with `#` or holds a blank and a `#`, never a value. Exit status 1 means affected, 0 means none found, and 2 means it was not checked. A value you meant to look like that is listed too.
+
+```bash
+( c=REPLACE_WITH_CONTAINER_NAME
+  env=$(docker container inspect -f '{{range .Config.Env}}{{printf "%q\n" .}}{{end}}' "$c") || { echo "NOT CHECKED: docker container inspect failed" >&2; exit 2; }
+  printf '%s\n' "$env" | awk '{ i = index($0, "="); v = substr($0, i + 1); if (i && (substr(v, 1, 1) == "#" || index(v, " #") || index(v, "\\t#"))) { print substr($0, 2, i - 2); found = 1 } } END { exit found }' )
+```
+
+For a systemd unit, this reads the environment of its running main process in the same way.
+
+```bash
+( u=REPLACE_WITH_UNIT_NAME
+  pid=$(systemctl show -p MainPID --value "$u") || pid=0
+  [ "${pid:-0}" -gt 0 ] || { echo "NOT CHECKED: no running process for $u" >&2; exit 2; }
+  env=$(sudo cat "/proc/$pid/environ" | tr '\n\0' ' \n') && [ "${env#*=}" != "$env" ] || { echo "NOT CHECKED: the environment could not be read" >&2; exit 2; }
+  printf '%s\n' "$env" | awk '{ i = index($0, "="); v = substr($0, i + 1); if (i && (substr(v, 1, 1) == "#" || index(v, " #") || index(v, "\t#"))) { print substr($0, 1, i - 1); found = 1 } } END { exit found }' )
+```
+
+If it is affected:
+
+1. Take it off the network: stop the container or unit.
+2. Before anything starts again, keep it closed to others, container or unit: publish or bind it on `127.0.0.1` only, and close every proxy or tunnel route to it. Correct the file, then remove the container and create it again. `docker restart` keeps the old values: on a runner, restarted containers behaved as before. For a unit, correct the file and restart the unit, since systemd reads the file at each start.
+3. Run the check again (status 0). Then try three logins: with none, with the name `admin` and the password `pass`, and with your own name. The first two must answer 401 and the last 200 (`curl` asks for each password). `000` means nothing answered, so nothing was checked:
+
+```bash
+curl -q -sS --noproxy '*' -m 10 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8081/
+curl -q -sS --noproxy '*' -m 10 -o /dev/null -w '%{http_code}\n' --user admin http://127.0.0.1:8081/
+curl -q -sS --noproxy '*' -m 10 -o /dev/null -w '%{http_code}\n' --user REPLACE_WITH_YOUR_NAME http://127.0.0.1:8081/
+```
+
+4. If it was reachable by others, treat the database as open for that time. Look for changed data and database users, then change the password in `ME_CONFIG_MONGODB_URL`, the web login password and any secret the database holds. Create the container anew or restart the unit once more, so that it reads the new values.
+5. Only then make it reachable again.
 
 ## Grafana
 
@@ -166,6 +211,7 @@ REASONED: following block; panel sources below support the anonymous front-page/
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
 
 - mongo-express README (defaults and variables): https://github.com/mongo-express/mongo-express
+- mongo-express v1.0.2 listens on 8081 unless `PORT` is set: https://github.com/mongo-express/mongo-express/blob/v1.0.2/config.default.js#L143
 - Grafana configuration and HTTPS: https://grafana.com/docs/grafana/latest/setup-grafana/configure-grafana/ and https://grafana.com/docs/grafana/latest/setup-grafana/set-up-https/
 - Prometheus basic auth and TLS guides: https://prometheus.io/docs/guides/basic-auth/ and https://prometheus.io/docs/guides/tls-encryption/
 - phpMyAdmin documentation: https://www.phpmyadmin.net/docs/ and pgAdmin documentation: https://www.pgadmin.org/docs/
@@ -263,7 +309,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-18",
   "documentation_checked": "2026-09",
-  "body_sha256": "d16496a0a7a64ed192713fee6269d8c0ad62a3e79a7eded2e8e4c10d6b94a831",
+  "body_sha256": "e830ccfca52fdc0b26c417c63ab22e6be9446f4c55eeeac3d2b8a2983dccbe86",
   "components": {
     "phpmyadmin": {
       "name": "phpMyAdmin",

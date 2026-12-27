@@ -26,6 +26,14 @@ Each new or changed bullet has at most 3 sentences of at most 25 words each, as
 `VERSION` holds. Older bullets are rewritten to that rule in batches. The detail a rewrite
 drops is not archived; it stays in git history and pull request bodies.
 
+## 2026-12-27
+
+- Settings blocks in `admin-uis.md`, `n8n.md`, `open-webui.md` and `php.md` had comments behind values. `docker run --env-file` and systemd `EnvironmentFile=` keep those, so a login or HTTPS could be off. Under systemd only the variable was seen, not the programs running, except Laravel's `php artisan serve` (PR 269)
+- Check your setup if either loaded an earlier block. Every comment now stands on its own line, and each guide says how to check and repair. `exposure-index.md` gains a row for the mongo-express port 8081 (PR 269)
+- With `--env-file`, mongo-express needed no login, n8n served plain HTTP and Laravel showed debug pages. Open WebUI could keep `admin@localhost` with password `admin`, open to takeover (PR 269)
+- `n8n.md` now names the other entry points to audit, and `open-webui.md` says Direct Connections is gone from v0.13.4 (PR 269)
+- This change raises the patch part of the version for a patch release (PR 269)
+
 ## 2026-12-26
 
 - The firewall commands in `host.md` could lock you out of SSH over IPv6, on another SSH port or after a refused range. The ufw and firewalld blocks now admit your range first, and the guide tells you to test a login (PR 261)
