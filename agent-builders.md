@@ -1,6 +1,6 @@
-# Agent and workflow builders: Dify, Flowise, Langflow, LibreChat
+# Agent and workflow builders: Dify, Flowise (end of life, keep closed until you move), Langflow, LibreChat
 
-Dify, Flowise, Langflow and LibreChat are tools for building AI chatbots, agents and workflows whose flows can run code and call other services. This guide helps your AI assistant configure each securely, including private binds behind TLS, default secrets replaced, MFA from OIDC or a fronting proxy, and contained flows.
+Dify, Flowise, Langflow and LibreChat are tools for building AI chatbots, agents and workflows whose flows can run code and call other services. This guide helps your AI assistant configure each securely, including private binds behind TLS, default secrets replaced, MFA from OIDC or a fronting proxy, and contained flows. Flowise is at end of life and is covered only to keep a running instance closed until you have moved (section 4).
 
 <a id="ai-assistant-prompt"></a>
 
@@ -18,15 +18,17 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Dify plugin daemon 0.6.17, Flowise account minimum v3.0.1, Langflow settings source v1.14.1 and v1.12.6, LibreChat release source v0.8.9, Dify release 1.14.0 and 1.21.1, Flowise Compose flowise@3.1.4, Docker Compose go.mod v2.24.3, and Docker Compose release source v2.24.4, plus 3 more recorded bases; 4 further sources are pinned to a commit and 5 carry no recorded version. Metadata reviewed 2026-12-27; documentation checked September 2026. The guide records 91 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against Dify plugin daemon 0.6.17, Flowise account minimum v3.0.1, Langflow settings source v1.14.1 and v1.12.6, LibreChat release source v0.8.9, Dify release 1.14.0 and 1.21.1, Flowise Compose flowise@3.1.4, Docker Compose go.mod v2.24.3, and Docker Compose release source v2.24.4, plus 4 more recorded bases; 5 further sources are pinned to a commit and 5 carry no recorded version. Metadata reviewed 2026-12-28; documentation checked September 2026. The guide records 97 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach Maintainer Prime as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
-Each of these tools stores your provider API keys (OpenAI, Anthropic, and the rest) and exposes both an editor UI and callable APIs, so an open instance is a secrets vault plus free compute for whoever finds it. All four ship with login of some kind; the exposure comes from skipping the first-run setup, leaving default secrets in place, and publishing the container port on every interface over plain HTTP. And because each one runs user-authored flows with custom-code and HTTP-request/tool nodes, the editor is effectively code-execution and server-side-request authority on the host, so authentication decides who gets in but does not contain what a flow can then run or reach (section 8, [egress-metadata.md](egress-metadata.md)). Only LibreChat documents a native second factor that it can enforce, for its local and LDAP accounts (section 6). Elsewhere MFA comes from an OIDC provider (where the tool supports OIDC) or from the fronting layer ([mfa.md](mfa.md)).
+**Flowise is no longer maintained.** Its maintainers set its end of life for 31 August 2026 and archived the repository. Its last release, 3.1.4, has published security faults with no fixed version. Do not start new use of it. If you still run it, keep it unreachable from outside, keep SSO sign-in off and plan your move to another tool (section 4). If it was reachable from outside, replace its secrets (section 4).
+
+Each of these tools stores your provider API keys (OpenAI, Anthropic, and the rest) and exposes both an editor UI and callable APIs, so an open instance is a secrets vault plus free compute for whoever finds it. All four ship with login of some kind; the exposure comes from skipping the first-run setup, leaving default secrets in place, and publishing the container port on every interface over plain HTTP. And because each one runs user-authored flows with custom-code and HTTP-request/tool nodes, the editor is effectively code-execution and server-side-request authority on the host, so authentication decides who gets in but does not contain what a flow can then run or reach (section 8, [egress-metadata.md](egress-metadata.md)). Only LibreChat documents a native second factor that it can enforce, for its local and LDAP accounts (section 6). Elsewhere MFA comes from an OIDC provider (where the tool supports OIDC) or from the fronting layer ([mfa.md](mfa.md)). Flowise is the exception: keep its SSO sign-in off and do not publish it (section 4).
 
 ## 1. Bind privately
 
-This guide's advice: Publish the container on loopback and let a proxy or tunnel be the only public listener ([docker.md](docker.md)). This belongs in the service's own Compose file. If you put it in an override file beside a vendor Compose file instead, it will not replace what that file publishes: an override `ports` list merges with the base list under the [pinned merge rule](https://github.com/docker/docs/blob/31d174d090fd7111ca2199ed54a3978e0d4ac74d/content/reference/compose-file/merge.md#L103-L115), so use the `!reset` form shown for Dify below ([pinned reset rule](https://github.com/docker/docs/blob/31d174d090fd7111ca2199ed54a3978e0d4ac74d/content/reference/compose-file/merge.md#L142-L151)).
+This guide's advice: Publish the container on loopback and let a proxy or tunnel be the only public listener ([docker.md](docker.md)). For Flowise, add no public listener at all (section 4). This belongs in the service's own Compose file. If you put it in an override file beside a vendor Compose file instead, it will not replace what that file publishes: an override `ports` list merges with the base list under the [pinned merge rule](https://github.com/docker/docs/blob/31d174d090fd7111ca2199ed54a3978e0d4ac74d/content/reference/compose-file/merge.md#L103-L115), so use the `!reset` form shown for Dify below ([pinned reset rule](https://github.com/docker/docs/blob/31d174d090fd7111ca2199ed54a3978e0d4ac74d/content/reference/compose-file/merge.md#L142-L151)).
 
 ```yaml
 ports:
@@ -68,7 +70,7 @@ services:
 
 ## 2. TLS
 
-Flowise and LibreChat document no TLS of their own; their deployment guides put nginx with certbot in front (`proxy_pass http://localhost:3000` and `http://localhost:3080` respectively). Use [caddy.md](caddy.md) or [nginx.md](nginx.md) with a certificate from [free-certificates.md](free-certificates.md), or [cloudflare.md](cloudflare.md) / [tailscale.md](tailscale.md) with no public port at all. Set `NUMBER_OF_PROXIES` (Flowise) and `TRUST_PROXY` (LibreChat, default `1`) to the number of proxy hops so rate limiting sees client addresses.
+Flowise is at end of life, so do not publish it (section 4): reach it over loopback, an SSH tunnel or a private network, for example with `tailscale serve`, not funnel ([tailscale.md](tailscale.md)), never through a public proxy or a public tunnel. LibreChat documents no TLS of its own; its deployment guide puts nginx with certbot in front (`proxy_pass http://localhost:3080`). For LibreChat, use [caddy.md](caddy.md) or [nginx.md](nginx.md) with a certificate from [free-certificates.md](free-certificates.md), or [cloudflare.md](cloudflare.md) / [tailscale.md](tailscale.md) with no public port at all. For LibreChat, set `TRUST_PROXY` (default `1`) to the number of proxy hops so rate limiting sees client addresses.
 
 Langflow 1.14.1 settings define `LANGFLOW_SSL_CERT_FILE` and `LANGFLOW_SSL_KEY_FILE`, which its server passes to Gunicorn on Linux and other platforms, and to Uvicorn on Windows and macOS for native TLS; a fronting proxy remains the simpler place to add login and MFA (this guide's assessment). Behind HTTPS, also set `LANGFLOW_ACCESS_SECURE=true` and `LANGFLOW_REFRESH_SECURE=true`: both default to `false` in 1.14.1, so the access and refresh session cookies are issued without the `Secure` flag until you do.
 
@@ -372,9 +374,37 @@ For both:
 
 ## 4. Flowise
 
-- From v3.0.1 onwards Flowise uses email-and-password accounts with JWTs in HTTP-only cookies. `FLOWISE_USERNAME` / `FLOWISE_PASSWORD` are documented as deprecated; the docs use them only to migrate an older instance into a new admin account. Register the admin account before exposing the instance.
-- Set random values for `JWT_AUTH_TOKEN_SECRET`, `JWT_REFRESH_TOKEN_SECRET`, `EXPRESS_SESSION_SECRET` (default `flowise`), and `TOKEN_HASH_SECRET`; set `APP_URL` to the public URL (default `http://localhost:3000`). `FLOWISE_SECRETKEY_OVERWRITE` sets the key that encrypts stored credentials; without it the key lives in a file under `SECRETKEY_PATH`.
-- Prediction endpoints: a chatflow with no API key assigned is public to anyone who knows the chatflow ID. Create keys under **API Keys** (a `DefaultKey` is pre-created), assign one per chatflow, and clients send `Authorization: Bearer <key>`; the prediction API answers `401` without it.
+**Flowise reached end of life on 31 August 2026; its active feature development ceased on 29 July.** The maintainers' [announcement](https://github.com/FlowiseAI/Flowise/discussions/6727) of 13 August 2026 gives a code freeze on 29 July, the archive of the repository on 13 August and end of life on 31 August. It says that the npm packages and Docker images will be marked deprecated. The [repository README](https://github.com/FlowiseAI/Flowise#readme) says "Flowise has been archived". The last release is [3.1.4](https://github.com/FlowiseAI/Flowise/releases/tag/flowise@3.1.4), of 29 July 2026.
+
+These advisories, published on 10 September 2026, give `<= 3.1.4` as affected and name no fixed version. Each title is quoted as published.
+
+- critical, [GHSA-cffm-583c-vffr](https://github.com/FlowiseAI/Flowise/security/advisories/GHSA-cffm-583c-vffr): "Cross-IdP account takeover via email-only SSO matching"
+- critical, [GHSA-vf3j-89vf-r697](https://github.com/FlowiseAI/Flowise/security/advisories/GHSA-vf3j-89vf-r697): "INVITED users auto-promoted via SSO email match (invite-token bypass)"
+- high, [GHSA-rpcc-gw54-mfgx](https://github.com/FlowiseAI/Flowise/security/advisories/GHSA-rpcc-gw54-mfgx): "BullMQ dashboard `/admin/queues` is auth-only (no RBAC), exposing cross-tenant job payloads to every authenticated user"
+- high, [GHSA-27w2-26m5-x82c](https://github.com/FlowiseAI/Flowise/security/advisories/GHSA-27w2-26m5-x82c): "Cross-Workspace Credential IDOR"
+- high, [GHSA-jvx3-mjpw-r4gh](https://github.com/FlowiseAI/Flowise/security/advisories/GHSA-jvx3-mjpw-r4gh): "Missing authorization on Flowise upsert-history endpoints allows authenticated users and API keys to read and delete arbitrary document-store upsert history across workspaces"
+- high, [GHSA-ppmg-4cx6-95hh](https://github.com/FlowiseAI/Flowise/security/advisories/GHSA-ppmg-4cx6-95hh): "Missing authorization on Flowise chat message routes allows low-privileged API keys to read and delete chat history"
+
+Older advisories without a fixed version exist too, critical ones among them; we did not check whether a later release fixed them ([advisory list](https://github.com/FlowiseAI/Flowise/security/advisories)).
+
+Do not start new use of Flowise. If you still run it:
+
+- Do not let it be reached from outside. Bind it to loopback or to a private network that you control (section 1).
+- Keep SSO sign-in off; the Organization Admin sees it under **SSO Config**.
+- A chat widget on a public website reaches your instance from the visitor's browser, at the address given as `apiHost` ([embed page](https://github.com/FlowiseAI/FlowiseDocs/blob/32d7f0cc7929bbd9e592cbc8e7a69bb82625f418/en/using-flowise/embed.md)). Keeping Flowise private switches such a widget off; do not keep a port open for it, and remove `CORS_ORIGINS=*` and `IFRAME_ORIGINS=*` if you set them for it.
+- Give accounts and API keys only to people you would trust with everything stored in it, and remove the rest.
+- While you move, run 3.1.4 and nothing older: advisories of 31 August 2026, critical ones among them, give 3.1.3 and earlier as affected and 3.1.4 as the fix.
+- Plan your move to another tool.
+
+If it could be reached from outside, treat it as broken into. Take it off the network and look through its logs, accounts and flows for what you did not do. Put no new secret into it. Replace every secret that it held or could reach: at each provider for model keys, databases, mail and storage, and account passwords wherever else they are used. If you must go on using it until you have moved, set it up anew on a clean host from a clean image, with new secrets of its own.
+
+At the end of your move, export what you need, revoke its API keys, stop the server, replace every credential stored in it, and then delete the old data.
+
+If you run it already:
+
+- From v3.0.1 onwards Flowise uses email-and-password accounts with JWTs in HTTP-only cookies. `FLOWISE_USERNAME` / `FLOWISE_PASSWORD` are documented as deprecated; the docs use them only to migrate an older instance into a new admin account. Register the admin account before anyone else can reach it.
+- Set random values for `JWT_AUTH_TOKEN_SECRET`, `JWT_REFRESH_TOKEN_SECRET`, `EXPRESS_SESSION_SECRET` (default `flowise`), and `TOKEN_HASH_SECRET`; set `APP_URL` to the URL that your users open (default `http://localhost:3000`). `FLOWISE_SECRETKEY_OVERWRITE` sets the key that encrypts stored credentials; without it the key lives in a file under `SECRETKEY_PATH`.
+- Prediction endpoints: a chatflow with no API key assigned is public to anyone who knows the chatflow ID. Create keys under **API Keys** (a `DefaultKey` is pre-created), assign one per chatflow, and give a key only to a backend that you control, which sends `Authorization: Bearer <key>`; the prediction API answers `401` without it.
 
 ## 5. Langflow
 
@@ -402,7 +432,7 @@ LANGFLOW_SECRET_KEY=REPLACE_WITH_LONG_RANDOM_VALUE
 
 ## 7. MFA and stored secrets
 
-Only LibreChat documents instance-wide MFA enforcement, for local and LDAP accounts (section 6); for its OIDC and social sign-in, enforce MFA at the provider. For Dify, Flowise, and Langflow put the editor behind Cloudflare Access or an identity layer per [mfa.md](mfa.md). Flowise's native SSO is Enterprise-plan only and Langflow documents external JWT/JWKS identity integration, but on the open-source editions the fronting layer is the dependable path. Every provider key pasted into these tools is a secret held by the tool; rotate any key that lived on an instance that was ever open ([secrets.md](secrets.md)).
+Only LibreChat documents instance-wide MFA enforcement, for local and LDAP accounts (section 6); for its OIDC and social sign-in, enforce MFA at the provider. For Dify and Langflow put the editor behind Cloudflare Access or an identity layer per [mfa.md](mfa.md). For Flowise, a fronting layer does not replace keeping it private (section 4). Langflow documents external JWT/JWKS identity integration, but on Langflow's open-source edition the fronting layer is the dependable path. Keep Flowise SSO sign-in off (section 4); its native SSO is for the Enterprise plan only. Every provider key pasted into these tools is a secret held by the tool; rotate any key that lived on an instance that was ever open ([secrets.md](secrets.md)); for Flowise, section 4 says which.
 
 ## 8. Contain what the builder can execute and reach
 
@@ -502,6 +532,8 @@ REASONED: following block; listener inventory, Dify publication and TCP reachabi
   exit 3
 )
 ```
+
+REASONED: Flowise is at end of life and should have no public host name at all (section 4): for it, any answer from outside is a finding, whatever exit status the block below gives. Also try `http://HOST:3000/` (or the PORT you set) from another network; an answer there is a finding too.
 
 ```bash
 # REASONED: builder transport reachability follows the cited Dify setup, Flowise, Langflow and LibreChat
@@ -636,12 +668,26 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Docker packet filtering and firewalls (published ports bypass UFW): https://docs.docker.com/engine/network/packet-filtering-firewalls/
 - Dify 1.21.1 certbot README and nginx templates (HTTPS steps, no redirect; checked December 2026). Dify 1.21.1 TLS sources: https://github.com/langgenius/dify/blob/1.21.1/docker/certbot/README.md#L7-L34 ; https://github.com/langgenius/dify/blob/1.21.1/docker/nginx/conf.d/default.conf.template ; https://github.com/langgenius/dify/blob/1.21.1/docker/nginx/https.conf.template
 - Dify API keys (Bearer, backend-only): https://docs.dify.ai/en/api-reference/guides/get-started
-- Flowise app-level authentication (v3.0.1 accounts, deprecated username/password, JWT secrets): https://docs.flowiseai.com/configuration/authorization/app-level
-- Flowise chatflow-level API keys: https://docs.flowiseai.com/configuration/authorization/chatflow-level
-- Flowise environment variables (`PORT`, `NUMBER_OF_PROXIES`, `FLOWISE_SECRETKEY_OVERWRITE`): https://docs.flowiseai.com/configuration/environment-variables
-- Flowise SSO (Enterprise-plan only): https://docs.flowiseai.com/configuration/sso
-- Flowise prediction API (401 without key): https://docs.flowiseai.com/api-reference/prediction
-- Flowise deployment with nginx and certbot: https://docs.flowiseai.com/configuration/deployment/digital-ocean
+- Flowise end of life, the maintainers' announcement (discussion, checked December 2026): https://github.com/FlowiseAI/Flowise/discussions/6727
+- Flowise README of the archived repository (default branch, checked December 2026): https://github.com/FlowiseAI/Flowise#readme
+- Flowise advisory list, read against flowise@3.1.4 (checked December 2026): https://github.com/FlowiseAI/Flowise/security/advisories
+- Flowise release 3.1.4, the last (checked December 2026): https://github.com/FlowiseAI/Flowise/releases/tag/flowise@3.1.4
+- Flowise advisory GHSA-vcwp-f9rq-3887 (31 August 2026, fixed in flowise@3.1.4; checked December 2026): https://github.com/FlowiseAI/Flowise/security/advisories/GHSA-vcwp-f9rq-3887
+- Flowise advisory GHSA-x7x8-95gh-42xm (31 August 2026, fixed in flowise@3.1.4; checked December 2026): https://github.com/FlowiseAI/Flowise/security/advisories/GHSA-x7x8-95gh-42xm
+- Flowise advisory GHSA-pwfj-wh95-7mwp (31 August 2026, fixed in flowise@3.1.4; checked December 2026): https://github.com/FlowiseAI/Flowise/security/advisories/GHSA-pwfj-wh95-7mwp
+- Flowise advisory GHSA-hx55-h48h-7rw9 (31 August 2026, fixed in flowise@3.1.4; checked December 2026): https://github.com/FlowiseAI/Flowise/security/advisories/GHSA-hx55-h48h-7rw9
+- Flowise advisory GHSA-cffm-583c-vffr (for flowise@3.1.4; checked December 2026): https://github.com/FlowiseAI/Flowise/security/advisories/GHSA-cffm-583c-vffr
+- Flowise advisory GHSA-vf3j-89vf-r697 (for flowise@3.1.4; checked December 2026): https://github.com/FlowiseAI/Flowise/security/advisories/GHSA-vf3j-89vf-r697
+- Flowise advisory GHSA-rpcc-gw54-mfgx (for flowise@3.1.4; checked December 2026): https://github.com/FlowiseAI/Flowise/security/advisories/GHSA-rpcc-gw54-mfgx
+- Flowise advisory GHSA-27w2-26m5-x82c (for flowise@3.1.4; checked December 2026): https://github.com/FlowiseAI/Flowise/security/advisories/GHSA-27w2-26m5-x82c
+- Flowise advisory GHSA-jvx3-mjpw-r4gh (for flowise@3.1.4; checked December 2026): https://github.com/FlowiseAI/Flowise/security/advisories/GHSA-jvx3-mjpw-r4gh
+- Flowise advisory GHSA-ppmg-4cx6-95hh (for flowise@3.1.4; checked December 2026): https://github.com/FlowiseAI/Flowise/security/advisories/GHSA-ppmg-4cx6-95hh
+- Flowise app-level authentication (v3.0.1 accounts, deprecated username/password, JWT secrets; at commit 32d7f0cc; checked December 2026): https://github.com/FlowiseAI/FlowiseDocs/blob/32d7f0cc7929bbd9e592cbc8e7a69bb82625f418/en/configuration/authorization/app-level.md
+- Flowise chatflow-level API keys (at commit 32d7f0cc; checked December 2026): https://github.com/FlowiseAI/FlowiseDocs/blob/32d7f0cc7929bbd9e592cbc8e7a69bb82625f418/en/configuration/authorization/chatflow-level.md
+- Flowise environment variables (`PORT`, `FLOWISE_SECRETKEY_OVERWRITE`; at commit 32d7f0cc; checked December 2026): https://github.com/FlowiseAI/FlowiseDocs/blob/32d7f0cc7929bbd9e592cbc8e7a69bb82625f418/en/configuration/environment-variables.md
+- Flowise chat widget, its `apiHost` (at commit 32d7f0cc; checked December 2026): https://github.com/FlowiseAI/FlowiseDocs/blob/32d7f0cc7929bbd9e592cbc8e7a69bb82625f418/en/using-flowise/embed.md
+- Flowise SSO (Enterprise-plan only; at commit 32d7f0cc; checked December 2026): https://github.com/FlowiseAI/FlowiseDocs/blob/32d7f0cc7929bbd9e592cbc8e7a69bb82625f418/en/configuration/sso.md
+- Flowise prediction API key check at flowise@3.1.4 (401 without key): https://github.com/FlowiseAI/Flowise/blob/flowise@3.1.4/packages/server/src/utils/validateKey.ts#L12-L23 ; https://github.com/FlowiseAI/Flowise/blob/flowise@3.1.4/packages/server/src/utils/buildChatflow.ts#L1029-L1035
 - Flowise Compose at flowise@3.1.4 (publishes `${PORT}:${PORT}`; checked December 2026): https://github.com/FlowiseAI/Flowise/blob/flowise@3.1.4/docker/docker-compose.yml#L154-L155
 - Langflow example Compose (publishes `7860:7860` and PostgreSQL `5432:5432`): https://github.com/langflow-ai/langflow/blob/c6dbca308dc85526d5cecb31211821ec4f5e1d05/docker_example/docker-compose.yml
 - LibreChat v0.8.9 Compose (publishes `${PORT}:${PORT}` and the admin panel; extended via a docker-compose.override.yaml; checked December 2026). LibreChat v0.8.9 Compose sources: https://github.com/LibreChat-AI/LibreChat/blob/v0.8.9/docker-compose.yml#L7-L8 ; https://github.com/LibreChat-AI/LibreChat/blob/v0.8.9/docker-compose.yml#L43-L44
@@ -739,7 +785,7 @@ Components (recorded basis):
 - dify-1211: Dify release (1.21.1)
 - dify-console: Dify console/config source (d39d9ddb7430522e0c828c6953afdf773ba6e675)
 - daemon-source: Dify plugin daemon source (1310a18b2f6bc6f18768a0a6265484830891433c)
-- flowise: Flowise documentation (unknown)
+- flowise: Flowise documentation (32d7f0cc7929bbd9e592cbc8e7a69bb82625f418)
 - flowise-compose: Flowise Compose (flowise@3.1.4)
 - langflow-compose: Langflow Compose (c6dbca308dc85526d5cecb31211821ec4f5e1d05)
 - langflow: Langflow documentation (unknown)
@@ -751,6 +797,8 @@ Components (recorded basis):
 - compose-go-rc2: compose-go loader (v2.0.0-rc.2)
 - compose-go-rc3: compose-go reset loader (v2.0.0-rc.3)
 - langflow-1130: Langflow release notes (v1.13.0)
+- flowise-release: Flowise release (flowise@3.1.4)
+- flowise-announcement: Flowise announcement and README (unknown)
 
 Claims (full source mapping in the JSON block below):
 
@@ -800,7 +848,7 @@ Claims (full source mapping in the JSON block below):
 - debug-ui-limits (REASONED; dify-console): This guide's assessment: the cited Dify files do not establish plugin.plugin_preferences role assignments under external or enterprise RBAC, or which permission or preferences controls a given role sees in a running console; the render conditions are client-side source readings. This guide still advises using the permission-change API when debugging is needed, or disabling the listener otherwise.
 - debug-disable (REASONED; daemon, docker): PLUGIN_REMOTE_INSTALLING_ENABLED defaults true; false prevents TCP startup and removes debugging-key route, while ports: !reset [] separately removes publication.
 - verify-debug-config (REASONED; dify-1211, daemon, docker): Merged Compose changes from published 5003/default-enabled to no publication and explicit false with the override, seen with docker compose config on a runner; the listener itself was not tried.
-- flowise-tls (REASONED; flowise): Flowise documented TLS uses nginx/certbot upstream localhost:3000; configure NUMBER_OF_PROXIES for real client addresses.
+- flowise-tls (REASONED; flowise-announcement, flowise-release): Guide advice: reach Flowise over loopback, an SSH tunnel or a private network, never through a public proxy or a public tunnel.
 - librechat-tls (REASONED; librechat): LibreChat documented TLS uses nginx upstream localhost:3080; TRUST_PROXY defaults 1 and must match proxy hops.
 - langflow-tls (REASONED; langflow, langflow-1141): Langflow 1.14.1 LANGFLOW_SSL_CERT_FILE/KEY_FILE settings feed native TLS; guide assessment: a proxy remains a place for login/MFA.
 - langflow-cookies (REASONED; langflow, langflow-1141): Langflow 1.14.1 LANGFLOW_ACCESS_SECURE and LANGFLOW_REFRESH_SECURE default false. Guide advice: set both true behind HTTPS.
@@ -822,7 +870,7 @@ Claims (full source mapping in the JSON block below):
 - flowise-accounts (REASONED; flowise-auth): From v3.0.1, email/password accounts use JWT HTTP-only cookies; old FLOWISE_USERNAME/PASSWORD are deprecated migration settings; claim admin privately.
 - flowise-secrets (REASONED; flowise-auth, flowise): Randomize JWT_AUTH_TOKEN_SECRET, JWT_REFRESH_TOKEN_SECRET, EXPRESS_SESSION_SECRET default flowise, and TOKEN_HASH_SECRET; APP_URL defaults localhost:3000.
 - flowise-encryption (REASONED; flowise): FLOWISE_SECRETKEY_OVERWRITE supplies stored-credential encryption key; otherwise it lives under SECRETKEY_PATH.
-- flowise-prediction (REASONED; flowise): Chatflow without assigned key is public by ID; assign per-chatflow API key (DefaultKey is precreated), Bearer requests reject missing key with 401.
+- flowise-prediction (REASONED; flowise, flowise-release): Chatflow without assigned key is public by ID; assign per-chatflow API key (DefaultKey is precreated), Bearer requests reject missing key with 401.
 - langflow-auto (REASONED; langflow, langflow-1141, langflow-1126, langflow-1130): Langflow 1.14.1 settings source AUTO_LOGIN defaults False (1.12.6 defaulted True; v1.13.0 release notes list the change); pinned official image Dockerfiles set false; explicitly disable it and set a superuser password other than legacy langflow; username defaults langflow and password defaults empty.
 - langflow-upgrade (REASONED; langflow): Before moving an auto-login install to a release that disables auto-login, set a strong password on the existing account, keep database, configuration directory and encryption key, and set LANGFLOW_SUPERUSER and LANGFLOW_SUPERUSER_PASSWORD to it; startup does not overwrite a non-legacy password.
 - langflow-secret (REASONED; langflow): Guide advice: set permanent random LANGFLOW_SECRET_KEY. Documented auto-generated key is unsuitable for production. Langflow's prod-profile preflight checks require LANGFLOW_SECRET_KEY from the environment as a usable Fernet key.
@@ -833,7 +881,7 @@ Claims (full source mapping in the JSON block below):
 - librechat-sso (REASONED; librechat): Guide advice: for SSO-only, disable email login and deliberately enable social registration/login; configure OPENID_* and optional required role with provider allowlist and MFA.
 - librechat-secrets (REASONED; librechat): CREDS_KEY is 32 bytes, CREDS_IV 16; JWT secrets at least 32 bytes. Blank values bootstrap keys with persistence caveats; retired JWT defaults are refused.
 - librechat-urls (REASONED; librechat): DOMAIN_CLIENT and DOMAIN_SERVER must use public HTTPS URL.
-- mfa (REASONED; flowise, langflow, librechat): Only LibreChat documents instance-wide native MFA enforcement, for local and LDAP accounts. Guide advice: elsewhere use provider/fronting MFA. Flowise SSO is Enterprise; Langflow offers external JWT/JWKS.
+- mfa (REASONED; flowise, langflow, librechat): Only LibreChat documents instance-wide native MFA enforcement, for local and LDAP accounts. Guide advice: elsewhere use provider or fronting MFA, except that Flowise stays private with SSO off. Flowise SSO is Enterprise; Langflow offers external JWT/JWKS.
 - librechat-mfa (REASONED; librechat-mfa, librechat): At v0.8.9 ENFORCE_TWO_FACTOR_AUTHENTICATION=true, default false, requires two-factor authentication for local and LDAP accounts, not for OpenID, SAML or social sign-in; an account without it gets no session until enrolled.
 - containment (REASONED; langflow, flowise, librechat, dify-1211): Guide advice: treat editor as code/SSRF authority; isolate runtime, limit mounts/privileges and default-deny egress including metadata; rotate exposed provider keys. For local development where untrusted or LLM-generated code may run, Langflow's security page says to consider an isolated, containerized environment; for third-party deployments it advises network-level isolation.
 - flowise-guards (REASONED; flowise): Guide advice: keep HTTP_SECURITY_CHECK and CUSTOM_MCP_SECURITY_CHECK enabled. Flowise's recommended production settings set both to true. Disabling MCP check permits arbitrary command execution.
@@ -841,17 +889,23 @@ Claims (full source mapping in the JSON block below):
 - librechat-actions (REASONED; librechat): Unset actions.allowedDomains allows public domains with private-target SSRF checks; configured allowlist denies others, and a private destination also needs an allowedAddresses entry.
 - dify-ssrf (REASONED; dify-1211): Guide advice: keep Dify SSRF proxy for sandbox and HTTP-request nodes. HTTP allowlists do not contain arbitrary local tools.
 - verify-network (REASONED; dify-1211, daemon, docker): Guide advice: inventory all listeners and actual Publishers. Direct TCP 5003 success proves exposure, refusal/timeout needs same-host reachable control and merged-model evidence.
-- verify-editor (REASONED; dify, flowise-auth, langflow, librechat): Curl checks transport only; fresh unauthenticated browser must show login, and /install must be already claimed rather than open admin setup.
+- verify-editor (REASONED; dify, flowise-auth, langflow, librechat): Curl checks transport only; fresh unauthenticated browser must show login, and /install must be already claimed rather than open admin setup. For Flowise, which is at end of life, any answer from outside is a finding.
 - verify-dify (REASONED; dify): Direct /v1/parameters matched pair expects missing-Bearer 401 and valid-key parameters 200; app_unavailable 400 is inconclusive; bundled nginx is not strict api-service attribution.
-- verify-flowise (REASONED; flowise): Assigned-key chatflow prediction must reject missing key and return real output with valid Bearer key; keyless flow is public.
+- verify-flowise (REASONED; flowise, flowise-release): Assigned-key chatflow prediction must reject missing key and return real output with valid Bearer key; keyless flow is public.
 - verify-langflow (REASONED; langflow): Run API must reject absent x-api-key and return real output with valid key; routing, transport or validation errors are inconclusive.
+- flowise-eol (REASONED; flowise-release, flowise-announcement): Flowise reached end of life on 31 August 2026 and its repository is archived; 3.1.4 is the last release. Guide advice: no new use; keep a running instance unreachable from outside and plan a move.
+- flowise-advisories (REASONED; flowise-release): Six advisories of 10 September 2026, two critical and four high, give 3.1.4 and earlier as affected and name no fixed version. Guide advice: keep SSO sign-in off, and give accounts and API keys only to trusted people.
+- flowise-compromise (REASONED; flowise-release, flowise-auth, flowise): Guide advice: treat a Flowise that was reachable from outside as broken into; take it off the network, check it, put no new secret into it and replace every secret it held or could reach. To go on using it, set it up anew on a clean host from a clean image.
+- flowise-widget (REASONED; flowise): The chat widget is a script on a web page that is given the instance's address as apiHost. Guide advice: a private instance has no public widget; keep no port open for it. Remove CORS_ORIGINS=* and IFRAME_ORIGINS=* if they were set for it.
+- flowise-314 (REASONED; flowise-release): Advisories of 31 August 2026, critical ones among them, give 3.1.3 and earlier as affected and 3.1.4 as the fix. Guide advice: while moving, run 3.1.4 and nothing older.
+- flowise-older (REASONED; flowise-release): Older advisories without a fixed version exist too, critical ones among them; whether a later release fixed them was not checked.
 
 ````json
 {
   "schema": 1,
-  "checked": "2026-12-27",
+  "checked": "2026-12-28",
   "documentation_checked": "2026-09",
-  "body_sha256": "f94e3105423e3436b6d247952995bb748857467200841c0b25cd47034ec2dcfe",
+  "body_sha256": "15bef7fbede2786c68b0fc5423693fe4ce594b2eb19040726244d27b736e5b04",
   "components": {
     "daemon": {
       "name": "Dify plugin daemon",
@@ -880,7 +934,7 @@ Claims (full source mapping in the JSON block below):
       "name": "Flowise account minimum",
       "basis": "v3.0.1",
       "sources": {
-        "s6fd9f4266a98": "https://docs.flowiseai.com/configuration/authorization/app-level"
+        "s5dbe0bf437da": "https://github.com/FlowiseAI/FlowiseDocs/blob/32d7f0cc7929bbd9e592cbc8e7a69bb82625f418/en/configuration/authorization/app-level.md"
       }
     },
     "langflow-1141": {
@@ -1188,13 +1242,12 @@ Claims (full source mapping in the JSON block below):
     },
     "flowise": {
       "name": "Flowise documentation",
-      "basis": "unknown",
+      "basis": "32d7f0cc7929bbd9e592cbc8e7a69bb82625f418",
       "sources": {
-        "s546a18b65918": "https://docs.flowiseai.com/configuration/authorization/chatflow-level",
-        "sfee1ae75d51a": "https://docs.flowiseai.com/configuration/environment-variables",
-        "scabc8335d0c7": "https://docs.flowiseai.com/configuration/sso",
-        "s23c31010d23d": "https://docs.flowiseai.com/api-reference/prediction",
-        "s7b675aa70798": "https://docs.flowiseai.com/configuration/deployment/digital-ocean"
+        "s6b48ea0e011f": "https://github.com/FlowiseAI/FlowiseDocs/blob/32d7f0cc7929bbd9e592cbc8e7a69bb82625f418/en/configuration/authorization/chatflow-level.md",
+        "s1d0e2bdf3d31": "https://github.com/FlowiseAI/FlowiseDocs/blob/32d7f0cc7929bbd9e592cbc8e7a69bb82625f418/en/configuration/environment-variables.md",
+        "s0d0ee2b98309": "https://github.com/FlowiseAI/FlowiseDocs/blob/32d7f0cc7929bbd9e592cbc8e7a69bb82625f418/en/configuration/sso.md",
+        "s0b6eca9d60bd": "https://github.com/FlowiseAI/FlowiseDocs/blob/32d7f0cc7929bbd9e592cbc8e7a69bb82625f418/en/using-flowise/embed.md"
       }
     },
     "flowise-compose": {
@@ -1288,10 +1341,38 @@ Claims (full source mapping in the JSON block below):
       "sources": {
         "s23c8ff2e798d": "https://github.com/langflow-ai/langflow/releases/tag/v1.13.0"
       }
+    },
+    "flowise-release": {
+      "name": "Flowise release",
+      "basis": "flowise@3.1.4",
+      "sources": {
+        "scfc8c811f330": "https://github.com/FlowiseAI/Flowise/releases/tag/flowise@3.1.4",
+        "s55f4fa5541b2": "https://github.com/FlowiseAI/Flowise/blob/flowise@3.1.4/packages/server/src/utils/validateKey.ts#L12-L23",
+        "sb6a3707934cd": "https://github.com/FlowiseAI/Flowise/blob/flowise@3.1.4/packages/server/src/utils/buildChatflow.ts#L1029-L1035",
+        "sc303a473662c": "https://github.com/FlowiseAI/Flowise/security/advisories/GHSA-cffm-583c-vffr",
+        "s63b94a7a0c97": "https://github.com/FlowiseAI/Flowise/security/advisories/GHSA-vf3j-89vf-r697",
+        "s10303d5e82f6": "https://github.com/FlowiseAI/Flowise/security/advisories/GHSA-rpcc-gw54-mfgx",
+        "s066f3ae1fcd9": "https://github.com/FlowiseAI/Flowise/security/advisories/GHSA-27w2-26m5-x82c",
+        "s088617aa036a": "https://github.com/FlowiseAI/Flowise/security/advisories/GHSA-jvx3-mjpw-r4gh",
+        "s65d781470197": "https://github.com/FlowiseAI/Flowise/security/advisories/GHSA-ppmg-4cx6-95hh",
+        "sedb0f0a75293": "https://github.com/FlowiseAI/Flowise/security/advisories/GHSA-vcwp-f9rq-3887",
+        "s25e1454c4358": "https://github.com/FlowiseAI/Flowise/security/advisories/GHSA-x7x8-95gh-42xm",
+        "s3797377155ed": "https://github.com/FlowiseAI/Flowise/security/advisories/GHSA-pwfj-wh95-7mwp",
+        "s07f4fcbed383": "https://github.com/FlowiseAI/Flowise/security/advisories/GHSA-hx55-h48h-7rw9",
+        "sd507941d6c7f": "https://github.com/FlowiseAI/Flowise/security/advisories"
+      }
+    },
+    "flowise-announcement": {
+      "name": "Flowise announcement and README",
+      "basis": "unknown",
+      "sources": {
+        "sd668aa884ce8": "https://github.com/FlowiseAI/Flowise/discussions/6727",
+        "s8658b69389c5": "https://github.com/FlowiseAI/Flowise#readme"
+      }
     }
   },
   "claims": {
-    "flowise-port": {"text": "Flowise PORT defaults 3000; Compose publishes ${PORT}:${PORT}. Guide advice: replace with host-loopback mapping.", "components": ["flowise", "flowise-compose"], "sources": ["flowise:sfee1ae75d51a", "flowise-compose:sf143ef0db649"], "status": "REASONED"},
+    "flowise-port": {"text": "Flowise PORT defaults 3000; Compose publishes ${PORT}:${PORT}. Guide advice: replace with host-loopback mapping.", "components": ["flowise", "flowise-compose"], "sources": ["flowise:s1d0e2bdf3d31", "flowise-compose:sf143ef0db649"], "status": "REASONED"},
     "langflow-port": {"text": "Langflow 1.14.1 settings default port 7860; example Compose publishes 7860:7860 and Postgres 5432:5432. Guide advice: keep database unpublished or private.", "components": ["langflow", "langflow-compose", "langflow-1141"], "sources": ["langflow:s885461210e4e", "langflow-compose:s7f4564c949cb", "langflow-1141:s0ff336331b5e", "langflow-1141:s0946956e8300"], "status": "REASONED"},
     "librechat-port": {"text": "LibreChat defaults 3080; Compose publishes ${PORT}:${PORT} and admin-panel ${ADMIN_PANEL_PORT:-3000}:3000. Guide advice: restrict both.", "components": ["librechat", "librechat-mfa"], "sources": ["librechat:s3f1c594392bc", "librechat-mfa:s8096433ea47a", "librechat-mfa:sdc09127323cb"], "status": "REASONED"},
     "compose-merge": {"text": "Override ports lists merge; !override replaces and !reset clears. Guide assessment: require Docker Compose 2.24.4+ for both; pinned v2.24.3 uses compose-go rc.2, whose loader handles !reset, while pinned v2.24.4 uses rc.3 with both tags. Later-release behaviour is not established by these pins.", "components": ["docker", "docker-merge", "compose-243", "compose-244", "compose-go-rc2", "compose-go-rc3"], "sources": ["docker:se716ad33db1f", "docker-merge:s72ea21230137", "docker-merge:sc9bb17bb3323", "docker-merge:s9d483ca7e4f4", "compose-243:s025e0d398762", "compose-244:s31edecddf3be", "compose-244:s6fc4eeeedfbd", "compose-go-rc2:sc2bf2c1e7297", "compose-go-rc3:s8d6dab78abf1"], "status": "REASONED"},
@@ -1337,7 +1418,7 @@ Claims (full source mapping in the JSON block below):
     "debug-ui-limits": {"text": "This guide's assessment: the cited Dify files do not establish plugin.plugin_preferences role assignments under external or enterprise RBAC, or which permission or preferences controls a given role sees in a running console; the render conditions are client-side source readings. This guide still advises using the permission-change API when debugging is needed, or disabling the listener otherwise.", "components": ["dify-console"], "sources": ["dify-console:sb23bb894ddfc", "dify-console:s9cd485b828ea", "dify-console:sb3bc0d1425d8", "dify-console:sb90e0fb1e302", "dify-console:s09ea6abe9b9c", "dify-console:s7dc13aef5fad", "dify-console:sb7ca3bb6fae0"], "status": "REASONED"},
     "debug-disable": {"text": "PLUGIN_REMOTE_INSTALLING_ENABLED defaults true; false prevents TCP startup and removes debugging-key route, while ports: !reset [] separately removes publication.", "components": ["daemon", "docker"], "sources": ["daemon:s218fdd5f96d6", "daemon:s253f1f55b8a8", "daemon:s4353cc7cf1c1", "docker:se716ad33db1f"], "status": "REASONED"},
     "verify-debug-config": {"text": "Merged Compose changes from published 5003/default-enabled to no publication and explicit false with the override, seen with docker compose config on a runner; the listener itself was not tried.", "components": ["dify-1211", "daemon", "docker"], "sources": ["dify-1211:s4d32cc3c051f", "daemon:s218fdd5f96d6", "daemon:s253f1f55b8a8", "daemon:s4353cc7cf1c1", "docker:se716ad33db1f"], "status": "REASONED"},
-    "flowise-tls": {"text": "Flowise documented TLS uses nginx/certbot upstream localhost:3000; configure NUMBER_OF_PROXIES for real client addresses.", "components": ["flowise"], "sources": ["flowise:s7b675aa70798", "flowise:sfee1ae75d51a"], "status": "REASONED"},
+    "flowise-tls": {"text": "Guide advice: reach Flowise over loopback, an SSH tunnel or a private network, never through a public proxy or a public tunnel.", "components": ["flowise-announcement", "flowise-release"], "sources": ["flowise-announcement:sd668aa884ce8", "flowise-announcement:s8658b69389c5", "flowise-release:sc303a473662c", "flowise-release:s63b94a7a0c97", "flowise-release:s10303d5e82f6", "flowise-release:s066f3ae1fcd9", "flowise-release:s088617aa036a", "flowise-release:s65d781470197"], "status": "REASONED"},
     "librechat-tls": {"text": "LibreChat documented TLS uses nginx upstream localhost:3080; TRUST_PROXY defaults 1 and must match proxy hops.", "components": ["librechat"], "sources": ["librechat:s432d72870381", "librechat:s41811a0d442f"], "status": "REASONED"},
     "langflow-tls": {"text": "Langflow 1.14.1 LANGFLOW_SSL_CERT_FILE/KEY_FILE settings feed native TLS; guide assessment: a proxy remains a place for login/MFA.", "components": ["langflow", "langflow-1141"], "sources": ["langflow:s885461210e4e", "langflow-1141:sa958040ea6ad", "langflow-1141:s0946956e8300", "langflow-1141:s65c5fa594a7e", "langflow-1141:s846be602e1ec", "langflow-1141:s5eb647479fe4", "langflow-1141:scdc0606b6180", "langflow-1141:s2f92c7e1a2bf"], "status": "REASONED"},
     "langflow-cookies": {"text": "Langflow 1.14.1 LANGFLOW_ACCESS_SECURE and LANGFLOW_REFRESH_SECURE default false. Guide advice: set both true behind HTTPS.", "components": ["langflow", "langflow-1141"], "sources": ["langflow:s885461210e4e", "langflow-1141:sa7972641da37", "langflow-1141:sd16d4e603160", "langflow-1141:s78b41f086a88"], "status": "REASONED"},
@@ -1356,10 +1437,10 @@ Claims (full source mapping in the JSON block below):
     "dify-agent-keys": {"text": "Guide advice: replace the published DIFY_AGENT_API_TOKEN and DIFY_AGENT_SERVER_SECRET_KEY defaults, and set the empty DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN. Signing key needs unpadded base64url of 32 random bytes.", "components": ["dify", "dify-1211"], "sources": ["dify:sc63a91c72255", "dify-1211:s067949389c54", "dify-1211:s784026dec4f5", "dify-1211:s5eaa3f91aa04"], "status": "REASONED"},
     "dify-weaviate": {"text": "Weaviate runs by default at Dify 1.21.1 with anonymous access on and a published key. Guide advice: replace WEAVIATE_API_KEY and matching allowed keys; disable anonymous access.", "components": ["dify-1211"], "sources": ["dify-1211:s2936c27c9108", "dify-1211:sd26e1f461f6e", "dify-1211:se339b0f3302b"], "status": "REASONED"},
     "dify-api": {"text": "App Bearer keys are separate from console accounts; as the Dify API documentation advises, create per app and keep calls/keys on the backend.", "components": ["dify"], "sources": ["dify:sd5ae6b9492f0"], "status": "REASONED"},
-    "flowise-accounts": {"text": "From v3.0.1, email/password accounts use JWT HTTP-only cookies; old FLOWISE_USERNAME/PASSWORD are deprecated migration settings; claim admin privately.", "components": ["flowise-auth"], "sources": ["flowise-auth:s6fd9f4266a98"], "status": "REASONED"},
-    "flowise-secrets": {"text": "Randomize JWT_AUTH_TOKEN_SECRET, JWT_REFRESH_TOKEN_SECRET, EXPRESS_SESSION_SECRET default flowise, and TOKEN_HASH_SECRET; APP_URL defaults localhost:3000.", "components": ["flowise-auth", "flowise"], "sources": ["flowise-auth:s6fd9f4266a98", "flowise:sfee1ae75d51a"], "status": "REASONED"},
-    "flowise-encryption": {"text": "FLOWISE_SECRETKEY_OVERWRITE supplies stored-credential encryption key; otherwise it lives under SECRETKEY_PATH.", "components": ["flowise"], "sources": ["flowise:sfee1ae75d51a"], "status": "REASONED"},
-    "flowise-prediction": {"text": "Chatflow without assigned key is public by ID; assign per-chatflow API key (DefaultKey is precreated), Bearer requests reject missing key with 401.", "components": ["flowise"], "sources": ["flowise:s546a18b65918", "flowise:s23c31010d23d"], "status": "REASONED"},
+    "flowise-accounts": {"text": "From v3.0.1, email/password accounts use JWT HTTP-only cookies; old FLOWISE_USERNAME/PASSWORD are deprecated migration settings; claim admin privately.", "components": ["flowise-auth"], "sources": ["flowise-auth:s5dbe0bf437da"], "status": "REASONED"},
+    "flowise-secrets": {"text": "Randomize JWT_AUTH_TOKEN_SECRET, JWT_REFRESH_TOKEN_SECRET, EXPRESS_SESSION_SECRET default flowise, and TOKEN_HASH_SECRET; APP_URL defaults localhost:3000.", "components": ["flowise-auth", "flowise"], "sources": ["flowise-auth:s5dbe0bf437da", "flowise:s1d0e2bdf3d31"], "status": "REASONED"},
+    "flowise-encryption": {"text": "FLOWISE_SECRETKEY_OVERWRITE supplies stored-credential encryption key; otherwise it lives under SECRETKEY_PATH.", "components": ["flowise"], "sources": ["flowise:s1d0e2bdf3d31"], "status": "REASONED"},
+    "flowise-prediction": {"text": "Chatflow without assigned key is public by ID; assign per-chatflow API key (DefaultKey is precreated), Bearer requests reject missing key with 401.", "components": ["flowise", "flowise-release"], "sources": ["flowise:s6b48ea0e011f", "flowise-release:s55f4fa5541b2", "flowise-release:sb6a3707934cd"], "status": "REASONED"},
     "langflow-auto": {"text": "Langflow 1.14.1 settings source AUTO_LOGIN defaults False (1.12.6 defaulted True; v1.13.0 release notes list the change); pinned official image Dockerfiles set false; explicitly disable it and set a superuser password other than legacy langflow; username defaults langflow and password defaults empty.", "components": ["langflow", "langflow-1141", "langflow-1126", "langflow-1130"], "sources": ["langflow:s5cfeeba4d9b3", "langflow:s885461210e4e", "langflow-1141:s44e5541a33ae", "langflow-1141:s5100c81ff36f", "langflow-1141:s1a30a53f257c", "langflow-1141:s700d52d272b0", "langflow-1141:sf20d2526876d", "langflow-1141:s430636d3000f", "langflow-1141:s8045717a6c21", "langflow-1141:sd16d4e603160", "langflow-1141:s78b41f086a88", "langflow-1126:sd7fd176a7394", "langflow-1130:s23c8ff2e798d"], "status": "REASONED"},
     "langflow-upgrade": {"text": "Before moving an auto-login install to a release that disables auto-login, set a strong password on the existing account, keep database, configuration directory and encryption key, and set LANGFLOW_SUPERUSER and LANGFLOW_SUPERUSER_PASSWORD to it; startup does not overwrite a non-legacy password.", "components": ["langflow"], "sources": ["langflow:s5cfeeba4d9b3"], "status": "REASONED"},
     "langflow-secret": {"text": "Guide advice: set permanent random LANGFLOW_SECRET_KEY. Documented auto-generated key is unsuitable for production. Langflow's prod-profile preflight checks require LANGFLOW_SECRET_KEY from the environment as a usable Fernet key.", "components": ["langflow"], "sources": ["langflow:s5a55bdef1f33"], "status": "REASONED"},
@@ -1370,18 +1451,24 @@ Claims (full source mapping in the JSON block below):
     "librechat-sso": {"text": "Guide advice: for SSO-only, disable email login and deliberately enable social registration/login; configure OPENID_* and optional required role with provider allowlist and MFA.", "components": ["librechat"], "sources": ["librechat:s41811a0d442f", "librechat:s70ac8e7c9504", "librechat:s7896961bc713", "librechat:s43fbe74e3c42"], "status": "REASONED"},
     "librechat-secrets": {"text": "CREDS_KEY is 32 bytes, CREDS_IV 16; JWT secrets at least 32 bytes. Blank values bootstrap keys with persistence caveats; retired JWT defaults are refused.", "components": ["librechat"], "sources": ["librechat:s41811a0d442f"], "status": "REASONED"},
     "librechat-urls": {"text": "DOMAIN_CLIENT and DOMAIN_SERVER must use public HTTPS URL.", "components": ["librechat"], "sources": ["librechat:s41811a0d442f", "librechat:s432d72870381"], "status": "REASONED"},
-    "mfa": {"text": "Only LibreChat documents instance-wide native MFA enforcement, for local and LDAP accounts. Guide advice: elsewhere use provider/fronting MFA. Flowise SSO is Enterprise; Langflow offers external JWT/JWKS.", "components": ["flowise", "langflow", "librechat"], "sources": ["flowise:scabc8335d0c7", "langflow:sec83eaf2b841", "librechat:s70ac8e7c9504"], "status": "REASONED"},
+    "mfa": {"text": "Only LibreChat documents instance-wide native MFA enforcement, for local and LDAP accounts. Guide advice: elsewhere use provider or fronting MFA, except that Flowise stays private with SSO off. Flowise SSO is Enterprise; Langflow offers external JWT/JWKS.", "components": ["flowise", "langflow", "librechat"], "sources": ["flowise:s0d0ee2b98309", "langflow:sec83eaf2b841", "librechat:s70ac8e7c9504"], "status": "REASONED"},
     "librechat-mfa": {"text": "At v0.8.9 ENFORCE_TWO_FACTOR_AUTHENTICATION=true, default false, requires two-factor authentication for local and LDAP accounts, not for OpenID, SAML or social sign-in; an account without it gets no session until enrolled.", "components": ["librechat-mfa", "librechat"], "sources": ["librechat-mfa:sd3491c11f9d8", "librechat:s70ac8e7c9504"], "status": "REASONED"},
-    "containment": {"text": "Guide advice: treat editor as code/SSRF authority; isolate runtime, limit mounts/privileges and default-deny egress including metadata; rotate exposed provider keys. For local development where untrusted or LLM-generated code may run, Langflow's security page says to consider an isolated, containerized environment; for third-party deployments it advises network-level isolation.", "components": ["langflow", "flowise", "librechat", "dify-1211"], "sources": ["langflow:sca4ee617805d", "flowise:sfee1ae75d51a", "librechat:s9f9e35619ce7", "dify-1211:sa720be6e901f"], "status": "REASONED"},
-    "flowise-guards": {"text": "Guide advice: keep HTTP_SECURITY_CHECK and CUSTOM_MCP_SECURITY_CHECK enabled. Flowise's recommended production settings set both to true. Disabling MCP check permits arbitrary command execution.", "components": ["flowise"], "sources": ["flowise:sfee1ae75d51a"], "status": "REASONED"},
+    "containment": {"text": "Guide advice: treat editor as code/SSRF authority; isolate runtime, limit mounts/privileges and default-deny egress including metadata; rotate exposed provider keys. For local development where untrusted or LLM-generated code may run, Langflow's security page says to consider an isolated, containerized environment; for third-party deployments it advises network-level isolation.", "components": ["langflow", "flowise", "librechat", "dify-1211"], "sources": ["langflow:sca4ee617805d", "flowise:s1d0e2bdf3d31", "librechat:s9f9e35619ce7", "dify-1211:sa720be6e901f"], "status": "REASONED"},
+    "flowise-guards": {"text": "Guide advice: keep HTTP_SECURITY_CHECK and CUSTOM_MCP_SECURITY_CHECK enabled. Flowise's recommended production settings set both to true. Disabling MCP check permits arbitrary command execution.", "components": ["flowise"], "sources": ["flowise:s1d0e2bdf3d31"], "status": "REASONED"},
     "langflow-guards": {"text": "LANGFLOW_ALLOW_CUSTOM_COMPONENTS=false blocks user-authored component code and registered built-in code-execution components. Langflow's page calls such flags authorization controls, not an isolation boundary.", "components": ["langflow"], "sources": ["langflow:s5cfeeba4d9b3"], "status": "REASONED"},
     "librechat-actions": {"text": "Unset actions.allowedDomains allows public domains with private-target SSRF checks; configured allowlist denies others, and a private destination also needs an allowedAddresses entry.", "components": ["librechat"], "sources": ["librechat:s9f9e35619ce7"], "status": "REASONED"},
     "dify-ssrf": {"text": "Guide advice: keep Dify SSRF proxy for sandbox and HTTP-request nodes. HTTP allowlists do not contain arbitrary local tools.", "components": ["dify-1211"], "sources": ["dify-1211:sa720be6e901f", "dify-1211:s3ee84f4f52ce", "dify-1211:s9f3b0e7b9b44"], "status": "REASONED"},
     "verify-network": {"text": "Guide advice: inventory all listeners and actual Publishers. Direct TCP 5003 success proves exposure, refusal/timeout needs same-host reachable control and merged-model evidence.", "components": ["dify-1211", "daemon", "docker"], "sources": ["dify-1211:s4d32cc3c051f", "daemon:s253f1f55b8a8", "docker:s3e97c2c250b6", "docker:s351180c6678f"], "status": "REASONED", "verify": [1, 2]},
-    "verify-editor": {"text": "Curl checks transport only; fresh unauthenticated browser must show login, and /install must be already claimed rather than open admin setup.", "components": ["dify", "flowise-auth", "langflow", "librechat"], "sources": ["dify:sc63a91c72255", "flowise-auth:s6fd9f4266a98", "langflow:s5cfeeba4d9b3", "librechat:s70ac8e7c9504"], "status": "REASONED", "verify": [3]},
+    "verify-editor": {"text": "Curl checks transport only; fresh unauthenticated browser must show login, and /install must be already claimed rather than open admin setup. For Flowise, which is at end of life, any answer from outside is a finding.", "components": ["dify", "flowise-auth", "langflow", "librechat"], "sources": ["dify:sc63a91c72255", "flowise-auth:s5dbe0bf437da", "langflow:s5cfeeba4d9b3", "librechat:s70ac8e7c9504"], "status": "REASONED", "verify": [3]},
     "verify-dify": {"text": "Direct /v1/parameters matched pair expects missing-Bearer 401 and valid-key parameters 200; app_unavailable 400 is inconclusive; bundled nginx is not strict api-service attribution.", "components": ["dify"], "sources": ["dify:sd5ae6b9492f0"], "status": "REASONED", "verify": [4]},
-    "verify-flowise": {"text": "Assigned-key chatflow prediction must reject missing key and return real output with valid Bearer key; keyless flow is public.", "components": ["flowise"], "sources": ["flowise:s546a18b65918", "flowise:s23c31010d23d"], "status": "REASONED", "verify": [4]},
-    "verify-langflow": {"text": "Run API must reject absent x-api-key and return real output with valid key; routing, transport or validation errors are inconclusive.", "components": ["langflow"], "sources": ["langflow:s5cfeeba4d9b3"], "status": "REASONED", "verify": [4]}
+    "verify-flowise": {"text": "Assigned-key chatflow prediction must reject missing key and return real output with valid Bearer key; keyless flow is public.", "components": ["flowise", "flowise-release"], "sources": ["flowise:s6b48ea0e011f", "flowise-release:s55f4fa5541b2", "flowise-release:sb6a3707934cd"], "status": "REASONED", "verify": [4]},
+    "verify-langflow": {"text": "Run API must reject absent x-api-key and return real output with valid key; routing, transport or validation errors are inconclusive.", "components": ["langflow"], "sources": ["langflow:s5cfeeba4d9b3"], "status": "REASONED", "verify": [4]},
+    "flowise-eol": {"text": "Flowise reached end of life on 31 August 2026 and its repository is archived; 3.1.4 is the last release. Guide advice: no new use; keep a running instance unreachable from outside and plan a move.", "components": ["flowise-release", "flowise-announcement"], "sources": ["flowise-announcement:sd668aa884ce8", "flowise-announcement:s8658b69389c5", "flowise-release:scfc8c811f330"], "status": "REASONED"},
+    "flowise-advisories": {"text": "Six advisories of 10 September 2026, two critical and four high, give 3.1.4 and earlier as affected and name no fixed version. Guide advice: keep SSO sign-in off, and give accounts and API keys only to trusted people.", "components": ["flowise-release"], "sources": ["flowise-release:sc303a473662c", "flowise-release:s63b94a7a0c97", "flowise-release:s10303d5e82f6", "flowise-release:s066f3ae1fcd9", "flowise-release:s088617aa036a", "flowise-release:s65d781470197"], "status": "REASONED"},
+    "flowise-compromise": {"text": "Guide advice: treat a Flowise that was reachable from outside as broken into; take it off the network, check it, put no new secret into it and replace every secret it held or could reach. To go on using it, set it up anew on a clean host from a clean image.", "components": ["flowise-release", "flowise-auth", "flowise"], "sources": ["flowise-release:sc303a473662c", "flowise-release:s63b94a7a0c97", "flowise-release:s10303d5e82f6", "flowise-release:s066f3ae1fcd9", "flowise-release:s088617aa036a", "flowise-release:s65d781470197", "flowise-auth:s5dbe0bf437da", "flowise:s1d0e2bdf3d31", "flowise-release:sd507941d6c7f"], "status": "REASONED"},
+    "flowise-widget": {"text": "The chat widget is a script on a web page that is given the instance's address as apiHost. Guide advice: a private instance has no public widget; keep no port open for it. Remove CORS_ORIGINS=* and IFRAME_ORIGINS=* if they were set for it.", "components": ["flowise"], "sources": ["flowise:s0b6eca9d60bd"], "status": "REASONED"},
+    "flowise-314": {"text": "Advisories of 31 August 2026, critical ones among them, give 3.1.3 and earlier as affected and 3.1.4 as the fix. Guide advice: while moving, run 3.1.4 and nothing older.", "components": ["flowise-release"], "sources": ["flowise-release:sedb0f0a75293", "flowise-release:s25e1454c4358", "flowise-release:s3797377155ed", "flowise-release:s07f4fcbed383"], "status": "REASONED"},
+    "flowise-older": {"text": "Older advisories without a fixed version exist too, critical ones among them; whether a later release fixed them was not checked.", "components": ["flowise-release"], "sources": ["flowise-release:sd507941d6c7f"], "status": "REASONED"}
   }
 }
 ````

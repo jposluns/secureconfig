@@ -190,7 +190,7 @@ Each guide in the index below is one Markdown file at the repository root. Fetch
 - `ray.md`: Ray: dashboard, Jobs, and Client ports execute code; isolate, token auth, SSH forward
 - `mlflow.md`: MLflow tracking server: no auth by default; basic-auth app, TLS in front
 - `llm-observability.md`: Langfuse, Phoenix, Helicone, OpenTelemetry Collector: they hold prompts and keys
-- `agent-builders.md`: Dify, Flowise, Langflow, LibreChat: admin setup, API keys, fronting TLS
+- `agent-builders.md`: Dify, Flowise (end of life), Langflow, LibreChat: admin setup, API keys, fronting TLS
 - `ai-infra-services.md`: SearxNG, LocalAI, Text Embeddings Inference, LangServe, Mem0, Onyx: what the run form publishes, and the store published beside the front door
 - `workflow-orchestrators.md`: Prefect, Dagster, Airflow, Temporal, Flower, Argo: keep off the public internet and require auth
 - `headless-browser-services.md`: Chrome DevTools Protocol, Selenium Grid, browserless, Playwright: an exposed browser port is remote code execution

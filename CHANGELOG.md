@@ -28,6 +28,11 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-28
 
+- Flowise reached end of life on 31 August 2026, and its last release has published faults with no fix. `agent-builders.md` now says not to start new use (PR 271)
+- **If you run Flowise**, keep it unreachable from outside, keep SSO sign-in off and plan your move. Its documentation links now point to a fixed commit of the vendor's documentation (PR 271)
+- If Flowise was reachable from outside, replace every secret it held. While you move, run Flowise 3.1.4 and nothing older (PR 271)
+- LiteFS's repository was archived on 16 December 2026, and Fly.io does not support it. `sqlite.md` now says so (PR 271)
+- This change raises the patch part of the version for a patch release (PR 271)
 - The Dify steps in `agent-builders.md` edited `.env.example`, which since Dify 1.19.0 shows none of the values to replace. Anyone who edited only that file could keep published passwords and keys (PR 270)
 - Check your setup if you run Dify. `agent-builders.md` now says how to check and repair it, and its check refuses the signing key that older Dify Docker files published (PR 270)
 - `agent-builders.md` moves to Dify 1.21.1, with one block that replaces the published defaults before the first start. It ran on a real Dify on GitHub-hosted Ubuntu computers (PR 270)
