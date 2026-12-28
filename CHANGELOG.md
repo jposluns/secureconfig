@@ -26,6 +26,16 @@ Each new or changed bullet has at most 3 sentences of at most 25 words each, as
 `VERSION` holds. Older bullets are rewritten to that rule in batches. The detail a rewrite
 drops is not archived; it stays in git history and pull request bodies.
 
+## 2026-12-28
+
+- The Dify steps in `agent-builders.md` edited `.env.example`, which since Dify 1.19.0 shows none of the values to replace. Anyone who edited only that file could keep published passwords and keys (PR 270)
+- Check your setup if you run Dify. `agent-builders.md` now says how to check and repair it, and its check refuses the signing key that older Dify Docker files published (PR 270)
+- `agent-builders.md` moves to Dify 1.21.1, with one block that replaces the published defaults before the first start. It ran on a real Dify on GitHub-hosted Ubuntu computers (PR 270)
+- Dify's certificate command with `--profile certbot` left out its database and vector store. `agent-builders.md` now adds `certbot` to `COMPOSE_PROFILES` and corrects what LibreChat two-factor covers (PR 270)
+- `agent-builders.md` moves to Langflow 1.14.1 and adds the upgrade path from auto-login. It also says that a missing `ss` skips the Compose listing (PR 270)
+- The Dify runs did not cover an upgrade from an older release. Nothing ran with MySQL or an outside database, Redis or Weaviate (PR 270)
+- This change raises the patch part of the version for a patch release (PR 270)
+
 ## 2026-12-27
 
 - Settings blocks in `admin-uis.md`, `n8n.md`, `open-webui.md` and `php.md` had comments behind values. `docker run --env-file` and systemd `EnvironmentFile=` keep those, so a login or HTTPS could be off. Under systemd only the variable was seen, not the programs running, except Laravel's `php artisan serve` (PR 269)
