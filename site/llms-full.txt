@@ -20088,8 +20088,17 @@ If a metrics or session-server listener is enabled, run the guarded block agains
 its permitted client network: monitoring for metrics, GitLab for the session server. Configure trusted
 certificate verification for HTTPS, including the runner-generated session-server certificate. Require the
 expected positive-control response, then repeat from a disallowed
-network; any HTTP response from the disallowed network proves reachability, while a timeout, DNS error, or
-connection failure is inconclusive without a matching firewall deny record. This reachability comparison is
+network; treat any HTTP response from the disallowed network as reachability. Any http= code from 100 to 999
+means that something answered at that address, also when curl fails afterwards; a firewall's block page or an
+intercepting proxy can answer too. A timeout, DNS error or
+connection failure that shows http=000 is inconclusive without a matching firewall deny record. Such a result
+does not show that nothing accepted the connection: a TLS handshake failure (curl exit 35), an empty reply
+(exit 52) or the `--max-time` timeout can follow one. One run covers only the address curl tried: repeat it for
+every IPv4 and IPv6 address on which the inventory shows the listener, and match a deny record to each. Where
+the inventory shows `0.0.0.0`, `*` or `[::]`, this means every address of the host, IPv4 and IPv6: repeat for
+each of them. Whatever address the inventory shows, also repeat for every address and port at which the
+listener is published or translated in front of the host. A
+certificate error is different: something answered, so treat the listener as reachable. This reachability comparison is
 reasoned, since no deployed endpoint or external vantage was available. Substitute the URL, and permitted
 or disallowed for the network you run it from, inside the single quotes and paste the whole block; do not
 bypass TLS certificate verification.
@@ -20104,7 +20113,7 @@ REASONED: following block; the listener inventory follows the cited GitLab monit
 )
 ```
 
-REASONED: following block; the reachability comparison follows the cited GitLab monitoring and session-server documentation; no deployed endpoint or external vantage was available. From the permitted network it exits 0 for any HTTP response, whose code you compare with the expected one, and 3 for none. From a disallowed network it exits 1 for any HTTP response and 3 for none, never 0 there, because a failure is inconclusive without a matching firewall deny record. October 2026 stub runs with curl stubbed gave each of those four outcomes, and each `set --` refusal exited 2 before any curl call.
+REASONED: following block; the reachability comparison follows the cited GitLab monitoring and session-server documentation; no deployed endpoint or external vantage was available. When none of the refusals below applies, it exits as follows. From the permitted network: 0 when curl completes an HTTP response, whose code you compare with the expected one, and 3 otherwise, saying whether a response arrived but the transfer failed. From a disallowed network: 1 when curl completes an HTTP response, prints an http= code from 100 to 999 or exits 60, and 3 otherwise, never 0. An exit of 3 does not show that the listener is blocked, even where the block says that there was no HTTP response. A certificate error (curl exit 60) exits 1 from a disallowed network and 3 from the permitted one. Only a matching firewall deny record supports a block by the network. On 2026-12-26, stub runs of this form with Bash 5.3.9, under bash and bash -u and with curl stubbed, exited 0 for the permitted network with http=200 and curl exit 0. A curl failure there exited 3. From a disallowed network they exited 1 with http=200 and curl exit 0, 18 or 28, with http=401 and curl exit 56 and with http=000 and curl exit 60. They exited 3 with http=000 and curl exit 7 or 28, and with http=012 or 099. Each of the block's refusals exited 2 before any curl call; the one for a C locale that cannot be set was forced with a read-only `LC_ALL`. On 2026-12-25, real curl 8.18.0 with this block's curl options, run against a public test site with a self-signed certificate, printed http=000 and exit 60; no log of that run was kept.
 
 ```bash
 (                                       # a subshell, so the exits below end only the subshell
@@ -20132,10 +20141,13 @@ REASONED: following block; the reachability comparison follows the cited GitLab 
     -o /dev/null -w 'http=%{http_code} exit=%{exitcode} err=%{errormsg}\n' "$1"; then printf '\n0'; else printf '\n%s' "$?"; fi)"
   set -- "$1" "$2" "${3##*$'\n'}" "${3%$'\n'*}"   # curl's exit status, then its http= line
   printf '%s' "$4"
-  case "$2:$3" in
-    permitted:0) echo "the permitted network received an HTTP response; compare it with the expected positive-control response"; set -- 0 ;;
+  case "$2:$3:$4" in   # an http= code from 100 to 999 means a response arrived, even when curl then failed
+    permitted:0:*) echo "the permitted network received an HTTP response; compare it with the expected positive-control response"; set -- 0 ;;
+    permitted:*:"http="[123456789][0123456789][0123456789]" "*) echo "curl exit $3: a response arrived at the permitted network but the transfer failed, so the positive control is inconclusive"; set -- 3 ;;
+    permitted:60:*) echo "curl exit 60: a certificate error, so the positive control is inconclusive"; set -- 3 ;;
     permitted:*) echo "curl exit $3: the permitted network received no HTTP response, so the positive control failed; inconclusive"; set -- 3 ;;
-    disallowed:0) echo "FINDING: the disallowed network received an HTTP response, so the listener is reachable from it"; set -- 1 ;;
+    disallowed:0:*|disallowed:*:"http="[123456789][0123456789][0123456789]" "*) echo "FINDING: the disallowed network received an HTTP response, so treat the listener as reachable"; set -- 1 ;;
+    disallowed:60:*) echo "FINDING: curl exit 60, a certificate error: something answered, so treat the listener as reachable"; set -- 1 ;;
     *) echo "curl exit $3: no HTTP response from the disallowed network, which is inconclusive without a matching firewall deny record, so this network never exits 0 here"; set -- 3 ;;
   esac
   echo "block exit $1; the HTTP code against the expected response and any firewall deny record are not classified, so judge them yourself"
@@ -20274,7 +20286,7 @@ Claims (full source mapping in the JSON block below):
 - verify-autoscaler (REASONED; gitlab): For Instance/Docker Autoscaler require capacity_per_instance=1 and max_use_count=1 explicitly as integers; absent or other values are findings.
 - verify-gitlab-api (REASONED; gitlab): Read inbound allowlists and require release-runner ref_protected against exposed controls; gitlab-runner verify proves authentication only.
 - verify-lifecycle (REASONED; github-api, gitlab, github): Guide advice: check complete deregistration listings and infrastructure disposal. Persistent-worker canary must survive in the control, but absence alone does not prove destruction or clean shared caches.
-- verify-listeners (REASONED; gitlab): Guide advice: inventory namespaces and publications, require the permitted-client response, then test disallowed access. Any HTTP response proves reachability, failure needs corroborating firewall denial.
+- verify-listeners (REASONED; gitlab): Guide advice: inventory namespaces and publications, require the permitted-client response, then test disallowed access. Treat any HTTP response or certificate error as reachable; other failures need a firewall deny record for each address.
 - verify-log-canary (REASONED; github, gitlab): Guide advice: require a marker line in a downloaded job log, then scan the whole log for a throwaway canary; an unredacted canary is a finding, and its absence shows redaction of that exact value only, not of transformed or structured forms.
 
 ````json
@@ -20282,7 +20294,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-21",
   "documentation_checked": "2026-09",
-  "body_sha256": "10ccbf9a6b6c87341bf1b140ee5f19268675483a0fc3971449d31280d99a56fd",
+  "body_sha256": "3045d2cec221846afca8968040b232618866bc110f7baf1951cb0e343b09e560",
   "components": {
     "github": {
       "name": "GitHub Actions documentation",
@@ -20387,7 +20399,7 @@ Claims (full source mapping in the JSON block below):
     "verify-autoscaler": {"text": "For Instance/Docker Autoscaler require capacity_per_instance=1 and max_use_count=1 explicitly as integers; absent or other values are findings.", "components": ["gitlab"], "sources": ["gitlab:sde661ff4762e"], "status": "REASONED"},
     "verify-gitlab-api": {"text": "Read inbound allowlists and require release-runner ref_protected against exposed controls; gitlab-runner verify proves authentication only.", "components": ["gitlab"], "sources": ["gitlab:s699c1c198119", "gitlab:seb30e3937183"], "status": "REASONED", "verify": [5]},
     "verify-lifecycle": {"text": "Guide advice: check complete deregistration listings and infrastructure disposal. Persistent-worker canary must survive in the control, but absence alone does not prove destruction or clean shared caches.", "components": ["github-api", "gitlab", "github"], "sources": ["github-api:s8217448953a4", "gitlab:sde661ff4762e", "github:s215dc07e3642"], "status": "REASONED"},
-    "verify-listeners": {"text": "Guide advice: inventory namespaces and publications, require the permitted-client response, then test disallowed access. Any HTTP response proves reachability, failure needs corroborating firewall denial.", "components": ["gitlab"], "sources": ["gitlab:sbc009ff2866a", "gitlab:s47b236d63dc4"], "status": "REASONED", "verify": [6, 7]},
+    "verify-listeners": {"text": "Guide advice: inventory namespaces and publications, require the permitted-client response, then test disallowed access. Treat any HTTP response or certificate error as reachable; other failures need a firewall deny record for each address.", "components": ["gitlab"], "sources": ["gitlab:sbc009ff2866a", "gitlab:s47b236d63dc4"], "status": "REASONED", "verify": [6, 7]},
     "verify-log-canary": {"text": "Guide advice: require a marker line in a downloaded job log, then scan the whole log for a throwaway canary; an unredacted canary is a finding, and its absence shows redaction of that exact value only, not of transformed or structured forms.", "components": ["github", "gitlab"], "sources": ["github:s215dc07e3642", "gitlab:s61f71db2507d"], "status": "REASONED", "verify": [8]}
   }
 }
@@ -38353,7 +38365,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against RabbitMQ source v4.4.0, rabbitmqadmin v2, RabbitMQ topic authorization introduction 3.7.0, Erlang/OTP distribution 27, and Pika source 1.3.2; 2 further sources are pinned to a commit and 3 carry no recorded version. Metadata reviewed 2026-11-07; documentation checked September 2026. The guide records 38 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against RabbitMQ source v4.4.0, rabbitmqadmin v2, RabbitMQ topic authorization introduction 3.7.0, Erlang/OTP distribution 27, and Pika source 1.3.2; 3 further sources are pinned to a commit and 3 carry no recorded version. Metadata reviewed 2026-11-07; documentation checked September 2026. The guide records 39 claims: 1 demonstrated by a check that ran; 38 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach Maintainer Prime as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -38363,30 +38375,164 @@ The settings below were checked against the current RabbitMQ 4.3 documentation i
 
 ## 1. Accounts
 
-An unrestricted application grant on `/` lets a compromised application manipulate unrelated resources in that shared vhost. Give each application and environment its own user and vhost. For initial provisioning:
+**If you ran an earlier version of these commands**, `app` or `ops` can have a password that this guide printed, and `ops` or `observer` can be missing: read "Did you use the earlier block of this guide?" below first.
+
+An unrestricted application grant on `/` lets a compromised application manipulate unrelated resources in that shared vhost. Give each application and environment its own user and vhost.
+
+Paste one block at a time, and wait until it has finished before you paste the next. Each block that sets a password asks for it twice, at the terminal, and hands it to `rabbitmqctl` on its input, not as an argument. The vendor's [access control page](https://www.rabbitmq.com/docs/access-control) shows `add_user` reading the password this way; `change_password` and `authenticate_user` did so in our runs on RabbitMQ 4.3 from the official image. Use a different generated password for each user. Without a terminal the block stops before it changes anything. Where sudoers sets `secure_path`, `sudo` looks `rabbitmqctl` up in that path instead of your `PATH`. The blocks look for it in your `PATH` and `/usr/sbin`, so a block can refuse although `sudo` would find it, or pass although `sudo` will not.
+
+The application's vhost and user. The three patterns are, in order, configure, write and read:
 
 ```bash
-sudo rabbitmqctl add_vhost 'app-prod'
-sudo rabbitmqctl add_user 'app'
-# Enter a generated password at the interactive prompt.
-# Permission order: configure, write, read.
-sudo rabbitmqctl set_permissions -p 'app-prod' 'app' \
-  '^app[.].*$' '^app[.].*$' '^app[.].*$'
-sudo rabbitmqctl set_user_tags 'app'
-
-sudo rabbitmqctl add_user 'ops'
-# Enter a different generated password at the interactive prompt.
-sudo rabbitmqctl set_user_tags 'ops' administrator
-
-sudo rabbitmqctl add_user 'observer'
-# Enter a third generated password at the interactive prompt.
-sudo rabbitmqctl set_user_tags 'observer' monitoring
-sudo rabbitmqctl set_permissions -p 'app-prod' 'observer' '^$' '^$' '^$'
-
-sudo rabbitmqctl delete_user 'guest'
+(
+  set +x
+  { : < /dev/tty; } 2> /dev/null || { echo 'no terminal: run this block in a terminal yourself; nothing changed'; exit 2; }
+  command -v sudo > /dev/null || { echo 'sudo or rabbitmqctl is not found; nothing changed'; exit 2; }
+  PATH="$PATH:/usr/sbin" command -v rabbitmqctl > /dev/null || { echo 'sudo or rabbitmqctl is not found; nothing changed'; exit 2; }
+  ! read -t 0 < /dev/tty || { echo 'more input is waiting (another block, or an empty line at the end of the paste): paste one block at a time; nothing changed'; exit 2; }
+  IFS= read -r -s -p 'New password for app: ' pw < /dev/tty; echo
+  IFS= read -r -s -p 'The same password again: ' again < /dev/tty; echo
+  case "$pw" in ''|'#'*) echo 'empty, or it starts with #; nothing changed'; exit 2 ;; esac
+  [ "$pw" = "$again" ] || { echo 'the two entries differ; nothing changed'; exit 2; }
+  sudo rabbitmqctl add_vhost 'app-prod' || exit 1
+  printf '%s\n' "$pw" | sudo rabbitmqctl add_user 'app' || exit 1
+  sudo rabbitmqctl set_permissions -p 'app-prod' 'app' '^app[.].*$' '^app[.].*$' '^app[.].*$' || exit 1
+  sudo rabbitmqctl set_user_tags 'app'
+)
 ```
 
-For existing accounts or vhosts, omit their creation commands. Provision the required topology in `app-prod`, migrate clients to that vhost, then remove the application's old grant:
+The administrator:
+
+```bash
+(
+  set +x
+  { : < /dev/tty; } 2> /dev/null || { echo 'no terminal: run this block in a terminal yourself; nothing changed'; exit 2; }
+  command -v sudo > /dev/null || { echo 'sudo or rabbitmqctl is not found; nothing changed'; exit 2; }
+  PATH="$PATH:/usr/sbin" command -v rabbitmqctl > /dev/null || { echo 'sudo or rabbitmqctl is not found; nothing changed'; exit 2; }
+  ! read -t 0 < /dev/tty || { echo 'more input is waiting (another block, or an empty line at the end of the paste): paste one block at a time; nothing changed'; exit 2; }
+  IFS= read -r -s -p 'New password for ops: ' pw < /dev/tty; echo
+  IFS= read -r -s -p 'The same password again: ' again < /dev/tty; echo
+  case "$pw" in ''|'#'*) echo 'empty, or it starts with #; nothing changed'; exit 2 ;; esac
+  [ "$pw" = "$again" ] || { echo 'the two entries differ; nothing changed'; exit 2; }
+  printf '%s\n' "$pw" | sudo rabbitmqctl add_user 'ops' || exit 1
+  sudo rabbitmqctl set_user_tags 'ops' administrator
+)
+```
+
+The observer, who can look but has no configure, write or read right:
+
+```bash
+(
+  set +x
+  { : < /dev/tty; } 2> /dev/null || { echo 'no terminal: run this block in a terminal yourself; nothing changed'; exit 2; }
+  command -v sudo > /dev/null || { echo 'sudo or rabbitmqctl is not found; nothing changed'; exit 2; }
+  PATH="$PATH:/usr/sbin" command -v rabbitmqctl > /dev/null || { echo 'sudo or rabbitmqctl is not found; nothing changed'; exit 2; }
+  ! read -t 0 < /dev/tty || { echo 'more input is waiting (another block, or an empty line at the end of the paste): paste one block at a time; nothing changed'; exit 2; }
+  IFS= read -r -s -p 'New password for observer: ' pw < /dev/tty; echo
+  IFS= read -r -s -p 'The same password again: ' again < /dev/tty; echo
+  case "$pw" in ''|'#'*) echo 'empty, or it starts with #; nothing changed'; exit 2 ;; esac
+  [ "$pw" = "$again" ] || { echo 'the two entries differ; nothing changed'; exit 2; }
+  printf '%s\n' "$pw" | sudo rabbitmqctl add_user 'observer' || exit 1
+  sudo rabbitmqctl set_user_tags 'observer' monitoring || exit 1
+  sudo rabbitmqctl set_permissions -p 'app-prod' 'observer' '^$' '^$' '^$'
+)
+```
+
+Delete `guest` last. This block does it only after `ops` signs in and has the administrator tag:
+
+```bash
+(
+  set +x
+  { : < /dev/tty; } 2> /dev/null || { echo 'no terminal: run this block in a terminal yourself; nothing changed'; exit 2; }
+  command -v sudo > /dev/null || { echo 'sudo or rabbitmqctl is not found; nothing changed'; exit 2; }
+  PATH="$PATH:/usr/sbin" command -v rabbitmqctl > /dev/null || { echo 'sudo or rabbitmqctl is not found; nothing changed'; exit 2; }
+  ! read -t 0 < /dev/tty || { echo 'more input is waiting (another block, or an empty line at the end of the paste): paste one block at a time; nothing changed'; exit 2; }
+  IFS= read -r -s -p 'Password of ops: ' pw < /dev/tty; echo
+  [ -n "$pw" ] || { echo 'empty; guest not deleted'; exit 2; }
+  printf '%s\n' "$pw" | sudo rabbitmqctl authenticate_user 'ops' || { echo 'ops cannot sign in with that password; guest not deleted'; exit 1; }
+  users=$(sudo rabbitmqctl -q list_users --no-table-headers < /dev/null) || { echo 'the users could not be listed; guest not deleted'; exit 1; }
+  printf '%s\n' "$users" | awk -F'\t' '$1 == "ops" { n = split(substr($2, 2, length($2) - 2), tag, /, */); for (i = 1; i <= n; i++) if (tag[i] == "administrator") found = 1 } END { exit !found }' || { echo 'ops has no administrator tag; guest not deleted'; exit 1; }
+  sudo rabbitmqctl delete_user 'guest'
+)
+```
+
+On 28 December 2026, on a throwaway runner, the account blocks of this section ran as printed, with the names filled in, on RabbitMQ 4.3.9 (image digest `sha256:c753a7f0ff877ef3239894284932331d120dc09845b02c452408dd3ce49c2a17`) and 4.4.2 (image digest `sha256:adbc4978c0a963c7318bae4ba862473c9ed50d0383c647d27ee22de5af5e13e8`), both from the official image.
+
+**Did you use the earlier block of this guide?** It ran the account commands as one list, with a comment line after each `add_user`. In our runs on RabbitMQ 4.3 from the official image, giving that block to `bash` on its input made the comment line the password of `app`. So did pasting it with bracketed paste off where `sudo` does not run the command on a terminal of its own (`use_pty` off), and in a root shell without `sudo`. No run produced such a password for `ops` or `observer`. Anyone who read this guide knows those lines. `app` had no rights until `set_permissions` was run for it, and after that it could configure, write to and read everything in `app-prod` with a name starting `app.`. The versions up to 20 September 2026 printed placeholder passwords for `app` and `ops` instead, and gave `app` every right on `/`.
+
+In another of our runs the earlier block, run from a file with empty input, made no user and still deleted `guest`, so nobody could sign in. `rabbitmqctl` needs no sign-in to the broker: run the `ops` block above to make the administrator again, then the other blocks for what is missing.
+
+Check with this block. It tries an empty password, the printed comment lines and the placeholder passwords of the earlier blocks for every user except `guest`, so it also covers an account that you made under another name than `app`. It makes eight attempts for each user, so it takes some time where there are many users. It ends 0 when every attempt was refused and nothing else was found, 1 on a finding, and 3 when something was not checked and nothing was found:
+
+```bash
+(
+  set +x +e +o pipefail
+  command -v sudo > /dev/null || { echo 'NOT CHECKED: sudo or rabbitmqctl is not found'; exit 3; }
+  PATH="$PATH:/usr/sbin" command -v rabbitmqctl > /dev/null || { echo 'NOT CHECKED: sudo or rabbitmqctl is not found'; exit 3; }
+  users=$(sudo rabbitmqctl -q list_users --no-table-headers < /dev/null) || { echo 'NOT CHECKED: the users could not be listed'; exit 3; }
+  printf '%s\n' "$users"
+  result=0
+  tried=''
+  while IFS=$'\t' read -r user _; do
+    case $user in ''|guest) continue ;; esac
+    tried="$tried '$user'"
+    for text in '' '# Enter a generated password at the interactive prompt.' \
+      '# Enter a different generated password at the interactive prompt.' \
+      '# Enter a third generated password at the interactive prompt.' \
+      '# Permission order: configure, write, read.' \
+      'REPLACE_WITH_LONG_RANDOM_PASSWORD' \
+      'REPLACE_WITH_A_DIFFERENT_LONG_RANDOM_PASSWORD' '...'; do
+      sudo rabbitmqctl authenticate_user "$user" "$text" < /dev/null > /dev/null 2>&1
+      status=$?
+      case $status in
+        0) echo "FINDING: '$user' signs in with '$text'"; result=1 ;;
+        65) ;;
+        *) echo "NOT CHECKED: '$user', status $status"; [ "$result" -eq 1 ] || result=3 ;;
+      esac
+    done
+  done <<< "$users"
+  ! { printf '%s\n' "$users" | cut -f1 | grep -qx guest; } || { echo 'FINDING: guest is still there; run the guest block above'; result=1; }
+  printf '%s\n' "$users" | awk -F'\t' '$1 != "guest" { n = split(substr($2, 2, length($2) - 2), tag, /, */); for (i = 1; i <= n; i++) if (tag[i] == "administrator") found = 1 } END { exit !found }' || { echo 'FINDING: no administrator other than guest'; result=1; }
+  [ -n "$tried" ] || { echo 'NOT CHECKED: no user but guest is listed, so no sign-in was tried'; [ "$result" -eq 1 ] || result=3; }
+  [ "$result" -ne 0 ] || echo "An empty password and the strings of the earlier account blocks were refused for:$tried. guest is gone and an administrator other than guest exists. Rights and tags are not checked: see check 1 of section 5"
+  exit "$result"
+)
+```
+
+The check knows only the strings that earlier versions of these account commands printed: the comment lines, and the placeholder passwords that the versions up to 20 September 2026 had for `app` and `ops`. If you ran a changed copy of those commands, set a new password for each user that it made. Do the same for every user that has any other password printed in this guide. Do both whatever the check says.
+
+Where the check says that a user signs in with one of those strings, change the password, then read that user's rights and the open connections, and close and remove what you did not make. Write the name as the list shows it; for a name with a single quote, write `'\''` in its place:
+
+```bash
+(
+  set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_USER'
+  [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo 'paste the whole block; nothing changed'; exit 2; }
+  case "$2" in
+    ''|*REPLACE_WITH_*) echo 'write the user name inside the quotes; nothing changed'; exit 2 ;;
+    guest) echo 'for guest, use the guest block above; nothing changed'; exit 2 ;;
+  esac
+  set +x +e +o pipefail
+  { : < /dev/tty; } 2> /dev/null || { echo 'no terminal: run this block in a terminal yourself; nothing changed'; exit 2; }
+  command -v sudo > /dev/null || { echo 'sudo or rabbitmqctl is not found; nothing changed'; exit 2; }
+  PATH="$PATH:/usr/sbin" command -v rabbitmqctl > /dev/null || { echo 'sudo or rabbitmqctl is not found; nothing changed'; exit 2; }
+  ! read -t 0 < /dev/tty || { echo 'more input is waiting (another block, or an empty line at the end of the paste): paste one block at a time; nothing changed'; exit 2; }
+  users=$(sudo rabbitmqctl -q list_users --no-table-headers < /dev/null) || { echo 'the users could not be listed; nothing changed'; exit 1; }
+  printf '%s\n' "$users" | cut -f1 | grep -qxF -e "$2" || { echo 'no user has that name; nothing changed'; exit 2; }
+  IFS= read -r -s -p 'New password for that user: ' pw < /dev/tty; echo
+  IFS= read -r -s -p 'The same password again: ' again < /dev/tty; echo
+  case "$pw" in ''|'#'*) echo 'empty, or it starts with #; nothing changed'; exit 2 ;; esac
+  [ "$pw" = "$again" ] || { echo 'the two entries differ; nothing changed'; exit 2; }
+  printf '%s\n' "$pw" | sudo rabbitmqctl change_password "$2" || exit 1
+  sudo rabbitmqctl list_user_permissions "$2" < /dev/null
+  sudo rabbitmqctl list_connections user peer_host state < /dev/null
+)
+```
+
+A new password does not close a connection that is already open. Give your applications the new password as well, since they cannot connect again without it. To close every connection of one user, run `sudo rabbitmqctl close_all_user_connections 'NAME' 'password changed'`, with that user's name in place of `NAME`.
+
+The earlier block could also stop part way, leaving `guest` in place, a user without its permissions or tags, or no user at all. Run the blocks above for what is missing, and for a user that exists run its `set_permissions` and `set_user_tags` commands one at a time.
+
+For an account that exists, do not run the block that creates it; create `app-prod` with `add_vhost` first if it is missing, then run its `set_permissions` and `set_user_tags` commands one at a time. Provision the required topology in `app-prod`, migrate clients to that vhost, then remove the application's old grant:
 
 ```bash
 sudo rabbitmqctl clear_permissions -p '/' 'app'
@@ -38522,7 +38668,7 @@ The Erlang cookie is a shared secret granting powerful node and CLI access. On t
 
 Restart the node through your deployment's service manager after applying listener configuration, including the separate epmd lifecycle change where needed.
 
-## 5. Verify (REASONED: all checks 1-9, their fences, instructions, expected outcomes and authoring-record tables in this section; a live RabbitMQ stand-up opens a listener; the authoring host forbids that without an isolated network namespace, and none was available. No live exposed/fixed broker, external vantage, allowed administration/application/cluster peers, matching cookies, broker logs or multi-node TLS comparison was established. Per the guide's cited sources this declaration lists in four parts, the exposed and fixed outcomes are those stated at each step. The guide's cited sources this declaration lists (1 of 4): RabbitMQ access control, guest restrictions, interactive user creation, and resource permissions; RabbitMQ virtual hosts and logical isolation; RabbitMQ CLI user, vhost, permission, and tag commands; RabbitMQ management listeners, HTTPS, and roles. The guide's cited sources this declaration lists (2 of 4): RabbitMQ HTTP API authentication and endpoints; RabbitMQ TLS, peer verification, certificate usage, and verification depth; RabbitMQ networking, epmd lifecycle, private bindings, and distribution ports; RabbitMQ diagnostics, remote node selection, and authenticated ping. The guide's cited sources this declaration lists (3 of 4): RabbitMQ CLI authentication and Erlang cookie handling; RabbitMQ definitions imports, sensitive exports, and export transformations; RabbitMQ administration CLI v2 configuration and TLS flags; RabbitMQ inter-node TLS (distribution over TLS); Erlang/OTP 27 distribution over TLS; RabbitMQ queues, durability, and exclusive queue behaviour. The guide's cited sources this declaration lists (4 of 4): RabbitMQ channel exceptions and access-refused errors; Pika TLS context and client certificate example; Pika connection parameters; Pika blocking connection and channel methods; Pika authentication and authorization exceptions; curl password prompts, TLS validation, and diagnostic flags. The exposed and fixed outcomes (1 of 2) per the guide's cited sources this declaration lists: excessive grants and forbidden connections versus scoped grants and denied connections with successful authorized controls; wildcard or public listeners, plaintext AMQP and broad cookie modes versus private bindings without 5672 and owner-only cookies. The exposed and fixed outcomes (2 of 2) per the guide's cited sources this declaration lists: optional versus required client certificates; unwanted versus approved definitions; plaintext versus authenticated TLS distribution; unrestricted versus tenant-scoped topic operations. Marking review ran 19 Bash blocks through bash -n and ShellCheck 0.11.0 with no findings, and an SC2086 canary produced its expected diagnostic. Stub-only Verify execution exercised argument dispatch and 32 guard refusals under bash -u, printing the corresponding refusal without external commands; valid substitutions reached only stubs. Runs recorded here of check 2's block before November 2026 covered earlier forms. In November 2026 the current fences of checks 3 and 6, and the fences of checks 2 and 7 before their new missing-tool guards, passed bash -n and ShellCheck 0.11.0 and ran in bash 5.3.9 against stub commands only, with no RabbitMQ, ss, epmd, nc or Python program reached. Check 2 exited 0 with every listing passing, 3 with ss, the RabbitMQ listing, epmd or the cookie stat failing or with epmd missing, and 2 with ss missing. Check 3's external fence exited 0 with every port refusing, 1 with 15671 or only 5672 connecting, and 2 with nc missing. Check 3's allowed-peer fence exited 0 with only the allowed ports connecting, 3 with 5671 refusing, 1 with 15672 or 5672 connecting, also 1 with 5671 refusing and 15672 connecting, and 2 with nc missing. Checks 6 and 7 exited 2 with python3 missing and otherwise kept a stub python3's status 0, 1 or 3, except that check 7 exited 3 when a listing failed and python3 exited 0. Later in November 2026, after missing-tool guards were added, the fences of checks 1, 2, 4, 5, 7, 8 and 9 and check 3's distribution-ping and loopback-management fences passed bash -n and ShellCheck 0.11.0 and ran in bash 5.3.9 against stub commands only, with no RabbitMQ, epmd, curl, OpenSSL or Python program reached. Each of those fences exited 2 with each tool it now guards missing, sudo, epmd, curl, sleep or openssl, where its earlier form exited 3 in checks 2 and 7, 3 with openssl missing and 0 with sleep missing in check 5, and 127 in the other fences. On the other paths re-run, every one of those fences kept its earlier status, including check 2's 0, its 3 for a failed listing and its 2 with ss missing, check 7's statuses for its listings and python3, and the placeholder refusals of checks 3 to 5. A tool that the stub sudo could not find still gave 3 in checks 2 and 7, and the stub's 127 in the other sudo fences when their last command ran that tool. The same stubs gave each earlier fence its last command's status, so earlier check 2 exited 0 with ss missing and earlier check 3's allowed-peer fence exited 1 with every port as expected. After those runs, checks 1 and 8 moved to check 2's form, which records each failed command and exits once, so the runs above covered those two fences in an earlier form. Their current fences passed bash -n and ShellCheck 0.11.0 and ran in bash 5.3.9 against stub commands only, with no RabbitMQ program reached. Each exited 0 with every command passing, 2 with sudo missing, and 3 when any of its commands failed, including one that the stub sudo could not find, where the earlier form exited 0 if only a command before the last failed. Both embedded Python programs parsed in an earlier form, without the status 3 exception handlers and check 7's status 3 arm for a non-object export, and neither current form was re-run; the TOML example and four INI key/value structures parsed, without native schema validation. The reduced-export overwrite guard reached a stub for an absent path and refused both an existing file and a dangling symlink. The bash -n, ShellCheck and stub runs recorded here covered the section 1 reduced-export block and the guarded blocks of checks 3 to 6 in an earlier form, whose overwrite and placeholder refusals exited with status 1. On the current form, whose refusals exit with status 2, the first November 2026 stub runs re-ran only the missing-tool refusals and the unreplaced-placeholder refusal of checks 3 and 6. The later November 2026 stub runs re-ran those refusals of checks 4 and 5 and check 3's distribution-ping fence, with their substituted paths. That earlier form of checks 5 and 6 also exited with status 1 after a failed positive control, a certificate-absent run that exited 0 or an unexpected Python exception, where the current form exits with status 3 unless check 6 already reported an unexpected allow, which keeps status 1. Seven reduced-export JSON fixtures printed the empty-sections success, not a definitions object, or review required for each of the five nonempty sections. Those fixture runs covered an earlier form of check 7, which exited with status 1 for a non-object export or an unreadable or malformed file; none was re-run on the current form, which exits with status 3 there and keeps status 1 for review required. The November 2026 stub runs of check 7 replaced python3, so its program did not run. These local results do not demonstrate broker behaviour. Native RabbitMQ configuration parsing was not run in the October 2026 marking review and remains an open gap. All original absence statements and local-check counts below are historical authoring records, not new host observations; the original test receipts were not reauthenticated.)
+## 5. Verify (REASONED: all checks 1-9, their fences, instructions, expected outcomes and authoring-record tables in this section; a live RabbitMQ stand-up opens a listener; the authoring host forbids that without an isolated network namespace, and none was available. No live exposed/fixed broker, external vantage, allowed administration/application/cluster peers, matching cookies, broker logs or multi-node TLS comparison was established. Per the guide's cited sources this declaration lists in four parts, the exposed and fixed outcomes are those stated at each step. The guide's cited sources this declaration lists (1 of 4): RabbitMQ access control, guest restrictions, interactive user creation, certificate login, and resource permissions; RabbitMQ virtual hosts and logical isolation; RabbitMQ CLI user, vhost, permission, and tag commands; RabbitMQ management listeners, HTTPS, and roles. The guide's cited sources this declaration lists (2 of 4): RabbitMQ HTTP API authentication and endpoints; RabbitMQ TLS, peer verification, certificate usage, and verification depth; RabbitMQ networking, epmd lifecycle, private bindings, and distribution ports; RabbitMQ diagnostics, remote node selection, and authenticated ping. The guide's cited sources this declaration lists (3 of 4): RabbitMQ CLI authentication and Erlang cookie handling; RabbitMQ definitions imports, sensitive exports, and export transformations; RabbitMQ administration CLI v2 configuration and TLS flags; RabbitMQ inter-node TLS (distribution over TLS); Erlang/OTP 27 distribution over TLS; RabbitMQ queues, durability, and exclusive queue behaviour. The guide's cited sources this declaration lists (4 of 4): RabbitMQ channel exceptions and access-refused errors; Pika TLS context and client certificate example; Pika connection parameters; Pika blocking connection and channel methods; Pika authentication and authorization exceptions; curl password prompts, TLS validation, and diagnostic flags. The exposed and fixed outcomes (1 of 2) per the guide's cited sources this declaration lists: excessive grants and forbidden connections versus scoped grants and denied connections with successful authorized controls; wildcard or public listeners, plaintext AMQP and broad cookie modes versus private bindings without 5672 and owner-only cookies. The exposed and fixed outcomes (2 of 2) per the guide's cited sources this declaration lists: optional versus required client certificates; unwanted versus approved definitions; plaintext versus authenticated TLS distribution; unrestricted versus tenant-scoped topic operations. Marking review ran 19 Bash blocks through bash -n and ShellCheck 0.11.0 with no findings, and an SC2086 canary produced its expected diagnostic. Stub-only Verify execution exercised argument dispatch and 32 guard refusals under bash -u, printing the corresponding refusal without external commands; valid substitutions reached only stubs. Runs recorded here of check 2's block before November 2026 covered earlier forms. In November 2026 the current fences of checks 3 and 6, and the fences of checks 2 and 7 before their new missing-tool guards, passed bash -n and ShellCheck 0.11.0 and ran in bash 5.3.9 against stub commands only, with no RabbitMQ, ss, epmd, nc or Python program reached. Check 2 exited 0 with every listing passing, 3 with ss, the RabbitMQ listing, epmd or the cookie stat failing or with epmd missing, and 2 with ss missing. Check 3's external fence exited 0 with every port refusing, 1 with 15671 or only 5672 connecting, and 2 with nc missing. Check 3's allowed-peer fence exited 0 with only the allowed ports connecting, 3 with 5671 refusing, 1 with 15672 or 5672 connecting, also 1 with 5671 refusing and 15672 connecting, and 2 with nc missing. Checks 6 and 7 exited 2 with python3 missing and otherwise kept a stub python3's status 0, 1 or 3, except that check 7 exited 3 when a listing failed and python3 exited 0. Later in November 2026, after missing-tool guards were added, the fences of checks 1, 2, 4, 5, 7, 8 and 9 and check 3's distribution-ping and loopback-management fences passed bash -n and ShellCheck 0.11.0 and ran in bash 5.3.9 against stub commands only, with no RabbitMQ, epmd, curl, OpenSSL or Python program reached. Each of those fences exited 2 with each tool it now guards missing, sudo, epmd, curl, sleep or openssl, where its earlier form exited 3 in checks 2 and 7, 3 with openssl missing and 0 with sleep missing in check 5, and 127 in the other fences. On the other paths re-run, every one of those fences kept its earlier status, including check 2's 0, its 3 for a failed listing and its 2 with ss missing, check 7's statuses for its listings and python3, and the placeholder refusals of checks 3 to 5. A tool that the stub sudo could not find still gave 3 in checks 2 and 7, and the stub's 127 in the other sudo fences when their last command ran that tool. The same stubs gave each earlier fence its last command's status, so earlier check 2 exited 0 with ss missing and earlier check 3's allowed-peer fence exited 1 with every port as expected. After those runs, checks 1 and 8 moved to check 2's form, which records each failed command and exits once, so the runs above covered those two fences in an earlier form. Their current fences passed bash -n and ShellCheck 0.11.0 and ran in bash 5.3.9 against stub commands only, with no RabbitMQ program reached. Each exited 0 with every command passing, 2 with sudo missing, and 3 when any of its commands failed, including one that the stub sudo could not find, where the earlier form exited 0 if only a command before the last failed. Both embedded Python programs parsed in an earlier form, without the status 3 exception handlers and check 7's status 3 arm for a non-object export, and neither current form was re-run; the TOML example and four INI key/value structures parsed, without native schema validation. The reduced-export overwrite guard reached a stub for an absent path and refused both an existing file and a dangling symlink. The bash -n, ShellCheck and stub runs recorded here covered the section 1 reduced-export block and the guarded blocks of checks 3 to 6 in an earlier form, whose overwrite and placeholder refusals exited with status 1. On the current form, whose refusals exit with status 2, the first November 2026 stub runs re-ran only the missing-tool refusals and the unreplaced-placeholder refusal of checks 3 and 6. The later November 2026 stub runs re-ran those refusals of checks 4 and 5 and check 3's distribution-ping fence, with their substituted paths. That earlier form of checks 5 and 6 also exited with status 1 after a failed positive control, a certificate-absent run that exited 0 or an unexpected Python exception, where the current form exits with status 3 unless check 6 already reported an unexpected allow, which keeps status 1. Seven reduced-export JSON fixtures printed the empty-sections success, not a definitions object, or review required for each of the five nonempty sections. Those fixture runs covered an earlier form of check 7, which exited with status 1 for a non-object export or an unreadable or malformed file; none was re-run on the current form, which exits with status 3 there and keeps status 1 for review required. The November 2026 stub runs of check 7 replaced python3, so its program did not run. These local results do not demonstrate broker behaviour. Native RabbitMQ configuration parsing was not run in the October 2026 marking review and remains an open gap. All original absence statements and local-check counts below are historical authoring records, not new host observations; the original test receipts were not reauthenticated.)
 
 Historical authoring record: service behaviour was not demonstrated in the authoring environment. The original review recorded the nine service checks below as REASONED: RabbitMQ/Erlang binaries, `rabbitmqadmin`, Pika, Docker, and Podman were absent, and no broker or external peer test environment was supplied; this marking review does not reassert those historical host observations. Expected service outcomes remain REASONED from the Sources entries named in the section declaration.
 
@@ -39039,6 +39185,8 @@ RABBITMQ_CTL_ERL_ARGS="-pa $ERL_SSL_PATH -proto_dist inet_tls -ssl_dist_optfile 
 
 Determine the installed Erlang `ssl` application `ebin` directory on the host rather than copying a version-specific example. `SERVER_ADDITIONAL_ERL_ARGS` configures the broker's distribution; `RABBITMQ_CTL_ERL_ARGS` gives `rabbitmqctl` and `rabbitmq-diagnostics` the matching configuration so CLI connections are not refused. In a systemd or container launch environment the server variable's prefixed form is `RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS`. See the [pinned launch-variable handling](https://raw.githubusercontent.com/rabbitmq/rabbitmq-server/v4.4.0/deps/rabbit/scripts/rabbitmq-env).
 
+Keep the quotation marks above only in a file that a shell or systemd reads, such as `/etc/rabbitmq/rabbitmq-env.conf`. `docker run --env-file` keeps them as part of the value, and on a test runner RabbitMQ with quoted Erlang arguments did not start.
+
 In `/etc/rabbitmq/inter_node_tls.config`, require and verify peer certificates in both directions, because a node both accepts and initiates distribution connections:
 
 ```erlang
@@ -39080,9 +39228,10 @@ The write pattern gates publishing and the read pattern gates the routing keys a
 
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
 
-- RabbitMQ access control, guest restrictions, interactive user creation, and resource permissions: https://www.rabbitmq.com/docs/access-control
+- RabbitMQ access control, guest restrictions, interactive user creation, certificate login, and resource permissions: https://www.rabbitmq.com/docs/access-control
 - RabbitMQ virtual hosts and logical isolation: https://www.rabbitmq.com/docs/vhosts
 - RabbitMQ CLI user, vhost, permission, and tag commands: https://www.rabbitmq.com/docs/man/rabbitmqctl.8
+- sudo SUDO_1_9_16p2 sudoers manual, secure_path (checked October 2026): https://github.com/sudo-project/sudo/blob/SUDO_1_9_16p2/docs/sudoers.man.in#L5650-L5655
 - RabbitMQ inter-node TLS (distribution over TLS): https://www.rabbitmq.com/docs/clustering-ssl
 - Erlang/OTP 27 distribution over TLS: https://www.erlang.org/docs/27/apps/ssl/ssl_distribution.html
 - OTP 27 distribution TLS implementation (hostname verification): https://raw.githubusercontent.com/erlang/otp/OTP-27.0/lib/ssl/src/inet_tls_dist.erl
@@ -39109,6 +39258,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - RabbitMQ `distribution.listener.port_range.min` and `.max` mapped to the Erlang kernel's `inet_dist_listen_min` and `inet_dist_listen_max` (pinned tag v4.4.0): https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbit/priv/schema/rabbit.schema#L2287-L2293
 - RabbitMQ CLI distribution port range `RABBITMQ_CTL_DIST_PORT_MIN` (default 35672) to `RABBITMQ_CTL_DIST_PORT_MAX` (default ten above it), each empty-as-unset and falling back to the unprefixed `CTL_DIST_PORT_MIN`/`CTL_DIST_PORT_MAX` (pinned tag v4.4.0): https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbit/scripts/rabbitmq-env#L143-L146
 - RabbitMQ `default_user`/`default_pass` guest/guest with the administrator tag, and `loopback_users` [guest] (pinned tag v4.4.0): https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbit/Makefile#L33-L38
+- Official images list at 693ef24ee328bd5507bd6666f94449f25f45b251, the 4.4.2 and 4.3.9 images of section 1's run (checked December 2026): https://github.com/docker-library/official-images/blob/693ef24ee328bd5507bd6666f94449f25f45b251/library/rabbitmq#L8-L11 and https://github.com/docker-library/official-images/blob/693ef24ee328bd5507bd6666f94449f25f45b251/library/rabbitmq#L28-L31
 - Official RabbitMQ 4.3 Docker image: `10-defaults.conf` sets `loopback_users.guest = false`, and both variants copy it into `/etc/rabbitmq/conf.d/` (pinned commit 76efb370838e36e4b120e252e75cf0dac70a7d55). Official RabbitMQ 4.3 Docker image sources: https://github.com/docker-library/rabbitmq/blob/76efb370838e36e4b120e252e75cf0dac70a7d55/4.3/ubuntu/10-defaults.conf#L8 and https://github.com/docker-library/rabbitmq/blob/76efb370838e36e4b120e252e75cf0dac70a7d55/4.3/ubuntu/Dockerfile#L321. More official RabbitMQ 4.3 Docker image sources: https://github.com/docker-library/rabbitmq/blob/76efb370838e36e4b120e252e75cf0dac70a7d55/4.3/alpine/10-defaults.conf#L8 and https://github.com/docker-library/rabbitmq/blob/76efb370838e36e4b120e252e75cf0dac70a7d55/4.3/alpine/Dockerfile#L327
 - RabbitMQ diagnostics, remote node selection, and authenticated ping: https://www.rabbitmq.com/docs/man/rabbitmq-diagnostics.8
 - RabbitMQ CLI authentication and Erlang cookie handling: https://www.rabbitmq.com/docs/cli
@@ -39142,6 +39292,7 @@ Components (recorded basis):
 - admin: rabbitmqadmin (v2)
 - topic-min: RabbitMQ topic authorization introduction (3.7.0)
 - docs: RabbitMQ documentation (unknown)
+- run-images: Official images list of the RabbitMQ images run (693ef24ee328bd5507bd6666f94449f25f45b251)
 - image: RabbitMQ image source (76efb370838e36e4b120e252e75cf0dac70a7d55)
 - management-source: RabbitMQ management documentation source (db23826ebaa810b3cdd525fd290125d65f6c3005)
 - otp: Erlang/OTP distribution (27)
@@ -39153,6 +39304,7 @@ Claims (full source mapping in the JSON block below):
 
 - guest (REASONED; docs, source): Upstream guest/guest is an administrator restricted to localhost; create real users and delete or change guest.
 - docker-guest (REASONED; image): Shipped official 4.3 images disable guest loopback restriction; later configuration can restore it.
+- accounts-run (DEMONSTRATED; run-images): The account blocks of section 1 ran as printed, with the names filled in, on the official RabbitMQ 4.3.9 and 4.4.2 images.
 - vhosts (REASONED; docs): Separate users/vhosts and remove old grants; vhosts isolate resources, not CPU or memory.
 - resource-grants (REASONED; docs): Configure/write/read regexes scope app.*; amq.default is excluded; binding needs queue write and exchange read.
 - roles (REASONED; docs): Tags replace previous tags and grant management authority, not resource permissions; observer gets monitoring and empty grants.
@@ -39195,7 +39347,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-07",
   "documentation_checked": "2026-09",
-  "body_sha256": "d1e84f416f3ce7535a061f969f1976a51cc0fd267f3a01f75af9e0b321f46a6d",
+  "body_sha256": "032d988e1e48fecb4dbade72348b7f49392bbd182191fd20b595f2942438243b",
   "components": {
     "source": {
       "name": "RabbitMQ source",
@@ -39264,6 +39416,14 @@ Claims (full source mapping in the JSON block below):
         "s008b12a42f70": "https://www.rabbitmq.com/docs/channels"
       }
     },
+    "run-images": {
+      "name": "Official images list of the RabbitMQ images run",
+      "basis": "693ef24ee328bd5507bd6666f94449f25f45b251",
+      "sources": {
+        "s88c4d25ff394": "https://github.com/docker-library/official-images/blob/693ef24ee328bd5507bd6666f94449f25f45b251/library/rabbitmq#L8-L11",
+        "sb9030a7703a6": "https://github.com/docker-library/official-images/blob/693ef24ee328bd5507bd6666f94449f25f45b251/library/rabbitmq#L28-L31"
+      }
+    },
     "image": {
       "name": "RabbitMQ image source",
       "basis": "76efb370838e36e4b120e252e75cf0dac70a7d55",
@@ -39318,6 +39478,7 @@ Claims (full source mapping in the JSON block below):
   "claims": {
     "guest": {"text": "Upstream guest/guest is an administrator restricted to localhost; create real users and delete or change guest.", "components": ["docs", "source"], "sources": ["docs:s8f066afff416", "source:s9f1f8db14acc"], "status": "REASONED"},
     "docker-guest": {"text": "Shipped official 4.3 images disable guest loopback restriction; later configuration can restore it.", "components": ["image"], "sources": ["image:s9d5790722619", "image:s6e9f51045566", "image:se5da6700ffd7", "image:sb5b8462e18fd"], "status": "REASONED"},
+    "accounts-run": {"text": "The account blocks of section 1 ran as printed, with the names filled in, on the official RabbitMQ 4.3.9 and 4.4.2 images.", "components": ["run-images"], "sources": ["run-images:s88c4d25ff394", "run-images:sb9030a7703a6"], "status": "DEMONSTRATED", "evidence": "the account blocks of this section ran as printed, with the names filled in"},
     "vhosts": {"text": "Separate users/vhosts and remove old grants; vhosts isolate resources, not CPU or memory.", "components": ["docs"], "sources": ["docs:s8f066afff416", "docs:s348b5e1d08ae", "docs:sf81e470be6fa"], "status": "REASONED"},
     "resource-grants": {"text": "Configure/write/read regexes scope app.*; amq.default is excluded; binding needs queue write and exchange read.", "components": ["docs"], "sources": ["docs:s8f066afff416", "docs:sf81e470be6fa"], "status": "REASONED"},
     "roles": {"text": "Tags replace previous tags and grant management authority, not resource permissions; observer gets monitoring and empty grants.", "components": ["docs"], "sources": ["docs:s021280c36c46", "docs:sf81e470be6fa"], "status": "REASONED"},
@@ -71798,30 +71959,43 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against phpMyAdmin (no recorded version), Grafana v13.2.2, Prometheus v3.14.0, RedisInsight 3.8.0, Apache htpasswd 2.4, Apache httpd htpasswd source 2.4.69, and Moby port mapping source v28.3.3; 2 further sources are pinned to a commit and 6 carry no recorded version. Metadata reviewed 2026-10-18; documentation checked September 2026. The guide records 24 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against phpMyAdmin (no recorded version), Grafana v13.2.2, Prometheus v3.14.0, mongo-express v1.0.2, RedisInsight 3.8.0, Apache htpasswd 2.4, Apache httpd htpasswd source 2.4.69, and Moby port mapping source v28.3.3; 3 further sources are pinned to a commit and 6 carry no recorded version. Metadata reviewed 2026-10-18; documentation checked September 2026. The guide records 27 claims: 1 demonstrated by a check that ran; 26 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](https://github.com/jposluns/secureconfig/blob/main/requests/README.md), or reach Maintainer Prime as [CONTRIBUTING.md](https://github.com/jposluns/secureconfig/blob/main/CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
 Database and monitoring panels are the most-scanned targets on the internet, and several ship with known default credentials. One rule dominates everything tool-specific below: **an admin panel is never reachable from the public internet.** Bind it to loopback and reach it through SSH port forwarding, a VPN or tailnet ([tailscale.md](https://github.com/jposluns/secureconfig/blob/main/tailscale.md)), or Cloudflare Access ([cloudflare.md](https://github.com/jposluns/secureconfig/blob/main/cloudflare.md)); anything public sits behind a TLS proxy with its own authentication ([nginx.md](https://github.com/jposluns/secureconfig/blob/main/nginx.md), [caddy.md](https://github.com/jposluns/secureconfig/blob/main/caddy.md)) plus MFA ([mfa.md](https://github.com/jposluns/secureconfig/blob/main/mfa.md)).
 
-**Did you use the mongo-express block from release 1.1.4 or earlier of this guide?** If `docker run --env-file` or systemd `EnvironmentFile=` loaded it, check now: each comment became part of its value, and with `--env-file` mongo-express answered without a login. Docker Compose as run stripped the comments. See [how to check and repair](#if-you-used-the-earlier-mongo-express-block).
+**Did you use the mongo-express block from release 1.1.4 or earlier of this guide?** If `docker run --env-file` or systemd `EnvironmentFile=` loaded it, check now: each comment became part of its value, and with `--env-file` mongo-express answered without a login. Docker Compose as run stripped the comments. See [how to check and repair](#if-you-used-the-earlier-mongo-express-block). If you checked mongo-express with one request without a login, run the three logins below.
 
 ## mongo-express
 
-The web login is off by default on recent releases, and the enabling variable has changed across mongo-express versions: current releases read `ME_CONFIG_BASICAUTH_ENABLED` (the README marks the older `ME_CONFIG_BASICAUTH` deprecated but still honors it as a fallback), while some 1.0.x builds instead key the login off a non-empty `ME_CONFIG_BASICAUTH_USERNAME`. Rather than track the exact version boundary, set both flags, set your own non-empty credentials, and VERIFY that an unauthenticated request is rejected, because mongo-express can otherwise fall back to the widely-scanned `admin`:`pass`. Keep it private:
+The web login is off by default on recent releases, and the enabling variable has changed across mongo-express versions. Version 1.0.2, which the official Docker image installs, turns the login on only when `ME_CONFIG_BASICAUTH` is `true`. It does not read `ME_CONFIG_BASICAUTH_ENABLED`, the name the project's README gives. Set both flags, set your own non-empty credentials, and VERIFY the login with the three requests below the settings block, because mongo-express can otherwise fall back to the widely-scanned `admin`:`pass`. The official Docker image turns the login on itself, with `admin`:`pass` until you set both credentials. Keep it private:
 
 Keep each comment on its own line: some readers, such as `docker run --env-file` and systemd `EnvironmentFile=`, take a comment written after a value as part of the value.
 
 ```
-# older, now-deprecated enable flag, still honored as a fallback
+# the flag release 1.0.2 reads
 ME_CONFIG_BASICAUTH=true
-# the current enable flag; set both, then verify the login actually appears
+# the name the README gives; release 1.0.2 does not read it
 ME_CONFIG_BASICAUTH_ENABLED=true
 # otherwise defaults to admin
 ME_CONFIG_BASICAUTH_USERNAME=<your-admin>
 # otherwise defaults to pass
 ME_CONFIG_BASICAUTH_PASSWORD=<long random value>
+# the official image ships a fixed session secret, so set your own
+ME_CONFIG_SITE_SESSIONSECRET=<another long random value>
 ```
+
+After a change of the settings file, remove the container and create it again; `docker restart` keeps the old values. Try three logins: with none, with `admin:pass`, and with your own name. `admin:pass` is the public default, no secret, so the `admin:pass` line names it; never write your own password into a command. The last line asks for your password, so run it in a terminal yourself. Without a 200 there, the first two answers prove nothing yet. The answers must be 401, 401 and 200, and fewer than three answers is no pass. One request without a login is not enough, since it is rejected while `admin`:`pass` still works:
+
+```bash
+curl -q -sS --noproxy '*' -m 10 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8081/
+# guard-conventions: allow C3-USER-ARGV admin:pass is the public default this check tries, not a secret
+curl -q -sS --noproxy '*' -m 10 -o /dev/null -w '%{http_code}\n' --user admin:pass http://127.0.0.1:8081/
+curl -q -sS --noproxy '*' -m 10 -o /dev/null -w '%{http_code}\n' --user REPLACE_WITH_YOUR_NAME http://127.0.0.1:8081/
+```
+
+Any other result than 401, 401 and 200 is a failure, `000` and `404` too: not running, another port, or a base path that was set. On `200` from the `admin:pass` line, stop the container, correct the settings, remove and create it again, and run all three again.
 
 These control only the web login; MongoDB credentials go in `ME_CONFIG_MONGODB_URL` ([mongodb.md](https://github.com/jposluns/secureconfig/blob/main/mongodb.md) hardens the database itself).
 
@@ -71847,17 +72021,22 @@ For a systemd unit, this reads the environment of its running main process in th
   printf '%s\n' "$env" | awk '{ i = index($0, "="); v = substr($0, i + 1); if (i && (substr(v, 1, 1) == "#" || index(v, " #") || index(v, "\t#"))) { print substr($0, 1, i - 1); found = 1 } } END { exit found }' )
 ```
 
+Both checks show the container or process as it is now. A container removed or made again since, or a unit restarted since its file changed, does not show how it ran before, so if you cannot tell that the earlier file was never loaded, treat the setup as affected.
+
 If it is affected:
 
 1. Take it off the network: stop the container or unit.
 2. Before anything starts again, keep it closed to others, container or unit: publish or bind it on `127.0.0.1` only, and close every proxy or tunnel route to it. Correct the file, then remove the container and create it again. `docker restart` keeps the old values: on a runner, restarted containers behaved as before. For a unit, correct the file and restart the unit, since systemd reads the file at each start.
-3. Run the check again (status 0). Then try three logins: with none, with the name `admin` and the password `pass`, and with your own name. The first two must answer 401 and the last 200 (`curl` asks for each password). `000` means nothing answered, so nothing was checked:
+3. Run the check again (status 0). Then try three logins: with none, with `admin:pass`, and with your own name. `admin:pass` is the public default, no secret, so the `admin:pass` line names it; never write your own password into a command. The last line asks for your password, so run it in a terminal yourself. Without a 200 there, the first two answers prove nothing yet. The answers must be 401, 401 and 200, and fewer than three answers is no pass:
 
 ```bash
 curl -q -sS --noproxy '*' -m 10 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8081/
-curl -q -sS --noproxy '*' -m 10 -o /dev/null -w '%{http_code}\n' --user admin http://127.0.0.1:8081/
+# guard-conventions: allow C3-USER-ARGV admin:pass is the public default this check tries, not a secret
+curl -q -sS --noproxy '*' -m 10 -o /dev/null -w '%{http_code}\n' --user admin:pass http://127.0.0.1:8081/
 curl -q -sS --noproxy '*' -m 10 -o /dev/null -w '%{http_code}\n' --user REPLACE_WITH_YOUR_NAME http://127.0.0.1:8081/
 ```
+
+Any other result than 401, 401 and 200 is a failure, `000` and `404` too: not running, another port, or a base path that was set. On `200` from the `admin:pass` line, stop the container or unit, correct the settings, remove and create the container or restart the unit, and run all three again.
 
 4. If it was reachable by others, treat the database as open for that time. Look for changed data and database users, then change the password in `ME_CONFIG_MONGODB_URL`, the web login password and any secret the database holds. Create the container anew or restart the unit once more, so that it reads the new values.
 5. Only then make it reachable again.
@@ -71866,6 +72045,7 @@ curl -q -sS --noproxy '*' -m 10 -o /dev/null -w '%{http_code}\n' --user REPLACE_
 
 - First sign-in uses `admin`/`admin` and prompts for a new password; set a strong one immediately and create individual accounts for everyone else.
 - Disable anonymous access if it was enabled, and prefer SSO with MFA enforced at the identity provider.
+- Update Grafana to the latest release, 13.4.1 when this was checked in December 2026, and keep it updated. Releases before 13.4.1 can have a flaw rated critical, CVE-2026-142621, that could let a Viewer, or an anonymous visitor where anonymous access is on with the Viewer role, crash the server and possibly run code in it.
 - Replace the shipped `secret_key` before adding any data source. Grafana v13.2.2's `defaults.ini` ships a fixed `secret_key` value under `[security]`, commented `# used for signing`, so by this guide's reading every install that does not override it shares that value. Grafana's configuration reference says `secret_key` is used for signing some data source settings like secrets and passwords and cannot be changed without requiring an update to data source settings to re-encode them. Its database-encryption page calls the `secret_key` attribute the key encryption key that encrypts Grafana's data encryption keys, so treat it as an encryption key, not only a signing key. Set your own long random value once, before the first data source, either as `secret_key` under `[security]` or as `GF_SECURITY_SECRET_KEY` (the documented `GF_<SECTION NAME>_<KEY>` override form) to keep it out of `grafana.ini`, and do not change it afterwards without that re-encoding. The same `defaults.ini` also ships that identical value as `secret_key` under `[secrets_manager.encryption.secret_key.v1]`, commented `# Used to encrypt data keys`. The pages this guide cites do not document that section or what changing its key does to existing data, so this guide gives no setting for it: know that it is there, and take its handling from Grafana's documentation for your release before you rely on the `[security]` change alone.
 - Native HTTPS in `grafana.ini`:
 
@@ -71922,9 +72102,9 @@ RedisInsight 3.8.0's default server configuration uses `RI_APP_HOST` with a fall
 
 REASONED: the panel sources below support the host-side listener inventory in this paragraph, and Docker's pinned documentation supports explicit publish addresses and Linux firewall rules for publication. Docker documents IPv6-to-IPv4 mapping when no host IP is given, the bridge is IPv4-only and `--userland-proxy=true` (the default). The cited Moby port-mapping source starts the userland proxy conditionally and listens on bound TCP sockets even without a proxy; these cited sources do not establish NAT publication without a host listener. As this guide's assessment, a socket listing alone does not prove reachability. This host-side inventory is prose rather than part of the block below, because it runs on the panel's host and the block runs from outside your network. On the panel's host, run `ss -tlnp` and read every panel listener: each should be loopback (127.0.0.1) or a deliberately chosen private address. Also inspect the actual published addresses and ports (`docker ps` and the port mappings), and from outside your network probe any public backend mapping too: a protected frontend does not prove a separately published backend port is closed. No panel deployment or external test network is available here, so no listing is recorded.
 
-REASONED: host-side configuration checks for the Prometheus admin and lifecycle flags, Grafana's `[security]` `secret_key` and phpMyAdmin's settings, from the pinned Prometheus v3.14.0 and Grafana v13.2.2 sources and phpMyAdmin's current documentation cited below; the commands are general tooling, and no panel deployment is available here, so no run is recorded. Each check names its fixed state and the places it reads. Any other result is inconclusive, never a pass: empty output, an error, a process or file that is not found, a count printed after an error, or a setting that may come from a place the check does not read. Prometheus: on its host, `ps -ww -o args= -C prometheus` prints each running Prometheus command line in full; without `-ww`, `ps` can cut a line at the terminal width and drop trailing flags. `--web.enable-admin-api` or `--web.enable-lifecycle` anywhere in a printed line is the exposed state. The fixed state is one or more printed Prometheus command lines, each complete and none containing either flag. If you cannot tell that a line is complete, `tr '\0' ' ' < /proc/REPLACE_WITH_PROMETHEUS_PID/cmdline` prints that process's arguments with no width limit; a line you cannot confirm as complete is inconclusive. Empty output only means no process of that name was found (it may be stopped, renamed or in a container, where your container tooling shows its arguments instead), so it proves nothing. This check reads only the command line, where the pinned `main.go` lines declare both flags. Grafana: `grep -c '^secret_key *= *[^ ]' grafana.ini` counts set `secret_key` lines without printing their values; lines commented out with `;` or `#` do not count. Run it on the `grafana.ini` the running Grafana loads: `tr '\0' ' ' < /proc/REPLACE_WITH_GRAFANA_PID/cmdline` shows any configuration-file argument it was started with, and a count from a file you cannot tie to the running process is inconclusive. As root, `tr '\0' '\n' < /proc/REPLACE_WITH_GRAFANA_PID/environ | grep -c '^GF_SECURITY_SECRET_KEY=.'` counts a non-empty environment override, also without printing it. Both counts at 0 is the exposed state, running on the value shipped in `defaults.ini`. The fixed state is an environment count of 1, or a `grafana.ini` count of 1 or more, once you confirm where you set it that the value is your own and not the one in `defaults.ini`; for `grafana.ini`, also confirm in your editor that a counted line sits under `[security]`, because other sections, such as external image storage, also have a `secret_key`. A `No such file` or permission error from either command is inconclusive; the `/proc` command then still prints 0, and that 0 is not a reading. These counts read only that `grafana.ini` and the process environment; a `secret_key` set in any other file reads as 0 here, the exposed reading, until you check that file the same way. This check does not cover the `[secrets_manager.encryption.secret_key.v1]` key described above. phpMyAdmin: the checks below read one file, called FILE here. For the official Docker image, FILE is `/etc/phpmyadmin/config.user.inc.php`, read inside the container by putting `docker exec REPLACE_WITH_PMA_CONTAINER` before each command; otherwise it is `config.inc.php` in the directory that holds your configuration, which for the Debian and Ubuntu packages is `/etc/phpmyadmin`. `grep -nE '^[[:space:]]*\$cfg.*(AllowArbitraryServer|AllowRoot|AllowNoPassword)' FILE` prints only lines that begin with `$cfg`, so lines commented out with `//` or `#` do not count; check by eye that no printed line sits inside a `/* ... */` block. The fixed state is all three settings printed, each as `false`, with an `AllowRoot` line for every server block. No `AllowRoot` line, or any of the three printed as `true`, is the exposed state. A missing `AllowArbitraryServer` or `AllowNoPassword` line is inconclusive, not the default, because a layer this grep does not read can set it. Next, `grep -cE '(include|require)' FILE` must print 0. A higher count is inconclusive: `grep -nE` with the same pattern shows those lines, and any of them that is not a comment means settings can come from a file this check does not read, so the whole phpMyAdmin reading stays inconclusive until you run the same greps on each included file and none of them sets these settings or the key to another value. For the Docker image, also run `docker exec REPLACE_WITH_PMA_CONTAINER sh -c 'echo "PMA_ARBITRARY=[${PMA_ARBITRARY-unset}]"'`: only `PMA_ARBITRARY=[unset]` is the fixed state, any other printed value, including an empty one, is the exposed state, and no output or an error is inconclusive. Also run `docker exec REPLACE_WITH_PMA_CONTAINER sh -c 'b=${PMA_CONFIG_BASE64+set}; echo "PMA_CONFIG_BASE64=[${b:-unset}]"'`, which prints whether the variable is set, never its contents. Only `PMA_CONFIG_BASE64=[unset]` is the fixed state. `PMA_CONFIG_BASE64=[set]`, even for an empty value, is inconclusive: the decoded contents then replace `config.inc.php`, this check does not read them, and the cited page does not say whether that file still loads FILE. No output or an error is inconclusive. A `config.inc.php` you mount into the container (see your `docker run` options or Compose file) is the same case and is also inconclusive. So in the Docker image this check reads only FILE, `PMA_ARBITRARY` and whether `PMA_CONFIG_BASE64` is set; it does not read the image's generated or replaced `config.inc.php`. The cited page does not say how the image numbers the server blocks it generates from environment variables, so there an `AllowRoot` line counts only once you confirm it applies to every server the login form offers. Then `grep -cE '^[[:space:]]*\$cfg\[.blowfish_secret.\][[:space:]]*=[[:space:]]*sodium_hex2bin\(.[0-9a-fA-F]{64}.\)' FILE` counts uncommented key lines in the form shown above, without printing the key. The second count, `grep -ciF 'f16ce59f45714194371b48fe362072dc3b019da7861558cd4ad29e4d6fb13851' FILE`, counts lines holding the hexadecimal example key printed in phpMyAdmin's documentation. The third count, `grep -cF 'JOFw435365IScA&Q!cDugr!lSfuAz*OW' FILE`, counts lines holding the 32-character string example key printed on the same page. The fixed state is exactly 1 from the first count and 0 from each of the other two. A second or third count of 1 or more is the exposed state, since both example keys are public. A first count of 0 is never the fixed state: no such line or an unreplaced placeholder is the exposed state, and a key in any other form, such as a plain string, is inconclusive until you set your own key in the form shown above and rerun all three counts. A first count of 2 or more is inconclusive until you check by eye which line applies. No grep can tell whether a key was copied from anywhere else, so generate it as described above. Last, in the phpMyAdmin installation directory, `ls -d config.inc.php setup test` must list `config.inc.php`, which shows you are in the right directory, and report `No such file` for both `setup` and `test`. A listed `setup` or `test` directory is the exposed state, and an unlisted `config.inc.php` makes this part inconclusive, as it is for layouts that keep `config.inc.php` elsewhere. The cited pages do not name the installation directory inside the Docker image, so this check does not cover `setup` and `test` there, and that part reads inconclusive.
+REASONED: host-side configuration checks for the Prometheus admin and lifecycle flags, Grafana's `[security]` `secret_key` and phpMyAdmin's settings, from the pinned Prometheus v3.14.0 and Grafana v13.2.2 sources and phpMyAdmin's current documentation cited below; the commands are general tooling, and no panel deployment is available here, so no run is recorded. Each check names its fixed state and the places it reads. Any other result is inconclusive, never a pass: empty output, an error, a process or file that is not found, a count printed after an error, or a setting that may come from a place the check does not read. Prometheus: on its host, `ps -ww -o args= -C prometheus` prints each running Prometheus command line in full; without `-ww`, `ps` can cut a line at the terminal width and drop trailing flags. `--web.enable-admin-api` or `--web.enable-lifecycle` anywhere in a printed line is the exposed state. The fixed state is one or more printed Prometheus command lines, each complete and none containing either flag. If you cannot tell that a line is complete, `tr '\0' ' ' < /proc/REPLACE_WITH_PROMETHEUS_PID/cmdline` prints that process's arguments with no width limit; a line you cannot confirm as complete is inconclusive. Empty output only means no process of that name was found (it may be stopped, renamed or in a container, where your container tooling shows its arguments instead), so it proves nothing. This check reads only the command line, where the pinned `main.go` lines declare both flags. Grafana: `grep -c '^secret_key *= *[^ ]' grafana.ini` counts set `secret_key` lines without printing their values; lines commented out with `;` or `#` do not count. Run it on the `grafana.ini` the running Grafana loads: `tr '\0' ' ' < /proc/REPLACE_WITH_GRAFANA_PID/cmdline` shows any configuration-file argument it was started with, and a count from a file you cannot tie to the running process is inconclusive. As root, `tr '\0' '\n' < /proc/REPLACE_WITH_GRAFANA_PID/environ | grep -c '^GF_SECURITY_SECRET_KEY=.'` counts a non-empty environment override, also without printing it. Both counts at 0 is the exposed state, running on the value shipped in `defaults.ini`. The fixed state is an environment count of 1, or a `grafana.ini` count of 1 or more, once you confirm where you set it that the value is your own and not the one in `defaults.ini`; for `grafana.ini`, also confirm in your editor that a counted line sits under `[security]`, because other sections, such as external image storage, also have a `secret_key`. A `No such file` or permission error from either command is inconclusive; the `/proc` command then still prints 0, and that 0 is not a reading. These counts read only that `grafana.ini` and the process environment; a `secret_key` set in any other file reads as 0 here, the exposed reading, until you check that file the same way. This check does not cover the `[secrets_manager.encryption.secret_key.v1]` key described above. phpMyAdmin: the checks below read one file, called FILE here. For the official Docker image, FILE is `/etc/phpmyadmin/config.user.inc.php`, read inside the container by putting `docker exec REPLACE_WITH_PMA_CONTAINER` before each command; otherwise it is `config.inc.php` in the directory that holds your configuration, which for the Debian and Ubuntu packages is `/etc/phpmyadmin`. `grep -nE '^[[:space:]]*\$cfg.*(AllowArbitraryServer|AllowRoot|AllowNoPassword)' FILE` prints only lines that begin with `$cfg`, after any spaces or tabs, so lines commented out with `//` or `#` do not count; check by eye that no printed line sits inside a `/* ... */` block. The fixed state is all three settings printed, each as `false`, with an `AllowRoot` line for every server block. No `AllowRoot` line, or any of the three printed as `true`, is the exposed state. A missing `AllowArbitraryServer` or `AllowNoPassword` line is inconclusive, not the default, because a layer this grep does not read can set it. Next, `grep -cE '(include|require)' FILE` must print 0. A higher count is inconclusive: `grep -nE` with the same pattern shows those lines, and any of them that is not a comment means settings can come from a file this check does not read, so the whole phpMyAdmin reading stays inconclusive until you run the same greps on each included file and none of them sets these settings or the key to another value. For the Docker image, also run `docker exec REPLACE_WITH_PMA_CONTAINER sh -c 'echo "PMA_ARBITRARY=[${PMA_ARBITRARY-unset}]"'`: only `PMA_ARBITRARY=[unset]` is the fixed state, any other printed value, including an empty one, is the exposed state, and no output or an error is inconclusive. Also run `docker exec REPLACE_WITH_PMA_CONTAINER sh -c 'b=${PMA_CONFIG_BASE64+set}; echo "PMA_CONFIG_BASE64=[${b:-unset}]"'`, which prints whether the variable is set, never its contents. Only `PMA_CONFIG_BASE64=[unset]` is the fixed state. `PMA_CONFIG_BASE64=[set]`, even for an empty value, is inconclusive: the decoded contents then replace `config.inc.php`, this check does not read them, and the cited page does not say whether that file still loads FILE. No output or an error is inconclusive. A `config.inc.php` you mount into the container (see your `docker run` options or Compose file) is the same case and is also inconclusive. So in the Docker image this check reads only FILE, `PMA_ARBITRARY` and whether `PMA_CONFIG_BASE64` is set; it does not read the image's generated or replaced `config.inc.php`. The cited page does not say how the image numbers the server blocks it generates from environment variables, so there an `AllowRoot` line counts only once you confirm it applies to every server the login form offers. Then `grep -cE '^[[:space:]]*\$cfg\[.blowfish_secret.\][[:space:]]*=[[:space:]]*sodium_hex2bin\(.[0-9a-fA-F]{64}.\)' FILE` counts uncommented key lines in the form shown above, without printing the key. The second count, `grep -ciF 'f16ce59f45714194371b48fe362072dc3b019da7861558cd4ad29e4d6fb13851' FILE`, counts lines holding the hexadecimal example key printed in phpMyAdmin's documentation. The third count, `grep -cF 'JOFw435365IScA&Q!cDugr!lSfuAz*OW' FILE`, counts lines holding the 32-character string example key printed on the same page. The fixed state is exactly 1 from the first count and 0 from each of the other two. A second or third count of 1 or more is the exposed state, since both example keys are public. A first count of 0 is never the fixed state: no such line or an unreplaced placeholder is the exposed state, and a key in any other form, such as a plain string, is inconclusive until you set your own key in the form shown above and rerun all three counts. A first count of 2 or more is inconclusive until you check by eye which line applies. No grep can tell whether a key was copied from anywhere else, so generate it as described above. Last, in the phpMyAdmin installation directory, `ls -d config.inc.php setup test` must list `config.inc.php`, which shows you are in the right directory, and report `No such file` for both `setup` and `test`. A listed `setup` or `test` directory is the exposed state, and an unlisted `config.inc.php` makes this part inconclusive, as it is for layouts that keep `config.inc.php` elsewhere. The cited pages do not name the installation directory inside the Docker image, so this check does not cover `setup` and `test` there, and that part reads inconclusive.
 
-REASONED: following block; panel sources below support the anonymous front-page/data-route checks and the authenticated data-route positive control, with the listener inventory and published-backend inspection in the section's first paragraph; that inspection follows the pinned Docker sources and this guide's assessment that a protected frontend or absent socket does not prove backend isolation. No panel deployment or external test network is available here; no live run is recorded. The comments give expected denial, exposure and inconclusive outcomes. The two `curl` checks take one panel's host name and protected path on a guarded `set --` line and refuse example.com, example.net, example.org and their subdomains. The block records each outcome and exits once: 2 if its guard refuses or curl is not installed, 3 if a request fails or the protected route answers 404 or a server error, and otherwise 0. A 401 or 403 is the pass; any other answer is printed for you to judge, because only its body or Location shows a dashboard or a login, so the block reports no finding itself and its last line says so. Run the `ss` listener inventory and the published address and port inspection (`docker ps` and the port mappings) on the panel's host. Run the two `curl` checks, their authenticated positive control and any probe of a published backend port from a second network against each panel's real hostname; a 200 that renders a dashboard, or any content past the login, without credentials is a finding, while a proxy, DNS, or TLS error is inconclusive, not a pass. The block's earlier form, which lowercased the host with `tr` before refusing reserved names, was checked on 2026-10-31 with bash -n and with curl stubs and no network, covering each status, a failed or inconclusive first request followed by a passing second one, and an inherited `readonly`, `declare -i` or `set -e`. Those stub runs covered the refusals of a missing marker, too few or too many values, a host name that is empty or a placeholder or has a scheme, port, trailing dot, `@`, `?`, `%`, `#` or space, an example.com, example.net or example.org host including `App.Example.COM`, and a path that is empty or a placeholder or has a leading slash or space, each with no curl call. ShellCheck 0.11.0 passed on that earlier form in the repository's gate suite, and no run of a form before it is recorded. The next form, which matches reserved names in any letter case through bash's `nocasematch` option instead of `tr`, was covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs on 2026-10-31 with curl stubs and no network. Those runs refused example.com, example.net, example.org and their subdomains in lower, upper and mixed case, including `App.Example.COM`, each with no curl call, also with `tr` absent from PATH and under an inherited `nocasematch`, `readonly`, `declare -i` or `set -e`, and did not refuse a host name outside those domains. Under dash, which lacks bash's `shopt`, stub runs of that form refused reserved and other host names alike with status 2 and its message that the block needs bash, with no curl call. The current form adds a `command -v curl` guard before the first request, which refuses with status 2 and no request when curl is not installed; no run of the current form is recorded, and that guard was not run.
+REASONED: following block; panel sources below support the anonymous front-page/data-route checks and the authenticated data-route positive control, with the listener inventory and published-backend inspection in the section's first paragraph; that inspection follows the pinned Docker sources and this guide's assessment that a protected frontend or absent socket does not prove backend isolation. No panel deployment or external test network is available here; no live run is recorded. The comments give expected denial, exposure and inconclusive outcomes. The two `curl` checks take one panel's host name and protected path on a guarded `set --` line and refuse example.com, example.net, example.org and their subdomains. The block records each outcome and exits once: 2 if its guard refuses or curl is not installed, 3 if a request fails or the protected route answers 404 or a server error, and otherwise 0. A 401 or 403 is the pass (mongo-express also needs the three logins further down); any other answer is printed for you to judge, because only its body or Location shows a dashboard or a login, so the block reports no finding itself and its last line says so. Run the `ss` listener inventory and the published address and port inspection (`docker ps` and the port mappings) on the panel's host. Run the two `curl` checks, their authenticated positive control and any probe of a published backend port from a second network against each panel's real hostname; a 200 that renders a dashboard, or any content past the login, without credentials is a finding, while a proxy, DNS, or TLS error is inconclusive, not a pass. The block's earlier form, which lowercased the host with `tr` before refusing reserved names, was checked on 2026-10-31 with bash -n and with curl stubs and no network, covering each status, a failed or inconclusive first request followed by a passing second one, and an inherited `readonly`, `declare -i` or `set -e`. Those stub runs covered the refusals of a missing marker, too few or too many values, a host name that is empty or a placeholder or has a scheme, port, trailing dot, `@`, `?`, `%`, `#` or space, an example.com, example.net or example.org host including `App.Example.COM`, and a path that is empty or a placeholder or has a leading slash or space, each with no curl call. ShellCheck 0.11.0 passed on that earlier form in the repository's gate suite, and no run of a form before it is recorded. The next form, which matches reserved names in any letter case through bash's `nocasematch` option instead of `tr`, was covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs on 2026-10-31 with curl stubs and no network. Those runs refused example.com, example.net, example.org and their subdomains in lower, upper and mixed case, including `App.Example.COM`, each with no curl call, also with `tr` absent from PATH and under an inherited `nocasematch`, `readonly`, `declare -i` or `set -e`, and did not refuse a host name outside those domains. Under dash, which lacks bash's `shopt`, stub runs of that form refused reserved and other host names alike with status 2 and its message that the block needs bash, with no curl call. The current form adds a `command -v curl` guard before the first request, which refuses with status 2 and no request when curl is not installed; no run of the current form is recorded, and that guard was not run.
 
 ```bash
 # From OUTSIDE your network, with client proxies disabled so a proxy cannot answer for the panel. Read the
@@ -71986,18 +72166,34 @@ REASONED: following block; panel sources below support the anonymous front-page/
 )
 ```
 
+DEMONSTRATED: following block; on 28 December 2026, on a throwaway runner, this block ran as printed, with the name filled in, against mongo-express 1.0.2 from the official image, with no terminal, and pasted into bash on a terminal with bracketed paste off and on. With no login settings of its own it answered 401, 200 and 401 all three ways. With its own pair it answered 401, 401 and 200 where the password was typed, and 401, 401 and 401 with no terminal. An earlier run of the same three requests showed that a `docker restart` after an edit of the settings file keeps the old answers, and that removing and creating the container gives the new ones. For mongo-express the block above is not enough, since `admin`:`pass` passes it: on the panel's host, also run these three logins. Never write your own password into a command. The last line asks for your password, so run it in a terminal yourself. Without a 200 there, the first two answers prove nothing yet. The answers must be 401, 401 and 200; anything else is a failure, and fewer than three answers is no pass. The run used the official image with digest `sha256:1b23d7976f0210dbec74045c209e52fbb26d29b2e873d6c6fa3d3f0ae32c2a64`.
+
+```bash
+curl -q -sS --noproxy '*' -m 10 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8081/
+# guard-conventions: allow C3-USER-ARGV admin:pass is the public default this check tries, not a secret
+curl -q -sS --noproxy '*' -m 10 -o /dev/null -w '%{http_code}\n' --user admin:pass http://127.0.0.1:8081/
+curl -q -sS --noproxy '*' -m 10 -o /dev/null -w '%{http_code}\n' --user REPLACE_WITH_YOUR_NAME http://127.0.0.1:8081/
+```
+
 ## Sources (checked September 2026)
 
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
 
-- mongo-express README (defaults and variables): https://github.com/mongo-express/mongo-express
-- mongo-express v1.0.2 listens on 8081 unless `PORT` is set: https://github.com/mongo-express/mongo-express/blob/v1.0.2/config.default.js#L143
+- mongo-express README (defaults and variables) (checked December 2026): https://github.com/mongo-express/mongo-express
+- mongo-express v1.0.2 login variables it reads (checked December 2026): https://github.com/mongo-express/mongo-express/blob/v1.0.2/config.default.js#L28-L30
+- mongo-express v1.0.2 reads a flag as on only when its whole value is `true` (checked December 2026): https://github.com/mongo-express/mongo-express/blob/v1.0.2/config.default.js#L99-L101
+- mongo-express v1.0.2 login switch and the `admin` and `pass` fallbacks (checked December 2026): https://github.com/mongo-express/mongo-express/blob/v1.0.2/config.default.js#L156-L164
+- mongo-express Docker image at 403467f350d819b404f3d5150be7776217e810b7, which installs release 1.0.2 (checked December 2026): https://github.com/mongo-express/mongo-express-docker/blob/403467f350d819b404f3d5150be7776217e810b7/1.0/18-alpine3.18/Dockerfile#L19-L20
+- mongo-express Docker image at 403467f350d819b404f3d5150be7776217e810b7, the variables it sets (checked December 2026): https://github.com/mongo-express/mongo-express-docker/blob/403467f350d819b404f3d5150be7776217e810b7/1.0/18-alpine3.18/Dockerfile#L35-L39
+- mongo-express v1.0.2 listens on 8081 unless `PORT` is set (checked December 2026): https://github.com/mongo-express/mongo-express/blob/v1.0.2/config.default.js#L143
 - Grafana configuration and HTTPS: https://grafana.com/docs/grafana/latest/setup-grafana/configure-grafana/ and https://grafana.com/docs/grafana/latest/setup-grafana/set-up-https/
 - Prometheus basic auth and TLS guides: https://prometheus.io/docs/guides/basic-auth/ and https://prometheus.io/docs/guides/tls-encryption/
 - phpMyAdmin documentation: https://www.phpmyadmin.net/docs/ and pgAdmin documentation: https://www.pgadmin.org/docs/
 - Adminer, database management in a single PHP file (login uses the database server's own credentials): https://www.adminer.org/
 - Prometheus `--web.listen-address` default `0.0.0.0:9090` (pinned tag v3.14.0): https://github.com/prometheus/prometheus/blob/v3.14.0/cmd/prometheus/main.go#L424-L425
 - Grafana default `http_addr` is empty (pinned tag v13.2.2): https://github.com/grafana/grafana/blob/v13.2.2/conf/defaults.ini#L49-L50
+- Grafana advisory CVE-2026-142621, SQL expressions and who can use the flaw (checked December 2026): https://grafana.com/security/security-advisories/cve-2026-142621/
+- Grafana latest release page, which showed 13.4.1 of 22 December 2026 with that identifier in its notes (checked December 2026): https://github.com/grafana/grafana/releases/latest
 - Grafana joins `http_addr` with the port into the server address (pinned tag v13.2.2): https://github.com/grafana/grafana/blob/v13.2.2/pkg/api/http_server.go#L467-L469
 - Grafana listens on that address with `net.Listen("tcp", ...)` (pinned tag v13.2.2): https://github.com/grafana/grafana/blob/v13.2.2/pkg/api/http_server.go#L568
 - Go `net.Listen` with an empty host listens on all available unicast and anycast addresses of the local system: https://pkg.go.dev/net#Listen
@@ -72045,7 +72241,9 @@ Components (recorded basis):
 - grafana-pin: Grafana (v13.2.2)
 - prometheus-pin: Prometheus (v3.14.0)
 - pgadmin: pgAdmin (unknown)
-- mongo: mongo-express (unknown)
+- mongo-image: mongo-express Docker image (403467f350d819b404f3d5150be7776217e810b7)
+- mongo-docs: mongo-express documentation (unknown)
+- mongo: mongo-express (v1.0.2)
 - grafana: Grafana docs (unknown)
 - prometheus: Prometheus docs (unknown)
 - adminer: Adminer (unknown)
@@ -72060,11 +72258,13 @@ Components (recorded basis):
 Claims (full source mapping in the JSON block below):
 
 - private (REASONED; grafana, prometheus, phpmyadmin, pgadmin, adminer, redisinsight): Keep panels private; public front doors need proxy TLS, authentication and MFA. RedisInsight 3.8.0 config defaults to 0.0.0.0:5540 via RI_APP_HOST/RI_APP_PORT, with empty excludeAuthRoutes; cited session/window middleware does not establish complete inbound authentication or login/dashboard 200 responses. Keeping RedisInsight and similar tools on loopback or a private network is this guide's advice.
-- mongo-enable (REASONED; mongo): Recent login defaults off; current ENABLED and deprecated BASICAUTH fallback differ from some 1.0.x username-triggered builds. Guide advice: set both flags and verify.
-- mongo-credentials (REASONED; mongo): The mongo-express README calls its default admin:pass basic access authentication obviously not safe, and its IBM Cloud deployment steps say to change the basicAuth properties, not keep the default values. Guide advice: set nonempty BASICAUTH_USERNAME/PASSWORD instead of admin/pass defaults.
-- mongo-database (REASONED; mongo): Web Basic auth is separate from MongoDB credentials in ME_CONFIG_MONGODB_URL.
+- mongo-enable (REASONED; mongo, mongo-image, mongo-docs): mongo-express v1.0.2, which the official image installs, turns the login on only when ME_CONFIG_BASICAUTH is true and does not read ME_CONFIG_BASICAUTH_ENABLED. The image turns it on with admin:pass. Guide advice: set both flags and verify.
+- mongo-session-secret (REASONED; mongo-image): The official image of mongo-express v1.0.2 sets ME_CONFIG_SITE_SESSIONSECRET to the fixed string secret. Guide advice: set your own long random value.
+- mongo-credentials (REASONED; mongo, mongo-docs): The mongo-express README calls its default admin:pass basic access authentication obviously not safe, and its IBM Cloud deployment steps say to change the basicAuth properties, not keep the default values. Guide advice: set nonempty BASICAUTH_USERNAME/PASSWORD instead of admin/pass defaults.
+- mongo-database (REASONED; mongo-docs): Web Basic auth is separate from MongoDB credentials in ME_CONFIG_MONGODB_URL.
 - grafana-admin (REASONED; grafana): First login uses admin/admin and prompts for replacement. Guide advice: use strong credentials and individual accounts.
 - grafana-anonymous (REASONED; grafana): Guide advice: disable Grafana anonymous access if enabled.
+- grafana-update (REASONED; grafana): Grafana 13.4.1 of 22 December 2026 names CVE-2026-142621, rated critical: a Viewer, or an anonymous visitor with that role, could crash the server and possibly run code. Guide advice: update to the latest release and keep updating.
 - grafana-mfa (REASONED; grafana): Guide advice: prefer SSO with MFA at the identity provider.
 - grafana-bind (REASONED; grafana-pin, go): Empty http_addr joins the port and binds all interfaces. Guide advice: set 127.0.0.1.
 - grafana-tls (REASONED; grafana): Native HTTPS uses server protocol=https, cert_file and cert_key.
@@ -72080,8 +72280,9 @@ Claims (full source mapping in the JSON block below):
 - adminer-login (REASONED; adminer): Adminer uses database credentials, not a separate account store; server-side connections expose even private databases to login attempts.
 - adminer-file (REASONED; adminer): Renaming Adminer is no access control. Adminer's site says to consider IP allowlisting, web-server password protection or security plugins such as OTP, that you can delete Adminer if not needed, and to update whenever Adminer reports a new version. Guide advice: require private access or proxy TLS/auth/MFA, updates and removal of unused copies.
 - verify-listeners (REASONED; grafana-pin, prometheus-pin, engine-pinned, moby-pinned): Inventory sockets and Docker publications; as this guide's assessment, a protected frontend or absent socket does not prove backend isolation or reachability. Docker documents explicit publish addresses and IPv6-to-IPv4 proxying when no host IP is given, the bridge is IPv4-only and --userland-proxy=true (default). The cited sources do not establish NAT publication without a host listener; the cited Moby TCP path listens even without a proxy.
-- verify-login (REASONED; mongo, grafana, prometheus, phpmyadmin, pgadmin, adminer): Guide advice: anonymous dashboard data is a finding; require denial or verified login challenge. Guide advice: arbitrary redirects and DNS/TLS/proxy errors are inconclusive.
-- verify-data (REASONED; mongo, grafana, prometheus, phpmyadmin, pgadmin, adminer): A 200 login shell proves nothing; require a known data route to succeed authorized and deny anonymous access; 404/server errors are inconclusive.
+- verify-login (REASONED; mongo-docs, grafana, prometheus, phpmyadmin, pgadmin, adminer): Guide advice: anonymous dashboard data is a finding; require denial or verified login challenge. Guide advice: arbitrary redirects and DNS/TLS/proxy errors are inconclusive.
+- verify-data (REASONED; mongo-docs, grafana, prometheus, phpmyadmin, pgadmin, adminer): A 200 login shell proves nothing; require a known data route to succeed authorized and deny anonymous access; 404/server errors are inconclusive.
+- verify-mongo-login (DEMONSTRATED; mongo-docs): Three requests, with no login, with admin:pass and with your own name, tell the default pair from your own; the answers must be 401, 401 and 200, and fewer than three is no pass. One request without a login cannot.
 - verify-panel-config (REASONED; prometheus-pin, grafana-pin, phpmyadmin): Fixed only when a complete Prometheus command line lacks both flags, Grafana's security secret_key or GF_SECURITY_SECRET_KEY holds your own value, and phpMyAdmin's last-loaded file sets all three settings false and a 64-hex key other than the documented example, with no include and no setup or test directory. Empty output, errors or unread layers are inconclusive.
 
 ````json
@@ -72089,7 +72290,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-18",
   "documentation_checked": "2026-09",
-  "body_sha256": "e830ccfca52fdc0b26c417c63ab22e6be9446f4c55eeeac3d2b8a2983dccbe86",
+  "body_sha256": "4695c6e9175f97cb8cdb0ce505353f7e216d63cc3e47054f5898e6872bf6e220",
   "components": {
     "phpmyadmin": {
       "name": "phpMyAdmin",
@@ -72128,17 +72329,36 @@ Claims (full source mapping in the JSON block below):
         "s2f7e33714435": "https://www.pgadmin.org/docs/"
       }
     },
-    "mongo": {
-      "name": "mongo-express",
+    "mongo-image": {
+      "name": "mongo-express Docker image",
+      "basis": "403467f350d819b404f3d5150be7776217e810b7",
+      "sources": {
+        "s15b7604c259e": "https://github.com/mongo-express/mongo-express-docker/blob/403467f350d819b404f3d5150be7776217e810b7/1.0/18-alpine3.18/Dockerfile#L19-L20",
+        "s6b3d65002286": "https://github.com/mongo-express/mongo-express-docker/blob/403467f350d819b404f3d5150be7776217e810b7/1.0/18-alpine3.18/Dockerfile#L35-L39"
+      }
+    },
+    "mongo-docs": {
+      "name": "mongo-express documentation",
       "basis": "unknown",
       "sources": {
         "s69ec4eee2c85": "https://github.com/mongo-express/mongo-express"
+      }
+    },
+    "mongo": {
+      "name": "mongo-express",
+      "basis": "v1.0.2",
+      "sources": {
+        "s2b42028cd30b": "https://github.com/mongo-express/mongo-express/blob/v1.0.2/config.default.js#L28-L30",
+        "s3fbeea9b2347": "https://github.com/mongo-express/mongo-express/blob/v1.0.2/config.default.js#L99-L101",
+        "sbbf0d1dd39d4": "https://github.com/mongo-express/mongo-express/blob/v1.0.2/config.default.js#L156-L164"
       }
     },
     "grafana": {
       "name": "Grafana docs",
       "basis": "unknown",
       "sources": {
+        "s99b8b35588c2": "https://grafana.com/security/security-advisories/cve-2026-142621/",
+        "s1792732d013d": "https://github.com/grafana/grafana/releases/latest",
         "s7aa447405cc5": "https://grafana.com/docs/grafana/latest/setup-grafana/configure-grafana/",
         "sc241e0772095": "https://grafana.com/docs/grafana/latest/setup-grafana/set-up-https/",
         "s7ba916b84371": "https://grafana.com/docs/grafana/latest/setup-grafana/configure-security/configure-database-encryption/"
@@ -72222,11 +72442,13 @@ Claims (full source mapping in the JSON block below):
   },
   "claims": {
     "private": {"text": "Keep panels private; public front doors need proxy TLS, authentication and MFA. RedisInsight 3.8.0 config defaults to 0.0.0.0:5540 via RI_APP_HOST/RI_APP_PORT, with empty excludeAuthRoutes; cited session/window middleware does not establish complete inbound authentication or login/dashboard 200 responses. Keeping RedisInsight and similar tools on loopback or a private network is this guide's advice.", "components": ["grafana", "prometheus", "phpmyadmin", "pgadmin", "adminer", "redisinsight"], "sources": ["grafana:s7aa447405cc5", "prometheus:scce074c47e9c", "phpmyadmin:s5f6c8965c539", "pgadmin:s2f7e33714435", "adminer:sb5eda9397b18", "redisinsight:s6b8fb1c9bbbc", "redisinsight:s7ba57be16bb3", "redisinsight:sddf9b5ee80b9", "redisinsight:s5e6e219b4b65"], "status": "REASONED"},
-    "mongo-enable": {"text": "Recent login defaults off; current ENABLED and deprecated BASICAUTH fallback differ from some 1.0.x username-triggered builds. Guide advice: set both flags and verify.", "components": ["mongo"], "sources": ["mongo:s69ec4eee2c85"], "status": "REASONED"},
-    "mongo-credentials": {"text": "The mongo-express README calls its default admin:pass basic access authentication obviously not safe, and its IBM Cloud deployment steps say to change the basicAuth properties, not keep the default values. Guide advice: set nonempty BASICAUTH_USERNAME/PASSWORD instead of admin/pass defaults.", "components": ["mongo"], "sources": ["mongo:s69ec4eee2c85"], "status": "REASONED"},
-    "mongo-database": {"text": "Web Basic auth is separate from MongoDB credentials in ME_CONFIG_MONGODB_URL.", "components": ["mongo"], "sources": ["mongo:s69ec4eee2c85"], "status": "REASONED"},
+    "mongo-enable": {"text": "mongo-express v1.0.2, which the official image installs, turns the login on only when ME_CONFIG_BASICAUTH is true and does not read ME_CONFIG_BASICAUTH_ENABLED. The image turns it on with admin:pass. Guide advice: set both flags and verify.", "components": ["mongo", "mongo-image", "mongo-docs"], "sources": ["mongo:s2b42028cd30b", "mongo:s3fbeea9b2347", "mongo:sbbf0d1dd39d4", "mongo-docs:s69ec4eee2c85", "mongo-image:s15b7604c259e", "mongo-image:s6b3d65002286"], "status": "REASONED"},
+    "mongo-session-secret": {"text": "The official image of mongo-express v1.0.2 sets ME_CONFIG_SITE_SESSIONSECRET to the fixed string secret. Guide advice: set your own long random value.", "components": ["mongo-image"], "sources": ["mongo-image:s6b3d65002286"], "status": "REASONED"},
+    "mongo-credentials": {"text": "The mongo-express README calls its default admin:pass basic access authentication obviously not safe, and its IBM Cloud deployment steps say to change the basicAuth properties, not keep the default values. Guide advice: set nonempty BASICAUTH_USERNAME/PASSWORD instead of admin/pass defaults.", "components": ["mongo", "mongo-docs"], "sources": ["mongo-docs:s69ec4eee2c85", "mongo:sbbf0d1dd39d4"], "status": "REASONED"},
+    "mongo-database": {"text": "Web Basic auth is separate from MongoDB credentials in ME_CONFIG_MONGODB_URL.", "components": ["mongo-docs"], "sources": ["mongo-docs:s69ec4eee2c85"], "status": "REASONED"},
     "grafana-admin": {"text": "First login uses admin/admin and prompts for replacement. Guide advice: use strong credentials and individual accounts.", "components": ["grafana"], "sources": ["grafana:s7aa447405cc5"], "status": "REASONED"},
     "grafana-anonymous": {"text": "Guide advice: disable Grafana anonymous access if enabled.", "components": ["grafana"], "sources": ["grafana:s7aa447405cc5"], "status": "REASONED"},
+    "grafana-update": {"text": "Grafana 13.4.1 of 22 December 2026 names CVE-2026-142621, rated critical: a Viewer, or an anonymous visitor with that role, could crash the server and possibly run code. Guide advice: update to the latest release and keep updating.", "components": ["grafana"], "sources": ["grafana:s99b8b35588c2", "grafana:s1792732d013d"], "status": "REASONED"},
     "grafana-mfa": {"text": "Guide advice: prefer SSO with MFA at the identity provider.", "components": ["grafana"], "sources": ["grafana:s7aa447405cc5"], "status": "REASONED"},
     "grafana-bind": {"text": "Empty http_addr joins the port and binds all interfaces. Guide advice: set 127.0.0.1.", "components": ["grafana-pin", "go"], "sources": ["grafana-pin:s4c6ff3174e7e", "grafana-pin:sb00e234d0ddd", "grafana-pin:sf14b29976adb", "go:s37204ff1b27c"], "status": "REASONED"},
     "grafana-tls": {"text": "Native HTTPS uses server protocol=https, cert_file and cert_key.", "components": ["grafana"], "sources": ["grafana:s7aa447405cc5", "grafana:sc241e0772095"], "status": "REASONED"},
@@ -72242,8 +72464,9 @@ Claims (full source mapping in the JSON block below):
     "adminer-login": {"text": "Adminer uses database credentials, not a separate account store; server-side connections expose even private databases to login attempts.", "components": ["adminer"], "sources": ["adminer:sb5eda9397b18"], "status": "REASONED"},
     "adminer-file": {"text": "Renaming Adminer is no access control. Adminer's site says to consider IP allowlisting, web-server password protection or security plugins such as OTP, that you can delete Adminer if not needed, and to update whenever Adminer reports a new version. Guide advice: require private access or proxy TLS/auth/MFA, updates and removal of unused copies.", "components": ["adminer"], "sources": ["adminer:sb5eda9397b18"], "status": "REASONED"},
     "verify-listeners": {"text": "Inventory sockets and Docker publications; as this guide's assessment, a protected frontend or absent socket does not prove backend isolation or reachability. Docker documents explicit publish addresses and IPv6-to-IPv4 proxying when no host IP is given, the bridge is IPv4-only and --userland-proxy=true (default). The cited sources do not establish NAT publication without a host listener; the cited Moby TCP path listens even without a proxy.", "components": ["grafana-pin", "prometheus-pin", "engine-pinned", "moby-pinned"], "sources": ["grafana-pin:s4c6ff3174e7e", "prometheus-pin:s6d5f308b02a2", "engine-pinned:sb3dacfbaf7e1", "engine-pinned:s1c82ff316a7e", "engine-pinned:sc244607b20e4", "moby-pinned:seaf4197aafaa"], "status": "REASONED"},
-    "verify-login": {"text": "Guide advice: anonymous dashboard data is a finding; require denial or verified login challenge. Guide advice: arbitrary redirects and DNS/TLS/proxy errors are inconclusive.", "components": ["mongo", "grafana", "prometheus", "phpmyadmin", "pgadmin", "adminer"], "sources": ["mongo:s69ec4eee2c85", "grafana:s7aa447405cc5", "prometheus:scce074c47e9c", "phpmyadmin:s5f6c8965c539", "pgadmin:s2f7e33714435", "adminer:sb5eda9397b18"], "status": "REASONED", "verify": [1]},
-    "verify-data": {"text": "A 200 login shell proves nothing; require a known data route to succeed authorized and deny anonymous access; 404/server errors are inconclusive.", "components": ["mongo", "grafana", "prometheus", "phpmyadmin", "pgadmin", "adminer"], "sources": ["mongo:s69ec4eee2c85", "grafana:s7aa447405cc5", "prometheus:scce074c47e9c", "phpmyadmin:s5f6c8965c539", "pgadmin:s2f7e33714435", "adminer:sb5eda9397b18"], "status": "REASONED", "verify": [1]},
+    "verify-login": {"text": "Guide advice: anonymous dashboard data is a finding; require denial or verified login challenge. Guide advice: arbitrary redirects and DNS/TLS/proxy errors are inconclusive.", "components": ["mongo-docs", "grafana", "prometheus", "phpmyadmin", "pgadmin", "adminer"], "sources": ["mongo-docs:s69ec4eee2c85", "grafana:s7aa447405cc5", "prometheus:scce074c47e9c", "phpmyadmin:s5f6c8965c539", "pgadmin:s2f7e33714435", "adminer:sb5eda9397b18"], "status": "REASONED", "verify": [1]},
+    "verify-data": {"text": "A 200 login shell proves nothing; require a known data route to succeed authorized and deny anonymous access; 404/server errors are inconclusive.", "components": ["mongo-docs", "grafana", "prometheus", "phpmyadmin", "pgadmin", "adminer"], "sources": ["mongo-docs:s69ec4eee2c85", "grafana:s7aa447405cc5", "prometheus:scce074c47e9c", "phpmyadmin:s5f6c8965c539", "pgadmin:s2f7e33714435", "adminer:sb5eda9397b18"], "status": "REASONED", "verify": [1]},
+    "verify-mongo-login": {"text": "Three requests, with no login, with admin:pass and with your own name, tell the default pair from your own; the answers must be 401, 401 and 200, and fewer than three is no pass. One request without a login cannot.", "components": ["mongo-docs"], "sources": ["mongo-docs:s69ec4eee2c85"], "status": "DEMONSTRATED", "evidence": "With no login settings of its own it answered 401, 200 and 401 all three ways", "verify": [2]},
     "verify-panel-config": {"text": "Fixed only when a complete Prometheus command line lacks both flags, Grafana's security secret_key or GF_SECURITY_SECRET_KEY holds your own value, and phpMyAdmin's last-loaded file sets all three settings false and a 64-hex key other than the documented example, with no include and no setup or test directory. Empty output, errors or unread layers are inconclusive.", "components": ["prometheus-pin", "grafana-pin", "phpmyadmin"], "sources": ["prometheus-pin:s4694e760a152", "grafana-pin:s762dfd38d86d", "phpmyadmin:s9b1fa5dbac84", "phpmyadmin:s11836033d438", "phpmyadmin:sdd23d21feb80"], "status": "REASONED"}
   }
 }

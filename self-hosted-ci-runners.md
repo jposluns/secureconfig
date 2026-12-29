@@ -436,8 +436,17 @@ If a metrics or session-server listener is enabled, run the guarded block agains
 its permitted client network: monitoring for metrics, GitLab for the session server. Configure trusted
 certificate verification for HTTPS, including the runner-generated session-server certificate. Require the
 expected positive-control response, then repeat from a disallowed
-network; any HTTP response from the disallowed network proves reachability, while a timeout, DNS error, or
-connection failure is inconclusive without a matching firewall deny record. This reachability comparison is
+network; treat any HTTP response from the disallowed network as reachability. Any http= code from 100 to 999
+means that something answered at that address, also when curl fails afterwards; a firewall's block page or an
+intercepting proxy can answer too. A timeout, DNS error or
+connection failure that shows http=000 is inconclusive without a matching firewall deny record. Such a result
+does not show that nothing accepted the connection: a TLS handshake failure (curl exit 35), an empty reply
+(exit 52) or the `--max-time` timeout can follow one. One run covers only the address curl tried: repeat it for
+every IPv4 and IPv6 address on which the inventory shows the listener, and match a deny record to each. Where
+the inventory shows `0.0.0.0`, `*` or `[::]`, this means every address of the host, IPv4 and IPv6: repeat for
+each of them. Whatever address the inventory shows, also repeat for every address and port at which the
+listener is published or translated in front of the host. A
+certificate error is different: something answered, so treat the listener as reachable. This reachability comparison is
 reasoned, since no deployed endpoint or external vantage was available. Substitute the URL, and permitted
 or disallowed for the network you run it from, inside the single quotes and paste the whole block; do not
 bypass TLS certificate verification.
@@ -452,7 +461,7 @@ REASONED: following block; the listener inventory follows the cited GitLab monit
 )
 ```
 
-REASONED: following block; the reachability comparison follows the cited GitLab monitoring and session-server documentation; no deployed endpoint or external vantage was available. From the permitted network it exits 0 for any HTTP response, whose code you compare with the expected one, and 3 for none. From a disallowed network it exits 1 for any HTTP response and 3 for none, never 0 there, because a failure is inconclusive without a matching firewall deny record. October 2026 stub runs with curl stubbed gave each of those four outcomes, and each `set --` refusal exited 2 before any curl call.
+REASONED: following block; the reachability comparison follows the cited GitLab monitoring and session-server documentation; no deployed endpoint or external vantage was available. When none of the refusals below applies, it exits as follows. From the permitted network: 0 when curl completes an HTTP response, whose code you compare with the expected one, and 3 otherwise, saying whether a response arrived but the transfer failed. From a disallowed network: 1 when curl completes an HTTP response, prints an http= code from 100 to 999 or exits 60, and 3 otherwise, never 0. An exit of 3 does not show that the listener is blocked, even where the block says that there was no HTTP response. A certificate error (curl exit 60) exits 1 from a disallowed network and 3 from the permitted one. Only a matching firewall deny record supports a block by the network. On 2026-12-26, stub runs of this form with Bash 5.3.9, under bash and bash -u and with curl stubbed, exited 0 for the permitted network with http=200 and curl exit 0. A curl failure there exited 3. From a disallowed network they exited 1 with http=200 and curl exit 0, 18 or 28, with http=401 and curl exit 56 and with http=000 and curl exit 60. They exited 3 with http=000 and curl exit 7 or 28, and with http=012 or 099. Each of the block's refusals exited 2 before any curl call; the one for a C locale that cannot be set was forced with a read-only `LC_ALL`. On 2026-12-25, real curl 8.18.0 with this block's curl options, run against a public test site with a self-signed certificate, printed http=000 and exit 60; no log of that run was kept.
 
 ```bash
 (                                       # a subshell, so the exits below end only the subshell
@@ -480,10 +489,13 @@ REASONED: following block; the reachability comparison follows the cited GitLab 
     -o /dev/null -w 'http=%{http_code} exit=%{exitcode} err=%{errormsg}\n' "$1"; then printf '\n0'; else printf '\n%s' "$?"; fi)"
   set -- "$1" "$2" "${3##*$'\n'}" "${3%$'\n'*}"   # curl's exit status, then its http= line
   printf '%s' "$4"
-  case "$2:$3" in
-    permitted:0) echo "the permitted network received an HTTP response; compare it with the expected positive-control response"; set -- 0 ;;
+  case "$2:$3:$4" in   # an http= code from 100 to 999 means a response arrived, even when curl then failed
+    permitted:0:*) echo "the permitted network received an HTTP response; compare it with the expected positive-control response"; set -- 0 ;;
+    permitted:*:"http="[123456789][0123456789][0123456789]" "*) echo "curl exit $3: a response arrived at the permitted network but the transfer failed, so the positive control is inconclusive"; set -- 3 ;;
+    permitted:60:*) echo "curl exit 60: a certificate error, so the positive control is inconclusive"; set -- 3 ;;
     permitted:*) echo "curl exit $3: the permitted network received no HTTP response, so the positive control failed; inconclusive"; set -- 3 ;;
-    disallowed:0) echo "FINDING: the disallowed network received an HTTP response, so the listener is reachable from it"; set -- 1 ;;
+    disallowed:0:*|disallowed:*:"http="[123456789][0123456789][0123456789]" "*) echo "FINDING: the disallowed network received an HTTP response, so treat the listener as reachable"; set -- 1 ;;
+    disallowed:60:*) echo "FINDING: curl exit 60, a certificate error: something answered, so treat the listener as reachable"; set -- 1 ;;
     *) echo "curl exit $3: no HTTP response from the disallowed network, which is inconclusive without a matching firewall deny record, so this network never exits 0 here"; set -- 3 ;;
   esac
   echo "block exit $1; the HTTP code against the expected response and any firewall deny record are not classified, so judge them yourself"
@@ -622,7 +634,7 @@ Claims (full source mapping in the JSON block below):
 - verify-autoscaler (REASONED; gitlab): For Instance/Docker Autoscaler require capacity_per_instance=1 and max_use_count=1 explicitly as integers; absent or other values are findings.
 - verify-gitlab-api (REASONED; gitlab): Read inbound allowlists and require release-runner ref_protected against exposed controls; gitlab-runner verify proves authentication only.
 - verify-lifecycle (REASONED; github-api, gitlab, github): Guide advice: check complete deregistration listings and infrastructure disposal. Persistent-worker canary must survive in the control, but absence alone does not prove destruction or clean shared caches.
-- verify-listeners (REASONED; gitlab): Guide advice: inventory namespaces and publications, require the permitted-client response, then test disallowed access. Any HTTP response proves reachability, failure needs corroborating firewall denial.
+- verify-listeners (REASONED; gitlab): Guide advice: inventory namespaces and publications, require the permitted-client response, then test disallowed access. Treat any HTTP response or certificate error as reachable; other failures need a firewall deny record for each address.
 - verify-log-canary (REASONED; github, gitlab): Guide advice: require a marker line in a downloaded job log, then scan the whole log for a throwaway canary; an unredacted canary is a finding, and its absence shows redaction of that exact value only, not of transformed or structured forms.
 
 ````json
@@ -630,7 +642,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-21",
   "documentation_checked": "2026-09",
-  "body_sha256": "10ccbf9a6b6c87341bf1b140ee5f19268675483a0fc3971449d31280d99a56fd",
+  "body_sha256": "3045d2cec221846afca8968040b232618866bc110f7baf1951cb0e343b09e560",
   "components": {
     "github": {
       "name": "GitHub Actions documentation",
@@ -735,7 +747,7 @@ Claims (full source mapping in the JSON block below):
     "verify-autoscaler": {"text": "For Instance/Docker Autoscaler require capacity_per_instance=1 and max_use_count=1 explicitly as integers; absent or other values are findings.", "components": ["gitlab"], "sources": ["gitlab:sde661ff4762e"], "status": "REASONED"},
     "verify-gitlab-api": {"text": "Read inbound allowlists and require release-runner ref_protected against exposed controls; gitlab-runner verify proves authentication only.", "components": ["gitlab"], "sources": ["gitlab:s699c1c198119", "gitlab:seb30e3937183"], "status": "REASONED", "verify": [5]},
     "verify-lifecycle": {"text": "Guide advice: check complete deregistration listings and infrastructure disposal. Persistent-worker canary must survive in the control, but absence alone does not prove destruction or clean shared caches.", "components": ["github-api", "gitlab", "github"], "sources": ["github-api:s8217448953a4", "gitlab:sde661ff4762e", "github:s215dc07e3642"], "status": "REASONED"},
-    "verify-listeners": {"text": "Guide advice: inventory namespaces and publications, require the permitted-client response, then test disallowed access. Any HTTP response proves reachability, failure needs corroborating firewall denial.", "components": ["gitlab"], "sources": ["gitlab:sbc009ff2866a", "gitlab:s47b236d63dc4"], "status": "REASONED", "verify": [6, 7]},
+    "verify-listeners": {"text": "Guide advice: inventory namespaces and publications, require the permitted-client response, then test disallowed access. Treat any HTTP response or certificate error as reachable; other failures need a firewall deny record for each address.", "components": ["gitlab"], "sources": ["gitlab:sbc009ff2866a", "gitlab:s47b236d63dc4"], "status": "REASONED", "verify": [6, 7]},
     "verify-log-canary": {"text": "Guide advice: require a marker line in a downloaded job log, then scan the whole log for a throwaway canary; an unredacted canary is a finding, and its absence shows redaction of that exact value only, not of transformed or structured forms.", "components": ["github", "gitlab"], "sources": ["github:s215dc07e3642", "gitlab:s61f71db2507d"], "status": "REASONED", "verify": [8]}
   }
 }

@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against RabbitMQ source v4.4.0, rabbitmqadmin v2, RabbitMQ topic authorization introduction 3.7.0, Erlang/OTP distribution 27, and Pika source 1.3.2; 2 further sources are pinned to a commit and 3 carry no recorded version. Metadata reviewed 2026-11-07; documentation checked September 2026. The guide records 38 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against RabbitMQ source v4.4.0, rabbitmqadmin v2, RabbitMQ topic authorization introduction 3.7.0, Erlang/OTP distribution 27, and Pika source 1.3.2; 3 further sources are pinned to a commit and 3 carry no recorded version. Metadata reviewed 2026-11-07; documentation checked September 2026. The guide records 39 claims: 1 demonstrated by a check that ran; 38 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach Maintainer Prime as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -28,30 +28,164 @@ The settings below were checked against the current RabbitMQ 4.3 documentation i
 
 ## 1. Accounts
 
-An unrestricted application grant on `/` lets a compromised application manipulate unrelated resources in that shared vhost. Give each application and environment its own user and vhost. For initial provisioning:
+**If you ran an earlier version of these commands**, `app` or `ops` can have a password that this guide printed, and `ops` or `observer` can be missing: read "Did you use the earlier block of this guide?" below first.
+
+An unrestricted application grant on `/` lets a compromised application manipulate unrelated resources in that shared vhost. Give each application and environment its own user and vhost.
+
+Paste one block at a time, and wait until it has finished before you paste the next. Each block that sets a password asks for it twice, at the terminal, and hands it to `rabbitmqctl` on its input, not as an argument. The vendor's [access control page](https://www.rabbitmq.com/docs/access-control) shows `add_user` reading the password this way; `change_password` and `authenticate_user` did so in our runs on RabbitMQ 4.3 from the official image. Use a different generated password for each user. Without a terminal the block stops before it changes anything. Where sudoers sets `secure_path`, `sudo` looks `rabbitmqctl` up in that path instead of your `PATH`. The blocks look for it in your `PATH` and `/usr/sbin`, so a block can refuse although `sudo` would find it, or pass although `sudo` will not.
+
+The application's vhost and user. The three patterns are, in order, configure, write and read:
 
 ```bash
-sudo rabbitmqctl add_vhost 'app-prod'
-sudo rabbitmqctl add_user 'app'
-# Enter a generated password at the interactive prompt.
-# Permission order: configure, write, read.
-sudo rabbitmqctl set_permissions -p 'app-prod' 'app' \
-  '^app[.].*$' '^app[.].*$' '^app[.].*$'
-sudo rabbitmqctl set_user_tags 'app'
-
-sudo rabbitmqctl add_user 'ops'
-# Enter a different generated password at the interactive prompt.
-sudo rabbitmqctl set_user_tags 'ops' administrator
-
-sudo rabbitmqctl add_user 'observer'
-# Enter a third generated password at the interactive prompt.
-sudo rabbitmqctl set_user_tags 'observer' monitoring
-sudo rabbitmqctl set_permissions -p 'app-prod' 'observer' '^$' '^$' '^$'
-
-sudo rabbitmqctl delete_user 'guest'
+(
+  set +x
+  { : < /dev/tty; } 2> /dev/null || { echo 'no terminal: run this block in a terminal yourself; nothing changed'; exit 2; }
+  command -v sudo > /dev/null || { echo 'sudo or rabbitmqctl is not found; nothing changed'; exit 2; }
+  PATH="$PATH:/usr/sbin" command -v rabbitmqctl > /dev/null || { echo 'sudo or rabbitmqctl is not found; nothing changed'; exit 2; }
+  ! read -t 0 < /dev/tty || { echo 'more input is waiting (another block, or an empty line at the end of the paste): paste one block at a time; nothing changed'; exit 2; }
+  IFS= read -r -s -p 'New password for app: ' pw < /dev/tty; echo
+  IFS= read -r -s -p 'The same password again: ' again < /dev/tty; echo
+  case "$pw" in ''|'#'*) echo 'empty, or it starts with #; nothing changed'; exit 2 ;; esac
+  [ "$pw" = "$again" ] || { echo 'the two entries differ; nothing changed'; exit 2; }
+  sudo rabbitmqctl add_vhost 'app-prod' || exit 1
+  printf '%s\n' "$pw" | sudo rabbitmqctl add_user 'app' || exit 1
+  sudo rabbitmqctl set_permissions -p 'app-prod' 'app' '^app[.].*$' '^app[.].*$' '^app[.].*$' || exit 1
+  sudo rabbitmqctl set_user_tags 'app'
+)
 ```
 
-For existing accounts or vhosts, omit their creation commands. Provision the required topology in `app-prod`, migrate clients to that vhost, then remove the application's old grant:
+The administrator:
+
+```bash
+(
+  set +x
+  { : < /dev/tty; } 2> /dev/null || { echo 'no terminal: run this block in a terminal yourself; nothing changed'; exit 2; }
+  command -v sudo > /dev/null || { echo 'sudo or rabbitmqctl is not found; nothing changed'; exit 2; }
+  PATH="$PATH:/usr/sbin" command -v rabbitmqctl > /dev/null || { echo 'sudo or rabbitmqctl is not found; nothing changed'; exit 2; }
+  ! read -t 0 < /dev/tty || { echo 'more input is waiting (another block, or an empty line at the end of the paste): paste one block at a time; nothing changed'; exit 2; }
+  IFS= read -r -s -p 'New password for ops: ' pw < /dev/tty; echo
+  IFS= read -r -s -p 'The same password again: ' again < /dev/tty; echo
+  case "$pw" in ''|'#'*) echo 'empty, or it starts with #; nothing changed'; exit 2 ;; esac
+  [ "$pw" = "$again" ] || { echo 'the two entries differ; nothing changed'; exit 2; }
+  printf '%s\n' "$pw" | sudo rabbitmqctl add_user 'ops' || exit 1
+  sudo rabbitmqctl set_user_tags 'ops' administrator
+)
+```
+
+The observer, who can look but has no configure, write or read right:
+
+```bash
+(
+  set +x
+  { : < /dev/tty; } 2> /dev/null || { echo 'no terminal: run this block in a terminal yourself; nothing changed'; exit 2; }
+  command -v sudo > /dev/null || { echo 'sudo or rabbitmqctl is not found; nothing changed'; exit 2; }
+  PATH="$PATH:/usr/sbin" command -v rabbitmqctl > /dev/null || { echo 'sudo or rabbitmqctl is not found; nothing changed'; exit 2; }
+  ! read -t 0 < /dev/tty || { echo 'more input is waiting (another block, or an empty line at the end of the paste): paste one block at a time; nothing changed'; exit 2; }
+  IFS= read -r -s -p 'New password for observer: ' pw < /dev/tty; echo
+  IFS= read -r -s -p 'The same password again: ' again < /dev/tty; echo
+  case "$pw" in ''|'#'*) echo 'empty, or it starts with #; nothing changed'; exit 2 ;; esac
+  [ "$pw" = "$again" ] || { echo 'the two entries differ; nothing changed'; exit 2; }
+  printf '%s\n' "$pw" | sudo rabbitmqctl add_user 'observer' || exit 1
+  sudo rabbitmqctl set_user_tags 'observer' monitoring || exit 1
+  sudo rabbitmqctl set_permissions -p 'app-prod' 'observer' '^$' '^$' '^$'
+)
+```
+
+Delete `guest` last. This block does it only after `ops` signs in and has the administrator tag:
+
+```bash
+(
+  set +x
+  { : < /dev/tty; } 2> /dev/null || { echo 'no terminal: run this block in a terminal yourself; nothing changed'; exit 2; }
+  command -v sudo > /dev/null || { echo 'sudo or rabbitmqctl is not found; nothing changed'; exit 2; }
+  PATH="$PATH:/usr/sbin" command -v rabbitmqctl > /dev/null || { echo 'sudo or rabbitmqctl is not found; nothing changed'; exit 2; }
+  ! read -t 0 < /dev/tty || { echo 'more input is waiting (another block, or an empty line at the end of the paste): paste one block at a time; nothing changed'; exit 2; }
+  IFS= read -r -s -p 'Password of ops: ' pw < /dev/tty; echo
+  [ -n "$pw" ] || { echo 'empty; guest not deleted'; exit 2; }
+  printf '%s\n' "$pw" | sudo rabbitmqctl authenticate_user 'ops' || { echo 'ops cannot sign in with that password; guest not deleted'; exit 1; }
+  users=$(sudo rabbitmqctl -q list_users --no-table-headers < /dev/null) || { echo 'the users could not be listed; guest not deleted'; exit 1; }
+  printf '%s\n' "$users" | awk -F'\t' '$1 == "ops" { n = split(substr($2, 2, length($2) - 2), tag, /, */); for (i = 1; i <= n; i++) if (tag[i] == "administrator") found = 1 } END { exit !found }' || { echo 'ops has no administrator tag; guest not deleted'; exit 1; }
+  sudo rabbitmqctl delete_user 'guest'
+)
+```
+
+On 28 December 2026, on a throwaway runner, the account blocks of this section ran as printed, with the names filled in, on RabbitMQ 4.3.9 (image digest `sha256:c753a7f0ff877ef3239894284932331d120dc09845b02c452408dd3ce49c2a17`) and 4.4.2 (image digest `sha256:adbc4978c0a963c7318bae4ba862473c9ed50d0383c647d27ee22de5af5e13e8`), both from the official image.
+
+**Did you use the earlier block of this guide?** It ran the account commands as one list, with a comment line after each `add_user`. In our runs on RabbitMQ 4.3 from the official image, giving that block to `bash` on its input made the comment line the password of `app`. So did pasting it with bracketed paste off where `sudo` does not run the command on a terminal of its own (`use_pty` off), and in a root shell without `sudo`. No run produced such a password for `ops` or `observer`. Anyone who read this guide knows those lines. `app` had no rights until `set_permissions` was run for it, and after that it could configure, write to and read everything in `app-prod` with a name starting `app.`. The versions up to 20 September 2026 printed placeholder passwords for `app` and `ops` instead, and gave `app` every right on `/`.
+
+In another of our runs the earlier block, run from a file with empty input, made no user and still deleted `guest`, so nobody could sign in. `rabbitmqctl` needs no sign-in to the broker: run the `ops` block above to make the administrator again, then the other blocks for what is missing.
+
+Check with this block. It tries an empty password, the printed comment lines and the placeholder passwords of the earlier blocks for every user except `guest`, so it also covers an account that you made under another name than `app`. It makes eight attempts for each user, so it takes some time where there are many users. It ends 0 when every attempt was refused and nothing else was found, 1 on a finding, and 3 when something was not checked and nothing was found:
+
+```bash
+(
+  set +x +e +o pipefail
+  command -v sudo > /dev/null || { echo 'NOT CHECKED: sudo or rabbitmqctl is not found'; exit 3; }
+  PATH="$PATH:/usr/sbin" command -v rabbitmqctl > /dev/null || { echo 'NOT CHECKED: sudo or rabbitmqctl is not found'; exit 3; }
+  users=$(sudo rabbitmqctl -q list_users --no-table-headers < /dev/null) || { echo 'NOT CHECKED: the users could not be listed'; exit 3; }
+  printf '%s\n' "$users"
+  result=0
+  tried=''
+  while IFS=$'\t' read -r user _; do
+    case $user in ''|guest) continue ;; esac
+    tried="$tried '$user'"
+    for text in '' '# Enter a generated password at the interactive prompt.' \
+      '# Enter a different generated password at the interactive prompt.' \
+      '# Enter a third generated password at the interactive prompt.' \
+      '# Permission order: configure, write, read.' \
+      'REPLACE_WITH_LONG_RANDOM_PASSWORD' \
+      'REPLACE_WITH_A_DIFFERENT_LONG_RANDOM_PASSWORD' '...'; do
+      sudo rabbitmqctl authenticate_user "$user" "$text" < /dev/null > /dev/null 2>&1
+      status=$?
+      case $status in
+        0) echo "FINDING: '$user' signs in with '$text'"; result=1 ;;
+        65) ;;
+        *) echo "NOT CHECKED: '$user', status $status"; [ "$result" -eq 1 ] || result=3 ;;
+      esac
+    done
+  done <<< "$users"
+  ! { printf '%s\n' "$users" | cut -f1 | grep -qx guest; } || { echo 'FINDING: guest is still there; run the guest block above'; result=1; }
+  printf '%s\n' "$users" | awk -F'\t' '$1 != "guest" { n = split(substr($2, 2, length($2) - 2), tag, /, */); for (i = 1; i <= n; i++) if (tag[i] == "administrator") found = 1 } END { exit !found }' || { echo 'FINDING: no administrator other than guest'; result=1; }
+  [ -n "$tried" ] || { echo 'NOT CHECKED: no user but guest is listed, so no sign-in was tried'; [ "$result" -eq 1 ] || result=3; }
+  [ "$result" -ne 0 ] || echo "An empty password and the strings of the earlier account blocks were refused for:$tried. guest is gone and an administrator other than guest exists. Rights and tags are not checked: see check 1 of section 5"
+  exit "$result"
+)
+```
+
+The check knows only the strings that earlier versions of these account commands printed: the comment lines, and the placeholder passwords that the versions up to 20 September 2026 had for `app` and `ops`. If you ran a changed copy of those commands, set a new password for each user that it made. Do the same for every user that has any other password printed in this guide. Do both whatever the check says.
+
+Where the check says that a user signs in with one of those strings, change the password, then read that user's rights and the open connections, and close and remove what you did not make. Write the name as the list shows it; for a name with a single quote, write `'\''` in its place:
+
+```bash
+(
+  set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_USER'
+  [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo 'paste the whole block; nothing changed'; exit 2; }
+  case "$2" in
+    ''|*REPLACE_WITH_*) echo 'write the user name inside the quotes; nothing changed'; exit 2 ;;
+    guest) echo 'for guest, use the guest block above; nothing changed'; exit 2 ;;
+  esac
+  set +x +e +o pipefail
+  { : < /dev/tty; } 2> /dev/null || { echo 'no terminal: run this block in a terminal yourself; nothing changed'; exit 2; }
+  command -v sudo > /dev/null || { echo 'sudo or rabbitmqctl is not found; nothing changed'; exit 2; }
+  PATH="$PATH:/usr/sbin" command -v rabbitmqctl > /dev/null || { echo 'sudo or rabbitmqctl is not found; nothing changed'; exit 2; }
+  ! read -t 0 < /dev/tty || { echo 'more input is waiting (another block, or an empty line at the end of the paste): paste one block at a time; nothing changed'; exit 2; }
+  users=$(sudo rabbitmqctl -q list_users --no-table-headers < /dev/null) || { echo 'the users could not be listed; nothing changed'; exit 1; }
+  printf '%s\n' "$users" | cut -f1 | grep -qxF -e "$2" || { echo 'no user has that name; nothing changed'; exit 2; }
+  IFS= read -r -s -p 'New password for that user: ' pw < /dev/tty; echo
+  IFS= read -r -s -p 'The same password again: ' again < /dev/tty; echo
+  case "$pw" in ''|'#'*) echo 'empty, or it starts with #; nothing changed'; exit 2 ;; esac
+  [ "$pw" = "$again" ] || { echo 'the two entries differ; nothing changed'; exit 2; }
+  printf '%s\n' "$pw" | sudo rabbitmqctl change_password "$2" || exit 1
+  sudo rabbitmqctl list_user_permissions "$2" < /dev/null
+  sudo rabbitmqctl list_connections user peer_host state < /dev/null
+)
+```
+
+A new password does not close a connection that is already open. Give your applications the new password as well, since they cannot connect again without it. To close every connection of one user, run `sudo rabbitmqctl close_all_user_connections 'NAME' 'password changed'`, with that user's name in place of `NAME`.
+
+The earlier block could also stop part way, leaving `guest` in place, a user without its permissions or tags, or no user at all. Run the blocks above for what is missing, and for a user that exists run its `set_permissions` and `set_user_tags` commands one at a time.
+
+For an account that exists, do not run the block that creates it; create `app-prod` with `add_vhost` first if it is missing, then run its `set_permissions` and `set_user_tags` commands one at a time. Provision the required topology in `app-prod`, migrate clients to that vhost, then remove the application's old grant:
 
 ```bash
 sudo rabbitmqctl clear_permissions -p '/' 'app'
@@ -187,7 +321,7 @@ The Erlang cookie is a shared secret granting powerful node and CLI access. On t
 
 Restart the node through your deployment's service manager after applying listener configuration, including the separate epmd lifecycle change where needed.
 
-## 5. Verify (REASONED: all checks 1-9, their fences, instructions, expected outcomes and authoring-record tables in this section; a live RabbitMQ stand-up opens a listener; the authoring host forbids that without an isolated network namespace, and none was available. No live exposed/fixed broker, external vantage, allowed administration/application/cluster peers, matching cookies, broker logs or multi-node TLS comparison was established. Per the guide's cited sources this declaration lists in four parts, the exposed and fixed outcomes are those stated at each step. The guide's cited sources this declaration lists (1 of 4): RabbitMQ access control, guest restrictions, interactive user creation, and resource permissions; RabbitMQ virtual hosts and logical isolation; RabbitMQ CLI user, vhost, permission, and tag commands; RabbitMQ management listeners, HTTPS, and roles. The guide's cited sources this declaration lists (2 of 4): RabbitMQ HTTP API authentication and endpoints; RabbitMQ TLS, peer verification, certificate usage, and verification depth; RabbitMQ networking, epmd lifecycle, private bindings, and distribution ports; RabbitMQ diagnostics, remote node selection, and authenticated ping. The guide's cited sources this declaration lists (3 of 4): RabbitMQ CLI authentication and Erlang cookie handling; RabbitMQ definitions imports, sensitive exports, and export transformations; RabbitMQ administration CLI v2 configuration and TLS flags; RabbitMQ inter-node TLS (distribution over TLS); Erlang/OTP 27 distribution over TLS; RabbitMQ queues, durability, and exclusive queue behaviour. The guide's cited sources this declaration lists (4 of 4): RabbitMQ channel exceptions and access-refused errors; Pika TLS context and client certificate example; Pika connection parameters; Pika blocking connection and channel methods; Pika authentication and authorization exceptions; curl password prompts, TLS validation, and diagnostic flags. The exposed and fixed outcomes (1 of 2) per the guide's cited sources this declaration lists: excessive grants and forbidden connections versus scoped grants and denied connections with successful authorized controls; wildcard or public listeners, plaintext AMQP and broad cookie modes versus private bindings without 5672 and owner-only cookies. The exposed and fixed outcomes (2 of 2) per the guide's cited sources this declaration lists: optional versus required client certificates; unwanted versus approved definitions; plaintext versus authenticated TLS distribution; unrestricted versus tenant-scoped topic operations. Marking review ran 19 Bash blocks through bash -n and ShellCheck 0.11.0 with no findings, and an SC2086 canary produced its expected diagnostic. Stub-only Verify execution exercised argument dispatch and 32 guard refusals under bash -u, printing the corresponding refusal without external commands; valid substitutions reached only stubs. Runs recorded here of check 2's block before November 2026 covered earlier forms. In November 2026 the current fences of checks 3 and 6, and the fences of checks 2 and 7 before their new missing-tool guards, passed bash -n and ShellCheck 0.11.0 and ran in bash 5.3.9 against stub commands only, with no RabbitMQ, ss, epmd, nc or Python program reached. Check 2 exited 0 with every listing passing, 3 with ss, the RabbitMQ listing, epmd or the cookie stat failing or with epmd missing, and 2 with ss missing. Check 3's external fence exited 0 with every port refusing, 1 with 15671 or only 5672 connecting, and 2 with nc missing. Check 3's allowed-peer fence exited 0 with only the allowed ports connecting, 3 with 5671 refusing, 1 with 15672 or 5672 connecting, also 1 with 5671 refusing and 15672 connecting, and 2 with nc missing. Checks 6 and 7 exited 2 with python3 missing and otherwise kept a stub python3's status 0, 1 or 3, except that check 7 exited 3 when a listing failed and python3 exited 0. Later in November 2026, after missing-tool guards were added, the fences of checks 1, 2, 4, 5, 7, 8 and 9 and check 3's distribution-ping and loopback-management fences passed bash -n and ShellCheck 0.11.0 and ran in bash 5.3.9 against stub commands only, with no RabbitMQ, epmd, curl, OpenSSL or Python program reached. Each of those fences exited 2 with each tool it now guards missing, sudo, epmd, curl, sleep or openssl, where its earlier form exited 3 in checks 2 and 7, 3 with openssl missing and 0 with sleep missing in check 5, and 127 in the other fences. On the other paths re-run, every one of those fences kept its earlier status, including check 2's 0, its 3 for a failed listing and its 2 with ss missing, check 7's statuses for its listings and python3, and the placeholder refusals of checks 3 to 5. A tool that the stub sudo could not find still gave 3 in checks 2 and 7, and the stub's 127 in the other sudo fences when their last command ran that tool. The same stubs gave each earlier fence its last command's status, so earlier check 2 exited 0 with ss missing and earlier check 3's allowed-peer fence exited 1 with every port as expected. After those runs, checks 1 and 8 moved to check 2's form, which records each failed command and exits once, so the runs above covered those two fences in an earlier form. Their current fences passed bash -n and ShellCheck 0.11.0 and ran in bash 5.3.9 against stub commands only, with no RabbitMQ program reached. Each exited 0 with every command passing, 2 with sudo missing, and 3 when any of its commands failed, including one that the stub sudo could not find, where the earlier form exited 0 if only a command before the last failed. Both embedded Python programs parsed in an earlier form, without the status 3 exception handlers and check 7's status 3 arm for a non-object export, and neither current form was re-run; the TOML example and four INI key/value structures parsed, without native schema validation. The reduced-export overwrite guard reached a stub for an absent path and refused both an existing file and a dangling symlink. The bash -n, ShellCheck and stub runs recorded here covered the section 1 reduced-export block and the guarded blocks of checks 3 to 6 in an earlier form, whose overwrite and placeholder refusals exited with status 1. On the current form, whose refusals exit with status 2, the first November 2026 stub runs re-ran only the missing-tool refusals and the unreplaced-placeholder refusal of checks 3 and 6. The later November 2026 stub runs re-ran those refusals of checks 4 and 5 and check 3's distribution-ping fence, with their substituted paths. That earlier form of checks 5 and 6 also exited with status 1 after a failed positive control, a certificate-absent run that exited 0 or an unexpected Python exception, where the current form exits with status 3 unless check 6 already reported an unexpected allow, which keeps status 1. Seven reduced-export JSON fixtures printed the empty-sections success, not a definitions object, or review required for each of the five nonempty sections. Those fixture runs covered an earlier form of check 7, which exited with status 1 for a non-object export or an unreadable or malformed file; none was re-run on the current form, which exits with status 3 there and keeps status 1 for review required. The November 2026 stub runs of check 7 replaced python3, so its program did not run. These local results do not demonstrate broker behaviour. Native RabbitMQ configuration parsing was not run in the October 2026 marking review and remains an open gap. All original absence statements and local-check counts below are historical authoring records, not new host observations; the original test receipts were not reauthenticated.)
+## 5. Verify (REASONED: all checks 1-9, their fences, instructions, expected outcomes and authoring-record tables in this section; a live RabbitMQ stand-up opens a listener; the authoring host forbids that without an isolated network namespace, and none was available. No live exposed/fixed broker, external vantage, allowed administration/application/cluster peers, matching cookies, broker logs or multi-node TLS comparison was established. Per the guide's cited sources this declaration lists in four parts, the exposed and fixed outcomes are those stated at each step. The guide's cited sources this declaration lists (1 of 4): RabbitMQ access control, guest restrictions, interactive user creation, certificate login, and resource permissions; RabbitMQ virtual hosts and logical isolation; RabbitMQ CLI user, vhost, permission, and tag commands; RabbitMQ management listeners, HTTPS, and roles. The guide's cited sources this declaration lists (2 of 4): RabbitMQ HTTP API authentication and endpoints; RabbitMQ TLS, peer verification, certificate usage, and verification depth; RabbitMQ networking, epmd lifecycle, private bindings, and distribution ports; RabbitMQ diagnostics, remote node selection, and authenticated ping. The guide's cited sources this declaration lists (3 of 4): RabbitMQ CLI authentication and Erlang cookie handling; RabbitMQ definitions imports, sensitive exports, and export transformations; RabbitMQ administration CLI v2 configuration and TLS flags; RabbitMQ inter-node TLS (distribution over TLS); Erlang/OTP 27 distribution over TLS; RabbitMQ queues, durability, and exclusive queue behaviour. The guide's cited sources this declaration lists (4 of 4): RabbitMQ channel exceptions and access-refused errors; Pika TLS context and client certificate example; Pika connection parameters; Pika blocking connection and channel methods; Pika authentication and authorization exceptions; curl password prompts, TLS validation, and diagnostic flags. The exposed and fixed outcomes (1 of 2) per the guide's cited sources this declaration lists: excessive grants and forbidden connections versus scoped grants and denied connections with successful authorized controls; wildcard or public listeners, plaintext AMQP and broad cookie modes versus private bindings without 5672 and owner-only cookies. The exposed and fixed outcomes (2 of 2) per the guide's cited sources this declaration lists: optional versus required client certificates; unwanted versus approved definitions; plaintext versus authenticated TLS distribution; unrestricted versus tenant-scoped topic operations. Marking review ran 19 Bash blocks through bash -n and ShellCheck 0.11.0 with no findings, and an SC2086 canary produced its expected diagnostic. Stub-only Verify execution exercised argument dispatch and 32 guard refusals under bash -u, printing the corresponding refusal without external commands; valid substitutions reached only stubs. Runs recorded here of check 2's block before November 2026 covered earlier forms. In November 2026 the current fences of checks 3 and 6, and the fences of checks 2 and 7 before their new missing-tool guards, passed bash -n and ShellCheck 0.11.0 and ran in bash 5.3.9 against stub commands only, with no RabbitMQ, ss, epmd, nc or Python program reached. Check 2 exited 0 with every listing passing, 3 with ss, the RabbitMQ listing, epmd or the cookie stat failing or with epmd missing, and 2 with ss missing. Check 3's external fence exited 0 with every port refusing, 1 with 15671 or only 5672 connecting, and 2 with nc missing. Check 3's allowed-peer fence exited 0 with only the allowed ports connecting, 3 with 5671 refusing, 1 with 15672 or 5672 connecting, also 1 with 5671 refusing and 15672 connecting, and 2 with nc missing. Checks 6 and 7 exited 2 with python3 missing and otherwise kept a stub python3's status 0, 1 or 3, except that check 7 exited 3 when a listing failed and python3 exited 0. Later in November 2026, after missing-tool guards were added, the fences of checks 1, 2, 4, 5, 7, 8 and 9 and check 3's distribution-ping and loopback-management fences passed bash -n and ShellCheck 0.11.0 and ran in bash 5.3.9 against stub commands only, with no RabbitMQ, epmd, curl, OpenSSL or Python program reached. Each of those fences exited 2 with each tool it now guards missing, sudo, epmd, curl, sleep or openssl, where its earlier form exited 3 in checks 2 and 7, 3 with openssl missing and 0 with sleep missing in check 5, and 127 in the other fences. On the other paths re-run, every one of those fences kept its earlier status, including check 2's 0, its 3 for a failed listing and its 2 with ss missing, check 7's statuses for its listings and python3, and the placeholder refusals of checks 3 to 5. A tool that the stub sudo could not find still gave 3 in checks 2 and 7, and the stub's 127 in the other sudo fences when their last command ran that tool. The same stubs gave each earlier fence its last command's status, so earlier check 2 exited 0 with ss missing and earlier check 3's allowed-peer fence exited 1 with every port as expected. After those runs, checks 1 and 8 moved to check 2's form, which records each failed command and exits once, so the runs above covered those two fences in an earlier form. Their current fences passed bash -n and ShellCheck 0.11.0 and ran in bash 5.3.9 against stub commands only, with no RabbitMQ program reached. Each exited 0 with every command passing, 2 with sudo missing, and 3 when any of its commands failed, including one that the stub sudo could not find, where the earlier form exited 0 if only a command before the last failed. Both embedded Python programs parsed in an earlier form, without the status 3 exception handlers and check 7's status 3 arm for a non-object export, and neither current form was re-run; the TOML example and four INI key/value structures parsed, without native schema validation. The reduced-export overwrite guard reached a stub for an absent path and refused both an existing file and a dangling symlink. The bash -n, ShellCheck and stub runs recorded here covered the section 1 reduced-export block and the guarded blocks of checks 3 to 6 in an earlier form, whose overwrite and placeholder refusals exited with status 1. On the current form, whose refusals exit with status 2, the first November 2026 stub runs re-ran only the missing-tool refusals and the unreplaced-placeholder refusal of checks 3 and 6. The later November 2026 stub runs re-ran those refusals of checks 4 and 5 and check 3's distribution-ping fence, with their substituted paths. That earlier form of checks 5 and 6 also exited with status 1 after a failed positive control, a certificate-absent run that exited 0 or an unexpected Python exception, where the current form exits with status 3 unless check 6 already reported an unexpected allow, which keeps status 1. Seven reduced-export JSON fixtures printed the empty-sections success, not a definitions object, or review required for each of the five nonempty sections. Those fixture runs covered an earlier form of check 7, which exited with status 1 for a non-object export or an unreadable or malformed file; none was re-run on the current form, which exits with status 3 there and keeps status 1 for review required. The November 2026 stub runs of check 7 replaced python3, so its program did not run. These local results do not demonstrate broker behaviour. Native RabbitMQ configuration parsing was not run in the October 2026 marking review and remains an open gap. All original absence statements and local-check counts below are historical authoring records, not new host observations; the original test receipts were not reauthenticated.)
 
 Historical authoring record: service behaviour was not demonstrated in the authoring environment. The original review recorded the nine service checks below as REASONED: RabbitMQ/Erlang binaries, `rabbitmqadmin`, Pika, Docker, and Podman were absent, and no broker or external peer test environment was supplied; this marking review does not reassert those historical host observations. Expected service outcomes remain REASONED from the Sources entries named in the section declaration.
 
@@ -704,6 +838,8 @@ RABBITMQ_CTL_ERL_ARGS="-pa $ERL_SSL_PATH -proto_dist inet_tls -ssl_dist_optfile 
 
 Determine the installed Erlang `ssl` application `ebin` directory on the host rather than copying a version-specific example. `SERVER_ADDITIONAL_ERL_ARGS` configures the broker's distribution; `RABBITMQ_CTL_ERL_ARGS` gives `rabbitmqctl` and `rabbitmq-diagnostics` the matching configuration so CLI connections are not refused. In a systemd or container launch environment the server variable's prefixed form is `RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS`. See the [pinned launch-variable handling](https://raw.githubusercontent.com/rabbitmq/rabbitmq-server/v4.4.0/deps/rabbit/scripts/rabbitmq-env).
 
+Keep the quotation marks above only in a file that a shell or systemd reads, such as `/etc/rabbitmq/rabbitmq-env.conf`. `docker run --env-file` keeps them as part of the value, and on a test runner RabbitMQ with quoted Erlang arguments did not start.
+
 In `/etc/rabbitmq/inter_node_tls.config`, require and verify peer certificates in both directions, because a node both accepts and initiates distribution connections:
 
 ```erlang
@@ -745,9 +881,10 @@ The write pattern gates publishing and the read pattern gates the routing keys a
 
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
 
-- RabbitMQ access control, guest restrictions, interactive user creation, and resource permissions: https://www.rabbitmq.com/docs/access-control
+- RabbitMQ access control, guest restrictions, interactive user creation, certificate login, and resource permissions: https://www.rabbitmq.com/docs/access-control
 - RabbitMQ virtual hosts and logical isolation: https://www.rabbitmq.com/docs/vhosts
 - RabbitMQ CLI user, vhost, permission, and tag commands: https://www.rabbitmq.com/docs/man/rabbitmqctl.8
+- sudo SUDO_1_9_16p2 sudoers manual, secure_path (checked October 2026): https://github.com/sudo-project/sudo/blob/SUDO_1_9_16p2/docs/sudoers.man.in#L5650-L5655
 - RabbitMQ inter-node TLS (distribution over TLS): https://www.rabbitmq.com/docs/clustering-ssl
 - Erlang/OTP 27 distribution over TLS: https://www.erlang.org/docs/27/apps/ssl/ssl_distribution.html
 - OTP 27 distribution TLS implementation (hostname verification): https://raw.githubusercontent.com/erlang/otp/OTP-27.0/lib/ssl/src/inet_tls_dist.erl
@@ -774,6 +911,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - RabbitMQ `distribution.listener.port_range.min` and `.max` mapped to the Erlang kernel's `inet_dist_listen_min` and `inet_dist_listen_max` (pinned tag v4.4.0): https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbit/priv/schema/rabbit.schema#L2287-L2293
 - RabbitMQ CLI distribution port range `RABBITMQ_CTL_DIST_PORT_MIN` (default 35672) to `RABBITMQ_CTL_DIST_PORT_MAX` (default ten above it), each empty-as-unset and falling back to the unprefixed `CTL_DIST_PORT_MIN`/`CTL_DIST_PORT_MAX` (pinned tag v4.4.0): https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbit/scripts/rabbitmq-env#L143-L146
 - RabbitMQ `default_user`/`default_pass` guest/guest with the administrator tag, and `loopback_users` [guest] (pinned tag v4.4.0): https://github.com/rabbitmq/rabbitmq-server/blob/v4.4.0/deps/rabbit/Makefile#L33-L38
+- Official images list at 693ef24ee328bd5507bd6666f94449f25f45b251, the 4.4.2 and 4.3.9 images of section 1's run (checked December 2026): https://github.com/docker-library/official-images/blob/693ef24ee328bd5507bd6666f94449f25f45b251/library/rabbitmq#L8-L11 and https://github.com/docker-library/official-images/blob/693ef24ee328bd5507bd6666f94449f25f45b251/library/rabbitmq#L28-L31
 - Official RabbitMQ 4.3 Docker image: `10-defaults.conf` sets `loopback_users.guest = false`, and both variants copy it into `/etc/rabbitmq/conf.d/` (pinned commit 76efb370838e36e4b120e252e75cf0dac70a7d55). Official RabbitMQ 4.3 Docker image sources: https://github.com/docker-library/rabbitmq/blob/76efb370838e36e4b120e252e75cf0dac70a7d55/4.3/ubuntu/10-defaults.conf#L8 and https://github.com/docker-library/rabbitmq/blob/76efb370838e36e4b120e252e75cf0dac70a7d55/4.3/ubuntu/Dockerfile#L321. More official RabbitMQ 4.3 Docker image sources: https://github.com/docker-library/rabbitmq/blob/76efb370838e36e4b120e252e75cf0dac70a7d55/4.3/alpine/10-defaults.conf#L8 and https://github.com/docker-library/rabbitmq/blob/76efb370838e36e4b120e252e75cf0dac70a7d55/4.3/alpine/Dockerfile#L327
 - RabbitMQ diagnostics, remote node selection, and authenticated ping: https://www.rabbitmq.com/docs/man/rabbitmq-diagnostics.8
 - RabbitMQ CLI authentication and Erlang cookie handling: https://www.rabbitmq.com/docs/cli
@@ -807,6 +945,7 @@ Components (recorded basis):
 - admin: rabbitmqadmin (v2)
 - topic-min: RabbitMQ topic authorization introduction (3.7.0)
 - docs: RabbitMQ documentation (unknown)
+- run-images: Official images list of the RabbitMQ images run (693ef24ee328bd5507bd6666f94449f25f45b251)
 - image: RabbitMQ image source (76efb370838e36e4b120e252e75cf0dac70a7d55)
 - management-source: RabbitMQ management documentation source (db23826ebaa810b3cdd525fd290125d65f6c3005)
 - otp: Erlang/OTP distribution (27)
@@ -818,6 +957,7 @@ Claims (full source mapping in the JSON block below):
 
 - guest (REASONED; docs, source): Upstream guest/guest is an administrator restricted to localhost; create real users and delete or change guest.
 - docker-guest (REASONED; image): Shipped official 4.3 images disable guest loopback restriction; later configuration can restore it.
+- accounts-run (DEMONSTRATED; run-images): The account blocks of section 1 ran as printed, with the names filled in, on the official RabbitMQ 4.3.9 and 4.4.2 images.
 - vhosts (REASONED; docs): Separate users/vhosts and remove old grants; vhosts isolate resources, not CPU or memory.
 - resource-grants (REASONED; docs): Configure/write/read regexes scope app.*; amq.default is excluded; binding needs queue write and exchange read.
 - roles (REASONED; docs): Tags replace previous tags and grant management authority, not resource permissions; observer gets monitoring and empty grants.
@@ -860,7 +1000,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-07",
   "documentation_checked": "2026-09",
-  "body_sha256": "d1e84f416f3ce7535a061f969f1976a51cc0fd267f3a01f75af9e0b321f46a6d",
+  "body_sha256": "032d988e1e48fecb4dbade72348b7f49392bbd182191fd20b595f2942438243b",
   "components": {
     "source": {
       "name": "RabbitMQ source",
@@ -929,6 +1069,14 @@ Claims (full source mapping in the JSON block below):
         "s008b12a42f70": "https://www.rabbitmq.com/docs/channels"
       }
     },
+    "run-images": {
+      "name": "Official images list of the RabbitMQ images run",
+      "basis": "693ef24ee328bd5507bd6666f94449f25f45b251",
+      "sources": {
+        "s88c4d25ff394": "https://github.com/docker-library/official-images/blob/693ef24ee328bd5507bd6666f94449f25f45b251/library/rabbitmq#L8-L11",
+        "sb9030a7703a6": "https://github.com/docker-library/official-images/blob/693ef24ee328bd5507bd6666f94449f25f45b251/library/rabbitmq#L28-L31"
+      }
+    },
     "image": {
       "name": "RabbitMQ image source",
       "basis": "76efb370838e36e4b120e252e75cf0dac70a7d55",
@@ -983,6 +1131,7 @@ Claims (full source mapping in the JSON block below):
   "claims": {
     "guest": {"text": "Upstream guest/guest is an administrator restricted to localhost; create real users and delete or change guest.", "components": ["docs", "source"], "sources": ["docs:s8f066afff416", "source:s9f1f8db14acc"], "status": "REASONED"},
     "docker-guest": {"text": "Shipped official 4.3 images disable guest loopback restriction; later configuration can restore it.", "components": ["image"], "sources": ["image:s9d5790722619", "image:s6e9f51045566", "image:se5da6700ffd7", "image:sb5b8462e18fd"], "status": "REASONED"},
+    "accounts-run": {"text": "The account blocks of section 1 ran as printed, with the names filled in, on the official RabbitMQ 4.3.9 and 4.4.2 images.", "components": ["run-images"], "sources": ["run-images:s88c4d25ff394", "run-images:sb9030a7703a6"], "status": "DEMONSTRATED", "evidence": "the account blocks of this section ran as printed, with the names filled in"},
     "vhosts": {"text": "Separate users/vhosts and remove old grants; vhosts isolate resources, not CPU or memory.", "components": ["docs"], "sources": ["docs:s8f066afff416", "docs:s348b5e1d08ae", "docs:sf81e470be6fa"], "status": "REASONED"},
     "resource-grants": {"text": "Configure/write/read regexes scope app.*; amq.default is excluded; binding needs queue write and exchange read.", "components": ["docs"], "sources": ["docs:s8f066afff416", "docs:sf81e470be6fa"], "status": "REASONED"},
     "roles": {"text": "Tags replace previous tags and grant management authority, not resource permissions; observer gets monitoring and empty grants.", "components": ["docs"], "sources": ["docs:s021280c36c46", "docs:sf81e470be6fa"], "status": "REASONED"},

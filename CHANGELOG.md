@@ -26,6 +26,20 @@ Each new or changed bullet has at most 3 sentences of at most 25 words each, as
 `VERSION` holds. Older bullets are rewritten to that rule in batches. The detail a rewrite
 drops is not archived; it stays in git history and pull request bodies.
 
+## 2026-12-29
+
+- **Check your RabbitMQ users** if you ran the account block of `rabbitmq.md`. Given to `bash` as input, or pasted in some terminals, it could give `app` a password from the guide or keep `guest` (PR 276). Run from a file with empty input, it left no user who could sign in.
+- The guide creates one user per block, reads each password at the terminal, deletes `guest` last and says how to check and repair (PR 276).
+- `rabbitmq.md` now says that `docker run --env-file` keeps quotation marks, and that quoted Erlang arguments then stopped RabbitMQ from starting (PR 276).
+- **Update Grafana to the latest release.** Releases before Grafana 13.4.1 can have a critical flaw by which a Viewer could crash the server and run code. `admin-uis.md` now says so (PR 275).
+- `admin-uis.md` now says to set your own session secret for mongo-express, because the official image ships a fixed one (PR 275).
+- `admin-uis.md` now says that the mongo-express release the official image installs turns the login on by `ME_CONFIG_BASICAUTH` only (PR 275)
+- The CI runner guide's listener check now reports a response that was cut short, or a certificate error (PR 263). Did an earlier run from a disallowed network print an `http=` code of 100 or more, or `exit=60`? Treat that listener as reachable and run the check again (PR 263).
+- The mongo-express check in `admin-uis.md` sent one request without a login. The official image passes it while `admin` and `pass` still work (PR 275)
+- The repair steps in `admin-uis.md` asked for the default password at a prompt. Without a terminal, or pasted at once, its `admin` line could answer `401` while `admin`:`pass` still worked (PR 275)
+- This change raises the patch part of the version for a patch release (PR 275)
+- Check your mongo-express login with the three requests the guide now gives. Create the container again after changing its settings (PR 275)
+
 ## 2026-12-28
 
 - Flowise reached end of life on 31 August 2026, and its last release has published faults with no fix. `agent-builders.md` now says not to start new use (PR 271)
