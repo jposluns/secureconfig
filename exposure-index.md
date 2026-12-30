@@ -240,6 +240,7 @@ Open the guide before relying on either, because defaults change between release
 | 30000 to 32767 | Kubernetes NodePort range over TCP and UDP; SGLang on 30000 | varies by service; see the guides | [kubernetes.md](kubernetes.md), [model-servers.md](model-servers.md) |
 | 33060 | MySQL X Protocol, a separate listener whose bind is not controlled by bind_address; MariaDB does not implement it; the official MySQL images leave it on every address unless configured | not stated | [mysql.md](mysql.md) |
 | 35672 to 35682 | RabbitMQ remote CLI tools' own Erlang distribution-port range (default); the guide says to restrict the actual range to the necessary peers | The Erlang cookie, a shared secret granting node and CLI access | [rabbitmq.md](rabbitmq.md) |
+| 41641/UDP | Tailscale on its default port; a host firewall rule that admits it is optional and may help direct connections | not stated | [host.md](host.md), [cloud-firewalls.md](cloud-firewalls.md) |
 | 49152 to 65535 | coturn relay endpoints, allocated on demand; this range overlaps the LiveKit media range and other entries | not stated | [realtime-voice-infra.md](realtime-voice-infra.md) |
 | 50000 to 60000/UDP | LiveKit media sockets outside development mode, allocated during active calls | not stated | [realtime-voice-infra.md](realtime-voice-infra.md) |
 | 50051 | Weaviate gRPC, on every local address whatever `--host` says | Anonymous access enabled by default | [vector-databases.md](vector-databases.md) |

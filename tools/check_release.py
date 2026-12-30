@@ -105,10 +105,11 @@ release's tag (or --first) and a release directory holding `body.md` and `assets
 
 WHAT IT CANNOT CHECK: anything about the online `gates` run, since it does not reach the network.
 Every release dispatches: no run starts on a push to `main`, and workflow_dispatch runs on a
-branch or tag, not on a bare commit, so the publisher pushes a temporary branch
-`release-check/v<VERSION>` at the target, starts the workflow on that branch, confirms that the
-run's event is workflow_dispatch, that its branch is `release-check/v<VERSION>` and that its
-`gates` check run succeeded on exactly the target commit, and then deletes the branch. So a
+branch or tag, not on a bare commit, so the publisher pushes the branch
+`release-check/v<VERSION>` at the target and keeps it, never deleting it afterwards. The
+publisher starts the workflow on that branch and confirms that the run's event is
+workflow_dispatch, that its branch is `release-check/v<VERSION>` and that its `gates` check run
+succeeded on exactly the target commit. So a
 release targets a commit at or after the merge of #1194, the first merge on `main` whose
 `.github/workflows/checks.yml` has the workflow_dispatch trigger; check 1 reads that file at the
 target from local git objects and refuses a target without the trigger, and the body states that
@@ -117,8 +118,9 @@ block indentation included, and that the file's top-level `on:` mapping holds
 `workflow_dispatch` in an accepted form. That model is not a YAML parser, and check 1 runs
 neither GitHub's workflow parser nor its schema, so whether GitHub loads the file and offers the
 trigger rests on the publisher's online confirmation of a successful workflow_dispatch run on
-the target; nor does check 1 show that the target descends from #1194, or that a run was
-dispatched. Those are online steps of the procedure; --gates-check-run takes the id of that
+the target. Nor does check 1 show that the target descends from #1194, that a run was
+dispatched, or that the branch `release-check/v<VERSION>` was pushed or is kept. Those are
+online steps of the procedure; --gates-check-run takes the id of that
 `gates` check run only to print it in the body, which states these as the
 publisher's confirmations that it does not verify, and in the pass line, which says the result
 is recorded, not verified. It also cannot see a merge, tag or release that
@@ -1471,7 +1473,7 @@ def examine(root, main_ref, target, tag, previous, gates_run):
             f"online that check run {gates_run}, a gates check in the project's development "
             f"environment, is from a run of the whole suite whose "
             f"event is `workflow_dispatch` and whose branch is `release-check/{tag}`, a "
-            f"temporary branch pushed at the target and deleted afterwards, and that it "
+            f"branch pushed at the target and kept rather than deleted, and that it "
             f"succeeded on exactly the target commit. These are the publisher's confirmations; "
             f"the offline release check records the id and does not verify them.\n"
             + scope +

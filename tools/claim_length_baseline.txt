@@ -11,7 +11,7 @@ authentication.md	offboarding	1599
 authentication.md	verify-origin-isolation	984
 authentication.md	verify-secret-scan	435
 cloud-firewalls.md	azure-admin	700
-cloud-firewalls.md	bastion	535
+cloud-firewalls.md	bastion	530
 cloud-firewalls.md	gcp-policies	727
 container-hardening.md	docker-socket	653
 container-hardening.md	verify-rootfs	413

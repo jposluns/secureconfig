@@ -90,7 +90,9 @@ The body and notes write `PR N`, never `#N`. The notes reword each pull request 
 the sections they copy, `[PR #450](...)` and `pull request #N` included, never as `PR PR N`, and
 keep anchors and character references; a kept `#N` is a `warn` line with exit 0. The body lists
 the range's merges in two groups labelled by namespace, legacy merges and development merges,
-and leaves out an empty group.
+and leaves out an empty group. The first release's body names the branch `release-check/v1.0.11`
+as pushed at the target and kept, and holds none of the earlier wording that called it temporary
+and said it was deleted.
 
 The notes reword a bullet whose line's SHA-256 PUBLIC_REWORDS lists, and only that exact line,
 and say how many they reworded; with none, the notes paragraph is unchanged. site_name_lines()
@@ -282,6 +284,10 @@ DISPATCH_BODY = ("the publisher confirmed online that check run 4242, a gates ch
                  "project's development environment, is from a run of the "
                  "whole suite whose event is `workflow_dispatch` and whose branch is "
                  "`release-check/v1.0.11`")
+# What the body says next of that branch, up to CONFIRMED: it is pushed at the target and kept.
+BRANCH_KEPT = ", a branch pushed at the target and kept rather than deleted, and that it "
+# The earlier wording, which called the branch temporary and said it was deleted; the first release's body holds none of it.
+BRANCH_DELETED = ("temporary", "deleted afterwards")
 # The body's two groups, labelled by namespace: merges of F or before it, then merges after F.
 LEGACY_GROUP = "Numbered before pull request numbers started again from a low number: "
 DEVELOPED = "Numbered after pull request numbers started again from a low number: "
@@ -2906,10 +2912,10 @@ def cases(tmp):
            f"Pull requests merged in that range (3). {LEGACY_GROUP}legacy PR 9. "
            f"{DEVELOPED}PR 10, PR 11.\n",
            "This is the first tagged release.", "/blob/v1.0.11/CHANGELOG.md",
-           "follow the moving branch", SINCE_1194, DISPATCH_BODY,
-           "a temporary branch pushed at the target and deleted afterwards", CONFIRMED,
+           "follow the moving branch", SINCE_1194,
+           f"{DISPATCH_BODY}{BRANCH_KEPT}{CONFIRMED}",
            absent=("#12", "PR 12", "push to `main`", "pull request #", "#9", "#11",
-                   "merge of PR 1194"))
+                   "merge of PR 1194", *BRANCH_DELETED))
     expect("the first release's notes extract no sections and point to CHANGELOG.md at the tag",
            (0, notes), 0, "first tagged release", "/blob/v1.0.11/CHANGELOG.md",
            absent=("## 2026-",))

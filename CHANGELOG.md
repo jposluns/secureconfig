@@ -26,6 +26,20 @@ Each new or changed bullet has at most 3 sentences of at most 25 words each, as
 `VERSION` holds. Older bullets are rewritten to that rule in batches. The detail a rewrite
 drops is not archived; it stays in git history and pull request bodies.
 
+## 2026-12-30
+
+- `host.md` opens its firewall steps with a read-only check, and warns where steps can lock you out or miss ports that Docker or Podman publishes. Its first Verify block now looks for firewalld when ufw is off or missing, and its login block never exits 0. `cloud-firewalls.md` now names Tailscale's optional ufw rule (PR 290)
+- **If you followed an earlier `host.md`, these notes only say what to look at.** Make each change by following the guide's own section whole and in its order, not from these notes. Sections 1 and 2 tell you to keep your session open, and section 2 has you find a way back first (PR 290)
+- **Before OpenSSH 8.7, password login through PAM could stay on after the earlier key-only steps.** Follow section 1 of `host.md`. With SSH MFA, read its MFA part before you change anything, because there `ChallengeResponseAuthentication` must be `yes` (PR 290)
+- **Before OpenSSH 8.2, sshd may not have read the drop-in of the earlier steps, so password and root login may both still be on.** Follow section 1 of `host.md`, and compare what `sshd -T` shows with the block (PR 290)
+- **Earlier firewall blocks may have left SSH open to any address, or web ports that you do not use.** Section 2 of `host.md`, from its opening check, covers this. A login that works does not by itself show that your own rule is the one that admits you (PR 290)
+- **The earlier firewalld steps did not enable it at boot, so a restart may have left your server without it.** If it is off and ufw is missing, section 2 of `host.md` stops: take its output to the server's owner before you start firewalld. If it still runs, follow section 2 to its last step, which enables it (PR 290)
+- **If your earlier SSH rule allows one address only, you lose access once that address changes.** Section 2 of `host.md` says which range to use (PR 290)
+- **With Docker and firewalld, the reload in the earlier steps may have exposed published ports on some Engine releases.** With Engine 28.2.x, or Engine 28.3.0 to Engine 28.3.2, a host routed to the bridge network could reach them, loopback-only ones too. Update to the latest release (Engine 28.3.3 or later has the fix), which can restart containers (PR 290)
+- **For that Engine fault, follow section 2 of `host.md` and section 1 of `docker.md`.** The firewalld reload check in section 4 of `docker.md` is the one to run after the update (PR 290)
+- **CrowdSec blocks an address only once one of its remediation components runs too.** If you installed it alone on the word of `host.md`, follow section 3, and exempt your own addresses from bans as it shows (PR 290)
+- **The first Verify block and the login block of `host.md` could end with 0 without showing that you were safe.** The first did so with ufw inactive, the login block always. Exempt your addresses from bans as section 3 shows, then run both again, and the probe from outside too (PR 290)
+
 ## 2026-12-29
 
 - **Check your RabbitMQ users** if you ran the account block of `rabbitmq.md`. Given to `bash` as input, or pasted in some terminals, it could give `app` a password from the guide or keep `guest` (PR 276). Run from a file with empty input, it left no user who could sign in.
