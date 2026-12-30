@@ -86,6 +86,13 @@ limit. A non-string icon value is refused, not raised. When `git ls-files` canno
 tracked skill folder, as outside a git work tree, the run stops at once with one line naming the
 git failure. A SKILL.md `name:` is read bare or inside one matching pair of quotes only.
 
+A release may share the previous release's UTC date. same_date_cases() passes one with a merge of
+its own, whose notes hold each entry of that merge and none the previous release published, and a
+range over two dates that starts on the shared one. It refuses one with no merge of its own, one
+whose target is the previous release's commit, one whose previous release is not an ancestor, an
+entry under the shared date that names no release's pull request, and a merge whose only entry the
+previous release already held. A target dated before the previous release stays refused.
+
 The body and notes write `PR N`, never `#N`. The notes reword each pull request reference in
 the sections they copy, `[PR #450](...)` and `pull request #N` included, never as `PR PR N`, and
 keep anchors and character references; a kept `#N` is a `warn` line with exit 0. The body lists
@@ -545,6 +552,22 @@ def release(root, target, tag, previous, out, *extra, boundary=None):
     if built[0] != 0:
         return built
     return gate(root, target, tag, previous, out, *extra, boundary=boundary)
+
+
+def land(root, subject, when, edits, version):
+    """Commit CHANGELOG.md with each (old, new) of edits replaced once and VERSION 1.0.<version>,
+    with subject, at when; the commit."""
+    text = (root / "CHANGELOG.md").read_text(encoding="utf-8")
+    for old, new in edits:
+        assert text.count(old) == 1, (old, text)
+        text = text.replace(old, new)
+    write(root, "CHANGELOG.md", text)
+    write(root, "VERSION", f"1.0.{version}\n")
+    write(root, "plugin/plugin.json",
+          f'{{\n  "name": "fixture",\n  "version": "1.0.{version}"\n}}\n')
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", subject, when=when)
+    return git(root, "rev-parse", "HEAD")
 
 
 def window_notes(out):
@@ -3430,20 +3453,23 @@ def cases(tmp):
            "from 2026-10-02 UTC after the previous target up to 2026-10-03 UTC")
     notes = (sd / "assets" / "RELEASE-NOTES-v1.0.13.md").read_text(encoding="utf-8")
     expect("the notes then take the previous date's section too and say why",
-           (0, notes), 0, "## 2026-10-02\n\n- Change 11 (PR 11).\n- Change 12 (PR 12).\n",
+           (0, notes), 0, "## 2026-10-02\n\n- Change 12 (PR 12).\n",
            "## 2026-10-03\n\n- Change 13 (PR 13).\n",
            "The notes include the `CHANGELOG.md` section dated 2026-10-02, because merges after "
            "the previous target landed on that date and the previous release did not cover them; "
-           "that section also holds entries the previous release covered.\n",
+           "of that section they hold only the entries that name a pull request merged in this "
+           "range and that `CHANGELOG.md` at the target of v1.0.11 does not hold.\n",
            "A merge after the target on 2026-10-03 belongs to the next release.",
-           absent=("## 2026-10-04",))
+           absent=("## 2026-10-04", "Change 11", "also holds entries"))
     body = (sd / "body.md").read_text(encoding="utf-8")
     expect("the body lists the later same-date merge and says the date is taken again",
            (0, body), 0, f"Pull requests merged in that range (2). {DEVELOPED}PR 12, PR 13.\n",
            "on UTC dates 2026-10-02 through 2026-10-03, both included",
            "The notes include the `CHANGELOG.md` section dated 2026-10-02, because merges "
            "after the previous target landed on that date and the previous release did not "
-           "cover them; that section also holds entries the previous release covered.\n",
+           "cover them; of that section they hold only the entries that name a pull request "
+           "merged in this range and that `CHANGELOG.md` at the target of v1.0.11 does not "
+           "hold.\n",
            absent=("Development merges", "Legacy merges", "UTC dates after"))
     repo = tmp / "samedayomit"
     c = build(repo, history=sameday, omit=(12,))
@@ -3459,9 +3485,10 @@ def cases(tmp):
     expect("a later same-date merge filed under a later date in the window passes",
            release(repo, c[13], "v1.0.13", "v1.0.11", sdm), 0, OK, RECORDED)
     notes = window_notes(sdm)
-    expect("its notes still take the previous date, where it merged, and hold its entry",
-           (0, notes), 0, "The notes include the `CHANGELOG.md` section dated 2026-10-02, because "
-           "merges after the previous target landed on that date", "- Change 12 (PR 12).\n")
+    expect("its notes hold its entry and leave out the previous date, which holds no new entry",
+           (0, notes), 0, "on UTC dates 2026-10-02 through 2026-10-03, both included",
+           "- Change 12 (PR 12).\n",
+           absent=("## 2026-10-02", "Change 11", "The notes include the "))
     repo = tmp / "samedaybefore"
     c = build(repo, history=[HISTORY[0], HISTORY[1], (12, "2026-10-01T20:00:00Z", "2026-10-01"),
                              HISTORY[3], HISTORY[4]])
@@ -3588,8 +3615,9 @@ def cases(tmp):
            (0, window_notes(out)), 0, "The notes include the `CHANGELOG.md` section dated "
            "2026-10-02, because merges after "
            "the previous target landed on that date and the previous release did not cover "
-           "them, and the entry of a pull request in this range is filed under that date; that "
-           "section also holds entries the previous release covered.")
+           "them, and the entry of a pull request in this range is filed under that date; of "
+           "that section they hold only the entries that name a pull request merged in this range "
+           "and that `CHANGELOG.md` at the target of v1.0.11 does not hold.", absent=("Change 11",))
     # A previous release dated after the target: only the date-order finding, with no dating
     # finding per merge.
     repo = tmp / "previousafter"
@@ -3599,7 +3627,7 @@ def cases(tmp):
     git(repo, "tag", "v1.0.11", c[11])
     expect("a previous release dated after the target gets only the date-order finding",
            gate(repo, c[13], "v1.0.13", "v1.0.11", tmp / "pa"), 1,
-           "the target's UTC date 2026-10-03 is not after the previous release's 2026-10-04",
+           "the target's UTC date 2026-10-03 is before the previous release's 2026-10-04",
            absent=("own entry only", "only mentioned", "out of order", "not on or after"))
     # PR 13's only entry is under a repeated `## 2026-10-03` heading, which check 5 refuses;
     # check 6 names that, not an empty list of dates.
@@ -3641,16 +3669,14 @@ def cases(tmp):
     expect("the current CHANGELOG.md shape around BOUNDARY_DATE passes",
            release(repo, c[14], "v1.0.14", "v1.0.10", out, boundary=c[12]), 0, OK, RECORDED,
            absent=("never referenced", "own entry only", "only mentioned"))
+    # v1.0.10 published PR 10's entry on 2026-10-01, so the notes hold only PR 11's of that date.
     expect("its notes read the day before as legacy and keep each development `PR N`",
            (0, window_notes(out)), 0,
            "## 2026-10-02\n\n- Change 12 (legacy PR 12).\n- Change 13 (PR 13).\n"
            "- Change 14 (PR 14).\n",
-           "## 2026-10-01\n\n- Change 10 (legacy PR 10).\n- Change 11 (legacy PR 11).\n",
-           absent=("(#", "legacy PR 13", "legacy PR 14", "Toronto evening"))
-    repo = tmp / "sameday"
-    expect("a target whose UTC date is not after the previous release's is refused",
-           release(repo, sameday_commits[12], "v1.0.12", "v1.0.11", tmp / "sd12"), 1,
-           "the target's UTC date 2026-10-02 is not after the previous release's 2026-10-02")
+           "## 2026-10-01\n\n- Change 11 (legacy PR 11).\n",
+           absent=("Change 10", "(#", "legacy PR 13", "legacy PR 14", "Toronto evening"))
+    same_date_cases(tmp, tmp / "sameday", sameday_commits)
 
     # Checks 2 and 3 again: out-of-order merges that share one VERSION, and a lagging manifest.
     repo = tmp / "outoforder"
@@ -3736,8 +3762,8 @@ def cases(tmp):
            (0, body), 0, "2099-01-01 only up to `" + c[15] + "`",
            "a merge after the target on that date belongs to the next release")
     # A later merge on the same date: the first target is no longer the last merge of its date,
-    # so it is still refused; and a release of the later merge itself shares the previous date,
-    # so it is still refused too (the next date's release takes it, as the sameday cases show).
+    # so it is still refused; a release of the later merge itself shares the previous date and
+    # passes, since no release waits for a day (same_date_cases()).
     repo = tmp / "future2"
     c = build(repo, history=[*HISTORY, (15, "2099-01-01T12:00:00Z", "2099-01-01"),
                              (16, "2099-01-01T18:00:00Z", "2099-01-01"),
@@ -3749,9 +3775,8 @@ def cases(tmp):
     c = build(repo, history=[*HISTORY, (15, "2099-01-01T12:00:00Z", "2099-01-01"),
                              (16, "2099-01-01T18:00:00Z", "2099-01-01")])
     git(repo, "tag", "v1.0.15", c[15])
-    expect("a second release on the date of the previous one is still refused",
-           release(repo, c[16], "v1.0.16", "v1.0.15", tmp / "future3-next"), 1,
-           "the target's UTC date 2099-01-01 is not after the previous release's 2099-01-01")
+    expect("a second release on the date of the previous one passes",
+           release(repo, c[16], "v1.0.16", "v1.0.15", tmp / "future3-next"), 0, OK, RECORDED)
 
     # Check 9: the suite in a worktree of the target.
     for name, suite, needle in [
@@ -3839,6 +3864,123 @@ def cases(tmp):
     head = git(shallow, "rev-parse", "HEAD")
     expect("a shallow clone fails closed",
            release(shallow, head, "v1.0.14", None, tmp / "s"), 2, "shallow clone")
+
+
+def same_date_cases(tmp, repo, c):
+    """A release that shares the previous release's UTC date. repo is the sameday fixture, whose
+    v1.0.11 is PR 11 on 2026-10-02, with PR 12 later that day and PR 13 on 2026-10-03; c is its
+    commits."""
+    out = tmp / "sd12"
+    expect("a release on the previous release's UTC date, with one merge of its own, passes",
+           release(repo, c[12], "v1.0.12", "v1.0.11", out), 0, OK, RECORDED,
+           "1 pull requests merged on 2026-10-02 UTC, after the previous target and up to this "
+           "one, all in CHANGELOG.md", absent=("warn", "from 2026-10-02 UTC"))
+    expect("its notes hold the shared date's new entry and none the previous release published",
+           (0, window_notes(out)), 0, "\n\n## 2026-10-02\n\n- Change 12 (PR 12).\n",
+           "including this release's own target, on UTC date 2026-10-02, copied unchanged",
+           "of that section they hold only the entries that name a pull request merged in this "
+           "range and that `CHANGELOG.md` at the target of v1.0.11 does not hold.\n",
+           absent=("Change 11", "also holds entries", "UTC dates"))
+    body = out / "body.md"
+    expect("its body lists that merge alone and says the shared section is taken in part",
+           (0, body.read_text(encoding="utf-8") if body.is_file() else ""), 0,
+           f"Pull requests merged in that range (1). {DEVELOPED}PR 12.\n",
+           "of that section they hold only the entries that name a pull request merged in this "
+           "range", absent=("PR 11,", "PR 11.", "also holds entries"))
+    # The next date's release, once v1.0.12 has covered the rest of 2026-10-02.
+    git(repo, "tag", "v1.0.12", c[12])
+    out = tmp / "sd13"
+    expect("the release after two on one date passes",
+           release(repo, c[13], "v1.0.13", "v1.0.12", out), 0, OK, RECORDED,
+           "after 2026-10-02 UTC up to 2026-10-03 UTC")
+    expect("its notes hold neither release's entries of that date",
+           (0, window_notes(out)), 0, "## 2026-10-03\n\n- Change 13 (PR 13).\n",
+           absent=("## 2026-10-02", "Change 11", "Change 12", "The notes include the "))
+
+    first = [HISTORY[0], HISTORY[1]]
+    noon, evening = "2026-10-02T12:00:00Z", "2026-10-02T18:00:00Z"
+    old = "- Change 11 (PR 11).\n"
+
+    def fixture(name, tails=None):
+        repo = tmp / name
+        commits = build(repo, history=first, tails=tails)
+        git(repo, "tag", "v1.0.11", commits[11])
+        return repo, commits
+
+    repo, c = fixture("sdnomerge")
+    target = land(repo, "Tidy with no number", noon, [(old, old + "- Tidied.\n")], 12)
+    expect("a release on the previous release's date with no merge of its own is refused",
+           gate(repo, target, "v1.0.12", "v1.0.11", tmp / "sdnomerge-out", "--build"), 1,
+           "no merged pull request was found in the release's range",
+           "'Tidy with no number' records no pull request", absent=("UTC date",))
+    expect("a target that is the previous release's own commit is refused",
+           gate(repo, c[11], "v1.0.12", "v1.0.11", tmp / "sdself-out", "--build"), 1,
+           "the previous tag v1.0.11 (", "is not an ancestor of the target on its first-parent "
+           "chain", "no merged pull request was found in the release's range")
+
+    # v1.0.11 is cut on a side branch at 12:00, and main's PR 12 lands at 18:00 that day.
+    repo = tmp / "sdside"
+    c = build(repo, history=first)
+    git(repo, "checkout", "-q", "-b", "side")
+    git(repo, "tag", "v1.0.11", land(repo, "Side (PR 20)", noon, [(old, old + "- Side (PR 20).\n")],
+                                     11))
+    git(repo, "checkout", "-q", "main")
+    target = land(repo, "Change 12 (PR 12)", evening, [(old, old + "- Change 12 (PR 12).\n")], 12)
+    expect("a previous release on the same date that is not an ancestor is refused",
+           gate(repo, target, "v1.0.12", "v1.0.11", tmp / "sdside-out", "--build"), 1,
+           "the previous tag v1.0.11 (", "is not an ancestor of the target on its first-parent "
+           "chain")
+    # The same side commit merged as a second parent is an ancestor, but not on the chain.
+    git(repo, "merge", "-q", "--no-ff", "-s", "ours", "-m", "Merge pull request #13 from o/side",
+        "side", when="2026-10-02T19:00:00Z")
+    expect("so is one that is an ancestor only through a second parent",
+           gate(repo, git(repo, "rev-parse", "HEAD"), "v1.0.12", "v1.0.11", tmp / "sdside2-out",
+                "--build"), 1, "is not an ancestor of the target on its first-parent chain")
+
+    # Each entry of the range is kept: one over two lines, and one whose reference is not last. An
+    # entry the previous release held in other words is left out, and a warn line says so.
+    repo, c = fixture("sdentries", {11: "\n- Old words here (PR 11)."})
+    target = land(repo, "Change 12 (PR 12)", noon,
+                  [(old, "- First new,\n  on two lines (PR 12).\n" + old),
+                   ("- Old words here (PR 11).\n",
+                    "- New words here (PR 11).\n- Second new (PR 12). It says more.\n")], 12)
+    out = tmp / "sdentries-out"
+    expect("a reworded entry of the previous release passes with one warn line",
+           gate(repo, target, "v1.0.12", "v1.0.11", out, "--build"), 0, "ok    built",
+           "  warn  CHANGELOG.md line 10 at the target is left out of the notes")
+    expect("the notes hold every new entry in order, and none of the previous release's",
+           (0, window_notes(out)), 0, "## 2026-10-02\n\n- First new,\n  on two lines (PR 12).\n"
+           "- Second new (PR 12). It says more.\n", absent=("words here", "Change 11"))
+    repo, c = fixture("sdunplaced")
+    target = land(repo, "Change 12 (PR 12)", noon,
+                  [(old, old + "- Change 12 (PR 12).\n- Whose is this?\n")], 12)
+    expect("a new entry under the shared date that names no pull request of the range is refused",
+           gate(repo, target, "v1.0.12", "v1.0.11", tmp / "sdunplaced-out", "--build"), 1,
+           "CHANGELOG.md:9 at the target: this entry under `## 2026-10-02`, the date of v1.0.11, ",
+           "so it cannot be told which release it belongs to", absent=("Whose is this",))
+    repo, c = fixture("sdheld", {11: "\n- Change 12 (PR 12)."})
+    target = land(repo, "Change 12 (PR 12)", noon, [], 12)
+    expect("a merge whose only entry the previous release already held is refused",
+           gate(repo, target, "v1.0.12", "v1.0.11", tmp / "sdheld-out", "--build"), 1,
+           "PR 12 (", "only in a bullet that CHANGELOG.md at v1.0.11 already holds under "
+           "`## 2026-10-02`", absent=("not under any section",))
+
+    # A range over two dates that starts on the shared one: PR 12 lands on it, and PR 13 the next
+    # day files one entry under each date.
+    repo, c = fixture("sdtwo")
+    land(repo, "Change 12 (PR 12)", noon, [(old, old + "- Change 12 (PR 12).\n")], 12)
+    target = land(repo, "Change 13 (PR 13)", "2026-10-03T09:00:00Z",
+                  [("## 2026-10-02\n\n", "## 2026-10-03\n\n- Change 13 (PR 13).\n\n"
+                    "## 2026-10-02\n\n- Late note (PR 13).\n")], 13)
+    out = tmp / "sdtwo-out"
+    expect("a range over two dates that starts on the shared one passes",
+           release(repo, target, "v1.0.13", "v1.0.11", out), 0, OK, RECORDED,
+           "from 2026-10-02 UTC after the previous target up to 2026-10-03 UTC")
+    expect("its notes hold every new entry of both dates and none the previous release published",
+           (0, window_notes(out)), 0, "## 2026-10-03\n\n- Change 13 (PR 13).\n\n"
+           "## 2026-10-02\n\n- Late note (PR 13).\n- Change 12 (PR 12).\n",
+           "on UTC dates 2026-10-02 through 2026-10-03, both included",
+           absent=("Change 11", "also holds entries"))
 
 
 def namespace_cases(tmp):

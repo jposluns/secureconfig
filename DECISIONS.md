@@ -20,6 +20,10 @@ inference and is fallible; it never substitutes for a ruling on anything irrever
 
 ## Rulings
 
+- **Maintainer ruling of 2026-12-29 that no release waits for a day.**
+  2026-12-29T13:25Z (08:25 EST), Maintainer Prime, in a decision dialog on release dates. Recorder's summary, not the maintainer's words: a release goes out as soon as its reviews are clean, dated in UTC, and none waits for a later evening or day. A date that is off by a few hours is accepted.
+  - Effect. `tools/check_release.py` accepts a release on the same UTC date as the one before it, when that release is a real ancestor and the range holds a merge of its own. A date before it is still refused.
+  - Revert. A later maintainer ruling, with a pull request that restores the earlier date rule.
 - **Rulings of 2026-12-13 and 2026-12-14 that put template 1.18.0 live after PR 71 merged at 00:19:10Z before any go was recorded in `DECISIONS.md`, read by inference as the owner's go for every file PR 71 merged, and that ship 1.1.3 as a patch release with PRs 68, 70, 69, 71, 73 and 74 (PR 72).**
   At 21:36Z on 2026-12-13 Maintainer Prime wrote: "put the 1.18.0 draft to posluns when ready and i'll confirm if it
   goes live to production or needs changes". At 22:15Z the maintainer chose the option "Run both (Recommended)",

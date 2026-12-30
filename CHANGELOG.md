@@ -28,6 +28,7 @@ drops is not archived; it stays in git history and pull request bodies.
 
 ## 2026-12-30
 
+- **Urgent correction: the LobeChat start block in `chat-uis.md` turned no login on.** With a provider key in the container, a request without a login could use the key, and may have obtained it. If you used that block, take the four steps that now open the guide's LobeChat section (PR 292)
 - `host.md` opens its firewall steps with a read-only check, and warns where steps can lock you out or miss ports that Docker or Podman publishes. Its first Verify block now looks for firewalld when ufw is off or missing, and its login block never exits 0. `cloud-firewalls.md` now names Tailscale's optional ufw rule (PR 290)
 - **If you followed an earlier `host.md`, these notes only say what to look at.** Make each change by following the guide's own section whole and in its order, not from these notes. Sections 1 and 2 tell you to keep your session open, and section 2 has you find a way back first (PR 290)
 - **Before OpenSSH 8.7, password login through PAM could stay on after the earlier key-only steps.** Follow section 1 of `host.md`. With SSH MFA, read its MFA part before you change anything, because there `ChallengeResponseAuthentication` must be `yes` (PR 290)

@@ -46,7 +46,10 @@ release's tag (or --first) and a release directory holding `body.md` and `assets
    locally. With --previous, that tag exists locally, is the highest such tag, and sorts
    strictly below the new tag. Tags are compared as (major, minor, patch) tuples of integers,
    so `v1.1.0` is above `v1.0.1604`.
-4. The previous tag's commit is an ancestor of the target on its first-parent chain.
+4. The previous tag's commit is an ancestor of the target on its first-parent chain, and is not
+   the target itself, and the target's UTC date is not before that commit's. The two may share
+   one UTC date, by the owner's ruling of 2026-12-29 that no release waits for a day; the range
+   after the previous target must then, as always, hold a merged pull request of its own.
 5. `CHANGELOG.md` at the target passes the rules of tools/check_changelog_format.py, and every
    pull request merged on the first-parent range from the previous tag (the whole chain for a
    first release) to the target is referenced, with no newest-PR exemption, so a target whose
@@ -59,12 +62,11 @@ release's tag (or --first) and a release directory holding `body.md` and `assets
    so a development merge whose only entry is filed under such a date is refused, even inside
    the window.
    A previous release dated after the target gets only the date-order finding. The notes take
-   the dates after the previous release's up to the target's. They also take the previous
-   release's date when a range merge landed on it after the previous target, or when a range
-   pull request merged after that date has its only own entry in the window there, so they
-   hold an own entry of every range pull request. That section also holds entries the
-   previous release covered. A first release extracts no sections, so this is not applied to
-   it.
+   the sections dated after the previous release's date up to the target's whole. The section
+   of the previous release's own date, which is also the target's when both share one date, is
+   split by THE SHARED SECTION below, so the notes hold an own entry of every range pull
+   request and none that the previous release published. A first release extracts no sections,
+   so this is not applied to it.
 7. The notes asset and `body.md` equal, byte for byte, the ones regenerated from the target;
    the body holds the range's merged pull requests, so its list cannot drift from the range.
 8. `llms-full.txt` equals `site/llms-full.txt` at the target, each zip tools/_archives.py lists
@@ -167,13 +169,15 @@ appeared at --dir and made the rename fail. A SIGKILL, a
 SIGTERM, a crash or a power loss during the write can leave the staging directory, never a
 partial --dir, and no later run looks for it.
 The notes are a heading and one paragraph, then each dated section in the range, newest first,
-from its heading to its last non-empty line, separated by one empty line. Every legacy pull
+from its heading to its last non-empty line, separated by one empty line; of the section dated the
+previous release's date they hold only the entries THE SHARED SECTION gives this release. Every legacy pull
 request reference reads `legacy PR N` in every section: each `#N` that PR_REFERENCE matches, and
 `PR #N`, `pull request #N` or `legacy #N`, never `PR PR N`. A plain `PR N` reads `legacy PR N` in
 a section dated before BOUNDARY_DATE, and stays `PR N`, a development pull request, in a section
 dated on or after it, so the two numberings never share a label. Anchors such as `md#4-bound`
 and character references such as `&#124;` are copied unchanged. A `#N` left in the notes after
-that is printed as a `warn` line, which changes no exit status; --build prints those lines only
+that is printed as a `warn` line, which changes no exit status, as is an entry left out as THE
+SHARED SECTION says; --build prints those lines only
 when the write, the rename and the parent's fsync have all succeeded, just before its built line.
 So when the write or publication fails, NotDurable included, --build prints its one FAIL line
 alone, even though after NotDurable the directory is in place; the run without --build prints
@@ -188,6 +192,20 @@ name, and no release is built. The zips are built by tools/_archives.py from
 layout, the chat skill upload's limits on both skill zips, and the fixed dates, modes and order
 that make their bytes repeat for one git, Python and zlib. `git archive` applies export-ignore
 and export-subst attributes; .gitattributes sets neither today.
+
+THE SHARED SECTION: the section of `CHANGELOG.md` at the target dated the previous release's UTC
+date can hold entries of both releases, so it is compared with the section of that date in
+`CHANGELOG.md` at the previous release's commit, both read from git objects. An entry is a bullet
+with its following lines, or any other run of lines up to a blank line. An entry whose text, with
+its lines joined, the previous section holds is the previous release's and is left out, once for
+each time that section holds it. Each other entry is read by its trailing reference or, when it has
+none, by every reference in it. It belongs to this release when that names a pull request merged in
+the range. When its trailing reference names only others, it is an earlier release's entry,
+reworded or filed late: it is left out, and a `warn` line names its line. When neither holds, the
+check cannot tell whose it is, and that is a finding naming its line. A range pull request
+whose only own entry in the window is one that the previous section already holds is a finding too,
+since the notes would either repeat it or lack it. The notes and the body say that this section is
+taken in part; when no entry of it belongs to this release, the notes leave it out.
 
 THE DISPATCH TRIGGER: check 1 uses only the standard library, so it reads the workflow with its
 own strict line model, written for this check alone. The model is not a YAML parser: it accepts
@@ -299,6 +317,7 @@ names; that mode has no findings, so it has no exit 1 of its own.
 """
 import argparse
 import bisect
+import collections
 import datetime
 import errno
 import hashlib
@@ -846,6 +865,54 @@ def own_entries(date, body):
     return found
 
 
+def section_entries(body):
+    """[(index, gap, lines)] for each entry of one section, as THE SHARED SECTION in the module
+    docstring reads it: `body` is the section's lines from its heading on, index is the entry's
+    first line in it, and gap is whether a blank line comes before the entry. An entry is a line
+    starting `- `, an ATX heading, the first line after a blank line or the first line after a heading,
+    with each following line up to the next of these."""
+    found, gap, after = [], True, True
+    for index, line in enumerate(body[1:], 1):
+        if not line.strip():
+            gap = after = True
+            continue
+        if after or line.startswith("- ") or ATX_HEADING.match(line):
+            found.append((index, gap, [line]))
+        else:
+            found[-1][2].append(line)
+        gap, after = False, bool(ATX_HEADING.match(line))
+    return found
+
+
+def new_entries(date, body, before, merged):
+    """THE SHARED SECTION in the module docstring, for the section of one date: body holds its
+    lines at the target, before its lines at the previous release's commit (none when it had no
+    such section), and merged the PullRequests of the range. Returns (lines, named, left,
+    unplaced): the section with only this release's entries, or no lines when it has none; the
+    range pull requests those entries name; and the indexes in body of the entries left out as an
+    earlier release's though before does not hold them, and of those that name neither."""
+    def joined(lines):
+        return " ".join(line.strip() for line in lines)
+
+    held = collections.Counter(joined(lines) for _, _, lines in section_entries(before))
+    kept, named, left, unplaced = [], set(), [], []
+    for index, gap, lines in section_entries(body):
+        text = joined(lines)
+        if held[text]:
+            held[text] -= 1
+            continue
+        trailing = OWN_REFERENCE.search(text)
+        references = ns.section_references(date, trailing.group(1) if trailing else text)
+        if references & merged:
+            named |= references & merged
+            kept += ["", *lines] if gap or not kept else lines
+        elif trailing and references:
+            left.append(index)
+        else:
+            unplaced.append(index)
+    return ([body[0], *kept] if kept else []), named, left, unplaced
+
+
 def archives(root, target, tag):
     """[(name, bytes)] for each zip ARCHIVES lists that the tag's version carries, from the
     target's `plugin/`. ArchiveError
@@ -1283,7 +1350,7 @@ def examine(root, main_ref, target, tag, previous, gates_run):
     number = version_key(shaped.group(1))
 
     # 3 and 4. The tag is new, sorts above the previous release by (major, minor, patch), and
-    # the previous release's commit is an ancestor.
+    # the previous release's commit is an ancestor, dated on or before the target's UTC date.
     tags = release_tags(root)
     if succeeds(root, "rev-parse", "--verify", "--quiet", f"refs/tags/{tag}"):
         findings.append(f"the tag {tag} already exists locally; a published tag is never moved")
@@ -1315,8 +1382,8 @@ def examine(root, main_ref, target, tag, previous, gates_run):
         else:
             seconds = git(root, "log", "-1", "--format=%ct", previous_commit, "--").strip()
             previous_date = utc_date(seconds)
-            if previous_date >= target_date:
-                findings.append(f"the target's UTC date {target_date} is not after the previous "
+            if previous_date > target_date:
+                findings.append(f"the target's UTC date {target_date} is before the previous "
                                 f"release's {previous_date}")
 
     # 5 and 6. CHANGELOG.md at the target: format, coverage of the range, and dating.
@@ -1351,13 +1418,34 @@ def examine(root, main_ref, target, tag, previous, gates_run):
     # the range's merges get no dating findings of their own.
     ordered = previous_date is not None and previous_date <= target_date
     homes = {}
+    shared, shared_named, left_out = [], set(), []
     if ordered:
+        # THE SHARED SECTION: the previous release's date is a home only by an entry that the
+        # previous release did not already publish.
+        both = sections.get(previous_date, [])
+        before = dated_sections(changelog_lines(at_target(root, previous_commit, CHANGELOG)))
+        shared, shared_named, left_out, unplaced = new_entries(
+            previous_date, both, before.get(previous_date, []), {pr for pr, _, _ in merged})
+        top = lines.index(both[0]) + 1 if both else 0
+        left_out = [top + index for index in left_out]
+        findings += [f"{CHANGELOG}:{top + index} at the target: this entry under "
+                     f"`## {previous_date}`, the date of {previous}, is not in {CHANGELOG} at "
+                     f"{previous} and names no pull request merged in this range, so it cannot be "
+                     "told which release it belongs to; end it in its pull request's reference"
+                     for index in unplaced]
         window = [d for d in sections if previous_date <= d <= target_date]
-        homes = {pr: [d for d in window if pr in owned[d]] for pr, _, _ in merged}
+        new = {**owned, previous_date: own_entries(previous_date, shared)}
+        homes = {pr: [d for d in window if pr in new[d]] for pr, _, _ in merged}
     for pr, commit, date in sorted(merged):
         if pr not in refs:
             findings.append(f"{pr.label()} ({commit[:12]}, merged {date} UTC) is in the range but "
                             f"never referenced in {CHANGELOG} at the target")
+        elif ordered and not homes.get(pr) and pr in owned.get(previous_date, ()):
+            findings.append(f"{pr.label()} ({commit[:12]}, merged {date} UTC) has its own entry, "
+                            f"from the previous release's {previous_date} through the target's "
+                            f"{target_date}, only in a bullet that {CHANGELOG} at {previous} "
+                            f"already holds under `## {previous_date}`, so the notes would repeat "
+                            "it or lack it; file a new entry there in a records pull request first")
         elif ordered and not homes.get(pr):
             found = [d for d in sections if pr in owned[d]]
             if found:
@@ -1404,20 +1492,23 @@ def examine(root, main_ref, target, tag, previous, gates_run):
                  f"and a merge after the target on that date belongs to the next release. All of "
                  f"it is in `{CHANGELOG}` at the tag.\n")
     else:
-        # A range merge on the previous release's date came after its target, so that date's
-        # section is taken too; it also holds entries the previous release covered. It is taken
-        # as well when a pull request merged after that date has its only home in the window
-        # there, so the notes hold an own entry of every range pull request. A pull request
-        # merged on that date is not counted again, so notes the old rule passed are unchanged.
+        # The section of the previous release's date, which may be the target's date too, is taken
+        # when it holds an entry of this release, and then only those entries (THE SHARED
+        # SECTION). Each names a pull request merged on that date after the previous target, or
+        # one merged after that date and filed under it. With one date for both releases, every
+        # range merge is on that date.
         merged_on_previous = any(date == previous_date for _, _, date in merged)
-        filed_on_previous = any(homes[pr] == [previous_date] and date != previous_date
+        filed_on_previous = any(pr in shared_named and date != previous_date
                                 for pr, _, date in merged)
-        again = merged_on_previous or filed_on_previous
-        dates = [d for d in sections if previous_date < d <= target_date
-                 or again and d == previous_date]
+        taken = {d: body for d, body in sections.items() if previous_date < d <= target_date}
+        if shared:
+            taken[previous_date] = shared
+        dates = sorted(taken, reverse=True)
         start = (f"from {previous_date} UTC after the previous target" if merged_on_previous
                  else f"after {previous_date} UTC")
-        covered = f"{start} up to {target_date} UTC (that date only up to the target)"
+        covered = (f"on {target_date} UTC, after the previous target and up to this one"
+                   if previous_date == target_date else
+                   f"{start} up to {target_date} UTC (that date only up to the target)")
         first = (previous_date if merged_on_previous else
                  (datetime.date.fromisoformat(previous_date)
                   + datetime.timedelta(days=1)).isoformat())
@@ -1431,14 +1522,16 @@ def examine(root, main_ref, target, tag, previous, gates_run):
                 ] if filed_on_previous else []
         again_note = (f" The notes include the `{CHANGELOG}` section dated {previous_date}, "
                       f"because {', and '.join(why)}; "
-                      f"that section also holds entries the previous release covered."
-                      if again else "")
+                      f"of that section they hold only the entries that name a pull request "
+                      f"merged in this range and that `{CHANGELOG}` at the target of {previous} "
+                      f"does not hold."
+                      if shared else "")
         # Bullets about where the site is deployed from are reworded first (PUBLIC_REWORDS);
         # the replacements are CHANGELOG text, so the reference rewording below reads them alike.
         public = {}
         reworded = 0
         for d in dates:
-            public[d], count = reword_public(sections[d])
+            public[d], count = reword_public(taken[d])
             reworded += count
         if reworded:
             copied = (f"copied unchanged except for pull request references and the bullets "
@@ -1512,6 +1605,11 @@ def examine(root, main_ref, target, tag, previous, gates_run):
     warnings = [f"{notes_name} line {number} keeps {token!r} as written, a shape the rewording "
                 "to `PR N` does not read; it may be a pull request reference"
                 for number, token in leftover_references(notes)]
+    warnings += [f"{CHANGELOG} line {number} at the target is left out of the notes: {CHANGELOG} "
+                 f"at {previous} does not hold it as written, but its reference names no pull "
+                 "request merged in this range, so it is read as an earlier release's entry, "
+                 "reworded or filed late"
+                 for number in left_out]
     release = {"body": body.encode("utf-8"), "files": files, "prs": numbers,
                "covered": covered, "previous": previous, "warnings": warnings}
     return [], release
