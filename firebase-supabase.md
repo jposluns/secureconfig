@@ -350,7 +350,9 @@ not make a leaked key safe: another client can use it. See
 Creating replacement publishable and secret keys does **not** disable legacy keys. Migrate every
 consumer, confirm it uses the replacement, then explicitly deactivate the legacy keys in
 Settings > API Keys. For a compromised secret key, replace it in the trusted consumers and
-delete the compromised key. Fix the exposure as well as retiring the credential. See
+delete the compromised key. Fix the exposure as well as retiring the credential. Then look for
+users, roles, files and rows that neither you nor your users made or changed, and end every user's sessions (guide advice, not
+run). See
 [key migration](https://supabase.com/docs/guides/getting-started/migrating-to-new-api-keys).
 
 JWT signing keys have a separate lifecycle. **Rotate keys** changes the key used to sign new
@@ -374,7 +376,10 @@ On PostgreSQL 15 and later, make every API-exposed view apply the caller's polic
 alter view public.REPLACE_WITH_VIEW_NAME set (security_invoker = true);
 ```
 
-The caller also needs appropriate privileges on the underlying relations. See
+The caller also needs a grant and a policy on each table under the view, and in an exposed schema, a grant on the table with a policy that admits rows also opens the table itself, not only the view. So leave the caller `select` on only the columns that the
+view uses, with no wider grant than the app needs on the table itself, and policies that admit only the rows that the caller
+may read (not run). Do not convert a view whose callers may not read its rows in the table: revoke
+all privileges on it from `public`, `anon` and `authenticated` instead. See
 [`ALTER VIEW`](https://www.postgresql.org/docs/current/sql-alterview.html) and the
 [PostgreSQL 15 release notes](https://www.postgresql.org/docs/release/15.0/).
 
@@ -1084,7 +1089,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-19",
   "documentation_checked": "2026-09",
-  "body_sha256": "829972f50c48a36908b463707a4cba9b9689ddfbd1fddbdc8b6313acf0a46439",
+  "body_sha256": "3b40c2b270ededa99375efc78a8887e386b40bfba2eb8f10d6d3408862182e66",
   "components": {
     "firebase": {
       "name": "Firebase documentation",

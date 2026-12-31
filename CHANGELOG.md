@@ -26,6 +26,12 @@ Each new or changed bullet has at most 3 sentences of at most 25 words each, as
 `VERSION` holds. Older bullets are rewritten to that rule in batches. The detail a rewrite
 drops is not archived; it stays in git history and pull request bodies.
 
+## 2026-12-31
+
+- **If you took the LobeChat steps in `chat-uis.md`, look again that no LobeChat without a login runs.** A cron job or timer can make it anew during the steps. A user service needs `systemctl --user`, which the earlier steps did not name. (PR 293)
+- **Stopping a Metabase container that was started with `--rm` deletes it.** Read `bi-dashboards.md` before you stop one to turn encryption on: its database and key can go with it. (PR 293)
+- **In an exposed schema, a grant on a table with a policy that admits rows also opens the table itself.** Check what you granted for Supabase views. After a leaked secret key, also look for what a stranger made, as `firebase-supabase.md` says. (PR 293)
+
 ## 2026-12-30
 
 - **Urgent correction: the LobeChat start block in `chat-uis.md` turned no login on.** With a provider key in the container, a request without a login could use the key, and may have obtained it. If you used that block, take the four steps that now open the guide's LobeChat section (PR 292)

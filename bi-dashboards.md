@@ -54,7 +54,20 @@ reference gives its default as null. Set it before you add the first database, t
 at least 16 characters (Metabase's v0.65 docs suggest `openssl rand -base64 32`). Metabase cannot
 decrypt those details without the key, and losing or changing it means resetting every encrypted
 connection in the Admin Panel, so as this guide's advice store the key recoverably and apart from the
-application database. On an instance that already holds data, stop Metabase and run
+application database. On an instance that already holds data, first look whether its container was
+started with `--rm`: `docker inspect -f '{{.HostConfig.AutoRemove}}' REPLACE_WITH_CONTAINER_NAME`
+prints `true` for one, and a stop deletes it, with a database that lies only in it and with its `-e`
+values, the key too, if one is set. Do not stop such a container: run `docker pause`, save its
+`docker inspect` output where only you can read it, and copy out with `docker cp` the database, if
+it lies in the container: the folder `/metabase.db`, or the folder of the file that `MB_DB_FILE`
+names. Look at the copies, and go on only when the saved settings and that database are there. Start
+a new container without `--rm`, with another name and on another port on `127.0.0.1`, with the same
+`-e` values. Give it a second copy of the database in a folder or volume of your own, mounted at the
+same path. Sign in there while the old one is still paused, then `docker kill` the old one. With a
+service, do both on one line in a root shell,
+`docker kill REPLACE_WITH_CONTAINER_NAME; systemctl disable --now REPLACE_WITH_SERVICE` (for a user
+service as its account, with `--user`; not run in this form). Then, or at once if it printed
+`false`, stop Metabase and run
 `enable-encryption` once with the key set (Metabase will not start while the key is set but the
 application database is not encrypted with it); change a key only with `rotate-encryption-key`.
 
@@ -274,7 +287,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "8d03bf44523305d587ef426041d8701ab42ec2e7b08f9052f83e85fdd0b51628",
+  "body_sha256": "b1cd77682454e4b90187ee9ed039f619cc1d548212a75fd6c1b1508315136bc0",
   "components": {
     "metabase": {
       "name": "Metabase",

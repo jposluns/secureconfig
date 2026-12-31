@@ -5,9 +5,9 @@ agent-builders.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	15bef7fbede2786c68b0fc5423693fe4ce
 ai-infra-services.md	C	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	2adda679a1e96010a1b56e3b3dbb980658e7614500a4731a5b6ea838eafbc65a	2026-11-10	tool	current
 apache.md	S	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	63870dabdad68c48905afb24dfc0cc3f161ab00c03a317be88baa863675880f6	2026-11-10	tool	current
 authentication.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	b960948cde3ef5ee4875f5786c28d852c62a4d345b74f2bac88caab1c7d4cce6	2026-11-10	tool	current
-bi-dashboards.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	8d03bf44523305d587ef426041d8701ab42ec2e7b08f9052f83e85fdd0b51628	2026-11-10	tool	current
+bi-dashboards.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	b1cd77682454e4b90187ee9ed039f619cc1d548212a75fd6c1b1508315136bc0	2026-11-10	tool	current
 caddy.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	10f4c8af8613344a7f89dac828b4c0caf59655a1398473ef714c580f5330de06	2026-11-10	tool	current
-chat-uis.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	d69494ccc4e7013a19de55401349155adcdb70e8faf92f352a3247cbbeda06ca	2026-11-10	tool	current
+chat-uis.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	7a0596286849754d0efaffdea609544a5b1948cdfb23716cefc74fb9feaee1b7	2026-11-10	tool	current
 clickhouse.md	S	P	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	c3757c830ca936e3ae15d9ac7a4b8cf790aa093085dbce0ba09e69dc98349c9c	2026-11-10	tool	current
 cloud-firewalls.md	C	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	af5445ccc52c819b64d91663cc53109e8572099c42019263ce565e4e9c107554	2026-11-10	tool	current
 cloud-identity-proxies.md	C	P	?	?	?	P	?	?	?	?	?	SOLID	f8ed088434bd7254c08a1c48fbe05ef49cf1b1e22d38d6be9f8815e0dbc6ec7a	2026-11-10	tool	current
@@ -24,7 +24,7 @@ dotnet.md	S	P	?	?	?	P	?	PARTIAL(F1)	?	?	?	SOLID	c930e37f59cd3a93bd030ca0b742da9e
 egress-metadata.md	X	PARTIAL(M1)	?	?	?	P	?	?	?	?	?	SOLID	5d773ee1d201651cec138b8c3cf4e43e506a30d4de5b0cf587554f02d2c185aa	2026-11-10	tool	current
 elasticsearch.md	C	P	?	?	?	P	?	?	PARTIAL(G1) ?(G2,G3)	?	?	SOLID	0de3c419a58a7cf706c57a4122c7253bca932fc198ca5d909792284c538075d1	2026-11-10	tool	current
 exposure-index.md	K	PARTIAL(M1)	n/a	?	n/a	n/a	n/a	?	?	n/a	?	SOLID	1aa263080707fb13a19fcee52e60ec7e0e5c8e10843495710127b12fd6373e3c	2026-11-10	tool	current
-firebase-supabase.md	C	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	829972f50c48a36908b463707a4cba9b9689ddfbd1fddbdc8b6313acf0a46439	2026-11-10	tool	current
+firebase-supabase.md	C	PARTIAL(M1)	?	?	?	P	?	?	PARTIAL(G1)	?	?	SOLID	3b40c2b270ededa99375efc78a8887e386b40bfba2eb8f10d6d3408862182e66	2026-11-10	tool	current
 forgejo.md	S	P	?	?	?	P	?	?	?	?	?	SOLID	c46fbc3b03c051df87bbcaa9fd75509ab05cd9b38771548f65c3716c0c614143	2026-11-10	tool	current
 free-certificates.md	X	P	PARTIAL(A2,A4)	PARTIAL(B2,B3) ?(B1)	PARTIAL(C2,C4) ?(C3)	?(D2)	PARTIAL(E1,E2)	PARTIAL(F2) ?(F1)	PARTIAL(G2,G3) ?(G1)	P	?	SOLID	1290936c55649173ba62e771236e67cdff3d60424b860d30db43e2c3b8365e31	2026-11-25	claude+agy-reconciled	current
 frontend-frameworks.md	C	P	PARTIAL(A1,A3,A4)	PARTIAL(B3,B4) ?(B1)	PARTIAL(C1,C4)	PARTIAL(D1) ?(D2)	PARTIAL(E1,E2)	PARTIAL(F2) ?(F1)	PARTIAL(G2) ?(G1)	PARTIAL(H2)	?	SOLID	b93fb2108c16c537a25a6c53c09f4b9f41753345f60df1d0ca8b585e08e261b2	2026-11-25	claude+agy-reconciled	current
