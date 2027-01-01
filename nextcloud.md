@@ -20,7 +20,7 @@ verify instead of reporting it as passed.
 
 Written against Nextcloud Server v35.0.3; 1 further source is pinned to a commit. Metadata reviewed 2026-12-02; documentation checked December 2026. The guide records 31 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
-A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach Maintainer Prime as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
+A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the lead maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
 An exposed Nextcloud that has not been installed yet is an admin takeover waiting for its first visitor. The web installer takes an admin login and password from the request and creates that account, and unless its input supplies `trusted_domains`, it seeds that list with the request's host name, normally its `Host` header. Version 35 narrows that window: the web installer runs only while a `CAN_INSTALL` file exists in the config directory, and otherwise shows an "installation forbidden" page. Once installed, the fight moves to the host-name check, TLS and the proxy headers, the brute-force throttle (which only works if Nextcloud sees the real client address), two-factor enforcement, client tokens, and public link shares. This guide pins Nextcloud Server v35.0.3 and the documentation at the matching `stable35` commit, and covers a tarball install behind Apache or nginx. It does not cover the official Docker image or the All-in-One distribution. [Web installer gate](https://github.com/nextcloud/server/blob/v35.0.3/core/Controller/SetupController.php#L35-L68) (`canInstallFileExists`, lines 48-51), [installer config and admin creation](https://github.com/nextcloud/server/blob/v35.0.3/lib/private/Setup.php#L360-L392) (`getInsecureServerHost` as the default trusted domain, lines 363-368), [admin account and install flag](https://github.com/nextcloud/server/blob/v35.0.3/lib/private/Setup.php#L430-L488).
 
@@ -147,10 +147,9 @@ REASONED: Verification preparation. No Nextcloud instance was stood up for this 
 
 ### Inventory the PHP-FPM listener
 
-REASONED: No Nextcloud or PHP-FPM instance runs here. Run this on the Nextcloud host. `ss` inventories binds in this network namespace only, not firewalls or NAT, and a failed inventory proves nothing. A port 9000 listener on loopback, or none because FPM uses a UNIX socket, is the fixed state; a port 9000 listener on any other address is a finding.
+REASONED: No Nextcloud or PHP-FPM instance runs in the authoring environment. This block is a local TCP listener inventory only. Run it on the Nextcloud host. `ss` inventories binds in this network namespace only, not firewalls or NAT, and a failed inventory proves nothing. A port 9000 listener on loopback, or none because FPM uses a UNIX socket, is the fixed state; a port 9000 listener on any other address is a finding.
 
 ```bash
-# REASONED: no Nextcloud or PHP-FPM instance runs in the authoring environment; local listener inventory only.
 (
   set +e
   if ! command -v ss > /dev/null 2>&1; then
@@ -181,12 +180,9 @@ REASONED: No Nextcloud or PHP-FPM instance runs here. Run this on the Nextcloud 
 
 ### Confirm the installer is closed, TLS and HSTS are on, HTTP redirects, untrusted hosts are refused and the data directory is not served
 
-REASONED: No Nextcloud instance runs here. This block sends four unauthenticated GET requests and no credential. First, `status.php` over HTTPS with certificate validation: it answers JSON with an `installed` field [status.php fields](https://github.com/nextcloud/server/blob/v35.0.3/status.php#L25-L46), so `"installed":false` is a FINDING, and a completed fetch also confirms TLS. Second, the same response's headers are checked for `Strict-Transport-Security`. Third, plain HTTP to the same host should answer 301 or 308 to an `https://` URL, and a 200 is a FINDING.
-
-REASONED: Fourth and fifth, the block requests the login page with the made-up `Host: untrusted-host-check.invalid`; a fixed server answers the "Access through untrusted domain" page, while a 200 without that text means the host was trusted, which is a FINDING (check for a bare `*` or a set `overwritehost`). Then `/data/.ncdata`: a body holding `# Nextcloud data directory` is a FINDING, as the admin overview's own check treats it. If your data directory is outside the web root, that request simply gets 404. Paste the whole block and substitute the two values inside the single quotes.
+REASONED: No Nextcloud instance runs in the authoring environment. The block below sends only four unauthenticated GET requests and no credential. First, `status.php` over HTTPS with certificate validation: it answers JSON with an `installed` field [status.php fields](https://github.com/nextcloud/server/blob/v35.0.3/status.php#L25-L46), so `"installed":false` is a FINDING, and a completed fetch also confirms TLS. Second, the same response's headers are checked for `Strict-Transport-Security`. Third, plain HTTP to the same host should answer 301 or 308 to an `https://` URL, and a 200 is a FINDING. Fourth and fifth, the block requests the login page with the made-up `Host: untrusted-host-check.invalid`; a fixed server answers the "Access through untrusted domain" page, while a 200 without that text means the host was trusted, which is a FINDING (check for a bare `*` or a set `overwritehost`). Then `/data/.ncdata`: a body holding `# Nextcloud data directory` is a FINDING, as the admin overview's own check treats it. If your data directory is outside the web root, that request simply gets 404. Paste the whole block and substitute the two values inside the single quotes.
 
 ```bash
-# REASONED: no Nextcloud instance runs in the authoring environment; unauthenticated GET requests only, no credential.
 (
   set +x
   set +e
@@ -322,10 +318,9 @@ REASONED: Fourth and fifth, the block requests the login page with the made-up `
 
 ### Read the security settings in config.php on the host
 
-REASONED: No Nextcloud instance runs here. Run this on the Nextcloud host as root or as the web server user; it only reads `config.php` and sends nothing. Nextcloud writes `config.php` as a PHP array with one `'key' => value,` line per scalar setting, so the block matches those lines. A missing key means the default from `config.sample.php` applies, which is `false` for `token_auth_enforced` and `true` for brute-force protection.
+REASONED: No Nextcloud instance runs in the authoring environment. This block reads only `config.php` and its file mode on the host, and sends nothing. Run it on the Nextcloud host as root or as the web server user. Nextcloud writes `config.php` as a PHP array with one `'key' => value,` line per scalar setting, so the block matches those lines. A missing key means the default from `config.sample.php` applies, which is `false` for `token_auth_enforced` and `true` for brute-force protection.
 
 ```bash
-# REASONED: no Nextcloud instance runs in the authoring environment; reads config.php on the host only, sends nothing.
 (
   set +x
   set +e
@@ -520,7 +515,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-12-02",
   "documentation_checked": "2026-12",
-  "body_sha256": "be3c70deecd659208377c2d5b8653487879b4342031bb4c63dd669b211a25b2a",
+  "body_sha256": "255700c86aebf91c788567275ad2e70f6246929711394309742236d88f12740a",
   "components": {
     "nextcloud": {
       "name": "Nextcloud Server",

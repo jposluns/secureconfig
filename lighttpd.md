@@ -20,7 +20,7 @@ verify instead of reporting it as passed.
 
 Written against lighttpd TLS minimum 1.4.56, lighttpd separate-key minimum 1.4.53, lighttpd redirect default transition 1.4.75, lighttpd module loader source 1.4.75, lighttpd file authentication source 1.4.75, lighttpd verify source 1.4.75, Apache htpasswd manual 2.4, and Debian apache2-utils package trixie, plus 5 more recorded bases; 2 further sources carry no recorded version. Metadata reviewed 2026-10-19; documentation checked September 2026. The guide records 16 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
-A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach Maintainer Prime as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
+A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the lead maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
 Applies to lighttpd 1.4.56 and later. NEWS records the `mod_openssl` `MinProtocol TLSv1.2` default in its 1.4.56 release section (https://github.com/lighttpd/lighttpd1.4/blob/lighttpd-1.4.75/NEWS#L1660-L1660; https://github.com/lighttpd/lighttpd1.4/blob/lighttpd-1.4.75/NEWS#L1927-L1927). Disabling SSLv2/SSLv3/TLS 1.0/TLS 1.1 is this guide's reading of that floor; NEWS does not establish defaults for every later release. Get a certificate first: [free-certificates.md](free-certificates.md) or [self-signed.md](self-signed.md).
 
@@ -91,9 +91,9 @@ Basic authentication is single-factor, and this guide finds no lighttpd entry in
 
 ## 4. Verify
 
-REASONED: interpretation procedure from the status-output commands and expected outcomes below; no deployment or protected path was supplied. The block classifies its two authentication requests and exits once at the end: 1 if the site root answers a 2xx without credentials or the request carrying another Host answers 200, otherwise 3 if either answers anything but 401 or the configuration test, the reload or a curl or ss command fails, otherwise 2 if `ss` is not installed, and otherwise 0 when both answer 401. The redirect headers, and the listener list when `ss` ran, stay for you to judge, and its last line names them.
+REASONED: interpretation procedure from the status-output commands and expected outcomes below; no deployment or protected path was supplied. The block classifies its two authentication requests and exits once at the end. It exits 1 if the site root answers a 2xx without credentials or the request carrying another Host answers 200, otherwise 3 if either answers anything but 401 or the configuration test, the reload or a curl or ss command fails, otherwise 2 if `ss`, `sudo`, `lighttpd` or `systemctl` is not installed, and otherwise 0 when both answer 401. When `sudo`, `lighttpd` or `systemctl` is not installed, it skips only the configuration test and reload and still runs the requests and, when `ss` is installed, the listener list. Per the guide's cited sudo sudoers manual, secure_path entry, where sudoers sets `secure_path`, sudo looks `lighttpd` and `systemctl` up in that path instead of your PATH, so the `command -v lighttpd` and `command -v systemctl` checks can skip that part although sudo would find them, or pass and then end with status 3 when sudo cannot run them. If the tool is installed outside your PATH, for example in `/usr/sbin`, run `PATH=$PATH:/usr/sbin:/sbin` and paste the block again. Any redirect headers printed, and the listener list when `ss` succeeded, stay for you to judge, and its last line names them.
 
-REASONED: configuration, redirect, authentication, listener inventory and alternate-Host checks follow the cited lighttpd TLS, mod_auth, redirect and configuration documentation and the pinned command, unit, systemd, host-condition and Apache virtual-host sources below. No deployment or protected path was supplied for live checks, and this guide records no run; expected outcomes are stated in the following block. The reload line is this guide's advice for an installed unit that reads `/etc/lighttpd/lighttpd.conf` and defines reload; confirm both before using it. The cited upstream 1.4.75 unit does so, but its signal-based reload is asynchronous. The block takes the site's host name and a protected path on its guarded `set --` line, refuses example.com, example.net, example.org and their subdomains, and only then runs the configuration test and reload. Its current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes; no stub or deployment run of it is recorded here.
+REASONED: configuration, redirect, authentication, listener inventory and alternate-Host checks follow the cited lighttpd TLS, mod_auth, redirect and configuration documentation and the pinned command, unit, systemd, host-condition and Apache virtual-host sources below. No deployment or protected path was supplied for live checks, and this guide records no deployment run; expected outcomes are stated in the following block. The reload line is this guide's advice for an installed unit that reads `/etc/lighttpd/lighttpd.conf` and defines reload; confirm both before using it. The cited upstream 1.4.75 unit does so, but its signal-based reload is asynchronous. The block takes the site's host name and a protected path on its guarded `set --` line, refuses example.com, example.net, example.org and their subdomains, and only then runs the configuration test and reload. Its form before the December 2026 closing-line change is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes. Stub runs on 2026-12-18 (Bash, scratch logging `ss`, `sudo` and `curl` stubs, no network) covered that form, whose last line named the listener list even when `ss -tlnp` failed, and then the form that followed it, which named it only when `ss` succeeded and the redirect headers only as any printed above. Both forms exited 0 with `ss` and every stub passing, 3 with `ss` failing, 2 with `ss` missing, and 3 with the configuration test, the reload or any of the three requests failing; no deployment run of any form is recorded here. The current form adds `command -v` checks for sudo, `lighttpd` and `systemctl` before the configuration test, so the runs above covered earlier forms. It passed a local bash -n and ShellCheck 0.11.0 check on 2026-12-25. Stub runs that day in bash 5.3.9, with stub sudo, lighttpd, systemctl, curl and ss, valid values and no network, compared it with the form before those checks and ran no deployment. Both exited 0 with every stub passing, 2 with `ss` missing, and 3 with `curl` missing or with the configuration test or `ss` failing. With sudo, `lighttpd` or `systemctl` missing, the current form exited 2 and the form before it exited 3. With `lighttpd` missing, the current form still exited 1 for a 200 from the site root without credentials, and 3 for curl exit 7 or a failing `ss`.
 
 ```bash
 (                                       # a subshell, so your own script arguments are untouched
@@ -118,9 +118,14 @@ REASONED: configuration, redirect, authentication, listener inventory and altern
   case "$2" in
     ""|*REPLACE_WITH_*|/*|*[[:space:][:cntrl:]]*) echo "substitute a protected path, without its leading slash, inside the quotes on the set -- line above; not probing"; exit 2 ;;
   esac
-  set -- "$1" "$2" 0                    # the 3rd value is the block's status so far: 1 (a finding) outranks 3 (inconclusive), which outranks 2 (ss is not installed), which outranks 0
-  if sudo lighttpd -tt -f /etc/lighttpd/lighttpd.conf && sudo systemctl reload lighttpd; then :; else
-    echo "configuration test or reload exit $?: the requests below may test the configuration lighttpd was already running; inconclusive"; set -- "$1" "$2" 3
+  set -- "$1" "$2" 0                    # the 3rd value is the block's status so far: 1 (a finding) outranks 3 (inconclusive), which outranks 2 (sudo, lighttpd, systemctl or ss is not installed), which outranks 0
+  if command -v sudo >/dev/null && command -v lighttpd >/dev/null && command -v systemctl >/dev/null; then
+    if sudo lighttpd -tt -f /etc/lighttpd/lighttpd.conf && sudo systemctl reload lighttpd; then :; else
+      echo "configuration test or reload exit $?: the requests below may test the configuration lighttpd was already running; inconclusive"; set -- "$1" "$2" 3
+    fi
+  else
+    echo "sudo, lighttpd or systemctl is not installed here; not testing or reloading the configuration, so the requests below test the configuration lighttpd was already running"
+    case "$3" in 0) set -- "$1" "$2" 2 ;; esac
   fi
   curl -q -g -sI "http://$1/" ||       # expect a redirect to https://
     { echo "curl exit $?: the redirect request failed; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3; }
@@ -140,9 +145,12 @@ REASONED: configuration, redirect, authentication, listener inventory and altern
   # the front door asks for credentials; they do not prove it is the only door, and a filtered
   # list cannot show you a port you did not think of.
   if command -v ss >/dev/null; then
-    ss -tlnp ||
-      { echo "ss -tlnp exit $?: the listener list failed; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3; }
-    set -- "$1" "$2" "$3" listed        # the 4th value says whether ss ran, so the last line names the listener list only when it did
+    if ss -tlnp; then
+      set -- "$1" "$2" "$3" listed      # the 4th value says whether ss succeeded, so the last line names the listener list only when ss printed it
+    else
+      echo "ss -tlnp exit $?: the listener list failed; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3
+      set -- "$1" "$2" "$3" unlisted
+    fi
   else
     echo "ss is not installed here; not listing sockets"
     case "$3" in 0) set -- "$1" "$2" 2 ;; esac
@@ -173,8 +181,8 @@ REASONED: configuration, redirect, authentication, listener inventory and altern
     *) echo "curl exit $5: the request carrying another Host failed; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3 "$4" ;;
   esac
   case "$4" in
-    listed) echo "block exit $3; the redirect headers and the listener list are not classified, so judge them yourself" ;;
-    *) echo "block exit $3; the redirect headers are not classified, so judge them yourself" ;;
+    listed) echo "block exit $3; the redirect headers and the listener list are not classified, so judge the listener list and any redirect headers printed above yourself" ;;
+    *) echo "block exit $3; the redirect headers are not classified, so judge any redirect headers printed above yourself" ;;
   esac
   exit "$3"
 )
@@ -214,6 +222,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - lighttpd 1.4.75 post-header condition-cache reset and configuration merge (checked 2026-11-28): https://github.com/lighttpd/lighttpd1.4/blob/lighttpd-1.4.75/src/response.c#L227-L228
 - systemd v262 systemctl reload semantics (checked October 2026): https://github.com/systemd/systemd/blob/v262/man/systemctl.xml#L462-L474
 - systemd v262 ExecReload and asynchronous signal semantics (checked October 2026): https://github.com/systemd/systemd/blob/v262/man/systemd.service.xml#L498-L519
+- sudo SUDO_1_9_16p2 sudoers manual, secure_path (checked October 2026): https://github.com/sudo-project/sudo/blob/SUDO_1_9_16p2/docs/sudoers.man.in#L5650-L5655
 - Apache 2.4.69 TLS virtual-host SNI selection (checked October 2026): https://github.com/apache/httpd/blob/2.4.69/docs/manual/vhosts/details.xml#L217-L231
 - lighttpd TLS documentation (1.4.56 and later; ssl.privkey from 1.4.53): https://redmine.lighttpd.net/projects/lighttpd/wiki/Docs_SSL
 - lighttpd mod_auth documentation, including `auth.require` inside a `$HTTP["host"]` conditional: https://redmine.lighttpd.net/projects/lighttpd/wiki/Mod_auth
@@ -288,7 +297,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-19",
   "documentation_checked": "2026-09",
-  "body_sha256": "1d58459c6f308c2cc1b73f8e9715b62789fa7e166739b88fb91393c46f100e51",
+  "body_sha256": "adf4d3f972d613f9190e269fc14ca9108af4b7df37fc7044884b8cbaa386aaf2",
   "components": {
     "tls": {
       "name": "lighttpd TLS minimum",

@@ -38,8 +38,8 @@ interactive terminal, authentication or that answer, nothing is filed and the pr
 in the report are the way to report it.
 
 Exit status: 0 whether or not drift is found, since drift is information and not an error; 2 on
-a usage error: an unknown option, --file without --check-online, a references folder that does
-not exist, or a --guide that names no guide in it.
+a usage error: an unknown or shortened option, --file without --check-online, a references folder
+that does not exist, or a --guide that names no guide in it.
 """
 import argparse
 import json
@@ -419,7 +419,7 @@ def check_online(checkable, opener, token):
 # ---------------------------------------------------------------- the report
 
 # SKILL.md's front matter grammar, copied character for character from the skill_tool program in
-# scripts/update-guides.sh; tools/test_check_updates.py checks that the two copies are the same.
+# scripts/update-guides.sh; a test checks that the two copies are the same.
 # It accepts only the front matter shape this project ships and refuses anything else; the
 # comment above skill_tool states the rule.
 BAD = r"\x00-\x1f\x7f-\x9f￾￿  ﻿"
@@ -696,8 +696,9 @@ def file_issues(rows, out, ask, token, opener, gh_check=gh_ready, gh_file=file_w
 # ---------------------------------------------------------------- entry point
 
 def parse_args(argv):
+    # allow_abbrev=False: a shortened option, such as --check, is unknown and never --check-online.
     parser = argparse.ArgumentParser(
-        prog='check-updates.py',
+        prog='check-updates.py', allow_abbrev=False,
         description='Report bundled guides whose upstream GitHub release has moved past the '
                     "guide's recorded version basis. Makes no network request unless "
                     '--check-online is given.')

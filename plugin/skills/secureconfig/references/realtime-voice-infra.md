@@ -18,15 +18,26 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against LiveKit v1.13.7, livekit-cli v2.18.2, coturn 4.18.0, coturn DTLS opt-in introduction 4.17.0, curl minimum write-out version 7.75.0, OpenSSL CLI 3.0, and OpenSSL dgst 3.5; 1 further source is pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-10-12; documentation checked September 2026. The guide records 50 claims: 1 demonstrated by a check that ran; 49 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
+Written against LiveKit v1.14.1, livekit-cli v2.18.2, coturn 4.18.0, coturn DTLS opt-in introduction 4.17.0, curl minimum write-out version 7.75.0, OpenSSL CLI 3.0, OpenSSL dgst 3.5, and LiveKit ice fork v4.4.8-warp.5, plus 4 more recorded bases; 2 further sources are pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-12-23; documentation checked September 2026. The guide records 52 claims: 1 demonstrated by a check that ran; 51 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
 
-A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach Maintainer Prime as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
+A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the lead maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
 AI voice agents run on self-hosted realtime backends that carry live media, and two of them sit at the network edge: LiveKit, a WebRTC SFU that routes participants' audio, video, and data, and coturn, a TURN/STUN server that relays media when a direct peer path cannot be found. The relay is the sharp edge. A TURN server proxies traffic on a client's behalf, so an unauthenticated or misconfigured one is an *open relay*: an attacker uses it to launder traffic, to reach services on the host's own loopback and private network, and to reflect and amplify UDP toward a victim. LiveKit's edge is different: it will not start without API keys, so the danger is not an anonymous join but a *known or weak* signing secret, which lets anyone mint a token and enter any room to eavesdrop or inject media. LiveKit terminates no TLS on its signaling, so [fronting-auth.md](fronting-auth.md) is the reverse-proxy pattern it needs for `wss://`; coturn terminates TLS and DTLS natively from its own certificate. [secrets.md](secrets.md) covers generating and holding the signing material. Values below are illustrative; replace them.
 
 ## LiveKit
 
-LiveKit's HTTP/WebSocket signaling and API listen on `7880`, and ICE media uses a separate TCP mux on `7881`; outside development mode the UDP media sockets are allocated from a range of `50000` to `60000` (development mode instead uses a single UDP mux port, `7882`). With no explicit `bind_addresses`, the signaling and RTC TCP listeners bind the wildcard address, and the UDP media sockets bind each eligible interface address; restricting the signaling bind does not restrict the RTC sockets, which is why a relay or media port can be reachable while signaling is on loopback. The embedded TURN service is off by default and, if enabled, needs its ports set explicitly.
+LiveKit's HTTP/WebSocket signaling and API listen on `7880`, and ICE media uses a separate TCP mux on `7881`; outside development mode the UDP media sockets are allocated from a range of `50000` to `60000` (development mode instead uses a single UDP mux port, `7882`). LiveKit v1.14.1's own defaults leave the ICE port range at 0 and pass the RTC settings to `RTCConfig.Validate` in the mediatransportutil `rtcconfig` package it pins. That function sets the single UDP port `7882` in development mode and the range `50000` to `60000` otherwise, but only when neither `rtc.udp_port` nor `rtc.port_range_start` is set; setting either one skips both defaults. With no explicit `bind_addresses`, LiveKit v1.14.1's server code listens on the empty address, the wildcard, for signaling, and for metrics and debug when they are enabled; the exception is development mode with an empty `keys` map (the check does not look at `key_file`), which first fills in the loopback addresses, as the development-mode item below says. The embedded TURN service is off by default and, if enabled, needs its ports set explicitly.
+
+The RTC sockets do not use the top-level `bind_addresses`, which is why a media port can be reachable while signaling is on loopback. There is one exception, in development mode with an empty `keys` map. If `bind_addresses` then holds an address that is neither loopback nor unspecified, each listed address is added with `/24` to `rtc.ips.includes`. Of the binds below, this changes only those of the UDP sockets, not the TCP listener or the mDNS sockets; it also filters the advertised TCP candidates. With no `rtc.ips` set it narrows them, and with an `includes` list already set it widens them. With only `excludes` set, the new `includes` list overrides `excludes`, so an excluded address can become allowed. The RTC binds below are read from the code of LiveKit v1.14.1 and of the packages its `go.mod` names:
+
+- **TCP listener.** Unless `rtc.tcp_port` is 0 (the default is `7881`), LiveKit listens on that port with no IP address, which Go documents as all available unicast and anycast addresses of the host. `rtc.interfaces` and `rtc.ips` filter the TCP candidates it advertises, not this bind.
+- **UDP port range.** Each host media socket binds one interface address, on a port in the range. Interfaces that are down are skipped, and so is loopback unless `rtc.enable_loopback_candidate` is set. `rtc.interfaces` and `rtc.ips` narrow the addresses.
+- **UDP mux.** `rtc.udp_port` is used only when no full port range is set. It opens one socket per interface address and port, not a wildcard socket, under the same filters, and uses at most as many of the listed ports as the host has CPUs. `rtc.use_stun_port_as_ice` adds port `3478`.
+- **STUN query sockets.** LiveKit configures STUN servers for its own media connections when `rtc.use_ice_lite` and `rtc.use_external_ip` are off and `rtc.node_ip` is not set. The extra UDP sockets that query them are wildcard, unless `rtc.interfaces` or `rtc.ips` is set, when they bind single addresses. With a port range they use a port in it. With `rtc.udp_port` the operating system picks the port, so it can fall outside that setting. `rtc.use_external_ip` is false in code and true in the sample config. The example below leaves it unset, so this case applies to it.
+- **Address settings.** `rtc.use_external_ip` and `rtc.node_ip` change the addresses LiveKit advertises, and neither chooses a bind address. The address discovery that `rtc.use_external_ip` runs at startup opens short-lived UDP sockets. Its first lookup passes no local address, so that lookup's socket is a wildcard one. If the discovery maps any address, `rtc.external_ip_only` limits IPv4 media sockets to the mapped local addresses. In range mode with `rtc.use_external_ip`, LiveKit can replace the `rtc.ips` filter for some clients (a code comment names Firefox). IPv4 is then limited to mapped addresses, and `rtc.ips` no longer filters IPv6.
+- **mDNS sockets.** `rtc.use_mdns` is false unless you set it. When it is set, each media connection also opens UDP `5353` for IPv4 and for IPv6. The code asks for a multicast address, and Go binds such a socket to the wildcard, so `rtc.interfaces` and `rtc.ips` do not narrow this bind. If either socket cannot be opened, the code logs an error and that connection continues with mDNS disabled.
+
+Nothing was run for this list, so the sockets of a running server were not observed.
 
 Authentication is by API key/secret pairs, and access tokens are HS256 JWTs that carry room grants (`roomJoin`, `room`, `canPublish`, `canSubscribe`, administrative grants such as `roomCreate`) and are signed with the secret. The critical default is that **a normal-mode server refuses to start with no keys configured** (`ValidateKeys()` returns an error), so an exposed instance is not an anonymous free-for-all. The real exposures are the ways a *usable* secret ends up known:
 
@@ -54,7 +65,7 @@ rtc:
 REPLACE_WITH_GENERATED_API_KEY: "REPLACE_WITH_GENERATED_RANDOM_SECRET"
 ```
 
-LiveKit refuses a key file that grants any permission to others (it checks the world/other bits), so a world-readable `0644` file stops the server from starting; a group-readable `0640` passes that check, so create the file `0600` owned by the service account to keep the group out as well. Signaling TLS terminates at a reverse proxy or load balancer: the core server calls `Serve`, not `ServeTLS`, and there is no top-level signaling TLS flag, so front it with the [fronting-auth.md](fronting-auth.md) pattern and connect over `wss://`. A few surfaces are easy to leave open beside the main port: Prometheus metrics, off unless `prometheus.port` is set, serve unauthenticated unless you set both `prometheus.username` and `prometheus.password`; the debug and profiling routes (`/debug/pprof/`, `/debug/goroutine`, `/debug/rooms`) carry no grant check and, with `debug_handler.port` set, listen on their own port. Setting only one of the two is rejected with an error, and the sample config's commented example uses the deprecated top-level `prometheus_port: 6789`, which LiveKit copies into `prometheus.port`. The metrics and debug listeners open on each top-level `bind_addresses` entry, as signaling does, so the loopback bind above keeps all three on loopback; that bind does not restrict the RTC sockets, as the start of this section explains. Embedded TURN, off by default, has its own `turn.bind_addresses` (default `0.0.0.0`), which the top-level bind does not change, and its own `turn.udp_port` and `turn.tls_port`; if you enable it, set that bind list too and probe those ports and its relay range from off-host. Another surface easy to leave open beside the main port is the embedded TURN service, which derives its credentials from the same API secret, so a leaked secret also undermines TURN. For static `webhook.urls`, LiveKit sends a webhook JWT in `Authorization`, signed with the configured `webhook.api_key` secret; its `sha256` claim holds the standard-base64 SHA-256 hash of the JSON body. An extra webhook may select a different `SigningKey` and secret. Receivers must verify the JWT signature and compare that claim with a fresh hash of the received body, as protocol `webhook.Receive` does.
+LiveKit refuses a key file that grants any permission to others (it checks the world/other bits), so a world-readable `0644` file stops the server from starting; a group-readable `0640` passes that check, so create the file `0600` owned by the service account to keep the group out as well. Signaling TLS terminates at a reverse proxy or load balancer: the core server calls `Serve`, not `ServeTLS`, and there is no top-level signaling TLS flag, so front it with the [fronting-auth.md](fronting-auth.md) pattern and connect over `wss://`. A few surfaces are easy to leave open beside the main port: Prometheus metrics, off unless `prometheus.port` is set, serve unauthenticated unless you set both `prometheus.username` and `prometheus.password`; the debug and profiling routes (`/debug/pprof/`, `/debug/goroutine`, `/debug/rooms`) carry no grant check and, with `debug_handler.port` set, listen on their own port. Setting only one of the two is rejected with an error, and the sample config's commented example sets `prometheus.port: 6789`; the deprecated top-level `prometheus_port` is still read and copied into `prometheus.port`. The metrics and debug listeners open on each top-level `bind_addresses` entry, as signaling does, so the loopback bind above keeps all three on loopback; that bind does not restrict the RTC sockets, as the start of this section explains. Embedded TURN, off by default, has its own `turn.bind_addresses` (default `0.0.0.0`), which the top-level bind does not change, and its own `turn.udp_port` and `turn.tls_port`; if you enable it, set that bind list too and probe those ports and its relay range from off-host. Embedded TURN's v1.14.1 defaults also cap each participant identity in a room at 24 concurrent relay allocations (`turn.per_user_relay_allocation_limit`). They also cap at 32 the distinct peer IP addresses admitted during an allocation's lifetime, a budget that allocations from one client source address share (`turn.per_allocation_permission_limit`). A value of 0 or less removes either cap, so keep both above 0. Another surface easy to leave open beside the main port is the embedded TURN service, which derives its credentials from the same API secret, so a leaked secret also undermines TURN. For static `webhook.urls`, LiveKit sends a webhook JWT in `Authorization`, signed with the configured `webhook.api_key` secret; its `sha256` claim holds the standard-base64 SHA-256 hash of the JSON body. An extra webhook may select a different `SigningKey` and secret. Receivers must verify the JWT signature and compare that claim with a fresh hash of the received body, as protocol `webhook.Receive` does. The protocol code cited for this is the commit LiveKit v1.13.7 pins; v1.14.1 pins a later protocol commit, `74479d5d92ba`, whose code this guide has not checked.
 
 Unverified until checked in your deployment: whether a Helm chart or package generator creates or overrides keys and binds, the effective bind of a distribution's sample config, and the JWT-library version your build pins.
 
@@ -231,7 +242,7 @@ REASONED: following block; listener inventory and interpretation, per the guide'
 )
 ```
 
-REASONED: preceding block; direct token diagnostic (the unauthenticated `/rtc/validate` request), rotation and auxiliary surfaces, per the guide's cited LiveKit tokens and grants, LiveKit v1.13.7 missing-grants HTTP 401 branch, LiveKit sample config and livekit-cli v2.18.2 `lk token create`. No provisioned LiveKit or coturn exposed/fixed fixture is available for this offline review; service outcomes remain unobserved. A local stand-up opens a listener, which the authoring host forbids without an isolated network namespace; the earlier review reported that it could not create one (`unshare: unshare failed: Operation not permitted`). Local bash -n and ShellCheck 0.11.0 both exited 0 without diagnostics. Placeholder, empty, embedded-placeholder, wrong-marker and wrong-count cases exited 2 before any stub call. A substituted URL reached only the curl stub at /rtc/validate; the prompted lk stub printed token-create arguments. Those runs covered earlier forms of the blocks; their current forms are covered by the gate suite's bash -n and ShellCheck 0.11.0 passes, and no stub run of them is recorded here. The current direct-token block exits 0 on the expected 401, 1 on a 2xx and 3 on any other answer or a failed request. The unauthenticated 401 is expected in both key states; the old token must change from accepted to rejected while the new token works. The **decisive** LiveKit check is a key-rotation test that discriminates the exposed state, because an unauthenticated `/rtc/validate` returns `401` whether or not the dev key is still in use. Mint a correctly scoped token signed with the old (`devkey`/`secret`, or a retired real) secret with `livekit-cli` (the guarded block below) or a JWT tool that takes the signing secret from stdin, an owner-only file or its environment, never from its command line, and confirm it is *accepted* on an isolated development fixture. The rotation step is then to confirm the *same token is rejected* against the deployment after its key is rotated, while a token signed with the new key is accepted. An expired or wrong-room token is an invalid rotation test, and the isolated fixture is what keeps the dev secret off the public instance. Separately probe the metrics and debug routes (and any `debug_handler.port`) and the embedded TURN sockets from an untrusted network; a healthy `/` proves none of them protected.
+REASONED: preceding block; direct token diagnostic (the unauthenticated `/rtc/validate` request), rotation and auxiliary surfaces, per the guide's cited LiveKit tokens and grants, LiveKit v1.14.1 missing-grants HTTP 401 branch, LiveKit sample config and livekit-cli v2.18.2 `lk token create`. No provisioned LiveKit or coturn exposed/fixed fixture is available for this offline review; service outcomes remain unobserved. A local stand-up opens a listener, which the authoring host forbids without an isolated network namespace; the earlier review reported that it could not create one (`unshare: unshare failed: Operation not permitted`). Local bash -n and ShellCheck 0.11.0 both exited 0 without diagnostics. Placeholder, empty, embedded-placeholder, wrong-marker and wrong-count cases exited 2 before any stub call. A substituted URL reached only the curl stub at /rtc/validate; the prompted lk stub printed token-create arguments. Those runs covered earlier forms of the blocks; their current forms are covered by the gate suite's bash -n and ShellCheck 0.11.0 passes, and no stub run of them is recorded here. The current direct-token block exits 0 on the expected 401, 1 on a 2xx and 3 on any other answer or a failed request. The unauthenticated 401 is expected in both key states; the old token must change from accepted to rejected while the new token works. The **decisive** LiveKit check is a key-rotation test that discriminates the exposed state, because an unauthenticated `/rtc/validate` returns `401` whether or not the dev key is still in use. Mint a correctly scoped token signed with the old (`devkey`/`secret`, or a retired real) secret with `livekit-cli` (the guarded block below) or a JWT tool that takes the signing secret from stdin, an owner-only file or its environment, never from its command line, and confirm it is *accepted* on an isolated development fixture. The rotation step is then to confirm the *same token is rejected* against the deployment after its key is rotated, while a token signed with the new key is accepted. An expired or wrong-room token is an invalid rotation test, and the isolated fixture is what keeps the dev secret off the public instance. Separately probe the metrics and debug routes (and any `debug_handler.port`) and the embedded TURN sockets from an untrusted network; a healthy `/` proves none of them protected.
 
 REASONED: Allocate and peer-policy discrimination, per the guide's cited coturn option reference, coturn peer-address classification and policy and coturn 4.18.0 `turnutils_uclient` options. No provisioned LiveKit or coturn exposed/fixed fixture is available for this offline review; service outcomes remain unobserved. Local bash -n and ShellCheck 0.11.0 both exited 0 without diagnostics. Placeholder, empty, embedded-placeholder, wrong-marker and wrong-count cases exited 2 before any stub call. The prompted stub run printed anonymous and credentialed turnutils_uclient arguments, including -w fixture-secret and neither -W nor -h. Those runs covered an earlier form of the block; its current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes, and no stub run of it is recorded here. Stub output is not a protocol response; anonymous allocation must change from a relay address to a challenge without allocation, while valid credentials allocate and denied peers return 403 without traffic. For coturn, the discriminator is a TURN **Allocate** exchange, not an HTTP request. Send a well-formed Allocate requesting UDP relay with no credentials: an allocation containing a relayed address means anonymous allocation is open, while an authentication challenge with no allocation means it is closed (the required positive control is a valid-credential allocation, because the initial `401` also occurs during a successful authenticated exchange). Closing anonymous allocation is not the whole fix: authenticated, request `CreatePermission`/`ChannelBind` for an owned RFC 1918 or `169.254.169.254` test peer and confirm a `403` with no traffic reaching it, across the denied ranges and both address families (a plain allocation failure or timeout is not evidence of peer policy). The coturn project ships `turnutils_uclient` for the allocation test; run it against an isolated, plaintext-enabled authentication fixture (the hardened deployment may set `no-udp`, and you must never re-open public plaintext to get a positive control). It needs a peer address via `-e`: point it at an owned permitted peer here, or at a denied internal address to test peer policy (expect refusal).
 
@@ -366,16 +377,16 @@ REASONED: following block; fatal hostname and CA verification with `openssl s_cl
 - Enabling authentication but forgetting relay policy, so an authenticated user reaches RFC 1918 hosts, which coturn does not block by default (current builds cover the `169.254.169.254` metadata address with a built-in check, but the explicit deny is the control that survives an older or reconfigured build).
 - Opening the coturn TLS port but leaving plain `3478` (and TLS-port plaintext) accepted because `no-tcp`/`no-udp` were not set, so clients still connect unencrypted.
 - Assuming TURN credentials protect STUN Binding, the CLI, or the web admin, or that `cli-password` secures the web admin; each is a separate surface, and coturn's Prometheus exporter binds a wildcard address unauthenticated.
-- Restricting LiveKit's signaling bind and assuming the RTC and embedded-TURN sockets followed; they bind independently.
+- Restricting LiveKit's signaling bind and assuming the RTC and embedded-TURN sockets followed. Embedded TURN has its own `turn.bind_addresses`, and the RTC sockets do not use the signaling list, apart from the development-mode exception in the LiveKit section.
 
 ## Sources (checked September 2026)
 
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
 
 - LiveKit ports and firewall reference (`7880`, `7881`, UDP media range, single-port mux): https://docs.livekit.io/transport/self-hosting/ports-firewall/
-- LiveKit key validation (`ValidateKeys()` errors on an empty key map and on a key file readable by others; the sub-32-character secret log): https://raw.githubusercontent.com/livekit/livekit/v1.13.7/pkg/config/config.go
-- LiveKit development-mode `devkey`/`secret` injection and conditional loopback bind: https://raw.githubusercontent.com/livekit/livekit/v1.13.7/cmd/server/main.go
-- LiveKit sample config (uncommented `key1: secret1` / `key2: secret2`; embedded-TURN, metrics, and debug settings): https://raw.githubusercontent.com/livekit/livekit/v1.13.7/config-sample.yaml
+- LiveKit key validation (`ValidateKeys()` errors on an empty key map and on a key file readable by others; the sub-32-character secret log) (checked December 2026): https://raw.githubusercontent.com/livekit/livekit/v1.14.1/pkg/config/config.go
+- LiveKit development-mode `devkey`/`secret` injection and conditional loopback bind (checked December 2026): https://raw.githubusercontent.com/livekit/livekit/v1.14.1/cmd/server/main.go
+- LiveKit sample config (uncommented `key1: secret1` / `key2: secret2`; embedded-TURN, metrics, and debug settings) (checked December 2026): https://raw.githubusercontent.com/livekit/livekit/v1.14.1/config-sample.yaml
 - LiveKit tokens and grants (HS256 JWT, room and admin grants, permissive defaults): https://docs.livekit.io/frontends/reference/tokens-grants/
 - LiveKit self-hosting deployment (TLS terminates at a proxy; `wss://`): https://docs.livekit.io/transport/self-hosting/deployment/
 - livekit-cli v2.18.2 credential inputs (`--api-key`/`--api-secret` with `LIVEKIT_API_KEY`/`LIVEKIT_API_SECRET` as their environment sources, lines 124-133; `resolveProject` precedence, `--project` and `--subdomain` ahead of the environment pair, lines 328-434; no stdin input): https://raw.githubusercontent.com/livekit/livekit-cli/v2.18.2/cmd/lk/utils.go
@@ -390,16 +401,64 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - coturn 4.18.0 `turnutils_uclient` option parser (`-w` and `-W` copy `optarg`, lines 380-381 and 456-458; no stdin, file or environment input for the password): https://raw.githubusercontent.com/coturn/coturn/4.18.0/src/apps/uclient/mainuclient.c
 - coturn 4.18.0 `turnutils_uclient` password-buffer trace (`g_upwd` is declared in `uclient.h` line 132, written only in `mainuclient.c` lines 381 and 553-554, and read only in `uclient.c` lines 3109 and 3132; `startuclient.c`, `startuclient.h` and `session.h` do not reference it; the build target's files are listed in `CMakeLists.txt`). The coturn 4.18.0 `turnutils_uclient` password-buffer trace sources: https://github.com/coturn/coturn/blob/4.18.0/src/apps/uclient/uclient.h#L132 , https://github.com/coturn/coturn/blob/4.18.0/src/apps/uclient/mainuclient.c#L553-L554 and https://github.com/coturn/coturn/blob/4.18.0/src/apps/uclient/uclient.c#L3109 . More coturn 4.18.0 `turnutils_uclient` password-buffer trace sources: https://github.com/coturn/coturn/blob/4.18.0/src/apps/uclient/uclient.c#L3132 , https://github.com/coturn/coturn/blob/4.18.0/src/apps/uclient/mainuclient.c#L381 and https://github.com/coturn/coturn/blob/4.18.0/src/apps/uclient/startuclient.c . More coturn 4.18.0 `turnutils_uclient` password-buffer trace sources: https://github.com/coturn/coturn/blob/4.18.0/src/apps/uclient/startuclient.h , https://github.com/coturn/coturn/blob/4.18.0/src/apps/uclient/session.h and https://github.com/coturn/coturn/blob/4.18.0/src/apps/uclient/CMakeLists.txt
 - coturn 4.18.0 `turnutils_uclient` options (`-h` hangs on indefinitely after the last sent packet, line 95): https://raw.githubusercontent.com/coturn/coturn/4.18.0/README.turnutils
-- LiveKit v1.13.7 signaling HTTP Serve call (checked October 2026): https://github.com/livekit/livekit/blob/v1.13.7/pkg/service/server.go#L319
-- LiveKit v1.13.7 metrics credential gate (checked October 2026): https://github.com/livekit/livekit/blob/v1.13.7/pkg/service/server.go#L165-L170
-- LiveKit v1.13.7 metrics port and listeners, elsewhere in the same `server.go` (lines 159-174: deprecated `prometheus_port` copied, metrics only with a port, one credential alone rejected; lines 237-268: metrics and debug listeners on each `bind_addresses` entry; checked November 2026): https://github.com/livekit/livekit/blob/v1.13.7/pkg/service/server.go#L165-L170
-- LiveKit v1.13.7 `config.go` keys: `prometheus` `port`, `username` and `password`, and the deprecated `prometheus_port` (lines 81-83, 486-490); embedded TURN's own `bind_addresses`, default `0.0.0.0`, `udp_port` and `tls_port` (lines 271-281, 598-600) (checked November 2026): https://github.com/livekit/livekit/blob/v1.13.7/pkg/config/config.go
-- LiveKit v1.13.7 debug routes, separate server and listener (checked October 2026): https://github.com/livekit/livekit/blob/v1.13.7/pkg/service/server.go#L181-L193, https://github.com/livekit/livekit/blob/v1.13.7/pkg/service/server.go#L261-L266
-- LiveKit v1.13.7 embedded TURN password derivation from the API secret (checked October 2026): https://github.com/livekit/livekit/blob/v1.13.7/pkg/service/turn.go#L315-L325
-- LiveKit v1.13.7 missing-grants HTTP 401 branch (checked October 2026): https://github.com/livekit/livekit/blob/v1.13.7/pkg/service/rtcservice.go#L147-L149
-- LiveKit v1.13.7 protocol dependency (checked October 2026): https://github.com/livekit/livekit/blob/v1.13.7/go.mod#L24
-- LiveKit v1.13.7 top-level `webhook` YAML key (checked October 2026): https://github.com/livekit/livekit/blob/v1.13.7/pkg/config/config.go#L93
-- LiveKit v1.13.7 webhook API key lookup and notifier wiring (checked October 2026): https://github.com/livekit/livekit/blob/v1.13.7/pkg/service/wire_gen.go#L224-L233
+- LiveKit v1.14.1 signaling HTTP Serve call (checked December 2026): https://github.com/livekit/livekit/blob/v1.14.1/pkg/service/server.go#L336
+- LiveKit v1.14.1 metrics credential gate (checked December 2026): https://github.com/livekit/livekit/blob/v1.14.1/pkg/service/server.go#L159-L164
+- LiveKit v1.14.1 metrics port, elsewhere in the same `server.go` (lines 153-168: deprecated `prometheus_port` copied, metrics only with a port, one credential alone rejected; checked December 2026): https://github.com/livekit/livekit/blob/v1.14.1/pkg/service/server.go#L153-L168
+- LiveKit v1.14.1 signaling, metrics and debug listeners on each `bind_addresses` entry, and the empty (wildcard) address when none is set (`server.go` lines 245-276; checked December 2026): https://github.com/livekit/livekit/blob/v1.14.1/pkg/service/server.go#L245-L276
+- LiveKit v1.14.1 `config.go` keys: `prometheus` `port`, `username` and `password`, and the deprecated `prometheus_port` (lines 94-96, 608-615); embedded TURN's own `bind_addresses`, default `0.0.0.0`, `udp_port` and `tls_port` (lines 326-336, 729-731). Its relay allocation and peer permission limits, defaults 24 and 32, are at lines 70-79, 350-360 and 734-735 (checked December 2026): https://github.com/livekit/livekit/blob/v1.14.1/pkg/config/config.go
+- LiveKit v1.14.1 debug routes, separate server and listener (checked December 2026): https://github.com/livekit/livekit/blob/v1.14.1/pkg/service/server.go#L175-L187, https://github.com/livekit/livekit/blob/v1.14.1/pkg/service/server.go#L269-L274
+- LiveKit v1.14.1 embedded TURN password derivation from the API secret (checked December 2026): https://github.com/livekit/livekit/blob/v1.14.1/pkg/service/turn.go#L375-L385
+- LiveKit v1.14.1 missing-grants HTTP 401 branch (checked December 2026): https://github.com/livekit/livekit/blob/v1.14.1/pkg/service/rtcservice.go#L149-L151
+- LiveKit v1.14.1 protocol dependency, commit `74479d5d92ba`, later than the commit the protocol sources below were read at (checked December 2026): https://github.com/livekit/livekit/blob/v1.14.1/go.mod#L25
+- LiveKit v1.14.1 top-level `webhook` YAML key (checked December 2026): https://github.com/livekit/livekit/blob/v1.14.1/pkg/config/config.go#L107
+- LiveKit v1.14.1 webhook API key lookup and notifier wiring (checked December 2026): https://github.com/livekit/livekit/blob/v1.14.1/pkg/service/wire_gen.go#L233-L242
+- LiveKit v1.14.1 RTC defaults, with the ICE port range start and end at 0 (checked December 2026): https://github.com/livekit/livekit/blob/v1.14.1/pkg/config/config.go#L656-L665
+- LiveKit v1.14.1 RTC settings passed to the mediatransportutil `rtcconfig` validation (checked December 2026): https://github.com/livekit/livekit/blob/v1.14.1/pkg/config/config.go#L790-L792
+- LiveKit v1.14.1 mediatransportutil dependency, commit `6af81419a977` (checked December 2026): https://github.com/livekit/livekit/blob/v1.14.1/go.mod#L24
+- LiveKit mediatransportutil `RTCConfig.Validate` port defaults at the commit LiveKit v1.14.1 pins (UDP port `7882` in development mode, ICE range `50000` to `60000` otherwise, set only when neither a UDP port nor an ICE range start is set; checked December 2026): https://github.com/livekit/mediatransportutil/blob/6af81419a977af5ad942ae9e092b1c7c066414dd/pkg/rtcconfig/config.go#L103-L113
+- LiveKit v1.14.1 development mode with an empty `keys` map: the loopback bind, and listed `bind_addresses` added with `/24` to `rtc.ips.includes` (checked December 2026): https://github.com/livekit/livekit/blob/v1.14.1/cmd/server/main.go#L211-L243
+- LiveKit v1.14.1 RTC setup, which passes on the RTC settings and the development flag, not `bind_addresses` (checked December 2026): https://github.com/livekit/livekit/blob/v1.14.1/pkg/rtc/config.go#L72-L82
+- LiveKit v1.14.1 per-client address filter that replaces the configured one, and the code comment that names Firefox (checked December 2026): https://github.com/livekit/livekit/blob/v1.14.1/pkg/rtc/transport.go#L455-L500
+- LiveKit v1.14.1 peer connection created with the configured STUN servers (checked December 2026): https://github.com/livekit/livekit/blob/v1.14.1/pkg/rtc/transport.go#L604
+- LiveKit v1.14.1 `go` line, Go 1.26.9 (checked December 2026): https://github.com/livekit/livekit/blob/v1.14.1/go.mod#L3
+- LiveKit v1.14.1 replacement of pion webrtc and pion ice by the LiveKit forks (checked December 2026): https://github.com/livekit/livekit/blob/v1.14.1/go.mod#L185-L187
+- LiveKit mediatransportutil `rtc.interfaces` and `rtc.ips` filters at the commit LiveKit v1.14.1 pins (checked December 2026): https://github.com/livekit/mediatransportutil/blob/6af81419a977af5ad942ae9e092b1c7c066414dd/pkg/rtcconfig/webrtc_config.go#L69-L83
+- LiveKit mediatransportutil advertised-address rewriting for `rtc.use_external_ip` and `rtc.node_ip` at the commit LiveKit v1.14.1 pins (checked December 2026): https://github.com/livekit/mediatransportutil/blob/6af81419a977af5ad942ae9e092b1c7c066414dd/pkg/rtcconfig/webrtc_config.go#L91-L116
+- LiveKit mediatransportutil choice of UDP port range or UDP mux at the commit LiveKit v1.14.1 pins (checked December 2026): https://github.com/livekit/mediatransportutil/blob/6af81419a977af5ad942ae9e092b1c7c066414dd/pkg/rtcconfig/webrtc_config.go#L127-L171
+- LiveKit mediatransportutil RTC TCP listener, given a port and no IP address, at the commit LiveKit v1.14.1 pins (checked December 2026): https://github.com/livekit/mediatransportutil/blob/6af81419a977af5ad942ae9e092b1c7c066414dd/pkg/rtcconfig/webrtc_config.go#L178-L199
+- LiveKit mediatransportutil conditions for configuring STUN servers at the commit LiveKit v1.14.1 pins (checked December 2026): https://github.com/livekit/mediatransportutil/blob/6af81419a977af5ad942ae9e092b1c7c066414dd/pkg/rtcconfig/webrtc_config.go#L223-L235
+- LiveKit mediatransportutil `rtc.external_ip_only` filter at the commit LiveKit v1.14.1 pins (checked December 2026): https://github.com/livekit/mediatransportutil/blob/6af81419a977af5ad942ae9e092b1c7c066414dd/pkg/rtcconfig/webrtc_config.go#L435-L451
+- LiveKit mediatransportutil `rtc.ips` include and exclude filter function at the commit LiveKit v1.14.1 pins (checked December 2026): https://github.com/livekit/mediatransportutil/blob/6af81419a977af5ad942ae9e092b1c7c066414dd/pkg/rtcconfig/webrtc_config.go#L474-L516
+- LiveKit mediatransportutil node address resolution that `RTCConfig.Validate` starts when `rtc.use_external_ip` is set or no node IP is given, at the commit LiveKit v1.14.1 pins (checked December 2026): https://github.com/livekit/mediatransportutil/blob/6af81419a977af5ad942ae9e092b1c7c066414dd/pkg/rtcconfig/config.go#L115-L129
+- LiveKit mediatransportutil first external address lookup, which passes no local address, at the commit LiveKit v1.14.1 pins (checked December 2026): https://github.com/livekit/mediatransportutil/blob/6af81419a977af5ad942ae9e092b1c7c066414dd/pkg/rtcconfig/ip.go#L92-L133
+- LiveKit mediatransportutil external address lookup functions, which pass the local address on, at the commit LiveKit v1.14.1 pins (checked December 2026): https://github.com/livekit/mediatransportutil/blob/6af81419a977af5ad942ae9e092b1c7c066414dd/pkg/rtcconfig/ip.go#L457-L473
+- LiveKit mediatransportutil short-lived UDP socket for external address discovery, opened on the local address passed, if any, at the commit LiveKit v1.14.1 pins (checked December 2026): https://github.com/livekit/mediatransportutil/blob/6af81419a977af5ad942ae9e092b1c7c066414dd/pkg/rtcconfig/ip.go#L231-L261
+- LiveKit mediatransportutil UDP mux, one socket per address and port, at the commit LiveKit v1.14.1 pins (checked December 2026): https://github.com/livekit/mediatransportutil/blob/6af81419a977af5ad942ae9e092b1c7c066414dd/pkg/transport/createmux.go#L35-L58
+- LiveKit mediatransportutil address selection for the UDP mux at the commit LiveKit v1.14.1 pins (checked December 2026): https://github.com/livekit/mediatransportutil/blob/6af81419a977af5ad942ae9e092b1c7c066414dd/pkg/transport/ip.go#L44-L88
+- LiveKit ice fork v4.4.8-warp.5 host candidates gathered per interface address (checked December 2026): https://github.com/livekit/ice/blob/v4.4.8-warp.5/gather.go#L371-L383
+- LiveKit ice fork v4.4.8-warp.5 TCP candidates advertised per filtered address (checked December 2026): https://github.com/livekit/ice/blob/v4.4.8-warp.5/gather.go#L418-L428
+- LiveKit ice fork v4.4.8-warp.5 UDP host socket bound to one address in the port range (checked December 2026): https://github.com/livekit/ice/blob/v4.4.8-warp.5/gather.go#L473-L478
+- LiveKit ice fork v4.4.8-warp.5 STUN query sockets, with no IP address unless an interface or IP filter is set (checked December 2026): https://github.com/livekit/ice/blob/v4.4.8-warp.5/gather.go#L870-L1006
+- LiveKit ice fork v4.4.8-warp.5 interface address selection (checked December 2026): https://github.com/livekit/ice/blob/v4.4.8-warp.5/net.go#L79-L118
+- LiveKit ice fork v4.4.8-warp.5 listen on port 0 when no port range is set (checked December 2026): https://github.com/livekit/ice/blob/v4.4.8-warp.5/net.go#L137-L139
+- LiveKit ice fork v4.4.8-warp.5 default candidate types, server-reflexive included (checked December 2026): https://github.com/livekit/ice/blob/v4.4.8-warp.5/agent_config.go#L65-L67
+- LiveKit webrtc-pion fork v4.2.25-warp.5 candidate types, host only for ICE Lite (checked December 2026): https://github.com/livekit/webrtc-pion/blob/v4.2.25-warp.5/icegatherer.go#L214-L228
+- LiveKit webrtc-pion fork v4.2.25-warp.5 STUN servers, port range, filters and muxes passed to the ICE agent (checked December 2026): https://github.com/livekit/webrtc-pion/blob/v4.2.25-warp.5/icegatherer.go#L250-L265
+- Go go1.26.9 `ListenTCP` with no IP address (checked December 2026): https://github.com/golang/go/blob/go1.26.9/src/net/tcpsock.go#L445-L447
+- Go go1.26.9 `ListenUDP` with no IP address, and with port 0 (checked December 2026): https://github.com/golang/go/blob/go1.26.9/src/net/udpsock.go#L315-L319
+- LiveKit ice fork v4.4.8-warp.5 agent defaults applied when an agent is made (checked December 2026): https://github.com/livekit/ice/blob/v4.4.8-warp.5/agent.go#L391
+- LiveKit ice fork v4.4.8-warp.5 default candidate types used when none are configured (checked December 2026): https://github.com/livekit/ice/blob/v4.4.8-warp.5/agent_config.go#L325-L329
+- LiveKit ice fork v4.4.8-warp.5 mDNS setup for each agent (checked December 2026): https://github.com/livekit/ice/blob/v4.4.8-warp.5/agent.go#L504-L516
+- LiveKit ice fork v4.4.8-warp.5 mDNS sockets, and none when mDNS is disabled (checked December 2026): https://github.com/livekit/ice/blob/v4.4.8-warp.5/mdns.go#L53-L108
+- LiveKit ice fork v4.4.8-warp.5 mDNS mode constants, which start at 1 (checked December 2026): https://github.com/livekit/ice/blob/v4.4.8-warp.5/mdns.go#L17-L31
+- LiveKit webrtc-pion fork v4.2.25-warp.5 candidate types passed to the agent only when set (checked December 2026): https://github.com/livekit/webrtc-pion/blob/v4.2.25-warp.5/icegatherer.go#L189-L193
+- LiveKit webrtc-pion fork v4.2.25-warp.5 mDNS mode, query-only unless disabled or gathering (checked December 2026): https://github.com/livekit/webrtc-pion/blob/v4.2.25-warp.5/icegatherer.go#L241-L248
+- LiveKit webrtc-pion fork v4.2.25-warp.5 setting engine field for the mDNS mode, 0 when nothing sets it (checked December 2026): https://github.com/livekit/webrtc-pion/blob/v4.2.25-warp.5/settingengine.go#L60
+- LiveKit mediatransportutil disabling mDNS unless `use_mdns` is set (checked December 2026): https://github.com/livekit/mediatransportutil/blob/6af81419a977af5ad942ae9e092b1c7c066414dd/pkg/rtcconfig/webrtc_config.go#L85-L87
+- Pion mDNS v2.2.2 default listen addresses, UDP port `5353` (checked December 2026): https://github.com/pion/mdns/blob/v2.2.2/config.go#L22-L30
+- Pion transport v5.1.5 `ListenPacket` and `ListenUDP`, which pass the call on to Go's `net` package (checked December 2026): https://github.com/pion/transport/blob/v5.1.5/stdnet/net.go#L101-L108
+- Go go1.26.9 wildcard bind for a multicast listen address (checked December 2026): https://github.com/golang/go/blob/go1.26.9/src/net/sock_posix.go#L181-L203
+- LiveKit v1.14.1 embedded TURN refusing to start with neither a TLS nor a UDP port (checked December 2026): https://github.com/livekit/livekit/blob/v1.14.1/pkg/service/turn.go#L83-L84
 - LiveKit protocol static webhook key and secret passed to ResourceURLNotifier (checked October 2026): https://github.com/livekit/protocol/blob/a4f4b5c0c23f167d0c07de1e1d7652125882e73c/webhook/notifier.go#L29-L101
 - LiveKit protocol extra webhook SigningKey secret selection (checked October 2026): https://github.com/livekit/protocol/blob/a4f4b5c0c23f167d0c07de1e1d7652125882e73c/webhook/notifier.go#L129-L153
 - LiveKit protocol ResourceURLNotifier extra webhook key and secret override (checked October 2026): https://github.com/livekit/protocol/blob/a4f4b5c0c23f167d0c07de1e1d7652125882e73c/webhook/resource_url_notifier.go#L215-L230
@@ -433,21 +492,29 @@ DEMONSTRATED refers to historical evidence in this guide; REASONED records sourc
 
 Components (recorded basis):
 
-- livekit: LiveKit (v1.13.7)
+- livekit: LiveKit (v1.14.1)
 - lk: livekit-cli (v2.18.2)
 - coturn: coturn (4.18.0)
 - dtls: coturn DTLS opt-in introduction (4.17.0)
 - livekit-protocol: LiveKit protocol (a4f4b5c0c23f167d0c07de1e1d7652125882e73c)
+- mediatransportutil: LiveKit mediatransportutil (6af81419a977af5ad942ae9e092b1c7c066414dd)
 - livekit-docs: LiveKit documentation (unknown)
 - curl: curl minimum write-out version (7.75.0)
 - openssl-cli: OpenSSL CLI (3.0)
 - openssl-dgst: OpenSSL dgst (3.5)
+- livekit-ice: LiveKit ice fork (v4.4.8-warp.5)
+- livekit-webrtc: LiveKit webrtc-pion fork (v4.2.25-warp.5)
+- go: Go (go1.26.9)
+- pion-mdns: Pion mDNS (v2.2.2)
+- pion-transport: Pion transport (v5.1.5)
 
 Claims (full source mapping in the JSON block below):
 
-- livekit-ports (REASONED; livekit, livekit-docs): Signaling/API use 7880, RTC TCP 7881 and normal UDP media 50000-60000; development uses UDP mux 7882.
-- livekit-bind (REASONED; livekit, livekit-docs): Unset signaling/RTC TCP binds are wildcard; UDP uses eligible interfaces independently of signaling restrictions.
-- livekit-turn (REASONED; livekit, livekit-docs): Embedded TURN defaults off and needs explicit ports when enabled; it has its own turn.bind_addresses (default 0.0.0.0), which the top-level bind_addresses does not change.
+- livekit-ports (REASONED; livekit, mediatransportutil, livekit-docs): Signaling/API use 7880, RTC TCP 7881 and normal UDP media 50000-60000; development uses UDP mux 7882. mediatransportutil RTCConfig.Validate sets both UDP defaults only when neither udp_port nor port_range_start is set.
+- livekit-bind (REASONED; livekit, mediatransportutil, livekit-ice, livekit-webrtc, go, pion-transport): With bind_addresses unset, signaling and enabled metrics and debug are wildcard. RTC sockets ignore it, but development mode can add it to rtc.ips, narrowing or widening UDP only (not mDNS). RTC TCP is wildcard; UDP range and mux sockets bind single addresses. STUN query sockets (use_ice_lite, use_external_ip, node_ip unset) are wildcard unless rtc.interfaces or rtc.ips is set. From code, not run.
+- livekit-mdns (REASONED; livekit, mediatransportutil, livekit-ice, livekit-webrtc, pion-mdns, go, pion-transport): rtc.use_mdns is off by default. When it is set, each media connection also opens UDP 5353 for IPv4 and IPv6 on the wildcard address, which rtc.interfaces and rtc.ips do not narrow. If either open fails, the code logs an error and that connection continues with mDNS disabled. From code, not run.
+- livekit-discovery (REASONED; livekit, mediatransportutil, go): The address discovery that rtc.use_external_ip runs at startup opens short-lived UDP sockets. Its first lookup passes no local address, so that lookup's socket is a wildcard one. From code, not run.
+- livekit-turn (REASONED; livekit): Embedded TURN defaults off and needs explicit ports when enabled; it has its own turn.bind_addresses (default 0.0.0.0), which the top-level bind_addresses does not change. Defaults cap concurrent relay allocations per participant identity in a room at 24, and distinct peer IPs per allocation, a budget shared per client source address, at 32; 0 or less removes either cap.
 - livekit-keys (REASONED; livekit, livekit-docs): Normal mode refuses an empty key map; API secrets sign HS256 room and administrative JWT grants.
 - livekit-dev (REASONED; livekit): Development mode supplies devkey/secret when keys are empty and defaults signaling to loopback only when no bind is supplied.
 - livekit-samples (REASONED; livekit): Guide advice: remove the sample key1/secret1 and key2/secret2 pairs from every effective key set.
@@ -499,27 +566,39 @@ Claims (full source mapping in the JSON block below):
 ````json
 {
   "schema": 1,
-  "checked": "2026-10-12",
+  "checked": "2026-12-23",
   "documentation_checked": "2026-09",
-  "body_sha256": "a139c3eb3c3c2dc2cdbddaf6eee1b25fd924309df646737e27593eb9c9d11e8f",
+  "body_sha256": "a30bb32c8b21796ea3542eb641c92354511c2cec3cc1da8ded5a7d2fc86d7ed5",
   "components": {
     "livekit": {
       "name": "LiveKit",
-      "basis": "v1.13.7",
+      "basis": "v1.14.1",
       "sources": {
-        "s15a5a2b0b78b": "https://raw.githubusercontent.com/livekit/livekit/v1.13.7/pkg/config/config.go",
-        "s75f8e517e920": "https://raw.githubusercontent.com/livekit/livekit/v1.13.7/cmd/server/main.go",
-        "sc52b46730181": "https://raw.githubusercontent.com/livekit/livekit/v1.13.7/config-sample.yaml",
-        "s022153e2a982": "https://github.com/livekit/livekit/blob/v1.13.7/pkg/service/server.go#L319",
-        "s81618482f092": "https://github.com/livekit/livekit/blob/v1.13.7/pkg/service/server.go#L165-L170",
-        "sdbaff31c14ce": "https://github.com/livekit/livekit/blob/v1.13.7/pkg/service/server.go#L181-L193",
-        "s48a6c1203218": "https://github.com/livekit/livekit/blob/v1.13.7/pkg/service/server.go#L261-L266",
-        "s646f86dd5bd7": "https://github.com/livekit/livekit/blob/v1.13.7/pkg/service/turn.go#L315-L325",
-        "sdd5650ac94ff": "https://github.com/livekit/livekit/blob/v1.13.7/pkg/service/rtcservice.go#L147-L149",
-        "s8bb3ce9cd9a0": "https://github.com/livekit/livekit/blob/v1.13.7/go.mod#L24",
-        "sd7364fdde8bd": "https://github.com/livekit/livekit/blob/v1.13.7/pkg/config/config.go#L93",
-        "se841c3896c09": "https://github.com/livekit/livekit/blob/v1.13.7/pkg/service/wire_gen.go#L224-L233",
-        "s0ff0a475c2fe": "https://github.com/livekit/livekit/blob/v1.13.7/pkg/config/config.go"
+        "s6c27fdc577eb": "https://raw.githubusercontent.com/livekit/livekit/v1.14.1/pkg/config/config.go",
+        "s7e8dd566c7bf": "https://raw.githubusercontent.com/livekit/livekit/v1.14.1/cmd/server/main.go",
+        "s943e24a820b4": "https://raw.githubusercontent.com/livekit/livekit/v1.14.1/config-sample.yaml",
+        "s63d54cd3b9ea": "https://github.com/livekit/livekit/blob/v1.14.1/pkg/service/server.go#L336",
+        "s12416a301b3d": "https://github.com/livekit/livekit/blob/v1.14.1/pkg/service/server.go#L159-L164",
+        "sa04e228f0ae8": "https://github.com/livekit/livekit/blob/v1.14.1/pkg/service/server.go#L175-L187",
+        "sbe8f8ddc0e72": "https://github.com/livekit/livekit/blob/v1.14.1/pkg/service/server.go#L269-L274",
+        "s4007c845ee76": "https://github.com/livekit/livekit/blob/v1.14.1/pkg/service/turn.go#L375-L385",
+        "sa5e69d40a404": "https://github.com/livekit/livekit/blob/v1.14.1/pkg/service/rtcservice.go#L149-L151",
+        "sb70d4709b0a2": "https://github.com/livekit/livekit/blob/v1.14.1/go.mod#L25",
+        "s681a2dffcaff": "https://github.com/livekit/livekit/blob/v1.14.1/pkg/config/config.go#L107",
+        "sb9df243deecb": "https://github.com/livekit/livekit/blob/v1.14.1/pkg/service/wire_gen.go#L233-L242",
+        "sdf1ea43c69b7": "https://github.com/livekit/livekit/blob/v1.14.1/pkg/config/config.go",
+        "s204a39762d69": "https://github.com/livekit/livekit/blob/v1.14.1/pkg/service/server.go#L153-L168",
+        "sc5dc5ec33590": "https://github.com/livekit/livekit/blob/v1.14.1/pkg/service/server.go#L245-L276",
+        "sea5eb0bd7cbd": "https://github.com/livekit/livekit/blob/v1.14.1/pkg/config/config.go#L656-L665",
+        "se62d0adc3087": "https://github.com/livekit/livekit/blob/v1.14.1/pkg/config/config.go#L790-L792",
+        "s0d13b1c07e56": "https://github.com/livekit/livekit/blob/v1.14.1/go.mod#L24",
+        "s07dff59f2c83": "https://github.com/livekit/livekit/blob/v1.14.1/cmd/server/main.go#L211-L243",
+        "s84f94ddf54c5": "https://github.com/livekit/livekit/blob/v1.14.1/pkg/rtc/config.go#L72-L82",
+        "s39ecc667f956": "https://github.com/livekit/livekit/blob/v1.14.1/pkg/rtc/transport.go#L455-L500",
+        "scb7abc117ecb": "https://github.com/livekit/livekit/blob/v1.14.1/pkg/rtc/transport.go#L604",
+        "s71f40ff1220c": "https://github.com/livekit/livekit/blob/v1.14.1/go.mod#L3",
+        "scdcec897803c": "https://github.com/livekit/livekit/blob/v1.14.1/go.mod#L185-L187",
+        "s2688ae3dbe4c": "https://github.com/livekit/livekit/blob/v1.14.1/pkg/service/turn.go#L83-L84"
       }
     },
     "lk": {
@@ -580,6 +659,27 @@ Claims (full source mapping in the JSON block below):
         "s34f549cb9c10": "https://github.com/livekit/protocol/blob/a4f4b5c0c23f167d0c07de1e1d7652125882e73c/auth/grants.go#L175-L177"
       }
     },
+    "mediatransportutil": {
+      "name": "LiveKit mediatransportutil",
+      "basis": "6af81419a977af5ad942ae9e092b1c7c066414dd",
+      "sources": {
+        "s882005c97f85": "https://github.com/livekit/mediatransportutil/blob/6af81419a977af5ad942ae9e092b1c7c066414dd/pkg/rtcconfig/config.go#L103-L113",
+        "s0c226e4eb83d": "https://github.com/livekit/mediatransportutil/blob/6af81419a977af5ad942ae9e092b1c7c066414dd/pkg/rtcconfig/webrtc_config.go#L69-L83",
+        "s6c0ab0c74acc": "https://github.com/livekit/mediatransportutil/blob/6af81419a977af5ad942ae9e092b1c7c066414dd/pkg/rtcconfig/webrtc_config.go#L91-L116",
+        "s890d0bc379f0": "https://github.com/livekit/mediatransportutil/blob/6af81419a977af5ad942ae9e092b1c7c066414dd/pkg/rtcconfig/webrtc_config.go#L127-L171",
+        "s687d41b08d36": "https://github.com/livekit/mediatransportutil/blob/6af81419a977af5ad942ae9e092b1c7c066414dd/pkg/rtcconfig/webrtc_config.go#L178-L199",
+        "s971a0c6c73a8": "https://github.com/livekit/mediatransportutil/blob/6af81419a977af5ad942ae9e092b1c7c066414dd/pkg/rtcconfig/webrtc_config.go#L223-L235",
+        "s97972bed90eb": "https://github.com/livekit/mediatransportutil/blob/6af81419a977af5ad942ae9e092b1c7c066414dd/pkg/rtcconfig/webrtc_config.go#L435-L451",
+        "sae1921291195": "https://github.com/livekit/mediatransportutil/blob/6af81419a977af5ad942ae9e092b1c7c066414dd/pkg/rtcconfig/webrtc_config.go#L474-L516",
+        "sc2cca0b6c65e": "https://github.com/livekit/mediatransportutil/blob/6af81419a977af5ad942ae9e092b1c7c066414dd/pkg/rtcconfig/config.go#L115-L129",
+        "s9715ed69aa34": "https://github.com/livekit/mediatransportutil/blob/6af81419a977af5ad942ae9e092b1c7c066414dd/pkg/rtcconfig/ip.go#L92-L133",
+        "s7f8196e2569c": "https://github.com/livekit/mediatransportutil/blob/6af81419a977af5ad942ae9e092b1c7c066414dd/pkg/rtcconfig/ip.go#L457-L473",
+        "sd448ef178152": "https://github.com/livekit/mediatransportutil/blob/6af81419a977af5ad942ae9e092b1c7c066414dd/pkg/rtcconfig/ip.go#L231-L261",
+        "s5e5c2660b0a0": "https://github.com/livekit/mediatransportutil/blob/6af81419a977af5ad942ae9e092b1c7c066414dd/pkg/transport/createmux.go#L35-L58",
+        "sdaa313f29794": "https://github.com/livekit/mediatransportutil/blob/6af81419a977af5ad942ae9e092b1c7c066414dd/pkg/transport/ip.go#L44-L88",
+        "s5c1bb43b362d": "https://github.com/livekit/mediatransportutil/blob/6af81419a977af5ad942ae9e092b1c7c066414dd/pkg/rtcconfig/webrtc_config.go#L85-L87"
+      }
+    },
     "livekit-docs": {
       "name": "LiveKit documentation",
       "basis": "unknown",
@@ -609,23 +709,77 @@ Claims (full source mapping in the JSON block below):
       "sources": {
         "sd33a4ae3d052": "https://docs.openssl.org/3.5/man1/openssl-dgst/"
       }
+    },
+    "livekit-ice": {
+      "name": "LiveKit ice fork",
+      "basis": "v4.4.8-warp.5",
+      "sources": {
+        "s06a150a01a64": "https://github.com/livekit/ice/blob/v4.4.8-warp.5/gather.go#L371-L383",
+        "s7a5fd9d3bdc4": "https://github.com/livekit/ice/blob/v4.4.8-warp.5/gather.go#L418-L428",
+        "se6a0d151a07e": "https://github.com/livekit/ice/blob/v4.4.8-warp.5/gather.go#L473-L478",
+        "s81926252fcb3": "https://github.com/livekit/ice/blob/v4.4.8-warp.5/gather.go#L870-L1006",
+        "s63a49d2aa879": "https://github.com/livekit/ice/blob/v4.4.8-warp.5/net.go#L79-L118",
+        "sdb05477f405b": "https://github.com/livekit/ice/blob/v4.4.8-warp.5/net.go#L137-L139",
+        "s6c34a4ddb408": "https://github.com/livekit/ice/blob/v4.4.8-warp.5/agent_config.go#L65-L67",
+        "s344b2deccf23": "https://github.com/livekit/ice/blob/v4.4.8-warp.5/agent.go#L391",
+        "sbc55c832a3a9": "https://github.com/livekit/ice/blob/v4.4.8-warp.5/agent_config.go#L325-L329",
+        "se61e1b8b1f32": "https://github.com/livekit/ice/blob/v4.4.8-warp.5/agent.go#L504-L516",
+        "s425510ac8a7a": "https://github.com/livekit/ice/blob/v4.4.8-warp.5/mdns.go#L53-L108",
+        "s6169b58a01d3": "https://github.com/livekit/ice/blob/v4.4.8-warp.5/mdns.go#L17-L31"
+      }
+    },
+    "livekit-webrtc": {
+      "name": "LiveKit webrtc-pion fork",
+      "basis": "v4.2.25-warp.5",
+      "sources": {
+        "sd6accee4ac8b": "https://github.com/livekit/webrtc-pion/blob/v4.2.25-warp.5/icegatherer.go#L214-L228",
+        "s2b357cd0c054": "https://github.com/livekit/webrtc-pion/blob/v4.2.25-warp.5/icegatherer.go#L250-L265",
+        "sd6f47a6b7966": "https://github.com/livekit/webrtc-pion/blob/v4.2.25-warp.5/icegatherer.go#L189-L193",
+        "s95ac933be3af": "https://github.com/livekit/webrtc-pion/blob/v4.2.25-warp.5/icegatherer.go#L241-L248",
+        "sbc4e7c17f02f": "https://github.com/livekit/webrtc-pion/blob/v4.2.25-warp.5/settingengine.go#L60"
+      }
+    },
+    "go": {
+      "name": "Go",
+      "basis": "go1.26.9",
+      "sources": {
+        "s63a7dd061160": "https://github.com/golang/go/blob/go1.26.9/src/net/tcpsock.go#L445-L447",
+        "s9962d136dde3": "https://github.com/golang/go/blob/go1.26.9/src/net/udpsock.go#L315-L319",
+        "sae2be154628e": "https://github.com/golang/go/blob/go1.26.9/src/net/sock_posix.go#L181-L203"
+      }
+    },
+    "pion-mdns": {
+      "name": "Pion mDNS",
+      "basis": "v2.2.2",
+      "sources": {
+        "sabb5cceb4516": "https://github.com/pion/mdns/blob/v2.2.2/config.go#L22-L30"
+      }
+    },
+    "pion-transport": {
+      "name": "Pion transport",
+      "basis": "v5.1.5",
+      "sources": {
+        "saa7d217c33f1": "https://github.com/pion/transport/blob/v5.1.5/stdnet/net.go#L101-L108"
+      }
     }
   },
   "claims": {
-    "livekit-ports": {"text": "Signaling/API use 7880, RTC TCP 7881 and normal UDP media 50000-60000; development uses UDP mux 7882.", "components": ["livekit", "livekit-docs"], "sources": ["livekit:s15a5a2b0b78b", "livekit-docs:s66f19d919eb5"], "status": "REASONED"},
-    "livekit-bind": {"text": "Unset signaling/RTC TCP binds are wildcard; UDP uses eligible interfaces independently of signaling restrictions.", "components": ["livekit", "livekit-docs"], "sources": ["livekit:s15a5a2b0b78b", "livekit-docs:s66f19d919eb5"], "status": "REASONED"},
-    "livekit-turn": {"text": "Embedded TURN defaults off and needs explicit ports when enabled; it has its own turn.bind_addresses (default 0.0.0.0), which the top-level bind_addresses does not change.", "components": ["livekit", "livekit-docs"], "sources": ["livekit:sc52b46730181", "livekit:s0ff0a475c2fe", "livekit-docs:s66f19d919eb5"], "status": "REASONED"},
-    "livekit-keys": {"text": "Normal mode refuses an empty key map; API secrets sign HS256 room and administrative JWT grants.", "components": ["livekit", "livekit-docs"], "sources": ["livekit:s15a5a2b0b78b", "livekit-docs:sb6a31fba4f62"], "status": "REASONED"},
-    "livekit-dev": {"text": "Development mode supplies devkey/secret when keys are empty and defaults signaling to loopback only when no bind is supplied.", "components": ["livekit"], "sources": ["livekit:s75f8e517e920"], "status": "REASONED"},
-    "livekit-samples": {"text": "Guide advice: remove the sample key1/secret1 and key2/secret2 pairs from every effective key set.", "components": ["livekit"], "sources": ["livekit:sc52b46730181"], "status": "REASONED"},
-    "livekit-length": {"text": "Outside development, secrets shorter than 32 characters only log an error; generate long random secrets.", "components": ["livekit"], "sources": ["livekit:s15a5a2b0b78b"], "status": "REASONED"},
+    "livekit-ports": {"text": "Signaling/API use 7880, RTC TCP 7881 and normal UDP media 50000-60000; development uses UDP mux 7882. mediatransportutil RTCConfig.Validate sets both UDP defaults only when neither udp_port nor port_range_start is set.", "components": ["livekit", "mediatransportutil", "livekit-docs"], "sources": ["livekit:sea5eb0bd7cbd", "livekit:se62d0adc3087", "livekit:s0d13b1c07e56", "mediatransportutil:s882005c97f85", "livekit-docs:s66f19d919eb5"], "status": "REASONED"},
+    "livekit-bind": {"text": "With bind_addresses unset, signaling and enabled metrics and debug are wildcard. RTC sockets ignore it, but development mode can add it to rtc.ips, narrowing or widening UDP only (not mDNS). RTC TCP is wildcard; UDP range and mux sockets bind single addresses. STUN query sockets (use_ice_lite, use_external_ip, node_ip unset) are wildcard unless rtc.interfaces or rtc.ips is set. From code, not run.", "components": ["livekit", "mediatransportutil", "livekit-ice", "livekit-webrtc", "go", "pion-transport"], "sources": ["livekit:sc5dc5ec33590", "livekit:sea5eb0bd7cbd", "livekit:s07dff59f2c83", "livekit:s84f94ddf54c5", "livekit:s39ecc667f956", "livekit:scb7abc117ecb", "livekit:s71f40ff1220c", "livekit:scdcec897803c", "mediatransportutil:s0c226e4eb83d", "mediatransportutil:s6c0ab0c74acc", "mediatransportutil:s890d0bc379f0", "mediatransportutil:s687d41b08d36", "mediatransportutil:s971a0c6c73a8", "mediatransportutil:s97972bed90eb", "mediatransportutil:s5e5c2660b0a0", "mediatransportutil:sdaa313f29794", "mediatransportutil:sae1921291195", "livekit-ice:s06a150a01a64", "livekit-ice:s7a5fd9d3bdc4", "livekit-ice:se6a0d151a07e", "livekit-ice:s81926252fcb3", "livekit-ice:s63a49d2aa879", "livekit-ice:sdb05477f405b", "livekit-ice:s6c34a4ddb408", "livekit-webrtc:sd6accee4ac8b", "livekit-webrtc:s2b357cd0c054", "go:s63a7dd061160", "go:s9962d136dde3", "livekit-ice:s344b2deccf23", "livekit-ice:sbc55c832a3a9", "livekit-webrtc:sd6f47a6b7966", "pion-transport:saa7d217c33f1"], "status": "REASONED"},
+    "livekit-mdns": {"text": "rtc.use_mdns is off by default. When it is set, each media connection also opens UDP 5353 for IPv4 and IPv6 on the wildcard address, which rtc.interfaces and rtc.ips do not narrow. If either open fails, the code logs an error and that connection continues with mDNS disabled. From code, not run.", "components": ["livekit", "mediatransportutil", "livekit-ice", "livekit-webrtc", "pion-mdns", "go", "pion-transport"], "sources": ["livekit:sea5eb0bd7cbd", "livekit-ice:se61e1b8b1f32", "livekit-ice:s425510ac8a7a", "livekit-ice:s6169b58a01d3", "livekit-webrtc:sbc4e7c17f02f", "livekit-webrtc:s95ac933be3af", "mediatransportutil:s5c1bb43b362d", "pion-mdns:sabb5cceb4516", "go:sae2be154628e", "pion-transport:saa7d217c33f1"], "status": "REASONED"},
+    "livekit-discovery": {"text": "The address discovery that rtc.use_external_ip runs at startup opens short-lived UDP sockets. Its first lookup passes no local address, so that lookup's socket is a wildcard one. From code, not run.", "components": ["livekit", "mediatransportutil", "go"], "sources": ["livekit:se62d0adc3087", "mediatransportutil:sc2cca0b6c65e", "mediatransportutil:s9715ed69aa34", "mediatransportutil:s7f8196e2569c", "mediatransportutil:sd448ef178152", "go:s9962d136dde3"], "status": "REASONED"},
+    "livekit-turn": {"text": "Embedded TURN defaults off and needs explicit ports when enabled; it has its own turn.bind_addresses (default 0.0.0.0), which the top-level bind_addresses does not change. Defaults cap concurrent relay allocations per participant identity in a room at 24, and distinct peer IPs per allocation, a budget shared per client source address, at 32; 0 or less removes either cap.", "components": ["livekit"], "sources": ["livekit:s943e24a820b4", "livekit:sdf1ea43c69b7", "livekit:s2688ae3dbe4c"], "status": "REASONED"},
+    "livekit-keys": {"text": "Normal mode refuses an empty key map; API secrets sign HS256 room and administrative JWT grants.", "components": ["livekit", "livekit-docs"], "sources": ["livekit:s6c27fdc577eb", "livekit-docs:sb6a31fba4f62"], "status": "REASONED"},
+    "livekit-dev": {"text": "Development mode supplies devkey/secret when keys are empty and defaults signaling to loopback only when no bind is supplied.", "components": ["livekit"], "sources": ["livekit:s7e8dd566c7bf"], "status": "REASONED"},
+    "livekit-samples": {"text": "Guide advice: remove the sample key1/secret1 and key2/secret2 pairs from every effective key set.", "components": ["livekit"], "sources": ["livekit:s943e24a820b4"], "status": "REASONED"},
+    "livekit-length": {"text": "Outside development, secrets shorter than 32 characters only log an error; generate long random secrets.", "components": ["livekit"], "sources": ["livekit:s6c27fdc577eb"], "status": "REASONED"},
     "livekit-grants": {"text": "canPublish and canSubscribe default true; signing secrets mint any grant, so deliberately scope issued tokens.", "components": ["livekit-docs"], "sources": ["livekit-docs:sb6a31fba4f62"], "status": "REASONED"},
-    "livekit-keyfile": {"text": "Guide advice: use key_file with service-owned mode 0600. World permissions reject startup, but group-readable 0640 passes the server check.", "components": ["livekit"], "sources": ["livekit:s15a5a2b0b78b"], "status": "REASONED"},
-    "livekit-tls": {"text": "As the LiveKit deployment guide advises, front signaling with TLS/WSS; the guide describes no native signaling TLS and calls Serve.", "components": ["livekit-docs", "livekit"], "sources": ["livekit-docs:s38432c6e3577", "livekit:s022153e2a982"], "status": "REASONED"},
-    "livekit-metrics": {"text": "Metrics start only when prometheus.port is set (deprecated prometheus_port maps to it; the sample config shows 6789), listen on the same bind_addresses as signaling, and are unauthenticated unless both prometheus.username and prometheus.password are set.", "components": ["livekit"], "sources": ["livekit:s15a5a2b0b78b", "livekit:sc52b46730181", "livekit:s81618482f092", "livekit:s0ff0a475c2fe"], "status": "REASONED"},
-    "livekit-debug": {"text": "Debug/pprof, goroutine and room routes lack grant checks and can use debug_handler.port, which listens on each top-level bind_addresses entry, as signaling does.", "components": ["livekit"], "sources": ["livekit:s15a5a2b0b78b", "livekit:sc52b46730181", "livekit:sdbaff31c14ce", "livekit:s48a6c1203218"], "status": "REASONED"},
-    "livekit-turn-secret": {"text": "Embedded TURN derives credentials from the API secret.", "components": ["livekit"], "sources": ["livekit:sc52b46730181", "livekit:s646f86dd5bd7"], "status": "REASONED"},
-    "livekit-webhook": {"text": "For static webhook.urls, LiveKit signs webhook Authorization JWTs with webhook.api_key's secret; an extra webhook may use a different SigningKey and secret; the sha256 claim holds the base64 SHA-256 body hash; receivers verify both as webhook.Receive does.", "components": ["livekit", "livekit-protocol"], "sources": ["livekit:sd7364fdde8bd", "livekit:s8bb3ce9cd9a0", "livekit:se841c3896c09", "livekit-protocol:sd50b1ad9e41a", "livekit-protocol:sa72bd7b593dd", "livekit-protocol:sc6a2c5977854", "livekit-protocol:se37eb66231a5", "livekit-protocol:s56e3ca89a351", "livekit-protocol:s7bf1e6a499b7", "livekit-protocol:s8ecd81813f58", "livekit-protocol:s7fcefd30e452", "livekit-protocol:s34f549cb9c10"], "status": "REASONED"},
+    "livekit-keyfile": {"text": "Guide advice: use key_file with service-owned mode 0600. World permissions reject startup, but group-readable 0640 passes the server check.", "components": ["livekit"], "sources": ["livekit:s6c27fdc577eb"], "status": "REASONED"},
+    "livekit-tls": {"text": "As the LiveKit deployment guide advises, front signaling with TLS/WSS; the guide describes no native signaling TLS and calls Serve.", "components": ["livekit-docs", "livekit"], "sources": ["livekit-docs:s38432c6e3577", "livekit:s63d54cd3b9ea"], "status": "REASONED"},
+    "livekit-metrics": {"text": "Metrics start only when prometheus.port is set (deprecated prometheus_port maps to it; the sample config shows 6789), listen on the same bind_addresses as signaling, and are unauthenticated unless both prometheus.username and prometheus.password are set.", "components": ["livekit"], "sources": ["livekit:s6c27fdc577eb", "livekit:s943e24a820b4", "livekit:s12416a301b3d", "livekit:s204a39762d69", "livekit:sc5dc5ec33590", "livekit:sdf1ea43c69b7"], "status": "REASONED"},
+    "livekit-debug": {"text": "Debug/pprof, goroutine and room routes lack grant checks and can use debug_handler.port, which listens on each top-level bind_addresses entry, as signaling does.", "components": ["livekit"], "sources": ["livekit:s6c27fdc577eb", "livekit:s943e24a820b4", "livekit:sa04e228f0ae8", "livekit:sbe8f8ddc0e72"], "status": "REASONED"},
+    "livekit-turn-secret": {"text": "Embedded TURN derives credentials from the API secret.", "components": ["livekit"], "sources": ["livekit:s943e24a820b4", "livekit:s4007c845ee76"], "status": "REASONED"},
+    "livekit-webhook": {"text": "For static webhook.urls, LiveKit signs webhook Authorization JWTs with webhook.api_key's secret; an extra webhook may use a different SigningKey and secret; the sha256 claim holds the base64 SHA-256 body hash; receivers verify both as webhook.Receive does.", "components": ["livekit", "livekit-protocol"], "sources": ["livekit:s681a2dffcaff", "livekit:sb70d4709b0a2", "livekit:sb9df243deecb", "livekit-protocol:sd50b1ad9e41a", "livekit-protocol:sa72bd7b593dd", "livekit-protocol:sc6a2c5977854", "livekit-protocol:se37eb66231a5", "livekit-protocol:s56e3ca89a351", "livekit-protocol:s7bf1e6a499b7", "livekit-protocol:s8ecd81813f58", "livekit-protocol:s7fcefd30e452", "livekit-protocol:s34f549cb9c10"], "status": "REASONED"},
     "coturn-listeners": {"text": "STUN/TURN use UDP/TCP 3478 and TLS 5349; enabled interfaces are enumerated, not loopback-only.", "components": ["coturn"], "sources": ["coturn:sc4178412962b", "coturn:s5ec265938c96"], "status": "REASONED"},
     "coturn-dtls": {"text": "DTLS on 5349 is opt-in since 4.17.0 and requires dtls.", "components": ["dtls"], "sources": ["dtls:s24abe2486071"], "status": "REASONED"},
     "coturn-relays": {"text": "On-demand relay endpoints use min-port/max-port 49152-65535.", "components": ["coturn"], "sources": ["coturn:s5ec265938c96"], "status": "REASONED"},
@@ -650,10 +804,10 @@ Claims (full source mapping in the JSON block below):
     "coturn-rfc5780": {"text": "RFC 5780 is disabled by default; leave this response-enlarging feature off.", "components": ["coturn"], "sources": ["coturn:s5ec265938c96"], "status": "REASONED"},
     "coturn-permissions": {"text": "Do not enable server-relay, which removes relay permission checks.", "components": ["coturn"], "sources": ["coturn:s5ec265938c96"], "status": "REASONED"},
     "turn-plaintext": {"text": "Plain TURN hides the long-term password itself but exposes usernames/metadata and enables offline guesses against weak passwords.", "components": ["coturn"], "sources": ["coturn:s5ec265938c96"], "status": "REASONED"},
-    "verify-listeners": {"text": "Inventory TCP/UDP and actual allocations: media/TURN may be public, signaling/admin/metrics must be restricted; separately test off-host reachability.", "components": ["livekit-docs", "livekit", "coturn"], "sources": ["livekit-docs:s66f19d919eb5", "livekit:sc52b46730181", "livekit:s0ff0a475c2fe", "coturn:s5ec265938c96"], "status": "REASONED", "verify": [1]},
-    "verify-livekit": {"text": "Unauthenticated rtc/validate 401 only tests token requirement, not removal of a known signing key.", "components": ["livekit-docs", "curl", "livekit"], "sources": ["livekit-docs:sb6a31fba4f62", "curl:s2b2686afaf41", "livekit:sdd5650ac94ff"], "status": "REASONED", "verify": [2]},
+    "verify-listeners": {"text": "Inventory TCP/UDP and actual allocations: media/TURN may be public, signaling/admin/metrics must be restricted; separately test off-host reachability.", "components": ["livekit-docs", "livekit", "coturn"], "sources": ["livekit-docs:s66f19d919eb5", "livekit:s943e24a820b4", "livekit:sdf1ea43c69b7", "coturn:s5ec265938c96"], "status": "REASONED", "verify": [1]},
+    "verify-livekit": {"text": "Unauthenticated rtc/validate 401 only tests token requirement, not removal of a known signing key.", "components": ["livekit-docs", "curl", "livekit"], "sources": ["livekit-docs:sb6a31fba4f62", "curl:s2b2686afaf41", "livekit:sa5e69d40a404"], "status": "REASONED", "verify": [2]},
     "verify-rotation": {"text": "Guide advice: accept an old-key token on an isolated fixture, reject that same unexpired correctly scoped token after rotation, and accept a new-key token.", "components": ["livekit-docs", "lk"], "sources": ["livekit-docs:sb6a31fba4f62", "lk:s6a98a324f01b"], "status": "REASONED", "verify": [4]},
-    "verify-extra": {"text": "Separately probe metrics, debug routes/port and embedded TURN from untrusted networks; a healthy root path proves no protection.", "components": ["livekit", "livekit-docs"], "sources": ["livekit:sc52b46730181", "livekit-docs:s66f19d919eb5"], "status": "REASONED"},
+    "verify-extra": {"text": "Separately probe metrics, debug routes/port and embedded TURN from untrusted networks; a healthy root path proves no protection.", "components": ["livekit", "livekit-docs"], "sources": ["livekit:s943e24a820b4", "livekit-docs:s66f19d919eb5"], "status": "REASONED"},
     "verify-allocation": {"text": "Anonymous Allocate must challenge with no relay address; valid throwaway credentials on a private plaintext fixture must allocate. Read output, not exit status.", "components": ["coturn"], "sources": ["coturn:s5ec265938c96", "coturn:s0c57f0580b5c"], "status": "REASONED", "verify": [3]},
     "verify-peers": {"text": "Authenticated CreatePermission/ChannelBind to owned denied peers must return 403 with no traffic; cover denied ranges and both families.", "components": ["coturn"], "sources": ["coturn:s7eb31b944cf1", "coturn:s0c57f0580b5c"], "status": "REASONED", "verify": [3]},
     "uclient-argv": {"text": "turnutils_uclient has only argv password inputs -w/-W at 4.18.0. Guide advice: use a prompted throwaway user, never a production password or -W shared secret.", "components": ["coturn"], "sources": ["coturn:se7856434c3d0", "coturn:s1942d0158590", "coturn:s0e40b57274d6", "coturn:sdd3c00ef7290", "coturn:s414c246eed7f", "coturn:s6ba3cc5d04ea", "coturn:sed853e8fb3e3", "coturn:se9819d0c6412", "coturn:s51a288a4b86e", "coturn:s790c96d8eed7"], "status": "REASONED", "verify": [3]},

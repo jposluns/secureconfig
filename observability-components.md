@@ -18,9 +18,9 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against node_exporter v1.12.1, Alertmanager v0.34.1, Pushgateway v1.11.3, Jaeger v2.21.0, Loki v3.7.8, Exporter toolkit v0.17.1, OpenTelemetry configtls v1.66.0, and OpenTelemetry basicauth extension v0.160.0, plus 2 more recorded bases; 4 further sources are pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-10-20; documentation checked September 2026. The guide records 108 claims: 14 demonstrated by a check that ran; 94 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
+Written against node_exporter v1.12.1, Alertmanager v0.34.1, Pushgateway v1.11.3, Jaeger v2.21.0, Loki v3.7.11, Exporter toolkit v0.17.1, OpenTelemetry configtls v1.66.0, and OpenTelemetry basicauth extension v0.160.0, plus 2 more recorded bases; 4 further sources are pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-12-19; documentation checked September 2026. The guide records 108 claims: 14 demonstrated by a check that ran; 94 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
 
-A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach Maintainer Prime as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
+A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the lead maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
 The Prometheus server has its own section in [admin-uis.md](admin-uis.md). This guide covers the pieces
 that usually run next to it, and each of them is an unauthenticated HTTP service by default. node_exporter
@@ -34,7 +34,7 @@ until you configure them. Keep every listener private
 ([docker.md](docker.md), [cloud-firewalls.md](cloud-firewalls.md), [tunnels.md](tunnels.md)), and front
 anything a person reaches with a browser per [fronting-auth.md](fronting-auth.md),
 [nginx.md](nginx.md) or [caddy.md](caddy.md). Versions checked: node_exporter v1.12.1, Alertmanager
-v0.34.1, Pushgateway v1.11.3, Jaeger v2.21.0, and Loki v3.7.8.
+v0.34.1, Pushgateway v1.11.3, Jaeger v2.21.0, and Loki v3.7.11.
 
 ## Prometheus exporters and the shared web configuration
 
@@ -272,8 +272,8 @@ certificate, as described for the OpenTelemetry Collector in
 ## Grafana Loki
 
 Loki's documentation leaves no doubt: "Grafana Loki does not come with any included authentication
-layer. You must run an authenticating reverse proxy in front of your services." At Loki v3.7.8 with
-dskit `8d1c6d34bb5a42b04caa982d68403c5a643bb742`, `server.http-listen-address` and
+layer. You must run an authenticating reverse proxy in front of your services." At Loki v3.7.11 with
+dskit `08fe193cb6257a1de5baac14c97dce779c698dab`, `server.http-listen-address` and
 `server.grpc-listen-address` default to empty. `server.http-listen-port` defaults to 3100 in Loki,
 overriding dskit's 80; `server.grpc-listen-port` keeps dskit's 9095. Both listen networks default to
 `tcp`. dskit passes the address and port through `net.JoinHostPort` to `net.Listen`: an empty
@@ -283,8 +283,8 @@ not observed sockets. The shipped `cmd/loki/loki-local-config.yaml` instead sets
 `auth_enabled: false`; `production/docker/config/loki.yaml` explicitly sets both addresses to
 `0.0.0.0`, ports 3100/9095 and `auth_enabled: true`. Read your effective configuration.
 
-With memberlist as the ring store, Loki v3.7.8 uses dskit
-`8d1c6d34bb5a42b04caa982d68403c5a643bb742`: its TCP-only gossip transport defaults to
+With memberlist as the ring store, Loki v3.7.11 uses dskit
+`08fe193cb6257a1de5baac14c97dce779c698dab`: its TCP-only gossip transport defaults to
 `memberlist.bind-port` 7946 and `memberlist.bind-addr` 0.0.0.0 (a wildcard bind). An omitted or
 empty bind-address list selects 0.0.0.0; an empty string inside the list is invalid. TLS defaults
 to off, and gossip has no peer authentication without it. `memberlist.cluster-label` adds a label
@@ -323,7 +323,7 @@ strength of `auth_enabled`.
 A reachable client without credentials can submit logs through `POST /loki/api/v1/push` and query
 through `/loki/api/v1/query` or `/loki/api/v1/query_range`, subject to tenant headers and ingestion
 or query policies. `GET /config` exposes configuration; `/metrics` and `/debug/pprof/` are
-registered by default. These routes have no tenant-auth wrapper. When the ingester runs,
+registered by default, though dskit answers `/debug/pprof/cmdline` with 404. These routes have no tenant-auth wrapper. When the ingester runs,
 `GET` or `POST /flush` and `GET` or `POST /ingester/shutdown` call maintenance handlers without
 that wrapper; `/ingester/prepare_shutdown` also accepts `POST`, `GET` and `DELETE`.
 The compactor's worker mode returns before the deletion routes are registered. The compactor
@@ -338,7 +338,7 @@ returns false with HTTP 403. A caller reaching the route with a tenant context t
 check may use the handlers; tenant headers alone do not authenticate the caller. Limits name
 `disabled`, `filter-only` and `filter-and-delete`, default to `filter-and-delete`, and expose
 per-tenant overrides. The flag help says the API is available for `filter-only` and
-`filter-and-delete` when retention is on. In v3.7.8, `validDeletionLimit` reads
+`filter-and-delete` when retention is on. In v3.7.11, `validDeletionLimit` reads
 the tenant's `DeletionMode`, passes it to `deletionmode.ParseMode`, and returns
 `DeleteEnabled()`: true for `filter-only` and `filter-and-delete`, false for `disabled`.
 Parsing accepts only those exact strings; any other value returns an error. Thus, after
@@ -353,7 +353,7 @@ are supplied, an invalid value writes HTTP 400 without stopping the handler. `DE
 up a request under the tenant ID: an ID the store does not find returns 404; processed
 requests return 400; partially completed or overdue
 requests return 400 unless `force=true`; store failure returns 500; removal returns 204. A stored
-request does not establish eventual deletion. From source reading of the compactor at v3.7.8, without a
+request does not establish eventual deletion. From source reading of the compactor at v3.7.11, without a
 Loki run (REASONED), its delete-requests manager selects the requests its store returns as unprocessed
 only after `delete_request_cancel_period` plus one minute has passed since each was created, and only
 for tenants whose mode is then `filter-and-delete`, so it never selects a `filter-only` tenant's
@@ -386,8 +386,10 @@ There are two fixes, and you can use both:
 
 - **mTLS on the servers.** dskit's `server.http_tls_config` and `server.grpc_tls_config` each
   accept `cert_file`, `key_file`, `client_ca_file` and `client_auth_type`; YAML also accepts
-  inline `cert`, `key` and `client_ca`. All default to empty, so both listeners serve plaintext
-  by default. TLS is constructed only when both a certificate and a key are supplied. A CA file
+  inline `cert`, `key` and `client_ca`. At v3.7.11, dskit also accepts a server-level
+  `tls_curve_preferences` key, outside those two TLS blocks (`-server.tls-curve-preferences`; for the internal server,
+  `-internal-server.http-tls-curve-preferences`). All default to empty, so both listeners serve
+  plaintext by default. TLS is constructed only when both a certificate and a key are supplied. A CA file
   alone does not enable TLS or require a client certificate. Unlike memberlist's transport above,
   both server configs pass client-auth policy and client CAs to the TLS builder. Set
   `client_auth_type: RequireAndVerifyClientCert` and the trusted client CA to require verified
@@ -427,7 +429,7 @@ There are two fixes, and you can use both:
   Both obtain clients by each entry's advertised address, and the ingester client calls `grpc.Dial`
   with dskit gRPC client options. `modules.go` builds the server gRPC listen address and port,
   target flags, scheduler ring and worker configuration into the worker service configuration and
-  passes it to `querier.InitWorkerService`. In v3.7.8 `worker_service.go`, standalone means
+  passes it to `querier.InitWorkerService`. In v3.7.11 `worker_service.go`, standalone means
   the frontend, scheduler, read and all target flags are all false. In that case, a nil
   scheduler ring and empty frontend and scheduler addresses return no worker service;
   otherwise the worker configuration and ring are passed to `NewQuerierWorker`.
@@ -560,15 +562,16 @@ There are two fixes, and you can use both:
   assessment the distributor's records add no route of their own, and the distributor's
   duplicate-timestamp shifts are not ruled out. Ingesters read the topic that `kafka_config.topic`
   names (flag `kafka.topic`, empty by default and required when the ingester's Kafka ingestion is
-  enabled). In this guide's assessment from source reading, the repository's other Go Kafka
-  producers add no route either. The data-object tee, built only with Kafka writes on, encodes the same
+  enabled). In this guide's assessment from a source reading of the repository at commit 09e6ce2,
+  whose search for Go Kafka producers was not repeated at v3.7.11, the other Go Kafka producers
+  at that commit add no route either. The data-object tee, built only with Kafka writes on, encodes the same
   validated streams with its own topic, set by flag `distributor.dataobj-tee.topic` (empty by
   default and required when the tee is enabled), and produces them through the distributor's Kafka
   client. No validation found in this reading compares the tee's topic with the ingesters' topic,
   so with the two set equal an ingester's partition reader can receive the tee's records, as
   copies of streams the distributor has already validated. The data-object consumer's metastore
   producer writes to the fixed topic `loki.metastore-events`, the ingest-limits producer to the
-  topic its flag `ingest-limits.topic` names and the stream generator tool to the topic its own
+  topic its flag `ingest-limits.topic` names and, at commit 09e6ce2, the stream generator tool in `tools` to the topic its own
   `kafka.topic` flag names, and the ingesters' topic can be set to any of them. Those three
   producers write metastore object-written events, stream-metadata records and stream metadata. In
   this guide's assessment, decoding any of those records as a log stream fails, because each
@@ -581,7 +584,7 @@ There are two fixes, and you can use both:
   Programs that import Loki were not traced by this reading.
   No Loki run has observed an ingester holding or returning such an entry. By that reading too,
   backward log queries do not time-filter the head block, and the
-  unordered head block queries its vendored go-datastructures v1.1.7 range tree from the interval's
+  unordered head block queries its vendored go-datastructures v1.1.8 range tree from the interval's
   start to one nanosecond before its end, both inclusive; for the inverted interval that query
   returns no entry, so the head block yields nothing. From the same source reading, when the
   ingester's `Query` or `QuerySample` code gets an iterator that yields nothing without an error
@@ -595,7 +598,7 @@ There are two fixes, and you can use both:
   writes a status for any error other than `io.EOF`. From source reading of the generated code, the
   `Send` methods of the `Query` and `QuerySample` server streams return `ServerStream.SendMsg`'s
   result unchanged, and grpc-go builds the server stream and passes it to the handler through the
-  configured stream interceptors. In dskit, the logging and instrumentation stream interceptors pass
+  configured stream interceptors, after an optional server `streamWrapper` that grpc-go v1.85.0 adds. In dskit, the logging and instrumentation stream interceptors pass
   that stream and the handler's error through unchanged, and the user-header interceptor's wrapper
   replaces only the stream's `Context`. The in-flight limiter stream interceptor that dskit adds
   only when code sets `GrpcMethodLimiter`, a field with no YAML key, also passes that stream and the
@@ -615,16 +618,20 @@ There are two fixes, and you can use both:
   `SendMsg`; dskit passes it no option. The
   query-limits interceptor can also end the call before the handler runs when its metadata does
   not parse. The recovery interceptor is built by the vendored go-grpc-middleware recovery package.
-  From source reading at v3.7.8, that package's `StreamServerInterceptor` passes the handler the
+  From source reading at v3.7.11, that package's `StreamServerInterceptor` passes the handler the
   original stream and returns the handler's error, replacing it only after a panic, with the result
   of Loki's `onPanic`; it wraps neither the stream nor `SendMsg`.
-  A search of every Go file in the v3.7.8 tree, `vendor/` included, finds no appender to dskit's
+  A search of every Go file in the v3.7.11 tree's `pkg`, `cmd`, `clients` and `vendor` directories
+  finds no appender to dskit's
   `GRPCStreamMiddleware` beyond `loki.go`, `modules.go` and `fakeauth.SetupAuthMiddleware`, so the
-  stream interceptors named here are all that Loki code adds. The same search finds nothing that
+  stream interceptors named here are all that Loki code in those directories adds. The same search finds nothing that
   sets dskit's `GRPCOptions`, a field with no YAML key whose server options dskit appends to its
   own, and no call of grpc-go's `AddGlobalServerOptions` hook, whose options `NewServer` applies
-  first, so neither adds a stream interceptor or stats handler in the v3.7.8 repository; programs
-  that import Loki were not traced by this reading. The transport stream's
+  first, so neither adds a stream interceptor or stats handler in those v3.7.11 directories.
+  grpc-go v1.85.0 runs a server's `streamWrapper`, when set, on each stream before the
+  interceptors; only `xdsFilterWrapperOption`, which grpc-go's xDS server applies, sets it, and the
+  same search finds no call of that xDS server's constructor, so Loki's servers run without one.
+  Programs that import Loki were not traced by this reading. The transport stream's
   `Write`, which `SendMsg` calls, only returns the
   result of its transport's `write`, and grpc-go's HTTP/2 server transport sets itself as that
   transport for each stream it creates. In that transport, `write`, and the header write it makes
@@ -634,12 +641,14 @@ There are two fixes, and you can use both:
   the transport closing before it closes that channel, so such a write in between takes the
   `ContextErr` path. `ContextErr` gives a `Canceled`
   or `DeadlineExceeded` status for those two context errors and an `Internal` status for any other
-  value, including none. A client reset or the server's deadline timer cancels the stream's context
-  and then marks the stream done, while a transport close cancels it without marking it done;
+  value, including none, but at v3.7.11 `streamContextErr` passes `context.Canceled` instead when
+  the context has no error yet. A client reset or the server's deadline timer marks the stream done
+  and then cancels the stream's context, while a transport close cancels it without marking it done;
   `toRPCErr` turns `ErrConnClosing`, a connection error, into an `Unavailable` status and returns
-  status errors unchanged. In this guide's reading of `http2_server.go`, every path that marks a
-  stream done cancels its context first, since only `finishStream` and `closeStream` mark it and
-  each cancels the context before doing so. Those paths cancel the context the transport creates
+  status errors unchanged. In this guide's reading of `http2_server.go` at v3.7.11, only
+  `finishStream` and `closeStream` mark a stream done, and each marks it done before it cancels the
+  context, so a write can find a done stream whose context is not yet cancelled; `streamContextErr`
+  then reports `Canceled`. Those paths cancel the context the transport creates
   for the stream, but `streamContextErr` reads the stream's current context, which grpc-go's
   `handleStream` replaces through `SetContext` with a context built from the original and passed
   through the configured stats handlers' `TagRPC`. The dskit server always configures otelgrpc's
@@ -647,7 +656,7 @@ There are two fixes, and you can use both:
   handler when stats tracking is enabled. From source reading, the limiter's `TagRPC` returns its input,
   dskit's stats handler's returns a `context.WithValue` child of its input, and otelgrpc's returns a
   `context.WithValue` child of the context that its propagator extraction and tracer start return.
-  From source reading at v3.7.8, grpc-go's `NewCombinedHandler` returns nil for no handler, a lone
+  From source reading at v3.7.11, grpc-go's `NewCombinedHandler` returns nil for no handler, a lone
   handler as is and otherwise one that chains each handler's `TagRPC` in order, each taking the
   previous one's result; dskit always passes otelgrpc's handler, so Loki's servers have at least
   one, and the search above finds no handler added through `GRPCOptions` or global server options.
@@ -658,8 +667,8 @@ There are two fixes, and you can use both:
   with `grpcutil.ComposeTapHandles` from its `GRPCTapHandles` field, which has no YAML key, and,
   when `GrpcMethodLimiter` is set, the in-flight limiter's tap handle. `ComposeTapHandles` returns
   a lone handle as is and otherwise calls each in order on the previous one's context. A search of
-  every file in the v3.7.8 tag archive finds `GRPCTapHandles` only in that field's declaration and
-  dskit's append, so nothing in the repository sets it; programs that import Loki were not traced
+  every Go file in the v3.7.11 tree's `pkg`, `cmd`, `clients` and `vendor` directories finds
+  `GRPCTapHandles` only in that field's declaration and dskit's append, so nothing there sets it; programs that import Loki were not traced
   by this reading.
   The otelgrpc server handler, which dskit builds with no option, takes OpenTelemetry's global
   propagator and tracer provider by default. From source reading of `cmd/loki/main.go`, Loki's
@@ -672,7 +681,12 @@ There are two fixes, and you can use both:
   provider, since `main` does not disable pyroscope. It sets the global propagator to a
   composite of TraceContext, Baggage, contrib Jaeger and dskit Jaeger debugging when
   `OTEL_PROPAGATORS` is empty, otherwise of those its `tracecontext`, `baggage` and `jaeger`
-  entries name, or of none if it lists `none`.
+  entries name, or of none if it lists `none`. At v3.7.11 the OpenTelemetry path also picks its
+  sampler from `OTEL_TRACES_SAMPLER` and `OTEL_TRACES_SAMPLER_ARG`. A Jaeger remote sampler
+  that `OTEL_TRACES_SAMPLER` names (`jaeger_remote` or `parentbased_jaeger_remote`) takes
+  precedence; otherwise the path uses parent-based always-sample when the variable is empty or
+  unrecognized. For such a remote sampler, a missing or malformed `OTEL_TRACES_SAMPLER_ARG` makes
+  `NewOTelFromEnv` return an error.
   By the same source reading, the `Extract` methods of OpenTelemetry's global, composite,
   TraceContext and Baggage propagators, the contrib Jaeger propagator and dskit's Jaeger debugging
   propagator return their input or a context built from it only by `context.WithValue`. So do the
@@ -681,15 +695,15 @@ There are two fixes, and you can use both:
   calls when `runtime/trace.IsEnabled` reports true, and in `otelpyroscope`'s `Start`, which
   otelgrpc's tracer start reaches once `main` installs a provider; `NewTask` and that `Start` were
   not read. That reading also sets aside the global tracer's auto-instrumentation path, which its
-  code comment says is off by default, and a baggage set hook, for which a search of every file in
-  the v3.7.8 tag archive finds no installer. It also does not cover the Go standard library's
+  code comment says is off by default, and a baggage set hook, for which a search of the Go files in
+  the v3.7.11 tree's `pkg`, `cmd` and `vendor` directories finds no call of its installer, `ContextWithSetHook`. It also does not cover the Go standard library's
   `context.WithValue`, the `pprof.WithLabels` and `x/net/trace` contexts that `handleStream` can
   add before `TagRPC`, or the in-flight limiter's `RPCCallStarting`, whose returned context the
   limiter's tap handle wraps in a `context.WithValue` child that the transport makes the stream's
   context. From source reading, `handleStream` adds the `x/net/trace` context only when grpc-go's
-  `EnableTracing` package variable is true, and a search of every Go file in the v3.7.8 tag archive
-  finds that variable read in `NewServer`, `handleStream` and the client's `newAttemptLocked` but
-  never assigned, so nothing in the repository sets it; programs that import Loki were not traced
+  `EnableTracing` package variable is true, and a search of the Go files in the v3.7.11 tree's
+  `pkg`, `cmd` and `vendor` directories finds that variable read in `NewServer`, `handleStream`
+  and the client's `newAttemptLocked` but never assigned, so nothing in those directories sets it; programs that import Loki were not traced
   by this reading.
   `handleStream` adds the `pprof.WithLabels` context only when the setting grpc-go reads from the
   `GRPC_GO_SERVER_GOROUTINE_LABELS` environment variable has its server-method bit set, so that
@@ -703,24 +717,24 @@ There are two fixes, and you can use both:
   value `context.Canceled`, and the ingester code returns that error. That reading does not cover
   an error from `prepareMsg`, which `SendMsg` returns as is before it calls `Write`. That reading
   also assumes grpc-go's HTTP/2 server transport. In grpc-go, `ServeHTTP` builds a different
-  transport on Go's own HTTP/2 server, whose code was not read. A search of the v3.7.8 tree's
-  non-test Go files finds no call of a gRPC server's `ServeHTTP`, and outside the vendored Bigtable
+  transport on Go's own HTTP/2 server, whose code was not read. A search of the non-test Go files
+  in the v3.7.11 tree's `pkg`, `cmd` and `vendor` directories finds no call of a gRPC server's `ServeHTTP`, and outside the vendored Bigtable
   emulator and grpc-go's xDS wrapper the only non-test `grpc.NewServer` call is dskit's, which
   builds Loki's main and internal gRPC servers. In dskit, the HTTP server's handler wraps only the
   HTTP router, and `Run` serves the gRPC server with `Serve` on its gRPC listener, so the
-  empty-batch reading's transport assumption holds for Loki's servers in the v3.7.8 repository;
+  empty-batch reading's transport assumption holds for Loki's servers in those v3.7.11 directories;
   programs that import Loki were not traced by this reading.
   From source reading of grpc-go's control buffer and write quota, enqueuing a frame fails, with
   `ErrConnClosing`, only once the control buffer is finished, which the transport's `Close` does
   and the transport's loopy writer also does when it exits, and a write-quota wait ends only when
-  quota returns or the context the transport created is done. So if
-  the context ends after those checks, a send whose write-quota wait succeeds then puts its data frame
-  on the control buffer. If that enqueue succeeds, the send returns no error and the ingester code
-  then returns none; once the control buffer is finished, the enqueue fails with
+  quota returns or the context the transport created is done. So, assuming grpc-go's HTTP/2 server
+  transport, if the context ends after those checks, a send whose write-quota wait succeeds then
+  puts its data frame on the control buffer. If that enqueue succeeds, the send returns no error and
+  the ingester code then returns none; once the control buffer is finished, the enqueue fails with
   `ErrConnClosing`, as in the transport-close case below. After a failed wait, `write`
   returns `ErrConnClosing` if the transport's `done` channel is closed and otherwise `ContextErr` of
   the stream's current context, whose state is not established beyond the source reading above.
-  If the transport closes
+  Under the same assumption, if the transport closes
   before the stream is marked done, a send that enqueues its frames before the control buffer is
   finished returns no error. A later enqueue fails with `ErrConnClosing`, and so does `write`
   after a write-quota wait that `Close` ends by cancelling the stream, since `Close` first closes the
@@ -729,13 +743,14 @@ There are two fixes, and you can use both:
   per-ingester iterator records those
   statistics and warnings, yields nothing and ends without an error at the end of the stream, while
   any other receive error propagates, and the querier merges the per-ingester iterators with any
-  store query it makes for the selection. A source-reading word search for `Wrapper` in Loki's
-  `pkg`, `cmd`, `integration`, `tools` and `clients` trees at v3.7.8 finds only that field's
+  store query it makes for the selection. A source-reading word search for `Wrapper` in the Go files of Loki's
+  `pkg`, `cmd` and `clients` trees at v3.7.11 finds only that field's
   declaration, its one-method `Wrap` interface and the ingester module's nil check and `Wrap` call,
-  besides a code comment and two Bootstrap stylesheet source maps; nothing in those trees sets it.
-  The same search over the rest of the v3.7.8 repository outside `vendor/` adds only a comment in a
-  documentation script, and no vendored package imports Loki's `ingester` or `loki` package;
-  nothing in the repository sets it. So what the ingester querier and ingesters return for the
+  besides a code comment, and no vendored Go file imports Loki's `ingester` or `loki` package;
+  nothing in those trees sets it. The v3.7.8 search also covered the `integration` and `tools`
+  trees, non-Go files and the rest of that repository outside `vendor/`, finding only two
+  Bootstrap stylesheet source maps and a documentation script comment besides; those parts were
+  not searched at v3.7.11. So what the ingester querier and ingesters return for the
   interval is still not established and has not been observed, and what a wrapper set by a program
   that imports Loki does was not traced by this reading.
   `Run` initializes the target modules through the module manager and starts the resulting
@@ -749,7 +764,7 @@ There are two fixes, and you can use both:
   therefore listens on `tcp`, its default for an empty network, at an empty address and port 0, an
   any-address listener on an OS-chosen port, and dskit's `Server.Run` registers the HTTP-over-gRPC
   bridge to the internal router on that listener's gRPC server. `pkg/loki/config_wrapper.go`, read
-  whole at v3.7.8, does not set these fields either: apart from passing flag registration to
+  whole at v3.7.8 and byte-identical at v3.7.11, does not set these fields either: apart from passing flag registration to
   `Config.RegisterFlags`, it changes configuration only in `ApplyDynamicConfig`, which sets
   `QueryScheduler.UseSchedulerRing` itself and makes its other changes in the helpers it calls,
   and the file contains no `Server` identifier. No such listener has been observed.
@@ -775,10 +790,11 @@ There are two fixes, and you can use both:
   ingest-limits frontend, bloom gateway and bloom planner services when enabled, the ruler's with
   its API enabled, and the compactor's delete-requests service with the deletion routes above and
   its job queue in the main horizontal-scaling mode; `Run` adds the gRPC health service. From a
-  search of the v3.7.8 tree's non-test Go files for the generated client constructors of the
-  services that `modules.go` registers, without a Loki run, every in-tree caller of a service that
-  `modules.go` registers uses the clients below, and no other non-test code names a service method
-  directly. The ingester's `Pusher`, `Querier`
+  search of the v3.7.11 tree's non-test Go files under `pkg`, `cmd`, `clients` and `vendor` for the
+  generated client constructors of the services that `modules.go` registers, without a Loki run,
+  every caller there uses the clients below. The v3.7.8 search, which also found no other non-test
+  code naming a service method directly and covered the stream generator under `tools`, a tree
+  outside those directories, was not repeated for those points. The ingester's `Pusher`, `Querier`
   and `StreamData` clients are built only for the distributor's and the ingester querier's client
   pools, and besides the `Push` and `Querier` calls above, the distributor's rate store calls
   `GetStreamRates` on ingesters. The pattern ring client carries the pattern tee's `Push` and the
@@ -794,8 +810,8 @@ There are two fixes, and you can use both:
   worker mode, opens the job queue's `Loop`. The index gateway client calls the index gateway on
   ring or DNS-resolved addresses, the bloom gateway client calls `FilterChunkRefs` and
   `PrefetchBloomBlocks` on DNS-resolved addresses, and the bloom builder opens `BuilderLoop` and
-  sends `NotifyBuilderShutdown` to the planner's ring-leader or configured address. Outside `pkg`,
-  only the stream generator tool in `tools` builds such clients: a `Pusher` client for its
+  sends `NotifyBuilderShutdown` to the planner's ring-leader or configured address. At v3.7.8,
+  outside `pkg`, only the stream generator tool in `tools` builds such clients: a `Pusher` client for its
   configured distributor address and an ingest-limits-frontend client pool on that frontend's
   ring. These call sites do not show that any call succeeds. From the same source reading, with
   Kafka writes on and ingester writes off, the distributor's own Kafka write sends each validated
@@ -835,7 +851,7 @@ There are two fixes, and you can use both:
   client". Keep Loki itself reachable only from that proxy. See [nginx.md](nginx.md) and
   [fronting-auth.md](fronting-auth.md).
 
-Keep object-store credentials out of the Loki configuration file. In v3.7.8 the S3 settings
+Keep object-store credentials out of the Loki configuration file. In v3.7.11 the S3 settings
 `access_key_id`, `secret_access_key` and `session_token` are plain `<string>` fields. The storage
 page's S3 example also puts the key pair in the URL
 (`s3://<access_key>:<uri-encoded-secret-access-key>@<region>`). Two documented alternatives avoid
@@ -854,8 +870,8 @@ these fields was not checked here, so the listener restrictions above still appl
 
 ## Verify
 
-REASONED: following block; this introduction and the TCP and UDP listener inventory below for every port it names, per the guide's cited node_exporter v1.12.1 source, Alertmanager v0.34.1 README, Pushgateway v1.11.3 README, Jaeger v2.21.0 ports, dskit pinned wildcard listener construction and sudo sudoers manual, secure_path entries. No second host and no isolated network namespace were available, so no wildcard bind was observed. During marking review (October 2026) the block passed bash -n under bash 5.3.9, and its two commands, run without sudo on the review host as ss -tlnp and ss -ulnp (iproute2 6.19.0), accepted their flags and showed none of the named TCP or UDP ports listening, with an empty process column, so they tested no target; the sudo form was not run. That review covered an earlier form of the block, two top-level commands with no exit status of their own; the current form, which runs both in a subshell that exits 2 before either inventory when ss is not installed, 1 for a named port on a wildcard address and 3 when either inventory fails, is covered by the repository gate suite's bash -n and ShellCheck 0.11.0 passes. Stub runs of the current form (October 2026, bash 5.3.9, with sudo and ss replaced by stubs, under inherited set -e, a readonly variable and a declare -i variable) exited 0 with a passing ss that listed only loopback binds, 3 with a failing ss, and 2 with no ss on PATH, printing "ss is not installed here; not listing sockets" once. Where sudoers sets `secure_path`, sudo looks `ss` up in that path instead of your PATH, so the `command -v ss` check can refuse although sudo would find `ss`, or pass and then end with status 3 when sudo cannot run it. Exposed, a listed port shows a wildcard bind; fixed, loopback or a private address. The non-Loki loopback HTTP runs on 127.0.0.1 against the versions named at the top
-are declared DEMONSTRATED at the credential block below and were not repeated in this marking review. Those loopback runs used an earlier form of the credential block, whose guard refusals ended with status 0 and whose results set no exit status; the current form, whose guard refusals exit with status 2 and which exits 1, 3 or 0 on its two results, has not been run against a service, and the repository gate suite's bash -n and ShellCheck 0.11.0 passes cover it. All Loki checks are REASONED: the authoring host
+REASONED: following block; this introduction and the TCP and UDP listener inventory below for every port it names, per the guide's cited node_exporter v1.12.1 source, Alertmanager v0.34.1 README, Pushgateway v1.11.3 README, Jaeger v2.21.0 ports, dskit pinned wildcard listener construction and sudo sudoers manual, secure_path entries. No second host and no isolated network namespace were available, so no wildcard bind was observed. During marking review (October 2026) the block passed bash -n under bash 5.3.9, and its two commands, run without sudo on the review host as ss -tlnp and ss -ulnp (iproute2 6.19.0), accepted their flags and showed none of the named TCP or UDP ports listening, with an empty process column, so they tested no target; the sudo form was not run. That review covered an earlier form of the block, two top-level commands with no exit status of their own; the current form, which runs both in a subshell, is covered by the project's gate suite's bash -n and ShellCheck 0.11.0 passes. The current form exits 2 before either inventory when ss is not installed; otherwise it exits 1 when a named port is on a wildcard address, else 3 when either inventory fails or awk cannot read either table, else 0. Stub runs in December 2026 (bash 5.3.9, with sudo, ss and awk replaced by logging stubs) gave each of those four statuses, including 0 for empty tables and 3 when awk failed on either table. Stub runs of the current form (October 2026, bash 5.3.9, with sudo and ss replaced by stubs, under inherited set -e, a readonly variable and a declare -i variable) exited 0 with a passing ss that listed only loopback binds, 3 with a failing ss, and 2 with no ss on PATH, printing "ss is not installed here; not listing sockets" once. Where sudoers sets `secure_path`, sudo looks `ss` up in that path instead of your PATH, so the `command -v ss` check can refuse although sudo would find `ss`, or pass and then end with status 3 when sudo cannot run it. Exposed, a listed port shows a wildcard bind; fixed, loopback or a private address. The non-Loki loopback HTTP runs on 127.0.0.1 against the versions named at the top
+are declared DEMONSTRATED in the paragraph directly before the credential block below and were not repeated in this marking review. Those loopback runs used an earlier form of the credential block, whose guard refusals ended with status 0 and whose results set no exit status; the current form, whose guard refusals exit with status 2 and which exits 1, 3 or 0 on its two results, has not been run against a service, and the project's gate suite's bash -n and ShellCheck 0.11.0 passes cover it. All Loki checks are REASONED: the authoring host
 forbids opening listeners without an isolated network namespace, and has none. The default
 all-interfaces binds were not observed, so they are
 reasoned: the authoring host forbids binding every interface, so each run overrode the address to
@@ -894,7 +910,7 @@ observed. On the host:
 )
 ```
 
-REASONED: the recorded stub run of the following block's guard and the off-host probe this paragraph introduces, per the guide's cited listener and authentication sources; no wildcard bind was observed because no isolated network namespace was available. The following block's guard was run with a stub curl: unchanged, it printed its substitute-the-service-address refusal. That stub run used an earlier form of the following block, whose guard refusals ended with status 0, and was not repeated on the current form, whose guard refusals exit with status 2 and which exits 1 for any 200 and 3 for a request that fails other than by a refused or timed-out connection; the repository gate suite's bash -n and ShellCheck 0.11.0 passes cover it. Exposed, the reasoned expectation is `*:9100` (or `0.0.0.0:`/`[::]:`) for an unconfigured node_exporter,
+REASONED: the recorded stub run of the following block's guard and the off-host probe this paragraph introduces, per the guide's cited listener and authentication sources; no wildcard bind was observed because no isolated network namespace was available. The following block's guard was run with a stub curl: unchanged, it printed its substitute-the-service-address refusal. That stub run used an earlier form of the following block, whose guard refusals ended with status 0, and was not repeated on the current form, whose guard refusals exit with status 2 and which exits 1 for any 200 and 3 for a request that fails other than by a refused or timed-out connection; the project's gate suite's bash -n and ShellCheck 0.11.0 passes cover it. Exposed, the reasoned expectation is `*:9100` (or `0.0.0.0:`/`[::]:`) for an unconfigured node_exporter,
 and likewise for the others. Fixed means a loopback or private address. Then probe from a host that
 should not have access. The block refuses to run until you substitute the address.
 
@@ -931,18 +947,18 @@ should not have access. The block refuses to run until you substitute the addres
 )
 ```
 
-REASONED: preceding block; the second-host probes of node_exporter, Alertmanager, Pushgateway, Jaeger and Loki and the Loki tenant-header repeat, per the guide's cited Prometheus security model, Exporter toolkit v0.17.1 web configuration, Jaeger 2.21 security and Loki v3.7.8 authentication entries. External probes follow the cited listener and authentication sources. The authoring environment had no second host and no Loki listener. During marking review (October 2026) the block passed bash -n under bash 5.3.9 and ran with a stub curl and no network: without its set -- line it printed the paste-the-whole-block refusal, and with 203.0.113.10 substituted the stub received the five URLs in order. The bash -n and stub runs recorded here covered the probe block in an earlier form, whose guard refusals ended with status 0, and the stub runs were not repeated on the current form. The current form's guard refusals exit with status 2, it exits 1 for any 200 and 3 for a request that fails other than by a refused or timed-out connection, and the repository gate suite's bash -n and ShellCheck 0.11.0 passes cover it. The expected exposed and fixed results are those stated here. Any `200` is the finding: that service answers the unauthenticated request. For a service that uses
+REASONED: preceding block; the second-host probes of node_exporter, Alertmanager, Pushgateway, Jaeger and Loki and the Loki tenant-header repeat, per the guide's cited Prometheus security model, Exporter toolkit v0.17.1 web configuration, Jaeger 2.21 security and Loki v3.7.11 authentication entries. External probes follow the cited listener and authentication sources. The authoring environment had no second host, and no Loki listener was run. During marking review (October 2026) the block passed bash -n under bash 5.3.9 and ran with a stub curl and no network: without its set -- line it printed the paste-the-whole-block refusal, and with 203.0.113.10 substituted the stub received the five URLs in order. The bash -n and stub runs recorded here covered the probe block in an earlier form, whose guard refusals ended with status 0, and the stub runs were not repeated on the current form. The current form's guard refusals exit with status 2, it exits 1 for any 200 and 3 for a request that fails other than by a refused or timed-out connection, and the project's gate suite's bash -n and ShellCheck 0.11.0 passes cover it. The expected exposed and fixed results are those stated here. Any `200` is the finding: that service answers the unauthenticated request. For a service that uses
 TLS, switch that URL to `https`. A `401` then means its authentication is on. From a host that should
 be blocked, a connection refusal or a connect timeout is consistent with isolation. Read the `err`
 text to confirm it happened while connecting, not in a local proxy or policy. The write-out fields need
 curl 7.75.0 or newer. For Loki, a `401` without a tenant header proves nothing. Repeat the Loki probe
 with `-H 'X-Scope-OrgID: anyone'` added, and treat a `200` as exposure.
 
-REASONED: the positive-control and stdin-password instructions for the following credential pair, per the guide's cited Exporter toolkit v0.17.1 web configuration entry. The pair itself is declared below from the guide's recorded loopback runs; this marking review did not repeat them. During marking review (October 2026) that block passed bash -n under bash 5.3.9 and ran with a stub curl and no network: unchanged, it printed its substitute-the-URL refusal; an http:// URL drew the use-an-https-URL refusal; a user containing a colon was refused; and with dummy values the password reached curl only on stdin as an escaped user line, never in argv. The bash -n and stub runs recorded here covered the credential block in an earlier form, whose guard refusals ended with status 0, and the stub runs were not repeated on the current form, whose guard refusals exit with status 2 and which exits 1, 3 or 0 on its two results; the repository gate suite's bash -n and ShellCheck 0.11.0 passes cover it. Exposed, the request without credentials returns 200; fixed, 401 without and 200 with credentials. Run the positive control from a host that should have access, so a dead service is not read as fixed.
+REASONED: the positive-control and stdin-password instructions for the following credential pair, per the guide's cited Exporter toolkit v0.17.1 web configuration entry. The pair itself is declared below from the guide's recorded loopback runs; this marking review did not repeat them. During marking review (October 2026) that block passed bash -n under bash 5.3.9 and ran with a stub curl and no network: unchanged, it printed its substitute-the-URL refusal; an http:// URL drew the use-an-https-URL refusal; a user containing a colon was refused; and with dummy values the password reached curl only on stdin as an escaped user line, never in argv. The bash -n and stub runs recorded here covered the credential block in an earlier form, whose guard refusals ended with status 0, and the stub runs were not repeated on the current form, whose guard refusals exit with status 2 and which exits 1, 3 or 0 on its two results; the project's gate suite's bash -n and ShellCheck 0.11.0 passes cover it. Exposed, the request without credentials returns 200; fixed, 401 without and 200 with credentials. Run the positive control from a host that should have access, so a dead service is not read as fixed.
 The password reaches curl on stdin, not argv. Substitute inside the quotes, and add
 `--cacert /path/to/ca.crt` if the certificate is private.
 
-DEMONSTRATED: following block; the recorded loopback HTTPS GETs for node_exporter, Pushgateway, Alertmanager and Jaeger returned 401 without credentials and 200 with them. The loopback runs used an earlier form of the block, whose guard refusals ended with status 0 and whose two results set no exit status; the current form, whose guard refusals exit with status 2 and which exits 1, 3 or 0 on those two results, has not been run against a service, and the repository gate suite's bash -n and ShellCheck 0.11.0 passes cover it. The Loki mTLS sentence below is a reasoned equivalent that did not run. Fixed, the following block's `no credentials` result is `401` and its `with credentials` result is `200`. The loopback runs gave exactly that
+DEMONSTRATED: following block; the recorded loopback HTTPS GETs for node_exporter, Pushgateway, Alertmanager and Jaeger returned 401 without credentials and 200 with them. The loopback runs used an earlier form of the block, whose guard refusals ended with status 0 and whose two results set no exit status; the current form, whose guard refusals exit with status 2 and which exits 1, 3 or 0 on those two results, has not been run against a service, and the project's gate suite's bash -n and ShellCheck 0.11.0 passes cover it. The Loki mTLS sentence below is a reasoned equivalent that did not run. Fixed, the following block's `no credentials` result is `401` and its `with credentials` result is `200`. The loopback runs gave exactly that
 pair over HTTPS for GETs of node_exporter `/metrics`, Pushgateway `/metrics`, Alertmanager
 `/api/v2/status` and Jaeger `/api/v3/services`. For Loki under mTLS, the REASONED equivalent is `--cert` and `--key` on an authorized client
 (`200`) against the same request without them, which fails in the handshake. This closes the argv
@@ -1027,416 +1043,420 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - OpenTelemetry Collector confighttp at commit cd3455cf3a7f672208140b1ebb1581c542b2b0ed (server `tls` and `auth`) (checked November 2026): https://github.com/open-telemetry/opentelemetry-collector/blob/cd3455cf3a7f672208140b1ebb1581c542b2b0ed/config/confighttp/README.md
 - OpenTelemetry Collector configgrpc at commit cd3455cf3a7f672208140b1ebb1581c542b2b0ed (server `tls` and `auth`) (checked November 2026): https://github.com/open-telemetry/opentelemetry-collector/blob/cd3455cf3a7f672208140b1ebb1581c542b2b0ed/config/configgrpc/README.md
 - OpenTelemetry Collector contrib v0.160.0 Jaeger receiver (protocols start only when named, UDP options, gRPC and TLS helpers) (checked November 2026): https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.160.0/receiver/jaegerreceiver/README.md
-- Loki v3.7.8 authentication (no built-in auth, tenancy header, mTLS, nginx tenant header): https://github.com/grafana/loki/blob/v3.7.8/docs/sources/operations/authentication.md
-- Loki v3.7.8 configuration reference (`-config.expand-env`, `${VAR}` expansion, S3 and Azure credential fields) (checked November 2026): https://github.com/grafana/loki/blob/v3.7.8/docs/sources/shared/configuration.md
-- Loki v3.7.8 storage (S3 URL credentials, EC2 instance role, GCS ADC and Workload Identity Federation note) (checked November 2026): https://github.com/grafana/loki/blob/v3.7.8/docs/sources/configure/storage.md
-- Loki v3.7.8 HTTP API (`/config`, `/flush`, `/ingester/shutdown`, deletion): https://github.com/grafana/loki/blob/v3.7.8/docs/sources/reference/loki-http-api.md
-- Loki v3.7.8 `auth.enabled` default and fake tenant: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L150-L162
-- Loki v3.7.8 common config (`common.replication-factor` default 3): https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/common/common.go
-- Loki v3.7.8 config wrapper (`common.instance_addr` copied into component addresses): https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/config_wrapper.go#L162-L174
-- Loki v3.7.8 config wrapper, read whole (no `Server` field; configuration changes only in `ApplyDynamicConfig` and its helpers): https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/config_wrapper.go
-- Loki v3.7.8 sample local configuration: https://github.com/grafana/loki/blob/v3.7.8/cmd/loki/loki-local-config.yaml#L1-L16
-- The dskit pinned listener and TLS flag defaults, and the `server.register-instrumentation` default (true) are the subject of this entry. The `server.register-instrumentation` default was read in the module tree extracted from the downloaded dskit v0.0.0-20260209132809-8d1c6d34bb5a zip, whose proxy-reported origin is the commit the URL below pins, and the zip was not compared with that commit's git tree. Pinned dskit sources: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/server/server.go#L189-L212
-- Loki v3.7.8 HTTP port override: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L241-L269
-- Loki v3.7.8 production Docker listener overrides: https://github.com/grafana/loki/blob/v3.7.8/production/docker/config/loki.yaml#L1-L8
-- Loki v3.7.8 auth setup and gRPC exemptions: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L495-L509
-- Loki v3.7.8 fake HTTP tenant propagation: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L208-L222
-- Loki v3.7.8 push routes and middleware: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L399-L422
-- Loki v3.7.8 query frontend middleware and routes: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L1307-L1378
-- Loki v3.7.8 config route: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L533-L540
-- Loki v3.7.8 ingester gRPC services and maintenance routes: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L751-L790
-- Loki v3.7.8 conditional deletion routes and middleware (compactor worker mode returns first) are the subject of this entry. Loki v3.7.8 sources: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L1866-L1869 ; https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L1880-L1883 ; https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L1899-L1908 ; https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L1935-L1952
-- Loki v3.7.8 deletion tenant-policy middleware: https://github.com/grafana/loki/blob/v3.7.8/pkg/compactor/deletion/tenant_request_handler.go#L10-L34
-- Loki v3.7.8 deletion create handler: https://github.com/grafana/loki/blob/v3.7.8/pkg/compactor/deletion/request_handler.go#L49-L110
-- Loki v3.7.8 deletion list handler: https://github.com/grafana/loki/blob/v3.7.8/pkg/compactor/deletion/request_handler.go#L134-L190
-- Loki v3.7.8 deletion cancel handler: https://github.com/grafana/loki/blob/v3.7.8/pkg/compactor/deletion/request_handler.go#L259-L303
-- Loki v3.7.8 log entry deletion documentation (cancellation period, `deletion_mode` values): https://github.com/grafana/loki/blob/v3.7.8/docs/sources/operations/storage/logs-deletion.md
-- Loki v3.7.8 compactor retention marker, tables manager, delete-requests manager initialization and deletion job builder registration: https://github.com/grafana/loki/blob/v3.7.8/pkg/compactor/compactor.go#L309-L347
-- Loki v3.7.8 compactor delete-request store, handlers and delete-requests manager set-up, behind the retention expiration checker: https://github.com/grafana/loki/blob/v3.7.8/pkg/compactor/compactor.go#L352-L393
-- Loki v3.7.8 compactor expiration checker (retention first, then the delete-requests manager): https://github.com/grafana/loki/blob/v3.7.8/pkg/compactor/compactor.go#L552-L607
-- Loki v3.7.8 delete-requests manager initialization (job builder marking requests processed in the main horizontal-scaling mode): https://github.com/grafana/loki/blob/v3.7.8/pkg/compactor/deletion/delete_requests_manager.go#L121-L157
-- Loki v3.7.8 delete-requests manager deletion manifest loop: https://github.com/grafana/loki/blob/v3.7.8/pkg/compactor/deletion/delete_requests_manager.go#L201-L288
-- Loki v3.7.8 delete-requests manager request selection (cancellation period plus one minute, `filter-and-delete` only, requests beyond retention, batch size): https://github.com/grafana/loki/blob/v3.7.8/pkg/compactor/deletion/delete_requests_manager.go#L332-L457 ; https://github.com/grafana/loki/blob/v3.7.8/pkg/compactor/deletion/delete_requests_manager.go#L667-L683
-- Loki v3.7.8 delete-requests manager expiration check, mark phases and marking requests processed: https://github.com/grafana/loki/blob/v3.7.8/pkg/compactor/deletion/delete_requests_manager.go#L478-L584
-- Loki v3.7.8 deletion job builder manifest and segment processing: https://github.com/grafana/loki/blob/v3.7.8/pkg/compactor/deletion/job_builder.go#L116-L239
-- Loki v3.7.8 deletion job builder jobs split at `maxChunksPerJob` chunks: https://github.com/grafana/loki/blob/v3.7.8/pkg/compactor/deletion/job_builder.go#L323-L370
-- Loki v3.7.8 deletion job builder job results, storage updates and manifest cleanup marking requests processed: https://github.com/grafana/loki/blob/v3.7.8/pkg/compactor/deletion/job_builder.go#L372-L437
-- Loki v3.7.8 deletion job runner chunk rewrite: https://github.com/grafana/loki/blob/v3.7.8/pkg/compactor/deletion/job_runner.go#L54-L203
-- Loki v3.7.8 deletion mode defaults: https://github.com/grafana/loki/blob/v3.7.8/pkg/validation/limits.go#L450-L453
-- Loki v3.7.8 tenant deletion mode override: https://github.com/grafana/loki/blob/v3.7.8/pkg/validation/limits.go#L1128-L1132
-- Loki v3.7.8 worker address selection and discovery: https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/worker/worker.go#L117-L182
-- Loki v3.7.8 worker gRPC dial: https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/worker/worker.go#L222-L245
-- Loki v3.7.8 worker gRPC dial options: https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/worker/worker.go#L297-L310
-- Loki v3.7.8 frontend stream: https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/worker/frontend_processor.go#L49-L80
-- Loki v3.7.8 scheduler stream: https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/worker/scheduler_processor.go#L87-L164
-- Loki v3.7.8 scheduler request handling and reply to the frontend address: https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/worker/scheduler_processor.go#L183-L244
-- Loki v3.7.8 scheduler response gRPC dial: https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/worker/scheduler_processor.go#L246-L335
-- Loki v3.7.8 frontend client pool construction: https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/worker/scheduler_processor.go#L57
-- Loki v3.7.8 ingester client dial: https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/client/client.go#L65-L91
-- Loki v3.7.8 ingester lifecycler construction: https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/ingester.go#L358-L365
-- Loki v3.7.8 querier ingester client factory: https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/ingester_querier.go#L58-L74
-- Loki v3.7.8 querier ingester call: https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/ingester_querier.go#L187-L220
-- Loki v3.7.8 distributor ingester client factory: https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L249-L253
-- Loki v3.7.8 distributor ingester ring assignment: https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L344
-- Loki v3.7.8 distributor client and ring parameters: https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L231-L236
-- Loki v3.7.8 distributor push dispatch: https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L900-L921
-- Loki v3.7.8 distributor per-ingester push task: https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L1216-L1231
-- Loki v3.7.8 distributor ring selection: https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L879-L893
-- Loki v3.7.8 distributor ingester push: https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L1258-L1271
-- Loki v3.7.8 distributor ingester client pool: https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L346
-- Loki v3.7.8 worker connection inputs: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L571-L580
-- Loki v3.7.8 worker service initializer call: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L734-L740
-- Loki v3.7.8 common ring propagation to ingester: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/config_wrapper.go#L193-L248
-- Loki v3.7.8 ingester clients receive ring configuration: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L373-L390
-- Loki v3.7.8 ingester ring built from the lifecycler ring configuration and ring key: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L271-L272
-- Loki v3.7.8 querier ingester-client construction: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L1130-L1138
-- Loki v3.7.8 single-binary compactor address: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L1241-L1262
-- Loki v3.7.8 conditional compactor gRPC client: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L2532-L2561
-- dskit pinned TLS YAML fields: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/server/server.go#L69-L78
-- dskit pinned wildcard listener construction: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/server/server.go#L309-L332
-- dskit pinned server TLS and client-auth construction: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/server/server.go#L357-L395
-- dskit pinned instrumentation registration gate (`if cfg.RegisterInstrumentation`), read in the module tree extracted from the downloaded dskit v0.0.0-20260209132809-8d1c6d34bb5a zip, whose proxy-reported origin is the commit this link pins; the zip was not compared with that commit's git tree: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/server/server.go#L411-L412
-- dskit pinned default gRPC interceptor chain: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/server/server.go#L433-L468
-- dskit pinned metrics and pprof routes: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/server/server.go#L577-L583
-- dskit pinned HTTP-over-gRPC bridge: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/server/server.go#L673-L681
-- dskit pinned HTTP tenant propagation: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/middleware/http_auth.go#L13-L23
-- dskit pinned gRPC tenant propagation: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/middleware/grpc_auth.go#L36-L57
-- dskit pinned tenant syntax validation: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/tenant/tenant.go#L85-L99
-- Loki v3.7.8 dskit dependency pin: https://github.com/grafana/loki/blob/v3.7.8/go.mod#L55
-- dskit pinned transport flags (bind list, port 7946, TLS off): https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/kv/memberlist/tcp_transport.go#L41-L86
-- dskit pinned listener construction (empty list becomes 0.0.0.0, invalid address rejection, shared TLS config): https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/kv/memberlist/tcp_transport.go#L133-L197
-- dskit pinned advertise address and port selection: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/kv/memberlist/tcp_transport.go#L394-L451
-- dskit pinned cluster-label and advertise flags: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/kv/memberlist/memberlist_client.go#L229-L232
-- dskit pinned memberlist wiring (TCP transport, delegate and labels; no SecretKey or keyring configuration): https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/kv/memberlist/memberlist_client.go#L457-L520
-- dskit pinned TLS fields and defaults: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/crypto/tls/tls.go#L27-L64
-- dskit pinned TLS construction (RootCAs and certificates; ClientAuth and ClientCAs unset): https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/crypto/tls/tls.go#L86-L175
+- Loki v3.7.11 authentication (no built-in auth, tenancy header, mTLS, nginx tenant header): https://github.com/grafana/loki/blob/v3.7.11/docs/sources/operations/authentication.md
+- Loki v3.7.11 configuration reference (`-config.expand-env`, `${VAR}` expansion, S3 and Azure credential fields) (checked December 2026): https://github.com/grafana/loki/blob/v3.7.11/docs/sources/shared/configuration.md
+- Loki v3.7.11 storage (S3 URL credentials, EC2 instance role, GCS ADC and Workload Identity Federation note) (checked December 2026): https://github.com/grafana/loki/blob/v3.7.11/docs/sources/configure/storage.md
+- Loki v3.7.11 HTTP API (`/config`, `/flush`, `/ingester/shutdown`, deletion): https://github.com/grafana/loki/blob/v3.7.11/docs/sources/reference/loki-http-api.md
+- Loki v3.7.11 `auth.enabled` default and fake tenant: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L150-L162
+- Loki v3.7.11 common config (`common.replication-factor` default 3): https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/common/common.go
+- Loki v3.7.11 config wrapper (`common.instance_addr` copied into component addresses): https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/config_wrapper.go#L162-L174
+- Loki v3.7.11 config wrapper, read whole (no `Server` field; configuration changes only in `ApplyDynamicConfig` and its helpers): https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/config_wrapper.go
+- Loki v3.7.11 sample local configuration: https://github.com/grafana/loki/blob/v3.7.11/cmd/loki/loki-local-config.yaml#L1-L16
+- The dskit pinned listener and TLS flag defaults, and the `server.register-instrumentation` default (true) are the subject of this entry. The `server.register-instrumentation` default was first read in the module tree extracted from the downloaded dskit v0.0.0-20260209132809-8d1c6d34bb5a zip, whose proxy-reported origin is commit 8d1c6d34bb5a42b04caa982d68403c5a643bb742, and that zip was not compared with that commit's git tree. At the commit the URL below pins, `server.go` sets the `server.register-instrumentation` default to true. Pinned dskit sources: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/server/server.go#L193-L217
+- Loki v3.7.11 HTTP port override: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L241-L269
+- Loki v3.7.11 production Docker listener overrides: https://github.com/grafana/loki/blob/v3.7.11/production/docker/config/loki.yaml#L1-L8
+- Loki v3.7.11 auth setup and gRPC exemptions: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L495-L509
+- Loki v3.7.11 fake HTTP tenant propagation: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L209-L223
+- Loki v3.7.11 push routes and middleware: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L389-L412
+- Loki v3.7.11 query frontend middleware and routes: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L1297-L1368
+- Loki v3.7.11 config route: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L533-L540
+- Loki v3.7.11 ingester gRPC services and maintenance routes: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L741-L780
+- Loki v3.7.11 conditional deletion routes and middleware (compactor worker mode returns first) are the subject of this entry. Loki v3.7.11 sources: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L1856-L1859 ; https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L1870-L1873 ; https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L1889-L1898 ; https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L1925-L1942
+- Loki v3.7.11 deletion tenant-policy middleware: https://github.com/grafana/loki/blob/v3.7.11/pkg/compactor/deletion/tenant_request_handler.go#L10-L34
+- Loki v3.7.11 deletion create handler: https://github.com/grafana/loki/blob/v3.7.11/pkg/compactor/deletion/request_handler.go#L49-L110
+- Loki v3.7.11 deletion list handler: https://github.com/grafana/loki/blob/v3.7.11/pkg/compactor/deletion/request_handler.go#L134-L190
+- Loki v3.7.11 deletion cancel handler: https://github.com/grafana/loki/blob/v3.7.11/pkg/compactor/deletion/request_handler.go#L259-L303
+- Loki v3.7.11 log entry deletion documentation (cancellation period, `deletion_mode` values): https://github.com/grafana/loki/blob/v3.7.11/docs/sources/operations/storage/logs-deletion.md
+- Loki v3.7.11 compactor retention marker, tables manager, delete-requests manager initialization and deletion job builder registration: https://github.com/grafana/loki/blob/v3.7.11/pkg/compactor/compactor.go#L309-L347
+- Loki v3.7.11 compactor delete-request store, handlers and delete-requests manager set-up, behind the retention expiration checker: https://github.com/grafana/loki/blob/v3.7.11/pkg/compactor/compactor.go#L352-L393
+- Loki v3.7.11 compactor expiration checker (retention first, then the delete-requests manager): https://github.com/grafana/loki/blob/v3.7.11/pkg/compactor/compactor.go#L552-L607
+- Loki v3.7.11 delete-requests manager initialization (job builder marking requests processed in the main horizontal-scaling mode): https://github.com/grafana/loki/blob/v3.7.11/pkg/compactor/deletion/delete_requests_manager.go#L121-L157
+- Loki v3.7.11 delete-requests manager deletion manifest loop: https://github.com/grafana/loki/blob/v3.7.11/pkg/compactor/deletion/delete_requests_manager.go#L201-L288
+- Loki v3.7.11 delete-requests manager request selection (cancellation period plus one minute, `filter-and-delete` only, requests beyond retention, batch size): https://github.com/grafana/loki/blob/v3.7.11/pkg/compactor/deletion/delete_requests_manager.go#L332-L457 ; https://github.com/grafana/loki/blob/v3.7.11/pkg/compactor/deletion/delete_requests_manager.go#L667-L683
+- Loki v3.7.11 delete-requests manager expiration check, mark phases and marking requests processed: https://github.com/grafana/loki/blob/v3.7.11/pkg/compactor/deletion/delete_requests_manager.go#L478-L584
+- Loki v3.7.11 deletion job builder manifest and segment processing: https://github.com/grafana/loki/blob/v3.7.11/pkg/compactor/deletion/job_builder.go#L116-L239
+- Loki v3.7.11 deletion job builder jobs split at `maxChunksPerJob` chunks: https://github.com/grafana/loki/blob/v3.7.11/pkg/compactor/deletion/job_builder.go#L323-L370
+- Loki v3.7.11 deletion job builder job results, storage updates and manifest cleanup marking requests processed: https://github.com/grafana/loki/blob/v3.7.11/pkg/compactor/deletion/job_builder.go#L372-L437
+- Loki v3.7.11 deletion job runner chunk rewrite: https://github.com/grafana/loki/blob/v3.7.11/pkg/compactor/deletion/job_runner.go#L54-L203
+- Loki v3.7.11 deletion mode defaults: https://github.com/grafana/loki/blob/v3.7.11/pkg/validation/limits.go#L450-L453
+- Loki v3.7.11 tenant deletion mode override: https://github.com/grafana/loki/blob/v3.7.11/pkg/validation/limits.go#L1128-L1132
+- Loki v3.7.11 worker address selection and discovery: https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/worker/worker.go#L117-L182
+- Loki v3.7.11 worker gRPC dial: https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/worker/worker.go#L222-L245
+- Loki v3.7.11 worker gRPC dial options: https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/worker/worker.go#L297-L310
+- Loki v3.7.11 frontend stream: https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/worker/frontend_processor.go#L50-L89
+- Loki v3.7.11 scheduler stream: https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/worker/scheduler_processor.go#L88-L173
+- Loki v3.7.11 scheduler request handling and reply to the frontend address: https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/worker/scheduler_processor.go#L192-L253
+- Loki v3.7.11 scheduler response gRPC dial: https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/worker/scheduler_processor.go#L255-L344
+- Loki v3.7.11 frontend client pool construction: https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/worker/scheduler_processor.go#L58
+- Loki v3.7.11 ingester client dial: https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/client/client.go#L65-L91
+- Loki v3.7.11 ingester lifecycler construction: https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/ingester.go#L358-L365
+- Loki v3.7.11 querier ingester client factory: https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/ingester_querier.go#L58-L74
+- Loki v3.7.11 querier ingester call: https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/ingester_querier.go#L187-L220
+- Loki v3.7.11 distributor ingester client factory: https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L249-L253
+- Loki v3.7.11 distributor ingester ring assignment: https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L344
+- Loki v3.7.11 distributor client and ring parameters: https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L231-L236
+- Loki v3.7.11 distributor push dispatch: https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L900-L921
+- Loki v3.7.11 distributor per-ingester push task: https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L1216-L1231
+- Loki v3.7.11 distributor ring selection: https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L879-L893
+- Loki v3.7.11 distributor ingester push: https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L1258-L1271
+- Loki v3.7.11 distributor ingester client pool: https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L346
+- Loki v3.7.11 worker connection inputs: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L561-L570
+- Loki v3.7.11 worker service initializer call: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L724-L730
+- Loki v3.7.11 common ring propagation to ingester: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/config_wrapper.go#L193-L248
+- Loki v3.7.11 ingester clients receive ring configuration: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L363-L380
+- Loki v3.7.11 ingester ring built from the lifecycler ring configuration and ring key: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L261-L262
+- Loki v3.7.11 querier ingester-client construction: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L1120-L1128
+- Loki v3.7.11 single-binary compactor address: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L1231-L1252
+- Loki v3.7.11 conditional compactor gRPC client: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L2522-L2551
+- dskit pinned TLS YAML fields: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/server/server.go#L69-L78
+- dskit pinned wildcard listener construction: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/server/server.go#L320-L343
+- dskit pinned server TLS and client-auth construction: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/server/server.go#L372-L412
+- dskit pinned instrumentation registration gate (`if cfg.RegisterInstrumentation`), first read in the module tree extracted from the downloaded dskit v0.0.0-20260209132809-8d1c6d34bb5a zip, whose proxy-reported origin is commit 8d1c6d34bb5a42b04caa982d68403c5a643bb742 (not compared with that commit's git tree), and reread unchanged on 2026-12-19 at the commit this link pins: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/server/server.go#L428-L429
+- dskit pinned default gRPC interceptor chain: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/server/server.go#L450-L485
+- dskit pinned metrics and pprof routes: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/server/server.go#L596-L610
+- dskit pinned HTTP-over-gRPC bridge: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/server/server.go#L700-L708
+- dskit pinned HTTP tenant propagation: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/middleware/http_auth.go#L13-L23
+- dskit pinned gRPC tenant propagation: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/middleware/grpc_auth.go#L36-L57
+- dskit pinned tenant syntax validation: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/tenant/tenant.go#L90-L104
+- Loki v3.7.11 dskit dependency pin: https://github.com/grafana/loki/blob/v3.7.11/go.mod#L55
+- dskit pinned transport flags (`memberlist.bind-addr` list, `memberlist.bind-port` default 7946, `memberlist.tls-enabled` default off): https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/kv/memberlist/tcp_transport.go#L41-L86
+- dskit pinned listener construction (empty list becomes 0.0.0.0, invalid address rejection, shared TLS config): https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/kv/memberlist/tcp_transport.go#L133-L197
+- dskit pinned advertise address and port selection: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/kv/memberlist/tcp_transport.go#L394-L451
+- dskit pinned cluster-label and advertise flags: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/kv/memberlist/memberlist_client.go#L263-L266
+- dskit pinned, item read at commit 8d1c6d3 and not re-read at commit 08fe193, where its code changed: memberlist wiring (TCP transport, delegate and labels; no SecretKey or keyring configuration): https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/kv/memberlist/memberlist_client.go#L526-L596
+- dskit pinned TLS fields and defaults: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/crypto/tls/tls.go#L27-L64
+- dskit pinned TLS construction (RootCAs and certificates; ClientAuth and ClientCAs unset): https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/crypto/tls/tls.go#L86-L175
 - Go TLS ClientAuthType (NoClientCert default and RequireAndVerifyClientCert semantics): https://pkg.go.dev/crypto/tls#ClientAuthType
-- dskit pinned incoming KV updates and propagation: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/kv/memberlist/memberlist_client.go#L1383-L1470
-- dskit pinned gRPC dial options: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/grpcclient/grpcclient.go#L125-L134
-- dskit pinned ring lifecycler advertised address: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/lifecycler.go#L189-L229
-- dskit pinned ring lifecycler registration: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/lifecycler.go#L709-L723
-- dskit pinned lifecycler ring entry update: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/lifecycler.go#L778-L781
-- dskit pinned lifecycler loop calling ring initialization: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/lifecycler.go#L541-L544
-- dskit pinned lifecycler ring initialization entry: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/lifecycler.go#L681
-- dskit pinned remote-state merging and codec validation: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/kv/memberlist/memberlist_client.go#L1577-L1672
+- dskit pinned, item read at commit 8d1c6d3 and not re-read at commit 08fe193, where its code changed: incoming KV updates and propagation: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/kv/memberlist/memberlist_client.go#L1499-L1601
+- dskit pinned gRPC dial options: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/grpcclient/grpcclient.go#L135-L144
+- dskit pinned ring lifecycler advertised address: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/lifecycler.go#L189-L229
+- dskit pinned ring lifecycler registration: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/lifecycler.go#L709-L723
+- dskit pinned lifecycler ring entry update: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/lifecycler.go#L778-L781
+- dskit pinned lifecycler loop calling ring initialization: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/lifecycler.go#L541-L544
+- dskit pinned lifecycler ring initialization entry: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/lifecycler.go#L681
+- dskit pinned, item read at commit 8d1c6d3 and not re-read at commit 08fe193, where its code changed: remote-state merging and codec validation: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/kv/memberlist/memberlist_client.go#L1847-L1942
 - Go `net.Listen` (an empty host listens on all addresses): https://pkg.go.dev/net#Listen
-- [Loki v3.7.8 tenant middleware, fake tenant, and gRPC exemptions (checked October 2026)](https://raw.githubusercontent.com/grafana/loki/v3.7.8/pkg/util/fakeauth/fake_auth.go).
+- [Loki v3.7.11 tenant middleware, fake tenant, and gRPC exemptions (checked December 2026)](https://raw.githubusercontent.com/grafana/loki/v3.7.11/pkg/util/fakeauth/fake_auth.go).
 - [curl curl-8_14_1 write-out fields and version requirements (checked October 2026)](https://github.com/curl/curl/blob/curl-8_14_1/docs/cmdline-opts/write-out.md#L75-L79).
-- Loki v3.7.8 deletion limit-to-mode call chain: https://github.com/grafana/loki/blob/v3.7.8/pkg/compactor/deletion/util.go#L24-L36
-- Loki v3.7.8 deletion mode names: https://github.com/grafana/loki/blob/v3.7.8/pkg/compactor/deletionmode/mode.go#L15-L24
-- Loki v3.7.8 deletion mode parsing and DeleteEnabled: https://github.com/grafana/loki/blob/v3.7.8/pkg/compactor/deletionmode/mode.go#L38-L56
-- Loki v3.7.8 worker service configuration and standalone predicate: https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/worker_service.go#L18-L42
-- Loki v3.7.8 worker service address fallback and constructor calls: https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/worker_service.go#L56-L112
-- Loki v3.7.8 scheduler processor frontend client configuration and factory: https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/worker/scheduler_processor.go#L37-L59
-- Loki v3.7.8 bound gRPC port replacing a configured 0: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L224-L230
-- dskit pinned instance address and GetInstancePort precedence: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/util.go#L16-L39
-- dskit pinned lifecycler address and port flags: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/lifecycler.go#L97-L100
-- dskit pinned lifecycler heartbeat: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/lifecycler.go#L602-L606
-- dskit pinned lifecycler ring initialization write: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/lifecycler.go#L697-L725
-- dskit pinned lifecycler heartbeat write: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/lifecycler.go#L950-L973
-- dskit pinned KV backend selection: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/kv/client.go#L137-L176
-- dskit pinned ring KV client construction: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/ring.go#L319-L334
-- dskit pinned ring initial read and watch: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/ring.go#L379-L411
-- dskit pinned ring replication set for a key: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/ring.go#L497-L544
-- dskit pinned healthy replication set for an operation: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/ring.go#L711-L792
-- dskit pinned DoUntilQuorum: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/replication_set.go#L157-L316
-- dskit pinned pool address factory: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/client/pool.go#L43-L49
-- dskit pinned client pool construction and client creation: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/client/pool.go#L95-L165
-- dskit pinned stale and unhealthy client removal: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/client/pool.go#L238-L318
-- dskit pinned ring service discovery for client pools: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/client/ring_service_discovery.go#L9-L25
-- dskit pinned DNS target parsing and resolution: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/grpcutil/dns_resolver.go#L76-L171
-- dskit pinned DNS SRV skip, host lookup and polling: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/grpcutil/dns_resolver.go#L191-L268
-- Loki v3.7.8 module start-up in Run: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L562-L664
-- Loki v3.7.8 server and conditional internal-server module registration: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L750-L761
-- Loki v3.7.8 module dependencies: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L816-L867
-- Loki v3.7.8 internal-server dependency insertion: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L923-L941
-- Loki v3.7.8 internal-server flags: https://github.com/grafana/loki/blob/v3.7.8/pkg/server/internal_server.go#L10-L33
-- Loki v3.7.8 internal-server construction: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L245-L268
-- Loki v3.7.8 server service running the server: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L2646-L2664
-- Loki v3.7.8 ring routes on both servers: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L276-L279
-- Loki v3.7.8 internal-server signal-handler replacement: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L2684-L2687
-- Loki v3.7.8 module init functions, with none for the `all`, `read`, `write` and `backend` targets: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L753-L813
-- Loki v3.7.8 configuration- and target-dependent module dependencies: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L869-L921
-- Loki v3.7.8 analytics dependency on the ring when the ingester is active: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L952-L956
-- Loki v3.7.8 ingest-limits gRPC service when enabled: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L452-L477
-- Loki v3.7.8 ingest-limits frontend gRPC service when enabled: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L508-L528
-- Loki v3.7.8 pattern ingester gRPC service when enabled: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L794-L810
-- Loki v3.7.8 query frontend v1 or v2 gRPC service: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L1288-L1296
-- Loki v3.7.8 ruler gRPC service with the ruler API enabled: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L1670-L1677
-- Loki v3.7.8 bloom gateway gRPC service when enabled: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L1954-L1966
-- Loki v3.7.8 index gateway gRPC service: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L2008-L2015
-- Loki v3.7.8 bloom planner gRPC service when bloom building is enabled: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L2064-L2096
-- Loki v3.7.8 query scheduler gRPC services: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L2144-L2151
-- Loki v3.7.8 ingester querier's other `Querier` calls: https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/ingester_querier.go#L266-L492
-- Loki v3.7.8 ingester client construction (`Pusher`, `Querier` and `StreamData` clients): https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/ingester/client/client.go#L66-L92
-- Loki v3.7.8 distributor rate store `GetStreamRates` calls to ingesters: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/distributor/ratestore.go#L288-L309
-- Loki v3.7.8 pattern ring client pool: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/pattern/ring_client.go#L45-L55
-- Loki v3.7.8 pattern tee `Push` calls to pattern ingesters: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/pattern/tee_service.go#L306-L317 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/pattern/tee_service.go#L399
-- Loki v3.7.8 pattern querier `Query` calls: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/pattern/ingester_querier.go#L52-L59
-- Loki v3.7.8 ingest-limits frontend client pool on the ingest-limits ring: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/limits/frontend/frontend.go#L68-L85
-- Loki v3.7.8 ingest-limits frontend `ExceedsLimits` and `UpdateRates` calls: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/limits/frontend/ring.go#L144 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/limits/frontend/ring.go#L194
-- Loki v3.7.8 ingest-limits frontend `GetAssignedPartitions` call: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/limits/frontend/ring.go#L388
-- Loki v3.7.8 distributor ingest-limits-frontend client pool and ring client: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/distributor/distributor.go#L267-L278
-- Loki v3.7.8 distributor `ExceedsLimits` and `UpdateRates` calls on healthy frontends: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/distributor/ingest_limits.go#L39-L64
-- Loki v3.7.8 query frontend scheduler watchers (scheduler ring or DNS): https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/lokifrontend/frontend/v2/frontend_scheduler_worker.go#L49-L64
-- Loki v3.7.8 query frontend scheduler worker `FrontendLoop`: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/lokifrontend/frontend/v2/frontend_scheduler_worker.go#L208-L235
-- Loki v3.7.8 scheduler error forwarded by `QueryResult` to the request's frontend address: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/scheduler/scheduler.go#L553-L589
-- Loki v3.7.8 ruler `Rules` calls to the rulers in its ring's replication set: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/ruler/base/ruler.go#L968-L1001
-- Loki v3.7.8 ruler client construction: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/ruler/base/client_pool.go#L82-L100
-- Loki v3.7.8 compactor gRPC client (`GetDeleteRequests`, `GetCacheGenNumbers` and the job queue client): https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/compactor/client/grpc.go#L42-L146
-- Loki v3.7.8 cache-generation loader compactor client: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/loki/modules.go#L1212-L1231
-- Loki v3.7.8 compactor worker mode client at `compactor_grpc_address`: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/loki/modules.go#L1821-L1864
-- Loki v3.7.8 compactor job queue worker `Loop`: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/compactor/jobqueue/worker.go#L143-L148
-- Loki v3.7.8 index gateway client pool (ring mode, or DNS of the configured address) and its client construction: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/indexgateway/client.go#L166-L223 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/indexgateway/client_pool.go#L25-L36
-- Loki v3.7.8 bloom gateway client (DNS-discovered addresses; `PrefetchBloomBlocks` and `FilterChunkRefs`): https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/bloomgateway/client.go#L124-L260
-- Loki v3.7.8 bloom builder planner address, client and `BuilderLoop`: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/bloombuild/builder/builder.go#L211-L244
-- Loki v3.7.8 bloom builder `NotifyBuilderShutdown` call: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/bloombuild/builder/builder.go#L132
-- Loki v3.7.8 stream generator distributor `Pusher` client: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/tools/stream-generator/distributor/client/client.go#L63-L98
-- Loki v3.7.8 stream generator ingest-limits-frontend client pool: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/tools/stream-generator/generator/service.go#L104-L114
-- Loki v3.7.8 push HTTP handlers: https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/http.go#L28-L38
-- Loki v3.7.8 push handler dispatch: https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/http.go#L151
-- Loki v3.7.8 distributor gRPC Push: https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L552-L558
-- Loki v3.7.8 distributor Kafka and ingester write flags: https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L127-L136
-- Loki v3.7.8 distributor Kafka writer construction: https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L293-L308
-- Loki v3.7.8 distributor Kafka dispatch: https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L860-L867
-- Loki v3.7.8 distributor Kafka record production: https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L1296-L1326
-- Loki v3.7.8 distributor push validation context time: https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L589-L592
-- Loki v3.7.8 distributor per-entry validation call: https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L690-L695
-- Loki v3.7.8 distributor duplicate-timestamp reference initialized to the first entry's timestamp: https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L686
-- Loki v3.7.8 distributor duplicate-timestamp increment after validation: https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L749-L758
-- Loki v3.7.8 validation context timestamp bounds: https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/validator.go#L66-L71
-- Loki v3.7.8 entry timestamp validation (old and future checks): https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/validator.go#L94-L113
-- Loki v3.7.8 `reject_old_samples` default: https://github.com/grafana/loki/blob/v3.7.8/pkg/validation/limits.go#L327
-- Loki v3.7.8 `increment_duplicate_timestamp` default: https://github.com/grafana/loki/blob/v3.7.8/pkg/validation/limits.go#L328
-- Loki v3.7.8 `reject_old_samples_max_age` and `creation_grace_period` defaults: https://github.com/grafana/loki/blob/v3.7.8/pkg/validation/limits.go#L351-L354
-- Loki v3.7.8 `creation_grace_period` override getter (future meaning): https://github.com/grafana/loki/blob/v3.7.8/pkg/validation/limits.go#L751-L754
-- Loki v3.7.8 `unordered_writes` default: https://github.com/grafana/loki/blob/v3.7.8/pkg/validation/limits.go#L362
-- Loki v3.7.8 ingester `max_chunk_age` default: https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/ingester.go#L162
-- Loki v3.7.8 ingester gRPC push to its tenant instance: https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/ingester.go#L1001-L1024
-- Loki v3.7.8 ingester Kafka consumer factory (the ingester as pusher): https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/ingester.go#L395
-- Loki v3.7.8 Kafka consumer storing the pusher it pushes into: https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/kafka_consumer.go#L53-L71
-- Loki v3.7.8 Kafka consumer record push into the ingester: https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/kafka_consumer.go#L150-L159
-- Loki v3.7.8 distributor tee call, write count and ingester write skipped with ingester writes off: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/distributor/distributor.go#L839-L869
-- Loki v3.7.8 pattern tee added to the distributor's tee when the pattern ingester is enabled: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/loki/modules.go#L832-L854
-- Loki v3.7.8 distributor data-object tee, when enabled, producing streams to that tee's configured topic: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/distributor/distributor.go#L310-L329 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/distributor/dataobj_tee.go#L206-L214
-- Loki v3.7.8 distributor module requiring the ingester's Kafka ingestion when Kafka writes are on: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/loki/modules.go#L354-L359
-- Loki v3.7.8 ingester partition ID, partition-ring lifecycler and partition reader: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/ingester/ingester.go#L371-L405
-- Loki v3.7.8 ingester partition reader started before the ingester ring lifecycler: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/ingester/ingester.go#L633-L647
-- Loki v3.7.8 partition reader start offset, running phase and fetch loop: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/kafka/partition/reader_service.go#L150-L209 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/kafka/partition/reader_service.go#L349-L371
-- Loki v3.7.8 Kafka reader for its partition of the configured topic: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/kafka/partition/reader.go#L122-L151
-- Loki v3.7.8 Kafka reader records (tenant from the record key): https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/kafka/partition/reader.go#L216-L251
-- Loki v3.7.8 Kafka consumer record decode, push retries on `ErrReadOnly` and offset commit: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/ingester/kafka_consumer.go#L139-L232
-- Loki v3.7.8 Kafka `topic` setting (flag `kafka.topic`, empty by default) and its required check: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/kafka/config.go#L83-L87 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/kafka/config.go#L118-L124
-- Loki v3.7.8 top-level `kafka_config`, validated when the ingester's Kafka ingestion is enabled: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/loki/loki.go#L117 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/loki/loki.go#L358-L361
-- Loki v3.7.8 top-level `kafka_config` passed to the ingester: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/loki/modules.go#L754
-- Loki v3.7.8 Kafka writer client's default produce topic from its configuration: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/kafka/client/writer_client.go#L40-L49
-- Loki v3.7.8 vendored franz-go record topic, replaced by the client default when empty or when the client sets `DefaultProduceTopicAlways`, an option nothing outside `vendor/` uses: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/vendor/github.com/twmb/franz-go/pkg/kgo/producer.go#L536-L551
-- Loki v3.7.8 data-object tee topic setting, empty by default and required when the tee is enabled: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/distributor/dataobj_tee.go#L39-L54
-- Loki v3.7.8 Kafka record encoding with the topic, the tenant as key and a protobuf log stream as value: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/kafka/encoding.go#L45-L58 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/kafka/encoding.go#L118-L131
-- Loki v3.7.8 data-object consumer's metastore events client on the fixed topic `loki.metastore-events`: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/dataobj/consumer/service.go#L63-L74
-- Loki v3.7.8 metastore event record and its field tags: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/dataobj/consumer/metastore.go#L35-L54 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/dataobj/metastore/metastore.pb.go#L180-L207
-- Loki v3.7.8 ingest-limits topic setting, empty by default and required when ingest limits are enabled: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/limits/config.go#L101-L106 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/limits/config.go#L109-L137
-- Loki v3.7.8 ingest-limits writer client and producer on that topic: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/limits/service.go#L97-L101 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/limits/service.go#L139-L159
-- Loki v3.7.8 ingest-limits stream-metadata record production: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/limits/limit.go#L58-L85 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/limits/producer.go#L62-L85 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/limits/store.go#L211-L269
-- Loki v3.7.8 ingest-limits stream-metadata record field tags: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/limits/proto/limits.pb.go#L1489-L1505
-- Loki v3.7.8 stream generator Kafka settings registered under the `kafka` prefix: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/tools/stream-generator/generator/config.go#L60-L61 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/tools/stream-generator/generator/config.go#L106
-- Loki v3.7.8 stream generator Kafka writer, built only in the `stream-metadata` push mode: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/tools/stream-generator/generator/service.go#L96-L102 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/tools/stream-generator/generator/kafka.go#L163-L176
-- Loki v3.7.8 stream generator stream-metadata record production: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/tools/stream-generator/generator/kafka.go#L97-L114
-- Loki v3.7.8 stream metadata field tags: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/limits/proto/limits.pb.go#L1449-L1472
-- Loki v3.7.8 Kafka record decoding without labels, rejecting empty data: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/kafka/encoding.go#L178-L190
-- Loki v3.7.8 log stream type alias and its decoder's field wire-type checks: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/logproto/alias.go#L12 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/push/types.go#L246-L359
-- Loki v3.7.8 ingester querier partition replication sets queried with minimized requests: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/querier/ingester_querier.go#L195-L205
-- Loki v3.7.8 ingester instance push to streams: https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/instance.go#L231-L261
-- Loki v3.7.8 stream creation chunk format from the entries' minimum timestamp: https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/instance.go#L316
-- Loki v3.7.8 chunk format selection from the schema configuration: https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/instance.go#L423-L440
-- Loki v3.7.8 ingester stream push (validate, then store): https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/stream.go#L186-L247
-- Loki v3.7.8 ingester stream entry validation (duplicate, rate limit, too far behind): https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/stream.go#L401-L461
-- Loki v3.7.8 ingester stream store and ordered append: https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/stream.go#L339-L384
-- Loki v3.7.8 ordered head block append: https://github.com/grafana/loki/blob/v3.7.8/pkg/chunkenc/memchunk.go#L186-L200
-- Loki v3.7.8 ordered chunk append previous-block check: https://github.com/grafana/loki/blob/v3.7.8/pkg/chunkenc/memchunk.go#L872-L874
-- Loki v3.7.8 querier store and ingester flags: https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/querier.go#L77-L81
-- Loki v3.7.8 querier ingester interval: https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/querier.go#L176-L198
-- Loki v3.7.8 querier sample ingester interval: https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/querier.go#L242-L261
-- Loki v3.7.8 querier intervals built from its configuration: https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/querier.go#L302-L304
-- Loki v3.7.8 ingester querier ring and partition sets: https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/ingester_querier.go#L168-L186
-- Loki v3.7.8 ingester client pool with ring discovery: https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/clientpool/ingester_client_pool.go#L30-L46
-- Loki v3.7.8 processor manager: https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/worker/processor_manager.go#L35-L89
-- Loki v3.7.8 worker watchers: https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/worker/worker.go#L157-L196
-- Loki v3.7.8 worker address removal and concurrency: https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/worker/worker.go#L247-L295
-- Loki v3.7.8 ring watcher: https://github.com/grafana/loki/blob/v3.7.8/pkg/util/ring_watcher.go#L14-L117
-- Loki v3.7.8 DNS watcher: https://github.com/grafana/loki/blob/v3.7.8/pkg/util/dns_watcher.go#L30-L83
-- dskit pinned DNS default port and resolver polling frequency: https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/grpcutil/dns_resolver.go#L18-L36
-- Loki v3.7.8 ingester pool health-check flag (`health_check_ingesters` default true): https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/clientpool/ingester_client_pool.go#L26
-- dskit pinned module initialization (dependencies before the module): https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/modules/modules.go#L116-L156
-- Loki v3.7.8 querier ingester and store intervals: https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/intervals.go#L9-L104
-- Loki v3.7.8 ingester store lookback copied to the querier: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L540-L542
-- Loki v3.7.8 ingester store lookback flag (`-1` for infinite): https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/ingester.go#L163
-- Loki v3.7.8 querier store query skipped without a store interval: https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/querier.go#L200-L212
-- Loki v3.7.8 querier sample store query skipped without a store interval: https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/querier.go#L263-L272
-- Loki v3.7.8 `-1` store lookback returning no store interval: https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/intervals.go#L23-L25
-- Loki v3.7.8 store module shipper setup for an object-storage index: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L910-L918
-- Loki v3.7.8 all-target shipper store setup applying the store lookback: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L1060-L1112
-- Loki v3.7.8 store lookback check (0 becomes the minimum; nonzero rejected without the `filesystem` object store): https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L2573-L2588
-- Loki v3.7.8 shipper delays, minimum store lookback and resync interval: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L2607-L2639
-- Loki v3.7.8 boltdb shard period (15 minutes): https://github.com/grafana/loki/blob/v3.7.8/pkg/storage/stores/shipper/indexshipper/boltdb/table.go#L27
-- Loki v3.7.8 index upload interval (1 minute): https://github.com/grafana/loki/blob/v3.7.8/pkg/storage/stores/shipper/indexshipper/shipper.go#L45
-- Loki v3.7.8 active schema period and object-storage index check: https://github.com/grafana/loki/blob/v3.7.8/pkg/storage/config/schema_config.go#L345-L378
-- Loki v3.7.8 store and querier module registration: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L770-L771
-- Loki v3.7.8 module dependency registration: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L943-L947
-- Loki v3.7.8 target-list membership check (`isTarget`): https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L387-L389
-- Loki v3.7.8 ingester log query merging a store query: https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/ingester.go#L1102-L1119
-- Loki v3.7.8 ingester sample query merging a store query: https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/ingester.go#L1175-L1191
-- Loki v3.7.8 ingester store query range (`QueryStore` gate; `-1` leaves the start unchanged): https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/ingester.go#L1640-L1660
-- Loki v3.7.8 querier log request validation: https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/querier.go#L158-L169
-- Loki v3.7.8 querier sample request validation: https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/querier.go#L224-L235
-- Loki v3.7.8 ingester querier log and sample calls: https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/ingester_querier.go#L234-L264
-- Loki v3.7.8 ingester registered as the gRPC Querier service: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L768-L773
-- Loki v3.7.8 generated Querier `Query` and `QuerySample` handlers: https://github.com/grafana/loki/blob/v3.7.8/pkg/logproto/logproto.pb.go#L6166-L6193
-- Loki v3.7.8 ingester log query of its tenant instance: https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/ingester.go#L1093-L1100
-- Loki v3.7.8 ingester sample query of its tenant instance: https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/ingester.go#L1160-L1168
-- Loki v3.7.8 ingester instance log query over matching streams: https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/instance.go#L519-L532
-- Loki v3.7.8 ingester instance sample query over matching streams: https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/instance.go#L587-L610
-- Loki v3.7.8 ingester index lookup at the request start: https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/instance.go#L962-L975
-- Loki v3.7.8 ingester stream chunk skip for log queries: https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/stream.go#L588-L594
-- Loki v3.7.8 ingester stream chunk skip for sample queries: https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/stream.go#L635-L641
-- Loki v3.7.8 ingester instance index construction (`NewMultiInvertedIndex`): https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/instance.go#L152-L163
-- Loki v3.7.8 ingester stream creation adding the stream to the index: https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/instance.go#L312-L314
-- Loki v3.7.8 ingester stream creation by fingerprint adding the stream to the index: https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/instance.go#L404-L405
-- Loki v3.7.8 ingester per-period index construction and add to every built index: https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/index/multi.go#L26-L73
-- Loki v3.7.8 ingester per-period index lookup and period selection: https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/index/multi.go#L84-L117
-- Loki v3.7.8 inverted index lookup by matchers and shard: https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/index/index.go#L159-L183
-- Loki v3.7.8 bit-prefix index lookup by matchers and shard: https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/index/bitprefix.go#L131-L169
-- Loki v3.7.8 ingester stream log chunk iterator call: https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/stream.go#L601-L607
-- Loki v3.7.8 ingester stream sample chunk iterator call: https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/stream.go#L648-L650
-- Loki v3.7.8 chunk log iterator (block skip, head block, time-range filters): https://github.com/grafana/loki/blob/v3.7.8/pkg/chunkenc/memchunk.go#L1005-L1087
-- Loki v3.7.8 chunk sample iterator (block skip, head block, time-range filter): https://github.com/grafana/loki/blob/v3.7.8/pkg/chunkenc/memchunk.go#L1090-L1147
-- Loki v3.7.8 ordered head block log iterator bounds and entry filter: https://github.com/grafana/loki/blob/v3.7.8/pkg/chunkenc/memchunk.go#L1310-L1328
-- Loki v3.7.8 ordered head block sample iterator bounds: https://github.com/grafana/loki/blob/v3.7.8/pkg/chunkenc/memchunk.go#L1380-L1397
-- Loki v3.7.8 unordered head block range-tree interval and query: https://github.com/grafana/loki/blob/v3.7.8/pkg/chunkenc/unordered.go#L185-L210
-- Loki v3.7.8 unordered head block construction with a one-dimension range tree: https://github.com/grafana/loki/blob/v3.7.8/pkg/chunkenc/unordered.go#L69-L75
-- Loki v3.7.8 unordered head block log iterator over the range-tree query: https://github.com/grafana/loki/blob/v3.7.8/pkg/chunkenc/unordered.go#L260-L310
-- Loki v3.7.8 go-datastructures v1.1.7 requirement: https://github.com/grafana/loki/blob/v3.7.8/go.mod#L19
-- Loki v3.7.8 vendored go-datastructures range-tree inclusive-interval contract: https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/Workiva/go-datastructures/rangetree/interface.go#L38-L47
-- Loki v3.7.8 vendored go-datastructures range-tree constructor: https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/Workiva/go-datastructures/rangetree/orderedtree.go#L259-L263
-- Loki v3.7.8 vendored go-datastructures range-tree apply and Query: https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/Workiva/go-datastructures/rangetree/orderedtree.go#L180-L225
-- Loki v3.7.8 vendored go-datastructures range-tree node search: https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/Workiva/go-datastructures/rangetree/ordered.go#L25-L30
-- Loki v3.7.8 vendored go-datastructures range-tree bounded scan: https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/Workiva/go-datastructures/rangetree/ordered.go#L81-L98
-- Loki v3.7.8 vendored go-datastructures range-tree entries pool and `NewEntries`: https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/Workiva/go-datastructures/rangetree/entries.go#L21-L45
-- Loki v3.7.8 entry time-range filter: https://github.com/grafana/loki/blob/v3.7.8/pkg/iter/entry_iterator.go#L478-L509
-- Loki v3.7.8 sample time-range filter: https://github.com/grafana/loki/blob/v3.7.8/pkg/iter/sample_iterator.go#L681-L716
-- Loki v3.7.8 ingester log batch send: https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/instance.go#L1104-L1143
-- Loki v3.7.8 ingester sample batch send: https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/instance.go#L1145-L1179
-- Loki v3.7.8 vendored grpc-go server stream `SendMsg` (no context check; `toRPCErr` of a transport `Write` error): https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/stream.go#L1726-L1807
-- Loki v3.7.8 vendored grpc-go `prepareMsg` (encoding and compression errors returned as is): https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/stream.go#L1902-L1919
-- Loki v3.7.8 generated Querier `Query` and `QuerySample` server-stream `Send` methods (return `SendMsg`'s result): https://github.com/grafana/loki/blob/v3.7.8/pkg/logproto/logproto.pb.go#L6179-L6206
-- Loki v3.7.8 vendored grpc-go stream interceptor chaining: https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/server.go#L1575-L1588
-- Loki v3.7.8 vendored grpc-go `processStreamingRPC` (server stream passed through the interceptor chain): https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/server.go#L1590-L1779
-- Loki v3.7.8 vendored grpc-go `AddGlobalServerOptions` hook (appends global server options): https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/server.go#L80-L82
-- Loki v3.7.8 vendored grpc-go `NewServer` (global server options applied before the caller's): https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/server.go#L704-L711
-- Loki v3.7.8 vendored grpc-go `StreamInterceptor` and `ChainStreamInterceptor` server options: https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/server.go#L504-L523
-- Loki v3.7.8 vendored dskit server stream interceptors (logging, OpenTracing with a global tracer, instrumentation, configured ones, then the in-flight limiter when `GrpcMethodLimiter` is set, chained with `grpc.ChainStreamInterceptor`): https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/server/server.go#L455-L493
-- Loki v3.7.8 vendored dskit `GrpcMethodLimiter` field (`yaml:"-"`): https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/server/server.go#L170
-- Loki v3.7.8 vendored dskit `GRPCOptions` field (`yaml:"-"`): https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/server/server.go#L124
-- Loki v3.7.8 vendored dskit server options (`GRPCOptions` appended, then any TLS credentials, before `grpc.NewServer`): https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/server/server.go#L529-L534
-- Loki v3.7.8 vendored dskit logging stream interceptor (stream and error passed through): https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/middleware/grpc_logging.go#L84-L103
-- Loki v3.7.8 vendored dskit instrumentation stream interceptor (stream and error passed through): https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/middleware/grpc_instrumentation.go#L57-L66
-- Loki v3.7.8 vendored dskit user-header stream wrapper (replaces only `Context`): https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/middleware/grpc_auth.go#L46-L66
-- Loki v3.7.8 vendored dskit in-flight limiter stream interceptor (stream and error passed through): https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/server/limits.go#L140-L150
-- Loki v3.7.8 auth and gRPC recovery middleware setup: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L486-L514
-- Loki v3.7.8 query-limits and ingester stream interceptors: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L2192-L2217
-- Loki v3.7.8 vendored grpc-go server stream deadline timer: https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L601-L616
-- Loki v3.7.8 vendored grpc-go server stream reset handling: https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L837-L842
-- Loki v3.7.8 vendored grpc-go `streamContextErr` and server header write: https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L1010-L1047
-- Loki v3.7.8 vendored grpc-go server transport `write` (state checks, no context check): https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L1157-L1188
-- Loki v3.7.8 vendored grpc-go `ServerStream.Write` (returns its transport's `write`): https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/server_stream.go#L69-L72
-- Loki v3.7.8 vendored grpc-go server stream construction (the HTTP/2 server transport set as its transport): https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L402-L407
-- Loki v3.7.8 vendored grpc-go server stream context and cancel function, created with the stream: https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L535-L539
-- Loki v3.7.8 vendored grpc-go server transport `Close` (streams cancelled, not marked done): https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L1290-L1313
-- Loki v3.7.8 vendored grpc-go `finishStream` and `closeStream` (context cancelled, then stream marked done): https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L1337-L1379
-- Loki v3.7.8 vendored grpc-go `handleStream` (stream context passed through any stats handler's `TagRPC`, then set with `SetContext`): https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/server.go#L1800-L1853
-- Loki v3.7.8 vendored grpc-go `ServerStream.SetContext` (replaces the stream's context): https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/server_stream.go#L121-L125
-- Loki v3.7.8 vendored grpc-go `ServeHTTP` (a separate transport on Go's own HTTP/2 server): https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/server.go#L1114-L1124
-- Loki v3.7.8 main and internal servers built by dskit's server constructors: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/loki/modules.go#L188 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/loki/modules.go#L248
-- Loki v3.7.8 vendored dskit `New` and `NewWithMetrics` (both call `newServer`): https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/vendor/github.com/grafana/dskit/server/server.go#L284-L295
-- Loki v3.7.8 vendored dskit `grpc.NewServer` call and HTTP server whose handler wraps only the HTTP router: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/vendor/github.com/grafana/dskit/server/server.go#L534-L547
-- Loki v3.7.8 vendored dskit `Run` (HTTP-over-gRPC registration, then `Serve` on the gRPC listener): https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/vendor/github.com/grafana/dskit/server/server.go#L678-L683
-- Loki v3.7.8 main HTTP server handler rewrapped, with cleartext HTTP/2 enabled on that server: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/loki/modules.go#L209-L222 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/util/server/unencrypted_http2.go#L6-L14
-- Loki v3.7.8 vendored grpc-go `ErrConnClosing`: https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/transport.go#L818-L820
-- Loki v3.7.8 vendored grpc-go `ContextErr`: https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/transport.go#L863-L872
-- Loki v3.7.8 vendored grpc-go `toRPCErr`: https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/rpc_util.go#L1129-L1157
-- Loki v3.7.8 vendored grpc-go `status.FromError`: https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/status/status.go#L96-L127
-- Loki v3.7.8 vendored grpc-go status `Error` type: https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/status/status.go#L205-L228
-- Loki v3.7.8 vendored grpc-go write quota (`init` keeps the done channel it is given; `get` waits for quota or that channel): https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/flowcontrol.go#L44-L67
-- Loki v3.7.8 vendored grpc-go server stream write quota, initialized with the done channel of the context the transport created: https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L623-L624
-- Loki v3.7.8 vendored grpc-go control buffer `put` and `executeAndPut` (`ErrConnClosing` only once the buffer is closed): https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/controlbuf.go#L347-L398
-- Loki v3.7.8 vendored grpc-go control buffer `finish` (closes the buffer): https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/controlbuf.go#L451-L483
-- Loki v3.7.8 vendored grpc-go loopy writer `run`, which finishes the control buffer when it exits, and the server transport goroutine that runs it: https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/controlbuf.go#L584-L593 ; https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L348-L350
-- Loki v3.7.8 vendored grpc-go `NewServer` stats handler (`istats.NewCombinedHandler` of the configured handlers): https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/server.go#L712-L721
-- Loki v3.7.8 vendored dskit server stats handlers (otelgrpc's server handler always; the in-flight limiter when `GrpcMethodLimiter` is set; dskit's stats handler when configured): https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/server/server.go#L483-L485 ; https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/server/server.go#L491-L523
-- Loki v3.7.8 vendored otelgrpc server handler `TagRPC` (a `context.WithValue` child of the extracted, span-started context): https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc/stats_handler.go#L98-L158
-- Loki v3.7.8 vendored dskit in-flight limiter `TagRPC` (returns its input): https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/server/limits.go#L151-L153
-- Loki v3.7.8 vendored dskit stats handler `TagRPC` (a `context.WithValue` child): https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/middleware/grpc_stats.go#L56-L58
-- Loki v3.7.8 vendored grpc-go `NewCombinedHandler` and combined `TagRPC` (each handler's `TagRPC` chained in order): https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/stats/stats.go#L35-L51
-- Loki v3.7.8 vendored grpc-go server tap handle (its context becomes the stream's context): https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L572-L574
-- Loki v3.7.8 vendored dskit in-flight limiter tap handle (a `context.WithValue` child of what `RPCCallStarting` returns): https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/server/limits.go#L63-L88
-- Loki v3.7.8 vendored otelgrpc propagator extraction from incoming metadata: https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc/metadata_supplier.go#L51-L60
-- Loki v3.7.8 vendored OpenTelemetry global propagator (forwards to its delegate or an empty composite): https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/otel/internal/global/propagator.go#L27-L66
-- Loki v3.7.8 vendored OpenTelemetry composite propagator `Extract` (members chained in order): https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/otel/propagation/propagation.go#L136-L141
-- Loki v3.7.8 vendored OpenTelemetry TraceContext `Extract` (input or a remote span context child): https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/otel/propagation/trace_context.go#L72-L78
-- Loki v3.7.8 vendored OpenTelemetry Baggage `Extract` (input or a baggage child): https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/otel/propagation/baggage.go#L50-L78
-- Loki v3.7.8 vendored OpenTelemetry `baggage.ContextWithBaggage`: https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/otel/baggage/context.go#L13-L16
-- Loki v3.7.8 vendored OpenTelemetry internal `ContextWithList` (a `context.WithValue` child, then any set hook): https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/otel/internal/baggage/context.go#L55-L68
-- Loki v3.7.8 vendored contrib Jaeger propagator `Extract` and header parsing: https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/contrib/propagators/jaeger/jaeger_propagator.go#L74-L151
-- Loki v3.7.8 vendored contrib Jaeger `withDebug` (a `context.WithValue` child): https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/contrib/propagators/jaeger/context.go#L15-L17
-- Loki v3.7.8 vendored dskit `JaegerDebuggingPropagator.Extract` (input or a `context.WithValue` child): https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/tracing/otel_jaeger.go#L330-L338
-- Loki v3.7.8 vendored OpenTelemetry `ContextWithSpan` and `ContextWithRemoteSpanContext` (`context.WithValue` children): https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/otel/trace/context.go#L13-L31
-- Loki v3.7.8 vendored OpenTelemetry global tracer `Start` (delegate, auto-instrumentation path or a span child): https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/otel/internal/global/trace.go#L144-L188
-- Loki v3.7.8 vendored OpenTelemetry SDK tracer `Start`: https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/otel/sdk/trace/tracer.go#L32-L78
-- Loki v3.7.8 vendored OpenTelemetry SDK span `runtimeTrace` (`runtime/trace.NewTask` when enabled): https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/otel/sdk/trace/span.go#L970-L982
-- Loki v3.7.8 vendored OpenTelemetry noop tracer `Start`: https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/otel/trace/noop.go#L40-L47
-- Loki v3.7.8 vendored OpenTelemetry `noop.Tracer.Start`: https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/otel/trace/noop/noop.go#L54-L73
-- Loki v3.7.8 vendored OpenTelemetry global tracer delegation (`SetTracerProvider` makes the installed provider the default provider's delegate, and each of its tracers takes that provider's tracer): https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/otel/internal/global/state.go#L70-L91 ; https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/otel/internal/global/trace.go#L59-L74 ; https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/otel/internal/global/trace.go#L138-L139
-- Loki v3.7.8 vendored grpc-go server stream metadata context (`metadata.NewIncomingContext` when the request carries metadata): https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L541-L544
-- Loki v3.7.8 vendored grpc-go `metadata.NewIncomingContext` (a `context.WithValue` child): https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/metadata/metadata.go#L164-L166
-- Loki v3.7.8 vendored grpc-go `contextWithServer` (a `context.WithValue` child): https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/server.go#L2053-L2055
-- Loki v3.7.8 vendored grpc-go `EnableTracing` package variable (a `bool`, so `false` unless code assigns it): https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/trace.go#L31-L33
-- Loki v3.7.8 vendored grpc-go `handleStream` `x/net/trace` context, added only when `EnableTracing` is true: https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/server.go#L1809-L1823
-- Loki v3.7.8 vendored grpc-go `NewServer` and client `newAttemptLocked` reads of `EnableTracing`: https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/server.go#L725-L728 ; https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/stream.go#L482-L495
-- Loki v3.7.8 vendored grpc-go `GRPC_GO_SERVER_GOROUTINE_LABELS` setting, read from the environment: https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/envconfig/envconfig.go#L62-L69
-- Loki v3.7.8 vendored grpc-go `handleStream` `pprof.WithLabels` branch, taken only when that setting's server-method bit is set: https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/server.go#L1803-L1808
-- Loki v3.7.8 vendored dskit `GRPCTapHandles` field (`yaml:"-"`): https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/server/server.go#L125
-- Loki v3.7.8 vendored dskit server tap handles (`GRPCTapHandles`, then the in-flight limiter's when `GrpcMethodLimiter` is set, composed with `grpcutil.ComposeTapHandles`): https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/server/server.go#L503-L511
-- Loki v3.7.8 vendored dskit `grpcutil.ComposeTapHandles` (a lone handle as is, otherwise each in order): https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/grpcutil/taphandle.go#L10-L25
-- Loki v3.7.8 vendored otelgrpc default propagator and tracer provider (OpenTelemetry's global ones): https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc/config.go#L78-L79
-- Loki v3.7.8 `main` tracing setup (`NewOTelOrJaegerFromEnv` with no option when tracing is enabled): https://github.com/grafana/loki/blob/v3.7.8/cmd/loki/main.go#L113-L127
-- Loki v3.7.8 `tracing.enabled` flag (default true): https://github.com/grafana/loki/blob/v3.7.8/pkg/tracing/config.go#L11-L13
-- Loki v3.7.8 `Tracing` configuration field and its flag registration: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L126 ; https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L226
-- Loki v3.7.8 vendored dskit `NewOTelOrJaegerFromEnv` (Jaeger path, OpenTelemetry path or no tracing, by environment variable): https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/tracing/otel_jaeger.go#L47-L69
-- Loki v3.7.8 vendored dskit Jaeger-path tracer provider and propagator installation (`otelpyroscope` wrapper unless disabled): https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/tracing/otel_jaeger.go#L296-L307
-- Loki v3.7.8 vendored dskit `NewOTelFromEnv` (OpenTelemetry-path tracer provider and propagator installation, `otelpyroscope` wrapper unless disabled): https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/tracing/otel.go#L37-L83
-- Loki v3.7.8 vendored dskit `OTelPropagatorsFromEnv` (`OTEL_PROPAGATORS`, defaulting to TraceContext, Baggage, Jaeger and Jaeger debugging): https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/tracing/otel.go#L277-L306
-- Loki v3.7.8 recovery stream interceptor (built by the vendored go-grpc-middleware recovery package): https://github.com/grafana/loki/blob/v3.7.8/pkg/util/server/recovery.go#L39
-- Loki v3.7.8 vendored go-grpc-middleware recovery `StreamServerInterceptor` (original stream passed to the handler; its error returned, replaced only after a panic) and `recoverFrom`: https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/recovery/interceptors.go#L39-L59
-- Loki v3.7.8 vendored go-grpc-middleware recovery `WithRecoveryHandler` (returns the handler's result): https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/recovery/options.go#L31-L37
-- Loki v3.7.8 query-tags stream interceptor and its `Context`-only wrapper: https://github.com/grafana/loki/blob/v3.7.8/pkg/util/server/grpc_query_tags.go#L66-L81
-- Loki v3.7.8 HTTP-header stream interceptor: https://github.com/grafana/loki/blob/v3.7.8/pkg/util/server/grpc_headers.go#L56-L61
-- Loki v3.7.8 ingestion-policy stream interceptor and its `Context`-only wrapper: https://github.com/grafana/loki/blob/v3.7.8/pkg/validation/ingestion_policies.go#L256-L312
-- Loki v3.7.8 query-limits stream interceptor and its `Context`-only wrapper (a metadata parse error ends the call): https://github.com/grafana/loki/blob/v3.7.8/pkg/util/querylimits/grpc.go#L63-L122
-- Loki v3.7.8 `fakeauth.SetupAuthMiddleware` stream interceptors and the fake-tenant wrapper: https://github.com/grafana/loki/blob/v3.7.8/pkg/util/fakeauth/fake_auth.go#L15-L78
-- Loki v3.7.8 vendored OpenTracing stream server interceptor and its `Context`-only wrapper: https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/opentracing-contrib/go-grpc/server.go#L91-L135
-- Loki v3.7.8 vendored OpenTracing interceptor options (`LogPayloads`, `IncludingSpans` and `SpanDecorator`): https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/opentracing-contrib/go-grpc/options.go#L14-L80
-- Loki v3.7.8 ingester log query batch limit and send call: https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/ingester.go#L1121-L1129
-- Loki v3.7.8 ingester sample query send call: https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/ingester.go#L1193-L1195
-- Loki v3.7.8 log batch read: https://github.com/grafana/loki/blob/v3.7.8/pkg/iter/entry_iterator.go#L681-L716
-- Loki v3.7.8 sample batch read: https://github.com/grafana/loki/blob/v3.7.8/pkg/iter/sample_iterator.go#L718-L753
-- Loki v3.7.8 ingester querier log stream iterator: https://github.com/grafana/loki/blob/v3.7.8/pkg/iter/entry_iterator.go#L362-L388
-- Loki v3.7.8 ingester querier sample stream iterator: https://github.com/grafana/loki/blob/v3.7.8/pkg/iter/sample_iterator.go#L480-L505
-- Loki v3.7.8 querier log iterator merge: https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/querier.go#L213-L216
-- Loki v3.7.8 querier sample iterator merge: https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/querier.go#L274
-- Loki v3.7.8 ingester `Wrapper` field (`yaml:"-"`): https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/ingester.go#L126-L127
-- Loki v3.7.8 ingester `Wrapper` interface: https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/ingester.go#L210-L212
-- Loki v3.7.8 internal-server memberlist route: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L1814-L1816
-- Loki v3.7.8 compactor handler prefix on both servers: https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L1928-L1933
+- Loki v3.7.11 deletion limit-to-mode call chain: https://github.com/grafana/loki/blob/v3.7.11/pkg/compactor/deletion/util.go#L24-L36
+- Loki v3.7.11 deletion mode names: https://github.com/grafana/loki/blob/v3.7.11/pkg/compactor/deletionmode/mode.go#L15-L24
+- Loki v3.7.11 deletion mode parsing and DeleteEnabled: https://github.com/grafana/loki/blob/v3.7.11/pkg/compactor/deletionmode/mode.go#L38-L56
+- Loki v3.7.11 worker service configuration and standalone predicate: https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/worker_service.go#L18-L42
+- Loki v3.7.11 worker service address fallback and constructor calls: https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/worker_service.go#L56-L112
+- Loki v3.7.11 scheduler processor frontend client configuration and factory: https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/worker/scheduler_processor.go#L38-L60
+- Loki v3.7.11 bound gRPC port replacing a configured 0: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L225-L231
+- dskit pinned instance address and GetInstancePort precedence: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/util.go#L16-L39
+- dskit pinned lifecycler address and port flags: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/lifecycler.go#L97-L100
+- dskit pinned lifecycler heartbeat: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/lifecycler.go#L602-L606
+- dskit pinned lifecycler ring initialization write: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/lifecycler.go#L697-L725
+- dskit pinned lifecycler heartbeat write: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/lifecycler.go#L950-L973
+- dskit pinned KV backend selection: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/kv/client.go#L137-L176
+- dskit pinned ring KV client construction: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/ring.go#L319-L334
+- dskit pinned ring initial read and watch: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/ring.go#L379-L411
+- dskit pinned ring replication set for a key: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/ring.go#L497-L544
+- dskit pinned healthy replication set for an operation: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/ring.go#L711-L792
+- dskit pinned DoUntilQuorum: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/replication_set.go#L157-L316
+- dskit pinned pool address factory: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/client/pool.go#L43-L49
+- dskit pinned client pool construction and client creation: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/client/pool.go#L95-L165
+- dskit pinned stale and unhealthy client removal: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/client/pool.go#L238-L318
+- dskit pinned ring service discovery for client pools: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/client/ring_service_discovery.go#L9-L25
+- dskit pinned DNS target parsing and resolution: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/grpcutil/dns_resolver.go#L76-L171
+- dskit pinned DNS SRV skip, host lookup and polling: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/grpcutil/dns_resolver.go#L191-L268
+- Loki v3.7.11 module start-up in Run: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L562-L664
+- Loki v3.7.11 server and conditional internal-server module registration: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L750-L761
+- Loki v3.7.11 module dependencies: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L816-L867
+- Loki v3.7.11 internal-server dependency insertion: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L923-L941
+- Loki v3.7.11 internal-server flags: https://github.com/grafana/loki/blob/v3.7.11/pkg/server/internal_server.go#L10-L34
+- Loki v3.7.11 internal-server construction: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L246-L259
+- Loki v3.7.11 server service running the server: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L2636-L2654
+- Loki v3.7.11 ring routes on both servers: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L266-L269
+- Loki v3.7.11 internal-server signal-handler replacement: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L2674-L2677
+- Loki v3.7.11 module init functions, with none for the `all`, `read`, `write` and `backend` targets: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L753-L813
+- Loki v3.7.11 configuration- and target-dependent module dependencies: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L869-L921
+- Loki v3.7.11 analytics dependency on the ring when the ingester is active: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L952-L956
+- Loki v3.7.11 ingest-limits gRPC service when enabled: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L442-L467
+- Loki v3.7.11 ingest-limits frontend gRPC service when enabled: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L498-L518
+- Loki v3.7.11 pattern ingester gRPC service when enabled: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L784-L800
+- Loki v3.7.11 query frontend v1 or v2 gRPC service: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L1278-L1286
+- Loki v3.7.11 ruler gRPC service with the ruler API enabled: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L1660-L1667
+- Loki v3.7.11 bloom gateway gRPC service when enabled: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L1944-L1956
+- Loki v3.7.11 index gateway gRPC service: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L1998-L2005
+- Loki v3.7.11 bloom planner gRPC service when bloom building is enabled: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L2054-L2086
+- Loki v3.7.11 query scheduler gRPC services: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L2134-L2141
+- Loki v3.7.11 ingester querier's other `Querier` calls: https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/ingester_querier.go#L266-L492
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: ingester client construction (`Pusher`, `Querier` and `StreamData` clients): https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/ingester/client/client.go#L66-L92
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: distributor rate store `GetStreamRates` calls to ingesters: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/distributor/ratestore.go#L288-L309
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: pattern ring client pool: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/pattern/ring_client.go#L45-L55
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: pattern tee `Push` calls to pattern ingesters: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/pattern/tee_service.go#L306-L317 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/pattern/tee_service.go#L399
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: pattern querier `Query` calls: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/pattern/ingester_querier.go#L52-L59
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: ingest-limits frontend client pool on the ingest-limits ring: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/limits/frontend/frontend.go#L68-L85
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: ingest-limits frontend `ExceedsLimits` and `UpdateRates` calls: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/limits/frontend/ring.go#L144 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/limits/frontend/ring.go#L194
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: ingest-limits frontend `GetAssignedPartitions` call: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/limits/frontend/ring.go#L388
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: distributor ingest-limits-frontend client pool and ring client: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/distributor/distributor.go#L267-L278
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: distributor `ExceedsLimits` and `UpdateRates` calls on healthy frontends: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/distributor/ingest_limits.go#L39-L64
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: query frontend scheduler watchers (scheduler ring or DNS): https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/lokifrontend/frontend/v2/frontend_scheduler_worker.go#L49-L64
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: query frontend scheduler worker `FrontendLoop`: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/lokifrontend/frontend/v2/frontend_scheduler_worker.go#L208-L235
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: scheduler error forwarded by `QueryResult` to the request's frontend address: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/scheduler/scheduler.go#L553-L589
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: ruler `Rules` calls to the rulers in its ring's replication set: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/ruler/base/ruler.go#L968-L1001
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: ruler client construction: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/ruler/base/client_pool.go#L82-L100
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: compactor gRPC client (`GetDeleteRequests`, `GetCacheGenNumbers` and the job queue client): https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/compactor/client/grpc.go#L42-L146
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: cache-generation loader compactor client: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/loki/modules.go#L1212-L1231
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: compactor worker mode client at `compactor_grpc_address`: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/loki/modules.go#L1821-L1864
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: compactor job queue worker `Loop`: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/compactor/jobqueue/worker.go#L143-L148
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: index gateway client pool (ring mode, or DNS of the configured address) and its client construction: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/indexgateway/client.go#L166-L223 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/indexgateway/client_pool.go#L25-L36
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: bloom gateway client (DNS-discovered addresses; `PrefetchBloomBlocks` and `FilterChunkRefs`): https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/bloomgateway/client.go#L124-L260
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: bloom builder planner address, client and `BuilderLoop`: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/bloombuild/builder/builder.go#L211-L244
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: bloom builder `NotifyBuilderShutdown` call: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/bloombuild/builder/builder.go#L132
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: stream generator distributor `Pusher` client: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/tools/stream-generator/distributor/client/client.go#L63-L98
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: stream generator ingest-limits-frontend client pool: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/tools/stream-generator/generator/service.go#L104-L114
+- Loki v3.7.11 push HTTP handlers: https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/http.go#L28-L38
+- Loki v3.7.11 push handler dispatch: https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/http.go#L151
+- Loki v3.7.11 distributor gRPC Push: https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L552-L558
+- Loki v3.7.11 distributor Kafka and ingester write flags: https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L127-L136
+- Loki v3.7.11 distributor Kafka writer construction: https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L293-L308
+- Loki v3.7.11 distributor Kafka dispatch: https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L860-L867
+- Loki v3.7.11 distributor Kafka record production: https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L1296-L1326
+- Loki v3.7.11 distributor push validation context time: https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L589-L592
+- Loki v3.7.11 distributor per-entry validation call: https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L690-L695
+- Loki v3.7.11 distributor duplicate-timestamp reference initialized to the first entry's timestamp: https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L686
+- Loki v3.7.11 distributor duplicate-timestamp increment after validation: https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L749-L758
+- Loki v3.7.11 validation context timestamp bounds: https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/validator.go#L66-L71
+- Loki v3.7.11 entry timestamp validation (old and future checks): https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/validator.go#L94-L113
+- Loki v3.7.11 `reject_old_samples` default: https://github.com/grafana/loki/blob/v3.7.11/pkg/validation/limits.go#L327
+- Loki v3.7.11 `increment_duplicate_timestamp` default: https://github.com/grafana/loki/blob/v3.7.11/pkg/validation/limits.go#L328
+- Loki v3.7.11 `reject_old_samples_max_age` and `creation_grace_period` defaults: https://github.com/grafana/loki/blob/v3.7.11/pkg/validation/limits.go#L351-L354
+- Loki v3.7.11 `creation_grace_period` override getter (future meaning): https://github.com/grafana/loki/blob/v3.7.11/pkg/validation/limits.go#L751-L754
+- Loki v3.7.11 `unordered_writes` default: https://github.com/grafana/loki/blob/v3.7.11/pkg/validation/limits.go#L362
+- Loki v3.7.11 ingester `max_chunk_age` default: https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/ingester.go#L162
+- Loki v3.7.11 ingester gRPC push to its tenant instance: https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/ingester.go#L1011-L1034
+- Loki v3.7.11 ingester Kafka consumer factory (the ingester as pusher): https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/ingester.go#L398
+- Loki v3.7.11 Kafka consumer storing the pusher it pushes into: https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/kafka_consumer.go#L53-L71
+- Loki v3.7.11 Kafka consumer record push into the ingester: https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/kafka_consumer.go#L150-L159
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: distributor tee call, write count and ingester write skipped with ingester writes off: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/distributor/distributor.go#L839-L869
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: pattern tee added to the distributor's tee when the pattern ingester is enabled: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/loki/modules.go#L832-L854
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: distributor data-object tee, when enabled, producing streams to that tee's configured topic: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/distributor/distributor.go#L310-L329 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/distributor/dataobj_tee.go#L206-L214
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: distributor module requiring the ingester's Kafka ingestion when Kafka writes are on: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/loki/modules.go#L354-L359
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: ingester partition ID, partition-ring lifecycler and partition reader: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/ingester/ingester.go#L371-L405
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: ingester partition reader started before the ingester ring lifecycler: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/ingester/ingester.go#L633-L647
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: partition reader start offset, running phase and fetch loop: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/kafka/partition/reader_service.go#L150-L209 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/kafka/partition/reader_service.go#L349-L371
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: Kafka reader for its partition of the configured topic: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/kafka/partition/reader.go#L122-L151
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: Kafka reader records (tenant from the record key): https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/kafka/partition/reader.go#L216-L251
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: Kafka consumer record decode, push retries on `ErrReadOnly` and offset commit: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/ingester/kafka_consumer.go#L139-L232
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: Kafka `topic` setting (flag `kafka.topic`, empty by default) and its required check: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/kafka/config.go#L83-L87 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/kafka/config.go#L118-L124
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: top-level `kafka_config`, validated when the ingester's Kafka ingestion is enabled: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/loki/loki.go#L117 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/loki/loki.go#L358-L361
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: top-level `kafka_config` passed to the ingester: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/loki/modules.go#L754
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: Kafka writer client's default produce topic from its configuration: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/kafka/client/writer_client.go#L40-L49
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: vendored franz-go record topic, replaced by the client default when empty or when the client sets `DefaultProduceTopicAlways`, an option nothing outside `vendor/` uses: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/vendor/github.com/twmb/franz-go/pkg/kgo/producer.go#L536-L551
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: data-object tee topic setting, empty by default and required when the tee is enabled: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/distributor/dataobj_tee.go#L39-L54
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: Kafka record encoding with the topic, the tenant as key and a protobuf log stream as value: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/kafka/encoding.go#L45-L58 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/kafka/encoding.go#L118-L131
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: data-object consumer's metastore events client on the fixed topic `loki.metastore-events`: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/dataobj/consumer/service.go#L63-L74
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: metastore event record and its field tags: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/dataobj/consumer/metastore.go#L35-L54 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/dataobj/metastore/metastore.pb.go#L180-L207
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: ingest-limits topic setting, empty by default and required when ingest limits are enabled: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/limits/config.go#L101-L106 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/limits/config.go#L109-L137
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: ingest-limits writer client and producer on that topic: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/limits/service.go#L97-L101 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/limits/service.go#L139-L159
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: ingest-limits stream-metadata record production: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/limits/limit.go#L58-L85 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/limits/producer.go#L62-L85 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/limits/store.go#L211-L269
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: ingest-limits stream-metadata record field tags: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/limits/proto/limits.pb.go#L1489-L1505
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: stream generator Kafka settings registered under the `kafka` prefix: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/tools/stream-generator/generator/config.go#L60-L61 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/tools/stream-generator/generator/config.go#L106
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: stream generator Kafka writer, built only in the `stream-metadata` push mode: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/tools/stream-generator/generator/service.go#L96-L102 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/tools/stream-generator/generator/kafka.go#L163-L176
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: stream generator stream-metadata record production: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/tools/stream-generator/generator/kafka.go#L97-L114
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: stream metadata field tags: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/limits/proto/limits.pb.go#L1449-L1472
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: Kafka record decoding without labels, rejecting empty data: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/kafka/encoding.go#L178-L190
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: log stream type alias and its decoder's field wire-type checks: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/logproto/alias.go#L12 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/push/types.go#L246-L359
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: ingester querier partition replication sets queried with minimized requests: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/querier/ingester_querier.go#L195-L205
+- Loki v3.7.11 ingester instance push to streams: https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/instance.go#L231-L261
+- Loki v3.7.11 stream creation chunk format from the entries' minimum timestamp: https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/instance.go#L316
+- Loki v3.7.11 chunk format selection from the schema configuration: https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/instance.go#L423-L440
+- Loki v3.7.11 ingester stream push (validate, then store): https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/stream.go#L186-L247
+- Loki v3.7.11 ingester stream entry validation (duplicate, rate limit, too far behind): https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/stream.go#L401-L461
+- Loki v3.7.11 ingester stream store and ordered append: https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/stream.go#L339-L384
+- Loki v3.7.11 ordered head block append: https://github.com/grafana/loki/blob/v3.7.11/pkg/chunkenc/memchunk.go#L186-L200
+- Loki v3.7.11 ordered chunk append previous-block check: https://github.com/grafana/loki/blob/v3.7.11/pkg/chunkenc/memchunk.go#L872-L874
+- Loki v3.7.11 querier store and ingester flags: https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/querier.go#L77-L81
+- Loki v3.7.11 querier ingester interval: https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/querier.go#L176-L198
+- Loki v3.7.11 querier sample ingester interval: https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/querier.go#L242-L261
+- Loki v3.7.11 querier intervals built from its configuration: https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/querier.go#L302-L304
+- Loki v3.7.11 ingester querier ring and partition sets: https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/ingester_querier.go#L168-L186
+- Loki v3.7.11 ingester client pool with ring discovery: https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/clientpool/ingester_client_pool.go#L30-L46
+- Loki v3.7.11 processor manager: https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/worker/processor_manager.go#L35-L89
+- Loki v3.7.11 worker watchers: https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/worker/worker.go#L157-L196
+- Loki v3.7.11 worker address removal and concurrency: https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/worker/worker.go#L247-L295
+- Loki v3.7.11 ring watcher: https://github.com/grafana/loki/blob/v3.7.11/pkg/util/ring_watcher.go#L14-L117
+- Loki v3.7.11 DNS watcher: https://github.com/grafana/loki/blob/v3.7.11/pkg/util/dns_watcher.go#L30-L83
+- dskit pinned DNS default port and resolver polling frequency: https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/grpcutil/dns_resolver.go#L18-L36
+- Loki v3.7.11 ingester pool health-check flag (`health_check_ingesters` default true): https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/clientpool/ingester_client_pool.go#L26
+- dskit pinned module initialization (dependencies before the module): https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/modules/modules.go#L116-L156
+- Loki v3.7.11 querier ingester and store intervals: https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/intervals.go#L9-L104
+- Loki v3.7.11 ingester store lookback copied to the querier: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L530-L532
+- Loki v3.7.11 ingester store lookback flag (`-1` for infinite): https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/ingester.go#L163
+- Loki v3.7.11 querier store query skipped without a store interval: https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/querier.go#L200-L212
+- Loki v3.7.11 querier sample store query skipped without a store interval: https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/querier.go#L263-L272
+- Loki v3.7.11 `-1` store lookback returning no store interval: https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/intervals.go#L23-L25
+- Loki v3.7.11 store module shipper setup for an object-storage index: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L900-L908
+- Loki v3.7.11 all-target shipper store setup applying the store lookback: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L1050-L1102
+- Loki v3.7.11 store lookback check (0 becomes the minimum; nonzero rejected without the `filesystem` object store): https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L2563-L2578
+- Loki v3.7.11 shipper delays, minimum store lookback and resync interval: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L2597-L2629
+- Loki v3.7.11 boltdb shard period (15 minutes): https://github.com/grafana/loki/blob/v3.7.11/pkg/storage/stores/shipper/indexshipper/boltdb/table.go#L27
+- Loki v3.7.11 index upload interval (1 minute): https://github.com/grafana/loki/blob/v3.7.11/pkg/storage/stores/shipper/indexshipper/shipper.go#L45
+- Loki v3.7.11 active schema period and object-storage index check: https://github.com/grafana/loki/blob/v3.7.11/pkg/storage/config/schema_config.go#L345-L378
+- Loki v3.7.11 store and querier module registration: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L770-L771
+- Loki v3.7.11 module dependency registration: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L943-L947
+- Loki v3.7.11 target-list membership check (`isTarget`): https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L387-L389
+- Loki v3.7.11 ingester log query merging a store query: https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/ingester.go#L1112-L1129
+- Loki v3.7.11 ingester sample query merging a store query: https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/ingester.go#L1185-L1201
+- Loki v3.7.11 ingester store query range (`QueryStore` gate; `-1` leaves the start unchanged): https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/ingester.go#L1650-L1670
+- Loki v3.7.11 querier log request validation: https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/querier.go#L158-L169
+- Loki v3.7.11 querier sample request validation: https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/querier.go#L224-L235
+- Loki v3.7.11 ingester querier log and sample calls: https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/ingester_querier.go#L234-L264
+- Loki v3.7.11 ingester registered as the gRPC Querier service: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L758-L763
+- Loki v3.7.11 generated Querier `Query` and `QuerySample` handlers: https://github.com/grafana/loki/blob/v3.7.11/pkg/logproto/logproto.pb.go#L6166-L6193
+- Loki v3.7.11 ingester log query of its tenant instance: https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/ingester.go#L1103-L1110
+- Loki v3.7.11 ingester sample query of its tenant instance: https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/ingester.go#L1170-L1178
+- Loki v3.7.11 ingester instance log query over matching streams: https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/instance.go#L519-L532
+- Loki v3.7.11 ingester instance sample query over matching streams: https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/instance.go#L587-L610
+- Loki v3.7.11 ingester index lookup at the request start: https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/instance.go#L962-L975
+- Loki v3.7.11 ingester stream chunk skip for log queries: https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/stream.go#L588-L594
+- Loki v3.7.11 ingester stream chunk skip for sample queries: https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/stream.go#L635-L641
+- Loki v3.7.11 ingester instance index construction (`NewMultiInvertedIndex`): https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/instance.go#L152-L163
+- Loki v3.7.11 ingester stream creation adding the stream to the index: https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/instance.go#L312-L314
+- Loki v3.7.11 ingester stream creation by fingerprint adding the stream to the index: https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/instance.go#L404-L405
+- Loki v3.7.11 ingester per-period index construction and add to every built index: https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/index/multi.go#L26-L73
+- Loki v3.7.11 ingester per-period index lookup and period selection: https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/index/multi.go#L84-L117
+- Loki v3.7.11 inverted index lookup by matchers and shard: https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/index/index.go#L159-L183
+- Loki v3.7.11 bit-prefix index lookup by matchers and shard: https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/index/bitprefix.go#L131-L169
+- Loki v3.7.11 ingester stream log chunk iterator call: https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/stream.go#L601-L607
+- Loki v3.7.11 ingester stream sample chunk iterator call: https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/stream.go#L648-L650
+- Loki v3.7.11 chunk log iterator (block skip, head block, time-range filters): https://github.com/grafana/loki/blob/v3.7.11/pkg/chunkenc/memchunk.go#L1005-L1087
+- Loki v3.7.11 chunk sample iterator (block skip, head block, time-range filter): https://github.com/grafana/loki/blob/v3.7.11/pkg/chunkenc/memchunk.go#L1090-L1147
+- Loki v3.7.11 ordered head block log iterator bounds and entry filter: https://github.com/grafana/loki/blob/v3.7.11/pkg/chunkenc/memchunk.go#L1310-L1328
+- Loki v3.7.11 ordered head block sample iterator bounds: https://github.com/grafana/loki/blob/v3.7.11/pkg/chunkenc/memchunk.go#L1380-L1397
+- Loki v3.7.11 unordered head block range-tree interval and query: https://github.com/grafana/loki/blob/v3.7.11/pkg/chunkenc/unordered.go#L185-L210
+- Loki v3.7.11 unordered head block construction with a one-dimension range tree: https://github.com/grafana/loki/blob/v3.7.11/pkg/chunkenc/unordered.go#L69-L75
+- Loki v3.7.11 unordered head block log iterator over the range-tree query: https://github.com/grafana/loki/blob/v3.7.11/pkg/chunkenc/unordered.go#L260-L310
+- Loki v3.7.11 go-datastructures v1.1.8 requirement: https://github.com/grafana/loki/blob/v3.7.11/go.mod#L19
+- Loki v3.7.11 vendored go-datastructures range-tree inclusive-interval contract: https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/Workiva/go-datastructures/rangetree/interface.go#L38-L47
+- Loki v3.7.11 vendored go-datastructures range-tree constructor: https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/Workiva/go-datastructures/rangetree/orderedtree.go#L259-L263
+- Loki v3.7.11 vendored go-datastructures range-tree apply and Query: https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/Workiva/go-datastructures/rangetree/orderedtree.go#L180-L225
+- Loki v3.7.11 vendored go-datastructures range-tree node search: https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/Workiva/go-datastructures/rangetree/ordered.go#L25-L30
+- Loki v3.7.11 vendored go-datastructures range-tree bounded scan: https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/Workiva/go-datastructures/rangetree/ordered.go#L81-L98
+- Loki v3.7.11 vendored go-datastructures range-tree entries pool and `NewEntries`: https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/Workiva/go-datastructures/rangetree/entries.go#L21-L45
+- Loki v3.7.11 entry time-range filter: https://github.com/grafana/loki/blob/v3.7.11/pkg/iter/entry_iterator.go#L478-L509
+- Loki v3.7.11 sample time-range filter: https://github.com/grafana/loki/blob/v3.7.11/pkg/iter/sample_iterator.go#L681-L716
+- Loki v3.7.11 ingester log batch send: https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/instance.go#L1104-L1143
+- Loki v3.7.11 ingester sample batch send: https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/instance.go#L1145-L1179
+- Loki v3.7.11 vendored grpc-go server stream `SendMsg` (no context check; `toRPCErr` of a transport `Write` error): https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/stream.go#L1819-L1900
+- Loki v3.7.11 vendored grpc-go `prepareMsg` (encoding and compression errors returned as is): https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/stream.go#L1995-L2012
+- Loki v3.7.11 generated Querier `Query` and `QuerySample` server-stream `Send` methods (return `SendMsg`'s result): https://github.com/grafana/loki/blob/v3.7.11/pkg/logproto/logproto.pb.go#L6179-L6206
+- Loki v3.7.11 vendored grpc-go stream interceptor chaining: https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/server.go#L1263-L1276
+- Loki v3.7.11 vendored grpc-go `processRPC` (unary and streaming merged; server stream passed through any `streamWrapper`, then the interceptor chain): https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/server.go#L1292-L1517
+- Loki v3.7.11 vendored grpc-go `AddGlobalServerOptions` hook (appends global server options): https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/server.go#L80-L82
+- Loki v3.7.11 vendored grpc-go `NewServer` (global server options applied before the caller's): https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/server.go#L712-L719
+- Loki v3.7.11 vendored grpc-go `StreamInterceptor` and `ChainStreamInterceptor` server options: https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/server.go#L504-L523
+- Loki v3.7.11 vendored dskit server stream interceptors (logging, OpenTracing with a global tracer, instrumentation, configured ones, then the in-flight limiter when `GrpcMethodLimiter` is set, chained with `grpc.ChainStreamInterceptor`): https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/server/server.go#L472-L510
+- Loki v3.7.11 vendored dskit `GrpcMethodLimiter` field (`yaml:"-"`): https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/server/server.go#L173
+- Loki v3.7.11 vendored dskit `GRPCOptions` field (`yaml:"-"`): https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/server/server.go#L125
+- Loki v3.7.11 vendored dskit server options (`GRPCOptions` appended, then any TLS credentials, before `grpc.NewServer`): https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/server/server.go#L548-L553
+- Loki v3.7.11 vendored dskit logging stream interceptor (stream and error passed through): https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/middleware/grpc_logging.go#L84-L103
+- Loki v3.7.11 vendored dskit instrumentation stream interceptor (stream and error passed through): https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/middleware/grpc_instrumentation.go#L57-L66
+- Loki v3.7.11 vendored dskit user-header stream wrapper (replaces only `Context`): https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/middleware/grpc_auth.go#L46-L66
+- Loki v3.7.11 vendored dskit in-flight limiter stream interceptor (stream and error passed through): https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/server/limits.go#L140-L150
+- Loki v3.7.11 auth and gRPC recovery middleware setup: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L486-L514
+- Loki v3.7.11 query-limits and ingester stream interceptors: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L2182-L2207
+- Loki v3.7.11 vendored grpc-go server stream deadline timer: https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L601-L616
+- Loki v3.7.11 vendored grpc-go server stream reset handling: https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L837-L842
+- Loki v3.7.11 vendored grpc-go `streamContextErr` and server header write: https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L1010-L1057
+- Loki v3.7.11 vendored grpc-go server transport `write` (state checks, no context check): https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L1167-L1198
+- Loki v3.7.11 vendored grpc-go `ServerStream.Write` (returns its transport's `write`): https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/server_stream.go#L69-L72
+- Loki v3.7.11 vendored grpc-go server stream construction (the HTTP/2 server transport set as its transport): https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L401-L406
+- Loki v3.7.11 vendored grpc-go server stream context and cancel function, created with the stream: https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L535-L539
+- Loki v3.7.11 vendored grpc-go server transport `Close` (streams cancelled, not marked done): https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L1300-L1323
+- Loki v3.7.11 vendored grpc-go `finishStream` and `closeStream` (stream marked done, then context cancelled): https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L1346-L1391
+- Loki v3.7.11 vendored grpc-go `handleStream` (stream context passed through any stats handler's `TagRPC`, then set with `SetContext`): https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/server.go#L1537-L1590
+- Loki v3.7.11 vendored grpc-go `ServerStream.SetContext` (replaces the stream's context): https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/server_stream.go#L121-L125
+- Loki v3.7.11 vendored grpc-go `ServeHTTP` (a separate transport on Go's own HTTP/2 server): https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/server.go#L1132-L1142
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: main and internal servers built by dskit's server constructors: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/loki/modules.go#L188 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/loki/modules.go#L248
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: vendored dskit `New` and `NewWithMetrics` (both call `newServer`): https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/vendor/github.com/grafana/dskit/server/server.go#L284-L295
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: vendored dskit `grpc.NewServer` call and HTTP server whose handler wraps only the HTTP router: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/vendor/github.com/grafana/dskit/server/server.go#L534-L547
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: vendored dskit `Run` (HTTP-over-gRPC registration, then `Serve` on the gRPC listener): https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/vendor/github.com/grafana/dskit/server/server.go#L678-L683
+- Loki v3.7.11 basis, item read at commit 09e6ce2 and not re-read at v3.7.11: main HTTP server handler rewrapped, with cleartext HTTP/2 enabled on that server: https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/loki/modules.go#L209-L222 ; https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/util/server/unencrypted_http2.go#L6-L14
+- Loki v3.7.11 vendored grpc-go `ErrConnClosing`: https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/transport.go#L826-L828
+- Loki v3.7.11 vendored grpc-go `ContextErr`: https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/transport.go#L871-L880
+- Loki v3.7.11 vendored grpc-go `toRPCErr`: https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/rpc_util.go#L1127-L1155
+- Loki v3.7.11 vendored grpc-go `status.FromError`: https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/status/status.go#L96-L127
+- Loki v3.7.11 vendored grpc-go status `Error` type: https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/status/status.go#L205-L228
+- Loki v3.7.11 vendored grpc-go write quota (`init` keeps the done channel it is given; `get` waits for quota or that channel): https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/flowcontrol.go#L44-L67
+- Loki v3.7.11 vendored grpc-go server stream write quota, initialized with the done channel of the context the transport created: https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L623-L624
+- Loki v3.7.11 vendored grpc-go control buffer `put` and `executeAndPut` (`ErrConnClosing` only once the buffer is closed): https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/controlbuf.go#L423-L474
+- Loki v3.7.11 vendored grpc-go control buffer `finish` (closes the buffer): https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/controlbuf.go#L527-L560
+- Loki v3.7.11 vendored grpc-go loopy writer `run`, which finishes the control buffer when it exits, and the server transport goroutine that runs it: https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/controlbuf.go#L661-L670 ; https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L348-L350
+- Loki v3.7.11 vendored grpc-go `NewServer` stats handler (`istats.NewCombinedHandler` of the configured handlers): https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/server.go#L720-L729
+- Loki v3.7.11 vendored dskit server stats handlers (otelgrpc's server handler always; the in-flight limiter when `GrpcMethodLimiter` is set; dskit's stats handler when configured): https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/server/server.go#L500-L502 ; https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/server/server.go#L508-L542
+- Loki v3.7.11 vendored otelgrpc server handler `TagRPC` (a `context.WithValue` child of the extracted, span-started context): https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc/stats_handler.go#L103-L163
+- Loki v3.7.11 vendored dskit in-flight limiter `TagRPC` (returns its input): https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/server/limits.go#L151-L153
+- Loki v3.7.11 vendored dskit stats handler `TagRPC` (a `context.WithValue` child): https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/middleware/grpc_stats.go#L65-L75
+- Loki v3.7.11 vendored grpc-go `NewCombinedHandler` and combined `TagRPC` (each handler's `TagRPC` chained in order): https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/stats/stats.go#L35-L51
+- Loki v3.7.11 vendored grpc-go server tap handle (its context becomes the stream's context): https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L572-L574
+- Loki v3.7.11 vendored dskit in-flight limiter tap handle (a `context.WithValue` child of what `RPCCallStarting` returns): https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/server/limits.go#L63-L88
+- Loki v3.7.11 vendored otelgrpc propagator extraction from incoming metadata: https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc/metadata_supplier.go#L51-L60
+- Loki v3.7.11 vendored OpenTelemetry global propagator (forwards to its delegate or an empty composite): https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/otel/internal/global/propagator.go#L27-L66
+- Loki v3.7.11 vendored OpenTelemetry composite propagator `Extract` (members chained in order): https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/otel/propagation/propagation.go#L136-L141
+- Loki v3.7.11 vendored OpenTelemetry TraceContext `Extract` (input or a remote span context child): https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/otel/propagation/trace_context.go#L73-L79
+- Loki v3.7.11 vendored OpenTelemetry Baggage `Extract` (input or a baggage child): https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/otel/propagation/baggage.go#L50-L78
+- Loki v3.7.11 vendored OpenTelemetry `baggage.ContextWithBaggage`: https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/otel/baggage/context.go#L13-L16
+- Loki v3.7.11 vendored OpenTelemetry internal `ContextWithList` (a `context.WithValue` child, then any set hook): https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/otel/internal/baggage/context.go#L55-L68
+- Loki v3.7.11 vendored contrib Jaeger propagator `Extract` and header parsing: https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/contrib/propagators/jaeger/jaeger_propagator.go#L74-L151
+- Loki v3.7.11 vendored contrib Jaeger `withDebug` (a `context.WithValue` child): https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/contrib/propagators/jaeger/context.go#L15-L17
+- Loki v3.7.11 vendored dskit `JaegerDebuggingPropagator.Extract` (input or a `context.WithValue` child): https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/tracing/otel_jaeger.go#L330-L338
+- Loki v3.7.11 vendored OpenTelemetry `ContextWithSpan` and `ContextWithRemoteSpanContext` (`context.WithValue` children): https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/otel/trace/context.go#L13-L31
+- Loki v3.7.11 vendored OpenTelemetry global tracer `Start` (delegate, auto-instrumentation path or a span child): https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/otel/internal/global/trace.go#L144-L188
+- Loki v3.7.11 vendored OpenTelemetry SDK tracer `Start`: https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/otel/sdk/trace/tracer.go#L32-L78
+- Loki v3.7.11 vendored OpenTelemetry SDK span `runtimeTrace` (`runtime/trace.NewTask` when enabled): https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/otel/sdk/trace/span.go#L844-L856
+- Loki v3.7.11 vendored OpenTelemetry noop tracer `Start`: https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/otel/trace/noop.go#L40-L47
+- Loki v3.7.11 vendored OpenTelemetry `noop.Tracer.Start`: https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/otel/trace/noop/noop.go#L54-L73
+- Loki v3.7.11 vendored OpenTelemetry global tracer delegation (`SetTracerProvider` makes the installed provider the default provider's delegate, and each of its tracers takes that provider's tracer): https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/otel/internal/global/state.go#L77-L98 ; https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/otel/internal/global/trace.go#L59-L74 ; https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/otel/internal/global/trace.go#L138-L139
+- Loki v3.7.11 vendored grpc-go server stream metadata context (`metadata.NewIncomingContext` when the request carries metadata): https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L541-L544
+- Loki v3.7.11 vendored grpc-go `metadata.NewIncomingContext` (a `context.WithValue` child): https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/metadata/metadata.go#L235-L237
+- Loki v3.7.11 vendored grpc-go `contextWithServer` (a `context.WithValue` child): https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/server.go#L1792-L1794
+- Loki v3.7.11 vendored grpc-go `EnableTracing` package variable (a `bool`, so `false` unless code assigns it): https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/trace.go#L31-L33
+- Loki v3.7.11 vendored grpc-go `handleStream` `x/net/trace` context, added only when `EnableTracing` is true: https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/server.go#L1546-L1560
+- Loki v3.7.11 vendored grpc-go `NewServer` and client `newAttemptLocked` reads of `EnableTracing`: https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/server.go#L733-L736 ; https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/stream.go#L569-L582
+- Loki v3.7.11 vendored grpc-go `GRPC_GO_SERVER_GOROUTINE_LABELS` setting, read from the environment: https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/envconfig/envconfig.go#L62-L69
+- Loki v3.7.11 vendored grpc-go `handleStream` `pprof.WithLabels` branch, taken only when that setting's server-method bit is set: https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/server.go#L1540-L1545
+- Loki v3.7.11 vendored dskit `GRPCTapHandles` field (`yaml:"-"`): https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/server/server.go#L126
+- Loki v3.7.11 vendored dskit server tap handles (`GRPCTapHandles`, then the in-flight limiter's when `GrpcMethodLimiter` is set, composed with `grpcutil.ComposeTapHandles`): https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/server/server.go#L522-L530
+- Loki v3.7.11 vendored dskit `grpcutil.ComposeTapHandles` (a lone handle as is, otherwise each in order): https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/grpcutil/taphandle.go#L10-L25
+- Loki v3.7.11 vendored otelgrpc default propagator and tracer provider (OpenTelemetry's global ones): https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc/config.go#L77-L78
+- Loki v3.7.11 `main` tracing setup (`NewOTelOrJaegerFromEnv` with no option when tracing is enabled): https://github.com/grafana/loki/blob/v3.7.11/cmd/loki/main.go#L113-L127
+- Loki v3.7.11 `tracing.enabled` flag (default true): https://github.com/grafana/loki/blob/v3.7.11/pkg/tracing/config.go#L11-L13
+- Loki v3.7.11 `Tracing` configuration field and its flag registration: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L126 ; https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L226
+- Loki v3.7.11 vendored dskit `NewOTelOrJaegerFromEnv` (Jaeger path, OpenTelemetry path or no tracing, by environment variable): https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/tracing/otel_jaeger.go#L47-L69
+- Loki v3.7.11 vendored dskit Jaeger-path tracer provider and propagator installation (`otelpyroscope` wrapper unless disabled): https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/tracing/otel_jaeger.go#L296-L307
+- Loki v3.7.11 vendored dskit `NewOTelFromEnv` (OpenTelemetry-path tracer provider and propagator installation, `otelpyroscope` wrapper unless disabled): https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/tracing/otel.go#L37-L81
+- Loki v3.7.11 vendored dskit `OTelPropagatorsFromEnv` (`OTEL_PROPAGATORS`, defaulting to TraceContext, Baggage, Jaeger and Jaeger debugging): https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/tracing/otel.go#L340-L369
+- Loki v3.7.11 vendored dskit `server.tls-curve-preferences` flag (empty by default): https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/server/server.go#L201
+- Loki v3.7.11 internal-server `internal-server.http-tls-curve-preferences` flag (empty by default): https://github.com/grafana/loki/blob/v3.7.11/pkg/server/internal_server.go#L26
+- Loki v3.7.11 vendored dskit `otelSamplerFromEnv` (`OTEL_TRACES_SAMPLER` and `OTEL_TRACES_SAMPLER_ARG`, defaulting to parent-based always-sample): https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/tracing/otel.go#L299-L320
+- Loki v3.7.11 vendored dskit `maybeJaegerRemoteSamplerFromEnv` (`jaeger_remote` and `parentbased_jaeger_remote` names, and the error for a missing or malformed `OTEL_TRACES_SAMPLER_ARG`): https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/tracing/otel.go#L170-L243
+- Loki v3.7.11 recovery stream interceptor (built by the vendored go-grpc-middleware recovery package): https://github.com/grafana/loki/blob/v3.7.11/pkg/util/server/recovery.go#L39
+- Loki v3.7.11 vendored go-grpc-middleware recovery `StreamServerInterceptor` (original stream passed to the handler; its error returned, replaced only after a panic) and `recoverFrom`: https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/recovery/interceptors.go#L39-L59
+- Loki v3.7.11 vendored go-grpc-middleware recovery `WithRecoveryHandler` (returns the handler's result): https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/recovery/options.go#L31-L37
+- Loki v3.7.11 query-tags stream interceptor and its `Context`-only wrapper: https://github.com/grafana/loki/blob/v3.7.11/pkg/util/server/grpc_query_tags.go#L66-L81
+- Loki v3.7.11 HTTP-header stream interceptor: https://github.com/grafana/loki/blob/v3.7.11/pkg/util/server/grpc_headers.go#L56-L61
+- Loki v3.7.11 ingestion-policy stream interceptor and its `Context`-only wrapper: https://github.com/grafana/loki/blob/v3.7.11/pkg/validation/ingestion_policies.go#L256-L312
+- Loki v3.7.11 query-limits stream interceptor and its `Context`-only wrapper (a metadata parse error ends the call): https://github.com/grafana/loki/blob/v3.7.11/pkg/util/querylimits/grpc.go#L63-L122
+- Loki v3.7.11 `fakeauth.SetupAuthMiddleware` stream interceptors and the fake-tenant wrapper: https://github.com/grafana/loki/blob/v3.7.11/pkg/util/fakeauth/fake_auth.go#L15-L78
+- Loki v3.7.11 vendored OpenTracing stream server interceptor and its `Context`-only wrapper: https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/opentracing-contrib/go-grpc/server.go#L91-L135
+- Loki v3.7.11 vendored OpenTracing interceptor options (`LogPayloads`, `IncludingSpans` and `SpanDecorator`): https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/opentracing-contrib/go-grpc/options.go#L14-L80
+- Loki v3.7.11 ingester log query batch limit and send call: https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/ingester.go#L1131-L1139
+- Loki v3.7.11 ingester sample query send call: https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/ingester.go#L1203-L1205
+- Loki v3.7.11 log batch read: https://github.com/grafana/loki/blob/v3.7.11/pkg/iter/entry_iterator.go#L681-L716
+- Loki v3.7.11 sample batch read: https://github.com/grafana/loki/blob/v3.7.11/pkg/iter/sample_iterator.go#L718-L753
+- Loki v3.7.11 ingester querier log stream iterator: https://github.com/grafana/loki/blob/v3.7.11/pkg/iter/entry_iterator.go#L362-L388
+- Loki v3.7.11 ingester querier sample stream iterator: https://github.com/grafana/loki/blob/v3.7.11/pkg/iter/sample_iterator.go#L480-L505
+- Loki v3.7.11 querier log iterator merge: https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/querier.go#L213-L216
+- Loki v3.7.11 querier sample iterator merge: https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/querier.go#L274
+- Loki v3.7.11 ingester `Wrapper` field (`yaml:"-"`): https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/ingester.go#L126-L127
+- Loki v3.7.11 ingester `Wrapper` interface: https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/ingester.go#L210-L212
+- Loki v3.7.11 internal-server memberlist route: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L1804-L1806
+- Loki v3.7.11 compactor handler prefix on both servers: https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L1918-L1923
 - [curl curl-8_14_1 custom headers (checked October 2026)](https://raw.githubusercontent.com/curl/curl/curl-8_14_1/docs/cmdline-opts/header.md).
 - [curl curl-8_14_1 configuration from stdin (checked October 2026)](https://raw.githubusercontent.com/curl/curl/curl-8_14_1/docs/cmdline-opts/config.md).
 - sudo SUDO_1_9_16p2 sudoers manual, secure_path (checked October 2026): https://github.com/sudo-project/sudo/blob/SUDO_1_9_16p2/docs/sudoers.man.in#L5650-L5655
@@ -1459,7 +1479,7 @@ Components (recorded basis):
 - alert: Alertmanager (v0.34.1)
 - push: Pushgateway (v1.11.3)
 - jaeger: Jaeger (v2.21.0)
-- loki: Loki (v3.7.8)
+- loki: Loki (v3.7.11)
 - jaeger-docs: Jaeger documentation (4d150659ee4ed3ccc69253ec77c368392f59e625)
 - toolkit: Exporter toolkit (v0.17.1)
 - security: Prometheus security model (a0d29881382ad1ea20597d34fc4229984b326576)
@@ -1467,7 +1487,7 @@ Components (recorded basis):
 - basic: OpenTelemetry basicauth extension (v0.160.0)
 - otel-core: OpenTelemetry Collector core (cd3455cf3a7f672208140b1ebb1581c542b2b0ed)
 - jaeger-receiver: OpenTelemetry Jaeger receiver (v0.160.0)
-- dskit: dskit (8d1c6d34bb5a42b04caa982d68403c5a643bb742)
+- dskit: dskit (08fe193cb6257a1de5baac14c97dce779c698dab)
 - go: Go documentation (unknown)
 - curl: curl (curl-8_14_1)
 
@@ -1524,7 +1544,7 @@ Claims (full source mapping in the JSON block below):
 - loki-diagnostics (REASONED; dskit): From source reading, metrics and pprof routes are registered by default without a tenant-auth wrapper.
 - loki-maintenance (REASONED; loki): From source reading, ingester flush/shutdown accept GET/POST; prepare_shutdown accepts POST/GET/DELETE, without tenant-auth wrappers.
 - loki-delete (REASONED; loki): Non-worker compactor deletion routes require a supported shipper index, retention and a delete-request store; tenant and deletion-policy middleware gate create/list/cancel. After tenant validation, filter-only and filter-and-delete pass, disabled gets 403 and an unrecognized mode gets 400, by source reasoning, not observed responses; admission does not establish eventual deletion.
-- loki-delete-mode (REASONED; loki): In v3.7.8, validDeletionLimit parses the tenant's DeletionMode; only the exact strings disabled, filter-only and filter-and-delete parse, and DeleteEnabled is true for the latter two. TenantMiddleware returns 400 for tenant or parsing errors, 403 for disabled, otherwise invokes the handler; this is source reasoning, not observed responses.
+- loki-delete-mode (REASONED; loki): In v3.7.11, validDeletionLimit parses the tenant's DeletionMode; only the exact strings disabled, filter-only and filter-and-delete parse, and DeleteEnabled is true for the latter two. TenantMiddleware returns 400 for tenant or parsing errors, 403 for disabled, otherwise invokes the handler; this is source reasoning, not observed responses.
 - loki-grpc-bridge (REASONED; loki, dskit): From source reading, single-binary ingester RPC and HTTP-over-gRPC expose paths that HTTP-only TLS/proxying does not protect.
 - loki-mtls (REASONED; dskit): From source reading, HTTP/gRPC TLS defaults empty and requires a cert/key pair. Guide advice: configure client CA plus RequireAndVerifyClientCert, not CA alone.
 - loki-ring (REASONED; loki): This guide's single-binary overlay uses inmemory ring, loopback instance address and replication_factor 1 instead of default 3 (from source reading). Guide advice: check no gossip listener remains.
@@ -1553,28 +1573,28 @@ Claims (full source mapping in the JSON block below):
 - loki-ingester-inverted-call (REASONED; loki): From source reading, Loki's ingester querier passes the log or sample request it receives, including an inverted interval from the querier, to each queried ingester's gRPC Query or QuerySample call. Per that reading, the ingester module registers the ingester, or a wrapper Loki-embedding Go code may set, as the Querier service whose generated handlers decode the request and call those methods.
 - loki-ingester-inverted-store (REASONED; loki): From source reading, without a configured wrapper, a Loki ingester serving a log or sample request whose start is after its end makes no store query for it, whatever its store lookback: its store-request code moves a start only later, to now minus a positive lookback, and returns no store request when that adjusted start is after the end.
 - loki-ingester-inverted-memory (REASONED; loki): From source reading, without a configured wrapper, a Loki ingester's in-memory log or sample query skips every chunk of each index-matched stream unless the chunk's bounds start no later than the request end and end no earlier than the request start, so for an inverted interval it keeps only chunks spanning from that end to that start.
-- loki-ingester-inverted-lookup (REASONED; loki): From source reading, a Loki v3.7.8 ingester adds every stream to each index it builds, and its index lookup uses an inverted interval's start only to pick the index of the schema period containing it, for a future start the latest period starting at or before it. Per that reading, the lookup matches label matchers and shard without reading time, so the interval's order causes no lookup error.
-- loki-ingester-inverted-iterators (REASONED; loki): From source reading, Loki v3.7.8's ingester stream, chunk and head-block iterators neither swap nor clamp an inverted interval: they read a chunk, block or head block only if it starts no later than the interval's end and ends no earlier than its start. Per that reading, the v3.7.8 ordered head block's log iterator drops each entry before the interval's start or at or after its end.
-- loki-ingester-inverted-time-filter (REASONED; loki): From source reading, Loki v3.7.8's chunk time-range filters, used for block entries in both directions, the head block in forward log queries and all sample queries, skip entries before the start but accept one timestamped exactly at it before testing the end; in this guide's assessment, they pass only such entries for an inverted interval.
-- loki-push-future-bound (REASONED; loki): From source reading, Loki v3.7.8's distributor validates each pushed entry against a time.Now() context: a timestamp strictly newer than now plus the tenant's creation_grace_period (default 10m) is rejected as too far in the future, so one exactly at that bound passes. Per that reading, reject_old_samples (default true) rejects entries older than now minus reject_old_samples_max_age (default 7d).
-- loki-ingester-push-validation (REASONED; loki): From source reading, Loki v3.7.8's ingester gRPC push chain compares timestamps with stream state and schema configuration, never the clock, with no future timestamp bound. Unordered writes (default true) drop entries below the stream's highest timestamp minus half max_chunk_age (default 2h); ordered appends reject those older than the head block's newest or, head empty, the last block's maximum.
-- loki-ingester-inverted-hold (REASONED; loki): Without a Loki run, in this guide's source assessment, an ingester can hold an entry dated exactly at the inverted interval's future start when the lookback's magnitude is at most creation_grace_period, on one clock, grace unchanged. For a larger magnitude a direct ingester gRPC push can; in-tree Go Kafka producers add no route of their own; duplicate shifts are open.
-- loki-ingester-inverted-unordered (REASONED; loki): From source reading, Loki v3.7.8's backward log queries do not time-filter a chunk's head block, and the unordered head block queries its vendored go-datastructures v1.1.7 range tree from an interval's start to one nanosecond before its end, both inclusive. For an inverted interval that query returns no entry, so the head block yields nothing.
-- loki-ingester-empty-send (REASONED; loki): From source reading, Loki v3.7.8's ingester Query or QuerySample sends one empty batch with stats and warnings for an empty, error-free iterator if the context is not done, failing only on a Send error besides context.Canceled, like grpc-go's status error from Write on a done stream; no interceptor read wraps SendMsg. The ingester querier's iterator records those, yields nothing and ends cleanly.
-- loki-stream-context (REASONED; loki): From source reading, Loki v3.7.8's vendored grpc-go chains stats handlers' TagRPC in order; the dskit server's TagRPC methods, the propagator Extract paths and the SDK, global and noop tracers' Start return their input or a context.WithValue descendant, outside paths named as unread. The status code of a send after a failed write-quota wait is not established.
-- loki-tracing-install (REASONED; loki): From source reading, Loki v3.7.8's main calls dskit's NewOTelOrJaegerFromEnv when tracing.enabled (default true) is set. If a JAEGER_AGENT_HOST, JAEGER_ENDPOINT, JAEGER_SAMPLER_MANAGER_HOST_PORT, OTEL_TRACES_EXPORTER or OTLP endpoint variable is non-empty and setup succeeds, it installs an otelpyroscope-wrapped SDK tracer provider and a composite propagator set by OTEL_PROPAGATORS; else none.
-- loki-querier-inverted-merge (REASONED; loki): From source reading, a Loki v3.7.8 querier merges the ingester querier's per-ingester iterators for a log or sample selection with the iterator of any store query it makes for that selection, which it skips when query_ingester_only is set or it builds no store interval; a log selection with only one iterator gets that iterator unmerged.
-- loki-ingester-wrapper-search (REASONED; loki): From source reading, a word search for Wrapper in Loki v3.7.8 outside vendor finds only Ingester.Wrapper's declaration (no YAML key), its one-method Wrap interface and initIngester's nil check and Wrap call, besides comments and source maps, and no vendored package imports Loki's ingester or loki package; nothing in the repository sets it.
+- loki-ingester-inverted-lookup (REASONED; loki): From source reading, a Loki v3.7.11 ingester adds every stream to each index it builds, and its index lookup uses an inverted interval's start only to pick the index of the schema period containing it, for a future start the latest period starting at or before it. Per that reading, the lookup matches label matchers and shard without reading time, so the interval's order causes no lookup error.
+- loki-ingester-inverted-iterators (REASONED; loki): From source reading, Loki v3.7.11's ingester stream, chunk and head-block iterators neither swap nor clamp an inverted interval: they read a chunk, block or head block only if it starts no later than the interval's end and ends no earlier than its start. Per that reading, the v3.7.11 ordered head block's log iterator drops each entry before the interval's start or at or after its end.
+- loki-ingester-inverted-time-filter (REASONED; loki): From source reading, Loki v3.7.11's chunk time-range filters, used for block entries in both directions, the head block in forward log queries and all sample queries, skip entries before the start but accept one timestamped exactly at it before testing the end; in this guide's assessment, they pass only such entries for an inverted interval.
+- loki-push-future-bound (REASONED; loki): From source reading, Loki v3.7.11's distributor validates each pushed entry against a time.Now() context: a timestamp strictly newer than now plus the tenant's creation_grace_period (default 10m) is rejected as too far in the future, so one exactly at that bound passes. Per that reading, reject_old_samples (default true) rejects entries older than now minus reject_old_samples_max_age (default 7d).
+- loki-ingester-push-validation (REASONED; loki): From source reading, Loki v3.7.11's ingester gRPC push chain compares timestamps with stream state and schema configuration, never the clock, with no future timestamp bound. Unordered writes (default true) drop entries below the stream's highest timestamp minus half max_chunk_age (default 2h); ordered appends reject those older than the head block's newest or, head empty, the last block's maximum.
+- loki-ingester-inverted-hold (REASONED; loki): Without a Loki run, in this guide's source assessment, an ingester can hold an entry dated exactly at the inverted interval's future start when the lookback's magnitude is at most creation_grace_period, on one clock, grace unchanged. For a larger magnitude a direct ingester gRPC push can; Go Kafka producers in the tree at commit 09e6ce2 add no route of their own; duplicate shifts are open.
+- loki-ingester-inverted-unordered (REASONED; loki): From source reading, Loki v3.7.11's backward log queries do not time-filter a chunk's head block, and the unordered head block queries its vendored go-datastructures v1.1.8 range tree from an interval's start to one nanosecond before its end, both inclusive. For an inverted interval that query returns no entry, so the head block yields nothing.
+- loki-ingester-empty-send (REASONED; loki): Per source reading, Loki v3.7.11 ingester Query or QuerySample sends one empty batch of stats and warnings for an empty error-free iterator if the context is not done, failing only on Send errors but context.Canceled, like a done stream's status error, assuming grpc-go's HTTP/2 server transport; no interceptor read wraps SendMsg. Ingester querier iterators record those, yield nothing, end cleanly.
+- loki-stream-context (REASONED; loki): From source reading, Loki v3.7.11's vendored grpc-go chains stats handlers' TagRPC in order; the dskit server's TagRPC methods, the propagator Extract paths and the SDK, global and noop tracers' Start return their input or a context.WithValue descendant, outside paths named as unread. The status code of a send after a failed write-quota wait is not established.
+- loki-tracing-install (REASONED; loki): From source reading, Loki v3.7.11's main calls dskit's NewOTelOrJaegerFromEnv when tracing.enabled (default true) is set. If a JAEGER_AGENT_HOST, JAEGER_ENDPOINT, JAEGER_SAMPLER_MANAGER_HOST_PORT, OTEL_TRACES_EXPORTER or OTLP endpoint variable is non-empty and setup succeeds, it installs an otelpyroscope-wrapped SDK tracer provider and a composite propagator set by OTEL_PROPAGATORS; else none.
+- loki-querier-inverted-merge (REASONED; loki): From source reading, a Loki v3.7.11 querier merges the ingester querier's per-ingester iterators for a log or sample selection with the iterator of any store query it makes for that selection, which it skips when query_ingester_only is set or it builds no store interval; a log selection with only one iterator gets that iterator unmerged.
+- loki-ingester-wrapper-search (REASONED; loki): From source reading, a word search for Wrapper in Loki v3.7.11's pkg, cmd and clients Go files finds only Ingester.Wrapper's declaration (no YAML key), its one-method Wrap interface and initIngester's nil check and Wrap call, besides a comment, and no vendored Go file imports Loki's ingester or loki package; nothing there sets it. Other v3.7.8 trees were not searched again.
 - loki-querier-ingester-inverted-result (REASONED; loki): Source reading of Loki's querier, ingester querier and ingester query code, with no Loki run, does not establish what they return for the inverted ingester interval a negative store lookback besides -1 yields: in this guide's assessment ingesters can hold entries dated exactly at its start when the lookback's magnitude is within the grace period, on one clock, grace unchanged; no run observed it.
 - loki-internal-server (REASONED; loki, dskit): From source reading, Run initializes target modules and starts them together. internal_server is off by default; when enabled it precedes Server and its HTTP listener defaults to localhost:3101.
 - loki-internal-server-grpc (REASONED; loki, dskit, go): From source reading and Go's net.Listen docs, the internal server's flags and config_wrapper.go set no gRPC network, address or port, and initInternalServer passes that configuration to dskit's server.New, so unless YAML sets them, dskit opens an any-address tcp listener on an OS-chosen port carrying the HTTP bridge; not observed.
 - loki-internal-routes (REASONED; loki): When enabled, the internal server's HTTP router serves routes including /ready and buildinfo and, when their modules run, /ring, /memberlist and the compactor handler prefix; these are source registrations, not observed responses.
 - loki-target-modules (REASONED; loki, dskit): From source reading, write depends on the ingester, distributor and pattern ingester, read on the query frontend and querier, backend on the query scheduler, ruler, compactor, index gateway and bloom modules, and all on read's and write's modules plus the scheduler, ruler, compactor and UI. dskit runs each init once, dependencies first.
-- loki-grpc-services (REASONED; loki): From source reading, Loki's init functions register gRPC services only on the main server, some only when enabled: distributor and ingester Pusher, ingester Querier and StreamData, pattern, ingest limits, frontend, scheduler, ruler, compactor, job queue, bloom gateway, index gateway and bloom planner. A non-test search finds their callers only in Loki's own clients and a stream generator tool.
+- loki-grpc-services (REASONED; loki): From source reading, Loki's init functions register gRPC services only on the main server, some only when enabled: distributor and ingester Pusher, ingester Querier and StreamData, pattern, ingest limits, frontend, scheduler, ruler, compactor, job queue, bloom gateway, index gateway and bloom planner. Only Loki's clients call their constructors in Loki v3.7.11 non-test pkg, cmd, clients or vendor.
 - loki-grpc-tls (REASONED; dskit, loki): Inferred from dskit's server TLS source, gRPC TLS requires compatible TLS on every internal client; local users can reach plaintext loopback and, per Loki's authentication documentation, mTLS does not supply tenant headers.
 - loki-proxy (REASONED; loki): An authenticating proxy must overwrite X-Scope-OrgID with its identity and be the only caller that can reach Loki.
-- loki-store-secrets (REASONED; loki): In v3.7.8 S3 keys are plain config strings. Guide advice: prefer instance-role, ADC or managed-identity access, or -config.expand-env=true with ${VAR}; undefined variables become empty strings and expansion does not keep values out of the process.
-- verify-inventory (REASONED; node, alert, push, jaeger, dskit): Guide advice: inventory every TCP/UDP listener. Wildcard defaults, all Loki listeners and off-host isolation were not observed.
+- loki-store-secrets (REASONED; loki): In v3.7.11 S3 keys are plain config strings. Guide advice: prefer instance-role, ADC or managed-identity access, or -config.expand-env=true with ${VAR}; undefined variables become empty strings and expansion does not keep values out of the process.
+- verify-inventory (REASONED; node, alert, push, jaeger, dskit): Guide advice: inventory every TCP/UDP listener. Wildcard defaults, all Loki listeners and off-host isolation were not observed. The inventory block exits 2 when ss is missing, else 1 for a named port on a wildcard address, else 3 when ss or awk fails on either table, else 0.
 - verify-external (REASONED; security, toolkit, jaeger-docs): External 200 exposes unauthenticated HTTP; HTTPS 401 shows auth, not isolation. Guide advice: confirm connection failures and a permitted positive control.
 - verify-loki (REASONED; loki, curl): A tenant-header rejection is not authentication. Guide advice: repeat with an arbitrary X-Scope-OrgID and test both families, gRPC and internal RPCs.
 - verify-basic (DEMONSTRATED; node, push, alert, jaeger, toolkit): Loopback HTTPS GETs on node/Pushgateway metrics, Alertmanager status and Jaeger v3 services gave no-credential 401 and credentialed 200. The runs covered an earlier form, whose guard refusals ended with status 0 and whose results set no exit status; gate bash -n and ShellCheck passes cover the current form.
@@ -1585,9 +1605,9 @@ Claims (full source mapping in the JSON block below):
 ````json
 {
   "schema": 1,
-  "checked": "2026-10-20",
+  "checked": "2026-12-19",
   "documentation_checked": "2026-09",
-  "body_sha256": "afc09050c92a3aa978d98a119a66b600ed83a654e7833254c0451d5ef20ca56e",
+  "body_sha256": "4594779884a315c9e00792e4959f43ffe6c7b5b1beb33a5456f6e61a32e01905",
   "components": {
     "node": {
       "name": "node_exporter",
@@ -1628,236 +1648,236 @@ Claims (full source mapping in the JSON block below):
     },
     "loki": {
       "name": "Loki",
-      "basis": "v3.7.8",
+      "basis": "v3.7.11",
       "sources": {
-        "s70975c2655fa": "https://github.com/grafana/loki/blob/v3.7.8/docs/sources/operations/authentication.md",
-        "s303881c903ca": "https://github.com/grafana/loki/blob/v3.7.8/docs/sources/reference/loki-http-api.md",
-        "sd13fa86b20d0": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L150-L162",
-        "s8f06ddfa5291": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/common/common.go",
-        "s8cf14a90ec61": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/config_wrapper.go#L162-L174",
-        "s924fd8ffd310": "https://github.com/grafana/loki/blob/v3.7.8/cmd/loki/loki-local-config.yaml#L1-L16",
-        "s9fd7d8bd80e3": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L241-L269",
-        "s985dfb0ea97c": "https://github.com/grafana/loki/blob/v3.7.8/production/docker/config/loki.yaml#L1-L8",
-        "s057e686b00bb": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L495-L509",
-        "sb5e56f0d6348": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L208-L222",
-        "s9f316e1a5fef": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L399-L422",
-        "s39c270ed878c": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L1307-L1378",
-        "sbe0aa939a44d": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L533-L540",
-        "sc2b013001317": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L751-L790",
-        "s4f3a19f7f08c": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L1866-L1869",
-        "s3d51e1213e70": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L1880-L1883",
-        "s38c1e77fe01e": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L1899-L1908",
-        "s1f38431776f2": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L1935-L1952",
-        "s765907d2b4ee": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L571-L580",
-        "sf3955ae90da4": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L734-L740",
-        "sfb3d52071e7c": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/config_wrapper.go#L193-L248",
-        "scf12ae06cdc4": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L373-L390",
-        "s0ce56d38618e": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L271-L272",
-        "s970473c2dcdb": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L1130-L1138",
-        "s6b2f01173a97": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L1241-L1262",
-        "s44e7547da37d": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L2532-L2561",
-        "s33f320afa73a": "https://github.com/grafana/loki/blob/v3.7.8/go.mod#L55",
-        "s3ff15746c2c9": "https://github.com/grafana/loki/blob/v3.7.8/pkg/compactor/deletion/tenant_request_handler.go#L10-L34",
-        "s14f65483dd4d": "https://github.com/grafana/loki/blob/v3.7.8/pkg/compactor/deletion/request_handler.go#L49-L110",
-        "s0bde2f8abe97": "https://github.com/grafana/loki/blob/v3.7.8/pkg/compactor/deletion/request_handler.go#L134-L190",
-        "saf8f37e04b71": "https://github.com/grafana/loki/blob/v3.7.8/pkg/compactor/deletion/request_handler.go#L259-L303",
-        "s6feced2aa907": "https://github.com/grafana/loki/blob/v3.7.8/pkg/validation/limits.go#L450-L453",
-        "se1440b6eb37a": "https://github.com/grafana/loki/blob/v3.7.8/pkg/validation/limits.go#L1128-L1132",
-        "s79ea72562a9f": "https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/worker/worker.go#L117-L182",
-        "s634e6599df5e": "https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/worker/worker.go#L222-L245",
-        "s10b95cd4cab8": "https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/worker/worker.go#L297-L310",
-        "s82a976e6b93c": "https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/worker/frontend_processor.go#L49-L80",
-        "s47c05209cd31": "https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/worker/scheduler_processor.go#L87-L164",
-        "s18cd3a035b38": "https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/worker/scheduler_processor.go#L183-L244",
-        "s1d59e1184191": "https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/worker/scheduler_processor.go#L246-L335",
-        "s5b3705652693": "https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/worker/scheduler_processor.go#L57",
-        "s9d106cc379de": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/client/client.go#L65-L91",
-        "s8b3d57f01355": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/ingester.go#L358-L365",
-        "s88661a4514b3": "https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/ingester_querier.go#L58-L74",
-        "sb0ae3e30f690": "https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/ingester_querier.go#L187-L220",
-        "s074f98761044": "https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L249-L253",
-        "s00520a857797": "https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L344",
-        "s7b1d1f183610": "https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L231-L236",
-        "sc5574f33c47c": "https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L900-L921",
-        "s4554d31a5d15": "https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L1216-L1231",
-        "s51e0f640a169": "https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L879-L893",
-        "sa19fa92e5d02": "https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L1258-L1271",
-        "sfc4788e520b8": "https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L346",
-        "s7786b9105acc": "https://raw.githubusercontent.com/grafana/loki/v3.7.8/pkg/util/fakeauth/fake_auth.go",
-        "sae57ccde5dc6": "https://github.com/grafana/loki/blob/v3.7.8/pkg/compactor/deletion/util.go#L24-L36",
-        "s86b57bdedee7": "https://github.com/grafana/loki/blob/v3.7.8/pkg/compactor/deletionmode/mode.go#L15-L24",
-        "sc37c5a5a63b4": "https://github.com/grafana/loki/blob/v3.7.8/pkg/compactor/deletionmode/mode.go#L38-L56",
-        "s99ac9c7561c2": "https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/worker_service.go#L18-L42",
-        "s61ecb8af773e": "https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/worker_service.go#L56-L112",
-        "sde741c787b71": "https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/worker/scheduler_processor.go#L37-L59",
-        "seea78f4f5adb": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L224-L230",
-        "sb7c90a61ae40": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L562-L664",
-        "scf7d98f51caa": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L750-L761",
-        "sf4c3469d7ee1": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L816-L867",
-        "sd4f78f9689f6": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L923-L941",
-        "sd46d55125044": "https://github.com/grafana/loki/blob/v3.7.8/pkg/server/internal_server.go#L10-L33",
-        "sf19909de84b7": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L245-L268",
-        "s309318e5a59c": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L2646-L2664",
-        "s319f6b7b5340": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L276-L279",
-        "s4b5a89431203": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L2684-L2687",
-        "se7ef0218d7c5": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L753-L813",
-        "s3eb2a64252dc": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L869-L921",
-        "s80b37692fda0": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L952-L956",
-        "s6b2a91bbd70f": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L452-L477",
-        "sd4bf25cf533c": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L508-L528",
-        "s6804d0b9ca37": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L794-L810",
-        "saa25f09d653e": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L1288-L1296",
-        "s2b784ff2e354": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L1670-L1677",
-        "s11c2c89339af": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L1954-L1966",
-        "seaa8a690e518": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L2008-L2015",
-        "s4a0aa7492160": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L2064-L2096",
-        "s9a1dda234f64": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L2144-L2151",
-        "s6ae16575c268": "https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/ingester_querier.go#L266-L492",
-        "s543d4de072bb": "https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/http.go#L28-L38",
-        "s3d6bf0891af0": "https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/http.go#L151",
-        "sd28855900a87": "https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L552-L558",
-        "sa59140ca5c4c": "https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L127-L136",
-        "s9a87cce410e5": "https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L293-L308",
-        "s846c370c416f": "https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L860-L867",
-        "s51bcdc31e69d": "https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L1296-L1326",
-        "s8f53a03e764f": "https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/querier.go#L77-L81",
-        "sdc0d0e6ad95d": "https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/querier.go#L176-L198",
-        "s10870cc18ddc": "https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/querier.go#L242-L261",
-        "scba306dcdc0c": "https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/querier.go#L302-L304",
-        "s2e89e4162342": "https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/ingester_querier.go#L168-L186",
-        "s5ab3c47cb0fc": "https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/clientpool/ingester_client_pool.go#L30-L46",
-        "sb8f98248ef1a": "https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/worker/processor_manager.go#L35-L89",
-        "scc6c338ac167": "https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/worker/worker.go#L157-L196",
-        "s6a02e080cabb": "https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/worker/worker.go#L247-L295",
-        "s02c83c5d9dda": "https://github.com/grafana/loki/blob/v3.7.8/pkg/util/ring_watcher.go#L14-L117",
-        "sc26dc660fa21": "https://github.com/grafana/loki/blob/v3.7.8/pkg/util/dns_watcher.go#L30-L83",
-        "s21675bf85b75": "https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/clientpool/ingester_client_pool.go#L26",
-        "s529cd9a944d9": "https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/intervals.go#L9-L104",
-        "sf2a4759294c3": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L540-L542",
-        "s23d3deffe096": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/ingester.go#L163",
-        "s86fc597288e2": "https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/querier.go#L200-L212",
-        "se3f01b0b8f64": "https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/querier.go#L263-L272",
-        "s23599866ad90": "https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/intervals.go#L23-L25",
-        "se82f6c344ae2": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L910-L918",
-        "sa4685cf34525": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L1060-L1112",
-        "s937747b2754f": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L2573-L2588",
-        "s362660480c60": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L2607-L2639",
-        "s7e25cfebaa93": "https://github.com/grafana/loki/blob/v3.7.8/pkg/storage/stores/shipper/indexshipper/boltdb/table.go#L27",
-        "s425030dbbf09": "https://github.com/grafana/loki/blob/v3.7.8/pkg/storage/stores/shipper/indexshipper/shipper.go#L45",
-        "s086d15529b4c": "https://github.com/grafana/loki/blob/v3.7.8/pkg/storage/config/schema_config.go#L345-L378",
-        "sc311d25f20e8": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L770-L771",
-        "s3e8d9a35ec33": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L943-L947",
-        "s9a971cf72e10": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L387-L389",
-        "s21c205d034b9": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/ingester.go#L1102-L1119",
-        "sd6184d6a8a46": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/ingester.go#L1175-L1191",
-        "s51ab6a62a6bd": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/ingester.go#L1640-L1660",
-        "sb5b69814231d": "https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/querier.go#L158-L169",
-        "s23b8da8ac6be": "https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/querier.go#L224-L235",
-        "s61e16a1ac1f0": "https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/ingester_querier.go#L234-L264",
-        "sf253d44e375f": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L768-L773",
-        "sfb58949fa28c": "https://github.com/grafana/loki/blob/v3.7.8/pkg/logproto/logproto.pb.go#L6166-L6193",
-        "se2f420694eb9": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/ingester.go#L1093-L1100",
-        "se913abf5bf85": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/ingester.go#L1160-L1168",
-        "se1f0d83f115c": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/instance.go#L519-L532",
-        "s2a80da1a36e8": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/instance.go#L587-L610",
-        "sadb084375296": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/instance.go#L962-L975",
-        "s0b40d7d25a3f": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/stream.go#L588-L594",
-        "se34169c8b133": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/stream.go#L635-L641",
-        "sb6c261fe940d": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L1814-L1816",
-        "s81d8d94c3cea": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L1928-L1933",
-        "sd5967b880c33": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/instance.go#L152-L163",
-        "sc87fdc20cb58": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/instance.go#L312-L314",
-        "s11cbfc4fcf89": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/instance.go#L404-L405",
-        "sf674ae88a12c": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/index/multi.go#L26-L73",
-        "s6bc46c6500c2": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/index/multi.go#L84-L117",
-        "s140b0adc6723": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/index/index.go#L159-L183",
-        "s19918b3b217b": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/index/bitprefix.go#L131-L169",
-        "se3affc4818e6": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/stream.go#L601-L607",
-        "s693d6421c2f0": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/stream.go#L648-L650",
-        "sd5181aa115e4": "https://github.com/grafana/loki/blob/v3.7.8/pkg/chunkenc/memchunk.go#L1005-L1087",
-        "scc80bfb6f547": "https://github.com/grafana/loki/blob/v3.7.8/pkg/chunkenc/memchunk.go#L1090-L1147",
-        "s05d6c5fc01a2": "https://github.com/grafana/loki/blob/v3.7.8/pkg/chunkenc/memchunk.go#L1310-L1328",
-        "s291928ddc0b1": "https://github.com/grafana/loki/blob/v3.7.8/pkg/chunkenc/memchunk.go#L1380-L1397",
-        "s33683997e787": "https://github.com/grafana/loki/blob/v3.7.8/pkg/chunkenc/unordered.go#L185-L210",
-        "s69faadc4a015": "https://github.com/grafana/loki/blob/v3.7.8/go.mod#L19",
-        "s18bc063957e1": "https://github.com/grafana/loki/blob/v3.7.8/pkg/chunkenc/unordered.go#L69-L75",
-        "sf185bec82940": "https://github.com/grafana/loki/blob/v3.7.8/pkg/chunkenc/unordered.go#L260-L310",
-        "s015710936d80": "https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/Workiva/go-datastructures/rangetree/interface.go#L38-L47",
-        "saf4f45f2d5c7": "https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/Workiva/go-datastructures/rangetree/orderedtree.go#L259-L263",
-        "sd8ad9fae3598": "https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/Workiva/go-datastructures/rangetree/orderedtree.go#L180-L225",
-        "sd82568caaafc": "https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/Workiva/go-datastructures/rangetree/ordered.go#L25-L30",
-        "s996300b7bdcf": "https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/Workiva/go-datastructures/rangetree/ordered.go#L81-L98",
-        "s9a133bb92cd3": "https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/Workiva/go-datastructures/rangetree/entries.go#L21-L45",
-        "s0dbdc425ddbb": "https://github.com/grafana/loki/blob/v3.7.8/pkg/iter/entry_iterator.go#L478-L509",
-        "s05d6bac1c352": "https://github.com/grafana/loki/blob/v3.7.8/pkg/iter/sample_iterator.go#L681-L716",
-        "s76e4e638e936": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/instance.go#L1104-L1143",
-        "s5732ba30414b": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/instance.go#L1145-L1179",
-        "sa1a1efa48033": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/ingester.go#L1121-L1129",
-        "s00b4ce2d9a6a": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/ingester.go#L1193-L1195",
-        "s9f438349ea61": "https://github.com/grafana/loki/blob/v3.7.8/pkg/iter/entry_iterator.go#L681-L716",
-        "sf89b7c829a53": "https://github.com/grafana/loki/blob/v3.7.8/pkg/iter/sample_iterator.go#L718-L753",
-        "s6c74d0f4adb3": "https://github.com/grafana/loki/blob/v3.7.8/pkg/iter/entry_iterator.go#L362-L388",
-        "sdf678b8f143f": "https://github.com/grafana/loki/blob/v3.7.8/pkg/iter/sample_iterator.go#L480-L505",
-        "s2d763a8942ef": "https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/querier.go#L213-L216",
-        "s6f04b102b391": "https://github.com/grafana/loki/blob/v3.7.8/pkg/querier/querier.go#L274",
-        "s24cd2d4a2bce": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/ingester.go#L126-L127",
-        "sd7efa15100d2": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/ingester.go#L210-L212",
-        "sa66ae191eb87": "https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L589-L592",
-        "s883c99aaf259": "https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L690-L695",
-        "s03a9eb3c1800": "https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/validator.go#L66-L71",
-        "s7be82cdc7279": "https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/validator.go#L94-L113",
-        "sc1c59c06ac21": "https://github.com/grafana/loki/blob/v3.7.8/pkg/validation/limits.go#L327",
-        "s9acb77638396": "https://github.com/grafana/loki/blob/v3.7.8/pkg/validation/limits.go#L351-L354",
-        "s7e5e17b46be6": "https://github.com/grafana/loki/blob/v3.7.8/pkg/validation/limits.go#L751-L754",
-        "sfc254eaeb3c3": "https://github.com/grafana/loki/blob/v3.7.8/pkg/validation/limits.go#L362",
-        "s19e37d99684b": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/ingester.go#L162",
-        "sa5963eda217e": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/ingester.go#L1001-L1024",
-        "s02173d6919e0": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/instance.go#L231-L261",
-        "s6d778dd956ad": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/stream.go#L186-L247",
-        "s3683552f47e7": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/stream.go#L401-L461",
-        "s48eb47bcb74e": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/stream.go#L339-L384",
-        "s1d09c7438f6c": "https://github.com/grafana/loki/blob/v3.7.8/pkg/chunkenc/memchunk.go#L186-L200",
-        "s93219a6da66c": "https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L749-L758",
-        "s9c1fabf63f70": "https://github.com/grafana/loki/blob/v3.7.8/pkg/distributor/distributor.go#L686",
-        "se9b1d3173a5a": "https://github.com/grafana/loki/blob/v3.7.8/pkg/validation/limits.go#L328",
-        "s9044377b42e9": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/ingester.go#L395",
-        "sd2ef570a75c2": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/kafka_consumer.go#L53-L71",
-        "sd01827189b1e": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/kafka_consumer.go#L150-L159",
-        "s6259f9f6561b": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/instance.go#L316",
-        "sef39e72a9288": "https://github.com/grafana/loki/blob/v3.7.8/pkg/ingester/instance.go#L423-L440",
-        "s631c8b46da80": "https://github.com/grafana/loki/blob/v3.7.8/pkg/chunkenc/memchunk.go#L872-L874",
-        "s39d479c8ba94": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/config_wrapper.go",
-        "se2deb786e148": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/stream.go#L1726-L1807",
-        "s4be52dc17660": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/stream.go#L1902-L1919",
-        "sbe53a886169a": "https://github.com/grafana/loki/blob/v3.7.8/pkg/logproto/logproto.pb.go#L6179-L6206",
-        "sfa17c8b9744c": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/server.go#L1575-L1588",
-        "s6bbef377347c": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/server.go#L1590-L1779",
-        "s958c3fc5fde9": "https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/server/server.go#L455-L493",
-        "s6621f46a53f1": "https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/middleware/grpc_logging.go#L84-L103",
-        "s72e8d6673510": "https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/middleware/grpc_instrumentation.go#L57-L66",
-        "s807df01bc8a9": "https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/middleware/grpc_auth.go#L46-L66",
-        "sf19870535c9b": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L486-L514",
-        "s86a537881f1c": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/modules.go#L2192-L2217",
-        "s2fdef6108709": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L601-L616",
-        "s4011490e4c44": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L837-L842",
-        "sc764d609c18a": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L1010-L1047",
-        "sc7f949d05c7e": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L1157-L1188",
-        "sbc58e5ae2f15": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L1290-L1313",
-        "s88b28c9fa838": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L1337-L1379",
-        "s86f5e4dbf938": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/transport.go#L818-L820",
-        "sf1dbb24b6f89": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/transport.go#L863-L872",
-        "s347ea47da1d9": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/rpc_util.go#L1129-L1157",
-        "scedf32486af2": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/status/status.go#L96-L127",
-        "s09f50c15300b": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/status/status.go#L205-L228",
-        "scf2ca760e412": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/server_stream.go#L69-L72",
-        "s658bfc32b613": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L402-L407",
-        "s1b47472c83c8": "https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/server/limits.go#L140-L150",
-        "s0540308a9bbf": "https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/server/server.go#L170",
-        "s369533e16eb3": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/server.go#L80-L82",
-        "s334ac63c0892": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/server.go#L704-L711",
-        "s68c48fdded52": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/server.go#L504-L523",
-        "sbf9e7851df52": "https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/server/server.go#L124",
-        "s326c544e4f05": "https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/server/server.go#L529-L534",
+        "sa8ec6089a9a7": "https://github.com/grafana/loki/blob/v3.7.11/docs/sources/operations/authentication.md",
+        "sa45c5164749a": "https://github.com/grafana/loki/blob/v3.7.11/docs/sources/reference/loki-http-api.md",
+        "sc4fd40d9dde1": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L150-L162",
+        "sdc7f07774b29": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/common/common.go",
+        "s6c3b68a1ce53": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/config_wrapper.go#L162-L174",
+        "s729f7bb06d23": "https://github.com/grafana/loki/blob/v3.7.11/cmd/loki/loki-local-config.yaml#L1-L16",
+        "s2be7a5370d30": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L241-L269",
+        "sc5aed7e6f5cb": "https://github.com/grafana/loki/blob/v3.7.11/production/docker/config/loki.yaml#L1-L8",
+        "s8189d3b95aab": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L495-L509",
+        "sf09301734aa9": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L209-L223",
+        "s3d83cd26c988": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L389-L412",
+        "s470c42aea098": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L1297-L1368",
+        "sfa725237e1ca": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L533-L540",
+        "s8684be216cc9": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L741-L780",
+        "sa01238108b74": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L1856-L1859",
+        "sd51f2055e241": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L1870-L1873",
+        "sd24cefd303b5": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L1889-L1898",
+        "sdea144e4f32e": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L1925-L1942",
+        "scac2c3babcd3": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L561-L570",
+        "se4625a159387": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L724-L730",
+        "sa87b0a4306eb": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/config_wrapper.go#L193-L248",
+        "sb9ce3235369d": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L363-L380",
+        "sfaf9ee5d1a55": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L261-L262",
+        "scf09a920d4f3": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L1120-L1128",
+        "s491cc96a2b13": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L1231-L1252",
+        "s3d40f2437249": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L2522-L2551",
+        "s73c8bc03c662": "https://github.com/grafana/loki/blob/v3.7.11/go.mod#L55",
+        "sbcf1f9428ad1": "https://github.com/grafana/loki/blob/v3.7.11/pkg/compactor/deletion/tenant_request_handler.go#L10-L34",
+        "s6ec183fa7649": "https://github.com/grafana/loki/blob/v3.7.11/pkg/compactor/deletion/request_handler.go#L49-L110",
+        "s692e06c30a02": "https://github.com/grafana/loki/blob/v3.7.11/pkg/compactor/deletion/request_handler.go#L134-L190",
+        "s5f05896fe0c5": "https://github.com/grafana/loki/blob/v3.7.11/pkg/compactor/deletion/request_handler.go#L259-L303",
+        "s6b6f9901d0c1": "https://github.com/grafana/loki/blob/v3.7.11/pkg/validation/limits.go#L450-L453",
+        "s35d771fc19d9": "https://github.com/grafana/loki/blob/v3.7.11/pkg/validation/limits.go#L1128-L1132",
+        "s13e31a03914d": "https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/worker/worker.go#L117-L182",
+        "sfcee99809acf": "https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/worker/worker.go#L222-L245",
+        "s6f03ee9b8b0c": "https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/worker/worker.go#L297-L310",
+        "sb521c0b92e96": "https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/worker/frontend_processor.go#L50-L89",
+        "sb5c122434b6f": "https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/worker/scheduler_processor.go#L88-L173",
+        "s5553c624f5e1": "https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/worker/scheduler_processor.go#L192-L253",
+        "s4cb482aa700c": "https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/worker/scheduler_processor.go#L255-L344",
+        "s27e9bbc7a7a5": "https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/worker/scheduler_processor.go#L58",
+        "s17c9b8f17f2b": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/client/client.go#L65-L91",
+        "s2128d7373a08": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/ingester.go#L358-L365",
+        "s7521eb835dd1": "https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/ingester_querier.go#L58-L74",
+        "sdb286dae6297": "https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/ingester_querier.go#L187-L220",
+        "s716d940be628": "https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L249-L253",
+        "s65e4a11a026e": "https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L344",
+        "s9e50c44bfef1": "https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L231-L236",
+        "sfd1fab99278b": "https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L900-L921",
+        "s5d044766292f": "https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L1216-L1231",
+        "s94fb96ac0c48": "https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L879-L893",
+        "s086a32b74ab6": "https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L1258-L1271",
+        "s367aae54a84c": "https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L346",
+        "s657611217064": "https://raw.githubusercontent.com/grafana/loki/v3.7.11/pkg/util/fakeauth/fake_auth.go",
+        "sf6106ac15c47": "https://github.com/grafana/loki/blob/v3.7.11/pkg/compactor/deletion/util.go#L24-L36",
+        "s5739daeb6de0": "https://github.com/grafana/loki/blob/v3.7.11/pkg/compactor/deletionmode/mode.go#L15-L24",
+        "sd27233a78f55": "https://github.com/grafana/loki/blob/v3.7.11/pkg/compactor/deletionmode/mode.go#L38-L56",
+        "s4668cfde4328": "https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/worker_service.go#L18-L42",
+        "scb7acdea2faa": "https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/worker_service.go#L56-L112",
+        "s8f9f3813b2f1": "https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/worker/scheduler_processor.go#L38-L60",
+        "s12721a3caabb": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L225-L231",
+        "s612781638c7e": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L562-L664",
+        "se46ef7d85685": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L750-L761",
+        "sde816b558e59": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L816-L867",
+        "sb998e7573636": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L923-L941",
+        "s058f782d4d5c": "https://github.com/grafana/loki/blob/v3.7.11/pkg/server/internal_server.go#L10-L34",
+        "s8a98a1e6fdf9": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L246-L259",
+        "s26ba79ed0e93": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L2636-L2654",
+        "sed71f663adb2": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L266-L269",
+        "sef78a4dda4a9": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L2674-L2677",
+        "s8987556f1ffc": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L753-L813",
+        "s98f2dc33802f": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L869-L921",
+        "s61e610c0e2ec": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L952-L956",
+        "sb1336ec4692c": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L442-L467",
+        "s64b198469bb0": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L498-L518",
+        "s258404cca81d": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L784-L800",
+        "sed5706587624": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L1278-L1286",
+        "s6001f6e6b399": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L1660-L1667",
+        "s20c6826934a5": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L1944-L1956",
+        "sd9aaa22bf0d3": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L1998-L2005",
+        "sac4d31bc8177": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L2054-L2086",
+        "s2387ca7f0830": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L2134-L2141",
+        "s41934028cf37": "https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/ingester_querier.go#L266-L492",
+        "s30d3c3b9b475": "https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/http.go#L28-L38",
+        "s394d18514060": "https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/http.go#L151",
+        "sa08e9fe32080": "https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L552-L558",
+        "s1035ea0edccd": "https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L127-L136",
+        "s54f35b5e374c": "https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L293-L308",
+        "s76b9ec937540": "https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L860-L867",
+        "sb128a90b8052": "https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L1296-L1326",
+        "s1d8def31bf95": "https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/querier.go#L77-L81",
+        "s2bae983beea7": "https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/querier.go#L176-L198",
+        "se5c296c2b938": "https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/querier.go#L242-L261",
+        "sf10d618030eb": "https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/querier.go#L302-L304",
+        "sfefca189b241": "https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/ingester_querier.go#L168-L186",
+        "s270ee6e22b1a": "https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/clientpool/ingester_client_pool.go#L30-L46",
+        "s3cf88070db00": "https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/worker/processor_manager.go#L35-L89",
+        "s0f2d2fd3ef93": "https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/worker/worker.go#L157-L196",
+        "sd0bc7a714cbf": "https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/worker/worker.go#L247-L295",
+        "sd08b10de5d90": "https://github.com/grafana/loki/blob/v3.7.11/pkg/util/ring_watcher.go#L14-L117",
+        "s4ad7bd7ba06c": "https://github.com/grafana/loki/blob/v3.7.11/pkg/util/dns_watcher.go#L30-L83",
+        "sb95b708fc62c": "https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/clientpool/ingester_client_pool.go#L26",
+        "s5479b6058e95": "https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/intervals.go#L9-L104",
+        "s83f7aeb48e7a": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L530-L532",
+        "s325034158b92": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/ingester.go#L163",
+        "s4003a858076d": "https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/querier.go#L200-L212",
+        "sbcbf4d09b595": "https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/querier.go#L263-L272",
+        "sb7ddc9921760": "https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/intervals.go#L23-L25",
+        "sf6a90ff95915": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L900-L908",
+        "s502380dd1dde": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L1050-L1102",
+        "s2b0d7eff0ed1": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L2563-L2578",
+        "s1505d6f4e2fc": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L2597-L2629",
+        "s51e629fb5ecb": "https://github.com/grafana/loki/blob/v3.7.11/pkg/storage/stores/shipper/indexshipper/boltdb/table.go#L27",
+        "s5a1d8c3b9bc1": "https://github.com/grafana/loki/blob/v3.7.11/pkg/storage/stores/shipper/indexshipper/shipper.go#L45",
+        "s49879ed1aa66": "https://github.com/grafana/loki/blob/v3.7.11/pkg/storage/config/schema_config.go#L345-L378",
+        "s8d34bfe9ce57": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L770-L771",
+        "s0fc9e40becd1": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L943-L947",
+        "s043509877a10": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L387-L389",
+        "s29aef092ab07": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/ingester.go#L1112-L1129",
+        "sabae27bea797": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/ingester.go#L1185-L1201",
+        "s44ec137b8ab7": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/ingester.go#L1650-L1670",
+        "saa92e6f212e6": "https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/querier.go#L158-L169",
+        "sf40da5aaf7b1": "https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/querier.go#L224-L235",
+        "saeab2bed9f83": "https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/ingester_querier.go#L234-L264",
+        "sdcbb42ad9224": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L758-L763",
+        "s04f58533c534": "https://github.com/grafana/loki/blob/v3.7.11/pkg/logproto/logproto.pb.go#L6166-L6193",
+        "sd94111ff2569": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/ingester.go#L1103-L1110",
+        "seeefd69c198b": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/ingester.go#L1170-L1178",
+        "sb4fd316e36c0": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/instance.go#L519-L532",
+        "sfd0af6c3132c": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/instance.go#L587-L610",
+        "se6ff7120ed8c": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/instance.go#L962-L975",
+        "sbc8eb42aaceb": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/stream.go#L588-L594",
+        "s9ed69d17f321": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/stream.go#L635-L641",
+        "sad98c8c830b6": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L1804-L1806",
+        "sb6e823b2eff6": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L1918-L1923",
+        "sd0e7fa5b0c20": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/instance.go#L152-L163",
+        "s277a9ae630d7": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/instance.go#L312-L314",
+        "s242ecd261989": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/instance.go#L404-L405",
+        "s240c3bbc387e": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/index/multi.go#L26-L73",
+        "s48552486d89e": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/index/multi.go#L84-L117",
+        "sde8cf4b6eb15": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/index/index.go#L159-L183",
+        "sc851d05fd1c8": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/index/bitprefix.go#L131-L169",
+        "s3d0549dc5a75": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/stream.go#L601-L607",
+        "s223865f5bf24": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/stream.go#L648-L650",
+        "sfabbd27ee0f4": "https://github.com/grafana/loki/blob/v3.7.11/pkg/chunkenc/memchunk.go#L1005-L1087",
+        "s355845799355": "https://github.com/grafana/loki/blob/v3.7.11/pkg/chunkenc/memchunk.go#L1090-L1147",
+        "se87b686b663e": "https://github.com/grafana/loki/blob/v3.7.11/pkg/chunkenc/memchunk.go#L1310-L1328",
+        "sb339152424b1": "https://github.com/grafana/loki/blob/v3.7.11/pkg/chunkenc/memchunk.go#L1380-L1397",
+        "s01a007a5191b": "https://github.com/grafana/loki/blob/v3.7.11/pkg/chunkenc/unordered.go#L185-L210",
+        "s1dbdb310419d": "https://github.com/grafana/loki/blob/v3.7.11/go.mod#L19",
+        "s92adefd2f2e9": "https://github.com/grafana/loki/blob/v3.7.11/pkg/chunkenc/unordered.go#L69-L75",
+        "s8e8eae749ae4": "https://github.com/grafana/loki/blob/v3.7.11/pkg/chunkenc/unordered.go#L260-L310",
+        "s6ef61c2e8375": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/Workiva/go-datastructures/rangetree/interface.go#L38-L47",
+        "s798ff69fee5f": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/Workiva/go-datastructures/rangetree/orderedtree.go#L259-L263",
+        "sea4516783e6c": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/Workiva/go-datastructures/rangetree/orderedtree.go#L180-L225",
+        "s5a18d00ca590": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/Workiva/go-datastructures/rangetree/ordered.go#L25-L30",
+        "sa261b4aa2816": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/Workiva/go-datastructures/rangetree/ordered.go#L81-L98",
+        "s5bc2b9c71d33": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/Workiva/go-datastructures/rangetree/entries.go#L21-L45",
+        "s838e0b57cb31": "https://github.com/grafana/loki/blob/v3.7.11/pkg/iter/entry_iterator.go#L478-L509",
+        "sfc870a4db124": "https://github.com/grafana/loki/blob/v3.7.11/pkg/iter/sample_iterator.go#L681-L716",
+        "s6bf743f421e6": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/instance.go#L1104-L1143",
+        "sb4f3bfc5dbe4": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/instance.go#L1145-L1179",
+        "s74c3de537a34": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/ingester.go#L1131-L1139",
+        "sd61f5821ae01": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/ingester.go#L1203-L1205",
+        "se2991f398f42": "https://github.com/grafana/loki/blob/v3.7.11/pkg/iter/entry_iterator.go#L681-L716",
+        "se07779e4cf01": "https://github.com/grafana/loki/blob/v3.7.11/pkg/iter/sample_iterator.go#L718-L753",
+        "scc821253e6b9": "https://github.com/grafana/loki/blob/v3.7.11/pkg/iter/entry_iterator.go#L362-L388",
+        "s5915bded7397": "https://github.com/grafana/loki/blob/v3.7.11/pkg/iter/sample_iterator.go#L480-L505",
+        "s51c6935e864f": "https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/querier.go#L213-L216",
+        "s9d90d2ad9f07": "https://github.com/grafana/loki/blob/v3.7.11/pkg/querier/querier.go#L274",
+        "s83e2196c6c8d": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/ingester.go#L126-L127",
+        "s032de2ef77e1": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/ingester.go#L210-L212",
+        "scc7d1f273efa": "https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L589-L592",
+        "s7634772b2e0d": "https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L690-L695",
+        "s3fddc9e3b6bc": "https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/validator.go#L66-L71",
+        "s59296c76a598": "https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/validator.go#L94-L113",
+        "sa9a2bd0fa4b8": "https://github.com/grafana/loki/blob/v3.7.11/pkg/validation/limits.go#L327",
+        "s2d398c565d15": "https://github.com/grafana/loki/blob/v3.7.11/pkg/validation/limits.go#L351-L354",
+        "sb79ede2ee7b9": "https://github.com/grafana/loki/blob/v3.7.11/pkg/validation/limits.go#L751-L754",
+        "sb7fbfe7b6995": "https://github.com/grafana/loki/blob/v3.7.11/pkg/validation/limits.go#L362",
+        "sf8ac37230881": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/ingester.go#L162",
+        "s7a19b909f36b": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/ingester.go#L1011-L1034",
+        "sdc28b6bd4e3c": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/instance.go#L231-L261",
+        "s9e42d27f0073": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/stream.go#L186-L247",
+        "scb3fd4575550": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/stream.go#L401-L461",
+        "sd6324cdcfb55": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/stream.go#L339-L384",
+        "s1a6144f15c7c": "https://github.com/grafana/loki/blob/v3.7.11/pkg/chunkenc/memchunk.go#L186-L200",
+        "s65e6d0cec914": "https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L749-L758",
+        "s89760ecdbb85": "https://github.com/grafana/loki/blob/v3.7.11/pkg/distributor/distributor.go#L686",
+        "sefc4ad5cad3f": "https://github.com/grafana/loki/blob/v3.7.11/pkg/validation/limits.go#L328",
+        "sc1c0c82022ac": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/ingester.go#L398",
+        "se3c7948d5c22": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/kafka_consumer.go#L53-L71",
+        "s73d0b7a68e34": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/kafka_consumer.go#L150-L159",
+        "s1a6c623da665": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/instance.go#L316",
+        "s84d10b0a8753": "https://github.com/grafana/loki/blob/v3.7.11/pkg/ingester/instance.go#L423-L440",
+        "s2513460f05c5": "https://github.com/grafana/loki/blob/v3.7.11/pkg/chunkenc/memchunk.go#L872-L874",
+        "s518981d2b79b": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/config_wrapper.go",
+        "sd2b25a792748": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/stream.go#L1819-L1900",
+        "s2b3579a829de": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/stream.go#L1995-L2012",
+        "s638f2545809b": "https://github.com/grafana/loki/blob/v3.7.11/pkg/logproto/logproto.pb.go#L6179-L6206",
+        "sbf44e7d0259f": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/server.go#L1263-L1276",
+        "sdaf459396977": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/server.go#L1292-L1517",
+        "s3548f70d6175": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/server/server.go#L472-L510",
+        "s798cac3c078a": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/middleware/grpc_logging.go#L84-L103",
+        "sa3b0ab6d8ad8": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/middleware/grpc_instrumentation.go#L57-L66",
+        "s66604e4895f1": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/middleware/grpc_auth.go#L46-L66",
+        "sa8ca0fbd7fe4": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L486-L514",
+        "sed6587e61620": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/modules.go#L2182-L2207",
+        "s2452cb25e8cd": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L601-L616",
+        "s315c7435a281": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L837-L842",
+        "s80916b4f89a9": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L1010-L1057",
+        "s74b584e26f6d": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L1167-L1198",
+        "s0f257caf426c": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L1300-L1323",
+        "s274ea9cdd60b": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L1346-L1391",
+        "s075da26190fb": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/transport.go#L826-L828",
+        "sa5e597387c5e": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/transport.go#L871-L880",
+        "sfae39717542f": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/rpc_util.go#L1127-L1155",
+        "s502faa750bed": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/status/status.go#L96-L127",
+        "sbad26fb30352": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/status/status.go#L205-L228",
+        "s9de64f3334dc": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/server_stream.go#L69-L72",
+        "s07b3775b4896": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L401-L406",
+        "s6937f23a28c4": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/server/limits.go#L140-L150",
+        "s25079966221c": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/server/server.go#L173",
+        "s8819615d9800": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/server.go#L80-L82",
+        "s2d1dd4e12103": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/server.go#L712-L719",
+        "sa1c4cec3399d": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/server.go#L504-L523",
+        "sd40c0a2ba9cd": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/server/server.go#L125",
+        "s199539d445f9": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/server/server.go#L548-L553",
         "sc2705694b8c1": "https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/ingester/client/client.go#L66-L92",
         "s34e985ffc25f": "https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/distributor/ratestore.go#L288-L309",
         "scdd1efa4b625": "https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/pattern/ring_client.go#L45-L55",
@@ -1891,69 +1911,73 @@ Claims (full source mapping in the JSON block below):
         "sd72e6a5f3e04": "https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/limits/proto/limits.pb.go#L1489-L1505",
         "s9dbe31d6448e": "https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/limits/proto/limits.pb.go#L1449-L1472",
         "s04c8e8dc2ec3": "https://github.com/grafana/loki/blob/09e6ce2ff1bdc19763a10265b870c86f51c98655/pkg/limits/store.go#L211-L269",
-        "s4b1dc6d8d7ec": "https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/recovery/interceptors.go#L39-L59",
-        "sb50c698e0afb": "https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/recovery/options.go#L31-L37",
-        "sb5f9683bc990": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/stats/stats.go#L35-L51",
-        "s6f56d1ed6b3f": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L572-L574",
-        "sfdb7d43a2980": "https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/server/limits.go#L63-L88",
-        "s833a9f682fd8": "https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc/metadata_supplier.go#L51-L60",
-        "s191e0362b7d4": "https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/otel/internal/global/propagator.go#L27-L66",
-        "s2c80d5c08178": "https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/otel/propagation/propagation.go#L136-L141",
-        "seadda9b48aa2": "https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/otel/propagation/trace_context.go#L72-L78",
-        "s55353854b212": "https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/otel/propagation/baggage.go#L50-L78",
-        "s2ff883be9ce6": "https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/otel/baggage/context.go#L13-L16",
-        "sdb0262c336d5": "https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/otel/internal/baggage/context.go#L55-L68",
-        "sd28c548a76d6": "https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/contrib/propagators/jaeger/jaeger_propagator.go#L74-L151",
-        "s3bd2ef28f5eb": "https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/contrib/propagators/jaeger/context.go#L15-L17",
-        "sf5441c22b843": "https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/tracing/otel_jaeger.go#L330-L338",
-        "s13c2f2df2b51": "https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/otel/trace/context.go#L13-L31",
-        "s5fbd8b2f869a": "https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/otel/internal/global/trace.go#L144-L188",
-        "se5dc791277fb": "https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/otel/sdk/trace/tracer.go#L32-L78",
-        "sb85966a1647c": "https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/otel/sdk/trace/span.go#L970-L982",
-        "s8caa30d7268e": "https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/otel/trace/noop.go#L40-L47",
-        "s1d5e4de8178c": "https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/otel/trace/noop/noop.go#L54-L73",
-        "s816ec3b28f7a": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/server.go#L1800-L1853",
-        "s87a488ab017d": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/server_stream.go#L121-L125",
-        "s195be863483a": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/server.go#L712-L721",
-        "sc721ca2d10be": "https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/server/server.go#L483-L485",
-        "s98ea18f5a30e": "https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/server/server.go#L491-L523",
-        "s6dea674467e6": "https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc/stats_handler.go#L98-L158",
-        "sfe1b650e2542": "https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/server/limits.go#L151-L153",
-        "sec27b6b62b83": "https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/middleware/grpc_stats.go#L56-L58",
-        "s7f484d800206": "https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/otel/internal/global/state.go#L70-L91",
-        "s1f761db14084": "https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/otel/internal/global/trace.go#L59-L74",
-        "s5f45265cff52": "https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/otel/internal/global/trace.go#L138-L139",
-        "s50e474e6a856": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L541-L544",
-        "sdd4428846203": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/metadata/metadata.go#L164-L166",
-        "sdf285f2c696c": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/server.go#L2053-L2055",
-        "sda7c216e072c": "https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/server/server.go#L125",
-        "s8e15e7dac6b5": "https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/server/server.go#L503-L511",
-        "s537caf6030ab": "https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/grpcutil/taphandle.go#L10-L25",
-        "sfca43a4aca4a": "https://github.com/grafana/loki/blob/v3.7.8/vendor/go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc/config.go#L78-L79",
-        "sde5d4b0f4af8": "https://github.com/grafana/loki/blob/v3.7.8/cmd/loki/main.go#L113-L127",
-        "se0352cf5607d": "https://github.com/grafana/loki/blob/v3.7.8/pkg/tracing/config.go#L11-L13",
-        "sbc50b29a9eb0": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L126",
-        "s61aa9f686df5": "https://github.com/grafana/loki/blob/v3.7.8/pkg/loki/loki.go#L226",
-        "sdbb2abd16b84": "https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/tracing/otel_jaeger.go#L47-L69",
-        "s98651a70b4fa": "https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/tracing/otel_jaeger.go#L296-L307",
-        "s339be8c4f2aa": "https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/tracing/otel.go#L37-L83",
-        "s5b16e21a3e40": "https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/grafana/dskit/tracing/otel.go#L277-L306",
-        "sb8b9a8832798": "https://github.com/grafana/loki/blob/v3.7.8/pkg/util/server/recovery.go#L39",
-        "s434d9489a883": "https://github.com/grafana/loki/blob/v3.7.8/pkg/util/server/grpc_query_tags.go#L66-L81",
-        "s093f0844b29b": "https://github.com/grafana/loki/blob/v3.7.8/pkg/util/server/grpc_headers.go#L56-L61",
-        "sd0a99a08256a": "https://github.com/grafana/loki/blob/v3.7.8/pkg/validation/ingestion_policies.go#L256-L312",
-        "s00fcdec5c4ec": "https://github.com/grafana/loki/blob/v3.7.8/pkg/util/querylimits/grpc.go#L63-L122",
-        "sf18867aee842": "https://github.com/grafana/loki/blob/v3.7.8/pkg/util/fakeauth/fake_auth.go#L15-L78",
-        "sfc08964ae1ac": "https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/opentracing-contrib/go-grpc/server.go#L91-L135",
-        "s0f81a8e67d8a": "https://github.com/grafana/loki/blob/v3.7.8/vendor/github.com/opentracing-contrib/go-grpc/options.go#L14-L80",
-        "s997c8175cf06": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/trace.go#L31-L33",
-        "s5f6956abae16": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/server.go#L1809-L1823",
-        "s40b82e4c0abc": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/server.go#L725-L728",
-        "sf01b2f9a53a9": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/stream.go#L482-L495",
-        "s2157d4c926e7": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/internal/envconfig/envconfig.go#L62-L69",
-        "s16dba5c6e972": "https://github.com/grafana/loki/blob/v3.7.8/vendor/google.golang.org/grpc/server.go#L1803-L1808",
-        "s29bbf7b1a4d1": "https://github.com/grafana/loki/blob/v3.7.8/docs/sources/shared/configuration.md",
-        "s29bda7bdcb06": "https://github.com/grafana/loki/blob/v3.7.8/docs/sources/configure/storage.md"
+        "s358e6f704f4d": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/recovery/interceptors.go#L39-L59",
+        "scdae321db39e": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/recovery/options.go#L31-L37",
+        "s16f9526e00ae": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/stats/stats.go#L35-L51",
+        "s0c4603acb422": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L572-L574",
+        "s7c1dd0bca549": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/server/limits.go#L63-L88",
+        "s4a123d38c398": "https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc/metadata_supplier.go#L51-L60",
+        "s3976f2eedd5c": "https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/otel/internal/global/propagator.go#L27-L66",
+        "se0f459117965": "https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/otel/propagation/propagation.go#L136-L141",
+        "sdeb6629c6268": "https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/otel/propagation/trace_context.go#L73-L79",
+        "sb2119c1079c5": "https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/otel/propagation/baggage.go#L50-L78",
+        "sc5608504828c": "https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/otel/baggage/context.go#L13-L16",
+        "s640685ce6ca5": "https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/otel/internal/baggage/context.go#L55-L68",
+        "s7dcb07984ae9": "https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/contrib/propagators/jaeger/jaeger_propagator.go#L74-L151",
+        "s5bba1b950f91": "https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/contrib/propagators/jaeger/context.go#L15-L17",
+        "s1920181f3a64": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/tracing/otel_jaeger.go#L330-L338",
+        "s063b901f953b": "https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/otel/trace/context.go#L13-L31",
+        "sf55fae4384ba": "https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/otel/internal/global/trace.go#L144-L188",
+        "sb2d95c070d8a": "https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/otel/sdk/trace/tracer.go#L32-L78",
+        "se6719ccd9612": "https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/otel/sdk/trace/span.go#L844-L856",
+        "sc9294d9c2990": "https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/otel/trace/noop.go#L40-L47",
+        "s5a1def9c39a9": "https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/otel/trace/noop/noop.go#L54-L73",
+        "seac567a68d9f": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/server.go#L1537-L1590",
+        "s83363d47fef2": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/server_stream.go#L121-L125",
+        "s82e75663b716": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/server.go#L720-L729",
+        "s85bd01e0d653": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/server/server.go#L500-L502",
+        "s2f8ebeb293d3": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/server/server.go#L508-L542",
+        "s798766b9bfeb": "https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc/stats_handler.go#L103-L163",
+        "s1ccd35b821bb": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/server/limits.go#L151-L153",
+        "s8bee44ecf7fc": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/middleware/grpc_stats.go#L65-L75",
+        "sb6dc34d14163": "https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/otel/internal/global/state.go#L77-L98",
+        "sb89105d698be": "https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/otel/internal/global/trace.go#L59-L74",
+        "s9ce3fdcba0a9": "https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/otel/internal/global/trace.go#L138-L139",
+        "s6a72b5f6ab4c": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/transport/http2_server.go#L541-L544",
+        "sad7cb75d7e0a": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/metadata/metadata.go#L235-L237",
+        "s554001a49bf6": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/server.go#L1792-L1794",
+        "s307843d60721": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/server/server.go#L126",
+        "se55ae2ab6259": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/server/server.go#L522-L530",
+        "s4c947fabe91b": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/grpcutil/taphandle.go#L10-L25",
+        "s32697baa4357": "https://github.com/grafana/loki/blob/v3.7.11/vendor/go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc/config.go#L77-L78",
+        "sf7b2c20ed969": "https://github.com/grafana/loki/blob/v3.7.11/cmd/loki/main.go#L113-L127",
+        "s921f0930c4e0": "https://github.com/grafana/loki/blob/v3.7.11/pkg/tracing/config.go#L11-L13",
+        "s00a6d4ab37cc": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L126",
+        "sb736817acff2": "https://github.com/grafana/loki/blob/v3.7.11/pkg/loki/loki.go#L226",
+        "se99349c19151": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/tracing/otel_jaeger.go#L47-L69",
+        "sc70f05d807c9": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/tracing/otel_jaeger.go#L296-L307",
+        "sd7ddf5963c75": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/tracing/otel.go#L37-L81",
+        "s441934872c95": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/tracing/otel.go#L340-L369",
+        "s547be6951b1e": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/server/server.go#L201",
+        "s4be379f56845": "https://github.com/grafana/loki/blob/v3.7.11/pkg/server/internal_server.go#L26",
+        "s95eaba25cc53": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/tracing/otel.go#L299-L320",
+        "s0dd150b0b1d2": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/grafana/dskit/tracing/otel.go#L170-L243",
+        "sb44a143e7e95": "https://github.com/grafana/loki/blob/v3.7.11/pkg/util/server/recovery.go#L39",
+        "s56d4fb2a03e4": "https://github.com/grafana/loki/blob/v3.7.11/pkg/util/server/grpc_query_tags.go#L66-L81",
+        "sb5e7b0f36cba": "https://github.com/grafana/loki/blob/v3.7.11/pkg/util/server/grpc_headers.go#L56-L61",
+        "sfccc154352aa": "https://github.com/grafana/loki/blob/v3.7.11/pkg/validation/ingestion_policies.go#L256-L312",
+        "s9542a0bf1455": "https://github.com/grafana/loki/blob/v3.7.11/pkg/util/querylimits/grpc.go#L63-L122",
+        "s0fb53bd478ff": "https://github.com/grafana/loki/blob/v3.7.11/pkg/util/fakeauth/fake_auth.go#L15-L78",
+        "sca8509ae09a7": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/opentracing-contrib/go-grpc/server.go#L91-L135",
+        "scecd81dd3fd3": "https://github.com/grafana/loki/blob/v3.7.11/vendor/github.com/opentracing-contrib/go-grpc/options.go#L14-L80",
+        "s3fdc250fe71d": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/trace.go#L31-L33",
+        "sc6df28ec0beb": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/server.go#L1546-L1560",
+        "s7225ffa8aedd": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/server.go#L733-L736",
+        "s43a07f5562f3": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/stream.go#L569-L582",
+        "sb26412dc03a9": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/internal/envconfig/envconfig.go#L62-L69",
+        "s34a7eafcc69e": "https://github.com/grafana/loki/blob/v3.7.11/vendor/google.golang.org/grpc/server.go#L1540-L1545",
+        "s2fb04794585e": "https://github.com/grafana/loki/blob/v3.7.11/docs/sources/shared/configuration.md",
+        "s0d2fe4d0d77f": "https://github.com/grafana/loki/blob/v3.7.11/docs/sources/configure/storage.md"
       }
     },
     "jaeger-docs": {
@@ -2010,53 +2034,53 @@ Claims (full source mapping in the JSON block below):
     },
     "dskit": {
       "name": "dskit",
-      "basis": "8d1c6d34bb5a42b04caa982d68403c5a643bb742",
+      "basis": "08fe193cb6257a1de5baac14c97dce779c698dab",
       "sources": {
-        "sb19d54a19636": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/server/server.go#L189-L212",
-        "s0dc9a01e591a": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/server/server.go#L69-L78",
-        "s7848c6311aee": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/server/server.go#L309-L332",
-        "sd35a28be4391": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/server/server.go#L357-L395",
-        "se0830c9ea1b5": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/server/server.go#L411-L412",
-        "s38beab6892ea": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/server/server.go#L433-L468",
-        "s761b46738198": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/server/server.go#L577-L583",
-        "s5fd7b12bfcf1": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/server/server.go#L673-L681",
-        "s3634557bb838": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/middleware/http_auth.go#L13-L23",
-        "saf57a4cbc682": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/middleware/grpc_auth.go#L36-L57",
-        "s1ca109a7a016": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/tenant/tenant.go#L85-L99",
-        "s23d81aeedf07": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/kv/memberlist/tcp_transport.go#L41-L86",
-        "s4d546b0d82d4": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/kv/memberlist/tcp_transport.go#L133-L197",
-        "s251174df8783": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/kv/memberlist/tcp_transport.go#L394-L451",
-        "s052e8107edad": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/kv/memberlist/memberlist_client.go#L229-L232",
-        "scf57b6b1f148": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/kv/memberlist/memberlist_client.go#L457-L520",
-        "s675104c4819c": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/crypto/tls/tls.go#L27-L64",
-        "s99e7e34182f1": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/crypto/tls/tls.go#L86-L175",
-        "s69c68f3d3e6a": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/kv/memberlist/memberlist_client.go#L1383-L1470",
-        "sb0955f4c2ebd": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/grpcclient/grpcclient.go#L125-L134",
-        "s74daabf65e98": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/lifecycler.go#L189-L229",
-        "s172528a7c1bf": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/lifecycler.go#L709-L723",
-        "s433134153d1d": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/lifecycler.go#L778-L781",
-        "s1786ff0496f6": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/lifecycler.go#L541-L544",
-        "sc8780cfc9e85": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/lifecycler.go#L681",
-        "s1b539b8100a3": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/kv/memberlist/memberlist_client.go#L1577-L1672",
-        "sd7b8bf6bbca6": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/util.go#L16-L39",
-        "sa7d343f48dc5": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/lifecycler.go#L97-L100",
-        "s04a225bbac7b": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/lifecycler.go#L602-L606",
-        "s59c2aa3eb502": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/lifecycler.go#L697-L725",
-        "sbd4dba4be513": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/lifecycler.go#L950-L973",
-        "s8145c89a12ee": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/kv/client.go#L137-L176",
-        "sf68c98707951": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/ring.go#L319-L334",
-        "s05d533c42177": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/ring.go#L379-L411",
-        "s16cda83ea984": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/ring.go#L497-L544",
-        "s48b2d449a388": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/ring.go#L711-L792",
-        "s2a947b05938f": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/replication_set.go#L157-L316",
-        "s0b92cab27eeb": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/client/pool.go#L43-L49",
-        "sa35a10f1fa8b": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/client/pool.go#L95-L165",
-        "s6224eeb93eb9": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/client/pool.go#L238-L318",
-        "s79f868b8ee48": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/ring/client/ring_service_discovery.go#L9-L25",
-        "s7077c6b93703": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/grpcutil/dns_resolver.go#L76-L171",
-        "s77d6a067cd74": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/grpcutil/dns_resolver.go#L191-L268",
-        "sfbd1b87a9a0c": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/grpcutil/dns_resolver.go#L18-L36",
-        "s96305c045ce4": "https://github.com/grafana/dskit/blob/8d1c6d34bb5a42b04caa982d68403c5a643bb742/modules/modules.go#L116-L156"
+        "scaf9e88615a4": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/server/server.go#L193-L217",
+        "sf5a3a68e0284": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/server/server.go#L69-L78",
+        "s57251120ecb2": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/server/server.go#L320-L343",
+        "sb113fadcd71b": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/server/server.go#L372-L412",
+        "sc112beb9b092": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/server/server.go#L428-L429",
+        "s1dc3a02f6e1b": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/server/server.go#L450-L485",
+        "s39c3484ea8e4": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/server/server.go#L596-L610",
+        "sf8fcceebd5ae": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/server/server.go#L700-L708",
+        "sa3ee4d327ae1": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/middleware/http_auth.go#L13-L23",
+        "s8eb7008ed8ea": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/middleware/grpc_auth.go#L36-L57",
+        "s53719762fe69": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/tenant/tenant.go#L90-L104",
+        "s57c42132f9b8": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/kv/memberlist/tcp_transport.go#L41-L86",
+        "scad9be7d9125": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/kv/memberlist/tcp_transport.go#L133-L197",
+        "s8d43a4b0a197": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/kv/memberlist/tcp_transport.go#L394-L451",
+        "s21f8a76f8ffc": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/kv/memberlist/memberlist_client.go#L263-L266",
+        "sc4eeab544274": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/kv/memberlist/memberlist_client.go#L526-L596",
+        "sf0a15120289b": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/crypto/tls/tls.go#L27-L64",
+        "s4b082c54a3ac": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/crypto/tls/tls.go#L86-L175",
+        "s25cbc32f89fc": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/kv/memberlist/memberlist_client.go#L1499-L1601",
+        "s0c04972074eb": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/grpcclient/grpcclient.go#L135-L144",
+        "s5f3e008d7a24": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/lifecycler.go#L189-L229",
+        "s77010b082770": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/lifecycler.go#L709-L723",
+        "s0ab51cdebe90": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/lifecycler.go#L778-L781",
+        "s098bc66fffae": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/lifecycler.go#L541-L544",
+        "sc5f2ab5e08d3": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/lifecycler.go#L681",
+        "s0fd4937475c5": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/kv/memberlist/memberlist_client.go#L1847-L1942",
+        "s2f4b390f26e4": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/util.go#L16-L39",
+        "s43eb78cf67c0": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/lifecycler.go#L97-L100",
+        "s4831b9ba985f": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/lifecycler.go#L602-L606",
+        "s4a1c83e5efce": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/lifecycler.go#L697-L725",
+        "s971215065ff9": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/lifecycler.go#L950-L973",
+        "see56362462e0": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/kv/client.go#L137-L176",
+        "sce066701e429": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/ring.go#L319-L334",
+        "sf3bdc76f648f": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/ring.go#L379-L411",
+        "s6b7ba236de02": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/ring.go#L497-L544",
+        "sa5db623ad3e5": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/ring.go#L711-L792",
+        "scd444e65cd94": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/replication_set.go#L157-L316",
+        "sacd604c3d327": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/client/pool.go#L43-L49",
+        "s296621422151": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/client/pool.go#L95-L165",
+        "sf3d096754dd2": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/client/pool.go#L238-L318",
+        "sfe6e0af3c57d": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/ring/client/ring_service_discovery.go#L9-L25",
+        "s9c11c4117b10": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/grpcutil/dns_resolver.go#L76-L171",
+        "s9c34946e421d": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/grpcutil/dns_resolver.go#L191-L268",
+        "se164e4d75058": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/grpcutil/dns_resolver.go#L18-L36",
+        "s750a54eeab83": "https://github.com/grafana/dskit/blob/08fe193cb6257a1de5baac14c97dce779c698dab/modules/modules.go#L116-L156"
       }
     },
     "go": {
@@ -2114,76 +2138,76 @@ Claims (full source mapping in the JSON block below):
     "jaeger-receiver-bind": {"text": "The image's 0.0.0.0 puts the 13 listeners the all-in-one config binds to JAEGER_LISTEN_HOST, receivers included, on every interface without TLS or auth. Guide advice: leave it unset or private outside containers, or set every endpoint via --config or --set; each --set moves only the value it names.", "components": ["jaeger", "jaeger-docs"], "sources": ["jaeger:sb0d71eec9578", "jaeger:s5619bba2be59", "jaeger-docs:s2c0a96684979"], "status": "REASONED"},
     "jaeger-receiver-prune": {"text": "Unlisted OTLP and Jaeger receiver protocols are not served; the Jaeger receiver README lists only queue, packet, worker and buffer options for UDP Thrift. Guide advice: remove unused receivers and protocols.", "components": ["otel-core", "jaeger-receiver", "jaeger"], "sources": ["otel-core:sc9df94ffd98e", "jaeger-receiver:sda1e92f33ca0", "jaeger:s5619bba2be59"], "status": "REASONED"},
     "jaeger-receiver-auth": {"text": "OTLP receiver HTTP/gRPC servers accept tls and auth; basicauth's README shows an OTLP HTTP authenticator; client_ca_file requires verified client certificates. Receiver wiring was not run.", "components": ["otel-core", "basic", "tls", "jaeger-docs"], "sources": ["otel-core:sc9df94ffd98e", "otel-core:s70dcb19a6836", "otel-core:s0d8d7965bf32", "basic:s881d8805b6c6", "tls:s11d519172812", "jaeger-docs:s4969c5ffaa59"], "status": "REASONED"},
-    "loki-listeners": {"text": "From source reading and Go's net.Listen documentation, empty TCP listen addresses yield wildcard HTTP 3100 and gRPC 9095; IPv4/IPv6 depends on Go/OS support.", "components": ["loki", "dskit", "go"], "sources": ["loki:s9fd7d8bd80e3", "dskit:sb19d54a19636", "dskit:s7848c6311aee", "go:s37204ff1b27c"], "status": "REASONED"},
-    "loki-samples": {"text": "Local sample uses gRPC 9096/auth_enabled false; production Docker config uses wildcard 3100/9095/auth_enabled true.", "components": ["loki"], "sources": ["loki:s924fd8ffd310", "loki:s985dfb0ea97c"], "status": "REASONED"},
-    "memberlist-bind": {"text": "With the memberlist store, TCP gossip defaults 0.0.0.0:7946; an empty list selects wildcard and an empty list entry is invalid.", "components": ["loki", "dskit"], "sources": ["loki:s33f320afa73a", "dskit:s23d81aeedf07", "dskit:s4d546b0d82d4"], "status": "REASONED"},
-    "memberlist-label": {"text": "Cluster labels reject mismatches unless verification is disabled, but matching labels are not credentials; no SecretKey/keyring setting is wired.", "components": ["dskit"], "sources": ["dskit:s052e8107edad", "dskit:scf57b6b1f148"], "status": "REASONED"},
-    "memberlist-updates": {"text": "Without TLS, reachable matching-label peers can submit KV/ring state subject to codecs/merge rules; disruption is inferred, not demonstrated.", "components": ["dskit"], "sources": ["dskit:scf57b6b1f148", "dskit:s69c68f3d3e6a", "dskit:s1b539b8100a3"], "status": "REASONED"},
-    "memberlist-tls": {"text": "TLS defaults off; enabled transport verifies outgoing servers but leaves incoming ClientAuth at NoClientCert, so it is not mutual peer authentication.", "components": ["dskit", "go"], "sources": ["dskit:s23d81aeedf07", "dskit:s4d546b0d82d4", "dskit:s675104c4819c", "dskit:s99e7e34182f1", "go:sd3b3c1c431ec"], "status": "REASONED"},
-    "memberlist-policy": {"text": "Guide advice: keep tls-insecure-skip-verify false, set expected server name as needed, bind privately and restrict trusted peers even with TLS.", "components": ["dskit"], "sources": ["dskit:s675104c4819c", "dskit:s99e7e34182f1"], "status": "REASONED"},
-    "memberlist-advertise": {"text": "Advertise address/port affect discovery, not bind; absent overrides derive an address from the first bind and actual port.", "components": ["dskit"], "sources": ["dskit:s251174df8783", "dskit:s052e8107edad"], "status": "REASONED"},
-    "loki-tenants": {"text": "From source reading, auth_enabled defaults true and requires tenant headers, not credentials; false uses fake, and tenant validation checks syntax/length only.", "components": ["loki", "dskit"], "sources": ["loki:sd13fa86b20d0", "loki:sb5e56f0d6348", "dskit:s3634557bb838", "dskit:s1ca109a7a016"], "status": "REASONED"},
-    "loki-grpc-auth": {"text": "From source reading, default dskit interceptors lack credentials; Loki has tenant exemptions; complete interceptor behaviour was not re-traced.", "components": ["dskit", "loki"], "sources": ["dskit:s38beab6892ea", "dskit:saf57a4cbc682", "loki:s057e686b00bb", "loki:s7786b9105acc"], "status": "REASONED"},
-    "loki-push-query": {"text": "From source reading, reachable clients can push/query without credentials subject to tenant headers and ingest/query policies.", "components": ["loki"], "sources": ["loki:s9f316e1a5fef", "loki:s39c270ed878c"], "status": "REASONED"},
-    "loki-config": {"text": "From source reading, GET /config exposes configuration without a tenant-auth wrapper.", "components": ["loki"], "sources": ["loki:sbe0aa939a44d", "loki:s303881c903ca"], "status": "REASONED"},
-    "loki-diagnostics": {"text": "From source reading, metrics and pprof routes are registered by default without a tenant-auth wrapper.", "components": ["dskit"], "sources": ["dskit:sb19d54a19636", "dskit:se0830c9ea1b5", "dskit:s761b46738198"], "status": "REASONED"},
-    "loki-maintenance": {"text": "From source reading, ingester flush/shutdown accept GET/POST; prepare_shutdown accepts POST/GET/DELETE, without tenant-auth wrappers.", "components": ["loki"], "sources": ["loki:sc2b013001317"], "status": "REASONED"},
-    "loki-delete": {"text": "Non-worker compactor deletion routes require a supported shipper index, retention and a delete-request store; tenant and deletion-policy middleware gate create/list/cancel. After tenant validation, filter-only and filter-and-delete pass, disabled gets 403 and an unrecognized mode gets 400, by source reasoning, not observed responses; admission does not establish eventual deletion.", "components": ["loki"], "sources": ["loki:s4f3a19f7f08c", "loki:s3d51e1213e70", "loki:s38c1e77fe01e", "loki:s1f38431776f2", "loki:s3ff15746c2c9", "loki:s14f65483dd4d", "loki:s0bde2f8abe97", "loki:saf8f37e04b71", "loki:s6feced2aa907", "loki:se1440b6eb37a", "loki:sae57ccde5dc6", "loki:s86b57bdedee7", "loki:sc37c5a5a63b4"], "status": "REASONED"},
-    "loki-delete-mode": {"text": "In v3.7.8, validDeletionLimit parses the tenant's DeletionMode; only the exact strings disabled, filter-only and filter-and-delete parse, and DeleteEnabled is true for the latter two. TenantMiddleware returns 400 for tenant or parsing errors, 403 for disabled, otherwise invokes the handler; this is source reasoning, not observed responses.", "components": ["loki"], "sources": ["loki:s3ff15746c2c9", "loki:sae57ccde5dc6", "loki:s86b57bdedee7", "loki:sc37c5a5a63b4"], "status": "REASONED"},
-    "loki-grpc-bridge": {"text": "From source reading, single-binary ingester RPC and HTTP-over-gRPC expose paths that HTTP-only TLS/proxying does not protect.", "components": ["loki", "dskit"], "sources": ["loki:sc2b013001317", "dskit:s5fd7b12bfcf1"], "status": "REASONED"},
-    "loki-mtls": {"text": "From source reading, HTTP/gRPC TLS defaults empty and requires a cert/key pair. Guide advice: configure client CA plus RequireAndVerifyClientCert, not CA alone.", "components": ["dskit"], "sources": ["dskit:sb19d54a19636", "dskit:s0dc9a01e591a", "dskit:sd35a28be4391"], "status": "REASONED"},
-    "loki-ring": {"text": "This guide's single-binary overlay uses inmemory ring, loopback instance address and replication_factor 1 instead of default 3 (from source reading). Guide advice: check no gossip listener remains.", "components": ["loki"], "sources": ["loki:s8f06ddfa5291", "loki:s8cf14a90ec61", "loki:sfb3d52071e7c"], "status": "REASONED"},
-    "loki-internal": {"text": "From source reading, querier worker init gets server gRPC listen address/port, target flags, scheduler ring and worker config; ingester lifecycler listen port is the gRPC listen port.", "components": ["loki"], "sources": ["loki:s765907d2b4ee", "loki:sf3955ae90da4", "loki:sc2b013001317"], "status": "REASONED"},
-    "loki-internal-dials": {"text": "Worker and distributor/querier ingester dial sites are traced by source reading; loopback gRPC is this guide's configuration-specific advice. Guide advice: verify advertised/dial addresses, internal worker/ingester success, any compactor calls and live reachability.", "components": ["loki", "dskit"], "sources": ["loki:s00520a857797", "dskit:s433134153d1d", "loki:s7b1d1f183610", "loki:sc5574f33c47c", "loki:s4554d31a5d15", "dskit:s1786ff0496f6", "dskit:sc8780cfc9e85", "loki:s18cd3a035b38", "loki:s5b3705652693", "loki:sfc4788e520b8", "loki:sc2b013001317", "loki:s765907d2b4ee", "loki:sf3955ae90da4", "loki:sfb3d52071e7c", "loki:s8cf14a90ec61", "loki:scf12ae06cdc4", "loki:s0ce56d38618e", "loki:s970473c2dcdb", "loki:s6b2f01173a97", "loki:s44e7547da37d", "loki:s79ea72562a9f", "loki:s634e6599df5e", "loki:s10b95cd4cab8", "loki:s82a976e6b93c", "loki:s47c05209cd31", "loki:s1d59e1184191", "loki:s9d106cc379de", "loki:s8b3d57f01355", "loki:s88661a4514b3", "loki:sb0ae3e30f690", "loki:s074f98761044", "loki:s51e0f640a169", "loki:sa19fa92e5d02", "dskit:sb0955f4c2ebd", "dskit:s74daabf65e98", "dskit:s172528a7c1bf", "dskit:scf57b6b1f148"], "status": "REASONED"},
-    "loki-worker-init": {"text": "From source reading, with frontend, scheduler, read and all targets off, InitWorkerService returns no worker if the scheduler ring and both addresses are unset. Otherwise it passes worker config and ring to NewQuerierWorker; outside that standalone case, unset ring/addresses trigger a frontend address using the gRPC port and a nonempty listen address, else 127.0.0.1.", "components": ["loki"], "sources": ["loki:s765907d2b4ee", "loki:sf3955ae90da4", "loki:s99ac9c7561c2", "loki:s61ecb8af773e"], "status": "REASONED"},
-    "loki-worker-dials": {"text": "From source reading, workers prefer scheduler ring, scheduler address, then frontend address; AddressAdded calls grpc.DialContext with that client's options, handing it to a processor manager. Frontend Process and scheduler QuerierLoop open on a supplied connection; scheduler results go to the message's FrontendAddress via grpc.Dial with frontend options; success unverified.", "components": ["loki"], "sources": ["loki:s79ea72562a9f", "loki:s634e6599df5e", "loki:s10b95cd4cab8", "loki:s82a976e6b93c", "loki:s47c05209cd31", "loki:s18cd3a035b38", "loki:s1d59e1184191", "loki:s5b3705652693", "loki:sde741c787b71", "loki:sb8f98248ef1a"], "status": "REASONED"},
-    "loki-instance-port": {"text": "From source reading, GetInstancePort returns a positive configured lifecycler port, else the listen port, which Loki sets to the server gRPC listen port or the bound port when that is 0; a configured common ring copies its instance_port into the lifecycler port. The advertised address is the configured address, else one chosen from the configured interfaces.", "components": ["loki", "dskit"], "sources": ["dskit:sd7b8bf6bbca6", "dskit:sa7d343f48dc5", "dskit:s74daabf65e98", "loki:seea78f4f5adb", "loki:sc2b013001317", "loki:sfb3d52071e7c", "loki:sf4c3469d7ee1", "dskit:s96305c045ce4"], "status": "REASONED"},
-    "loki-ring-kv": {"text": "From source reading, lifecyclers CAS their entry, with the advertised address, into the ring key at initialization and on heartbeat; KV backends are consul, etcd, process-wide inmemory, memberlist or multi, plus test-only mock.", "components": ["dskit"], "sources": ["dskit:s04a225bbac7b", "dskit:s59c2aa3eb502", "dskit:sbd4dba4be513", "dskit:s1786ff0496f6", "dskit:s8145c89a12ee"], "status": "REASONED"},
-    "loki-ring-reads": {"text": "From source reading, ring clients read then watch the ring key; distributors take per-stream write sets and queriers, outside partition-ingester queries, the healthy read set via ring.DoUntilQuorum.", "components": ["dskit", "loki"], "sources": ["dskit:sf68c98707951", "dskit:s05d533c42177", "dskit:s16cda83ea984", "dskit:s48b2d449a388", "dskit:s2a947b05938f", "loki:s51e0f640a169", "loki:sb0ae3e30f690", "loki:s2e89e4162342"], "status": "REASONED"},
-    "loki-client-pools": {"text": "From source reading, dskit pools cache one client per address, created on first use. With health checks on (frontend pool; ingester pools by default), one failed check removes a client, as Loki sets no grace period.", "components": ["loki", "dskit"], "sources": ["dskit:s0b92cab27eeb", "dskit:sa35a10f1fa8b", "dskit:s6224eeb93eb9", "loki:s5ab3c47cb0fc", "loki:sfc4788e520b8", "loki:s88661a4514b3", "loki:sde741c787b71", "loki:s21675bf85b75"], "status": "REASONED"},
-    "loki-client-pools-discovery": {"text": "From source reading, ingester pools drop addresses missing from healthy ring entries; the frontend pool has no discovery and checks every 5s. Pooling does not establish effective addresses or successful calls.", "components": ["loki", "dskit"], "sources": ["dskit:sa35a10f1fa8b", "dskit:s6224eeb93eb9", "dskit:s79f868b8ee48", "loki:s5ab3c47cb0fc", "loki:sfc4788e520b8", "loki:s88661a4514b3", "loki:sde741c787b71"], "status": "REASONED"},
-    "loki-worker-watchers": {"text": "From source reading, ring watchers take the scheduler ring's key-0 Write set each lookup period and reconcile only non-empty results; DNS watchers poll at that period with no SRV name, report an IP target once and re-resolve host names, with dskit's default port 443 if none is given.", "components": ["loki", "dskit"], "sources": ["loki:scc6c338ac167", "loki:s02c83c5d9dda", "loki:sc26dc660fa21", "dskit:s7077c6b93703", "dskit:s77d6a067cd74", "dskit:sfbd1b87a9a0c"], "status": "REASONED"},
-    "loki-worker-managers": {"text": "From source reading, addresses that the worker's ring or DNS watchers add get processor managers sharing max concurrency, at least one each; removal notifies the peer and closes the connection.", "components": ["loki"], "sources": ["loki:s634e6599df5e", "loki:sb8f98248ef1a", "loki:s6a02e080cabb", "loki:scc6c338ac167", "loki:s02c83c5d9dda", "loki:sc26dc660fa21"], "status": "REASONED"},
-    "loki-request-callers": {"text": "From source reading, push HTTP handlers call PushWithResolver; outside all, write and ingester targets the distributor also registers gRPC Pusher. Kafka writes default off, ingester writes on; Kafka writes need a partition ring and produce to an active partition.", "components": ["loki"], "sources": ["loki:s9f316e1a5fef", "loki:s543d4de072bb", "loki:s3d6bf0891af0", "loki:sd28855900a87", "loki:sa59140ca5c4c", "loki:s9a87cce410e5", "loki:s846c370c416f", "loki:s51bcdc31e69d"], "status": "REASONED"},
-    "loki-ingester-query-window": {"text": "From source reading, without query_store_only, Loki queriers query ingesters for selections ending within the ingester store lookback if it is nonzero when the querier module initializes, else query_ingesters_within (0: all); a -1 lookback, documented as infinite, sends every selection to ingesters and none directly to the store.", "components": ["loki"], "sources": ["loki:s8f53a03e764f", "loki:sdc0d0e6ad95d", "loki:s529cd9a944d9", "loki:sf2a4759294c3", "loki:s23d3deffe096", "loki:s23599866ad90", "loki:s86fc597288e2", "loki:se3f01b0b8f64"], "status": "REASONED"},
-    "loki-ingester-lookback-all": {"text": "From source reading, when Loki's target list includes all but none of querier, ruler, read, index-gateway or backend, and the active or next schema period uses a boltdb-shipper or TSDB index, the store module turns a configured 0 ingester store lookback into a computed minimum that replaces query_ingesters_within. Per that reading, without all, 0 stays 0.", "components": ["loki", "dskit"], "sources": ["loki:s086d15529b4c", "loki:se82f6c344ae2", "loki:sa4685cf34525", "loki:s9a971cf72e10", "loki:s937747b2754f", "loki:sf2a4759294c3", "loki:sf4c3469d7ee1", "loki:sc311d25f20e8", "loki:s3e8d9a35ec33", "loki:sb7c90a61ae40", "dskit:s96305c045ce4"], "status": "REASONED"},
-    "loki-ingester-lookback-minimum": {"text": "From source reading, Loki's computed minimum ingester store lookback is the ingester's maximum chunk age plus 21 minutes (a 15-minute boltdb shard period, 1-minute index upload interval and 5-minute buffer), the index cache validity and three resync intervals of the active or next period's shipper index.", "components": ["loki"], "sources": ["loki:sa4685cf34525", "loki:s362660480c60", "loki:s7e25cfebaa93", "loki:s425030dbbf09"], "status": "REASONED"},
-    "loki-ingester-lookback-store": {"text": "From source reading, Loki's query_store_max_look_back_period flag help limits it to boltdb-shipper/TSDB indexes with the filesystem object store; the all target's boltdb-shipper/TSDB store setup rejects a nonzero value with any other object store.", "components": ["loki"], "sources": ["loki:s23d3deffe096", "loki:se82f6c344ae2", "loki:sa4685cf34525", "loki:s937747b2754f"], "status": "REASONED"},
-    "loki-ingester-store-all": {"text": "From source reading, when Loki's target list includes all but none of querier, ruler, read, index-gateway or backend, and the active or next schema period uses a boltdb-shipper or TSDB index, the ingester also queries the store for the log and sample selections it serves unless the lookback-adjusted start is after the selection end.", "components": ["loki", "dskit"], "sources": ["loki:se82f6c344ae2", "loki:sa4685cf34525", "loki:s9a971cf72e10", "loki:s086d15529b4c", "loki:s937747b2754f", "loki:s21c205d034b9", "loki:sd6184d6a8a46", "loki:s51ab6a62a6bd", "loki:sf4c3469d7ee1", "dskit:s96305c045ce4", "loki:sc2b013001317"], "status": "REASONED"},
-    "loki-ingester-store-range": {"text": "From source reading, when a Loki ingester queries the store for a log or sample selection, it moves the start of the store request up to now minus a positive store lookback, leaves it unchanged for -1 and other negative values, and skips the store query when that adjusted start is after the selection end.", "components": ["loki"], "sources": ["loki:s51ab6a62a6bd", "loki:s21c205d034b9", "loki:sd6184d6a8a46"], "status": "REASONED"},
-    "loki-ingester-lookback-bounds": {"text": "From source reading, when Loki's target list includes all but none of querier, ruler, read, index-gateway or backend, its boltdb-shipper or TSDB store setup with the filesystem object store rejects a positive query_store_max_look_back_period below the computed minimum. Per that reading, the same setup passes -1 and any other negative value through calculateMaxLookBack unchanged.", "components": ["loki"], "sources": ["loki:se82f6c344ae2", "loki:sa4685cf34525", "loki:s937747b2754f"], "status": "REASONED"},
-    "loki-querier-store-window": {"text": "From source reading, when the ingester store lookback that the Loki querier module copies at initialization is positive, the querier limits its own store query to the part of a selection before now minus that lookback, querying only ingesters when the selection starts after that point. Per that reading, a copy of exactly -1 instead skips the store and sends the whole selection to ingesters.", "components": ["loki"], "sources": ["loki:sf2a4759294c3", "loki:s529cd9a944d9", "loki:sdc0d0e6ad95d", "loki:s86fc597288e2", "loki:se3f01b0b8f64"], "status": "REASONED"},
-    "loki-querier-store-negative": {"text": "From source reading, when the ingester store lookback the Loki querier module copies at initialization is negative but not -1, now minus that lookback lies in the future, and the querier sets the end of any store request to that point without clamping it to the selection end. Per that reading, the Loki ingester, by contrast, leaves its store request start unchanged for every negative lookback.", "components": ["loki"], "sources": ["loki:sf2a4759294c3", "loki:s529cd9a944d9", "loki:sdc0d0e6ad95d", "loki:s86fc597288e2", "loki:se3f01b0b8f64", "loki:s51ab6a62a6bd"], "status": "REASONED"},
-    "loki-querier-ingester-inverted": {"text": "From source reading, if a Loki selection passing request validation reaches interval construction and the querier's initialization copy of the ingester store lookback is negative but not -1 with now minus it past the selection end, the querier starts its ingester interval there, ends it at the selection end without an order check and sends it to its ingester querier unless query_store_only is set.", "components": ["loki"], "sources": ["loki:sf2a4759294c3", "loki:s529cd9a944d9", "loki:scba306dcdc0c", "loki:sdc0d0e6ad95d", "loki:s10870cc18ddc", "loki:s8f53a03e764f", "loki:sb5b69814231d", "loki:s23b8da8ac6be"], "status": "REASONED"},
-    "loki-ingester-inverted-call": {"text": "From source reading, Loki's ingester querier passes the log or sample request it receives, including an inverted interval from the querier, to each queried ingester's gRPC Query or QuerySample call. Per that reading, the ingester module registers the ingester, or a wrapper Loki-embedding Go code may set, as the Querier service whose generated handlers decode the request and call those methods.", "components": ["loki"], "sources": ["loki:sdc0d0e6ad95d", "loki:s10870cc18ddc", "loki:s61e16a1ac1f0", "loki:sf253d44e375f", "loki:sfb58949fa28c"], "status": "REASONED"},
-    "loki-ingester-inverted-store": {"text": "From source reading, without a configured wrapper, a Loki ingester serving a log or sample request whose start is after its end makes no store query for it, whatever its store lookback: its store-request code moves a start only later, to now minus a positive lookback, and returns no store request when that adjusted start is after the end.", "components": ["loki"], "sources": ["loki:s51ab6a62a6bd", "loki:s21c205d034b9", "loki:sd6184d6a8a46"], "status": "REASONED"},
-    "loki-ingester-inverted-memory": {"text": "From source reading, without a configured wrapper, a Loki ingester's in-memory log or sample query skips every chunk of each index-matched stream unless the chunk's bounds start no later than the request end and end no earlier than the request start, so for an inverted interval it keeps only chunks spanning from that end to that start.", "components": ["loki"], "sources": ["loki:se2f420694eb9", "loki:se913abf5bf85", "loki:se1f0d83f115c", "loki:s2a80da1a36e8", "loki:sadb084375296", "loki:s0b40d7d25a3f", "loki:se34169c8b133"], "status": "REASONED"},
-    "loki-ingester-inverted-lookup": {"text": "From source reading, a Loki v3.7.8 ingester adds every stream to each index it builds, and its index lookup uses an inverted interval's start only to pick the index of the schema period containing it, for a future start the latest period starting at or before it. Per that reading, the lookup matches label matchers and shard without reading time, so the interval's order causes no lookup error.", "components": ["loki"], "sources": ["loki:sd5967b880c33", "loki:sc87fdc20cb58", "loki:s11cbfc4fcf89", "loki:sf674ae88a12c", "loki:s6bc46c6500c2", "loki:s140b0adc6723", "loki:s19918b3b217b", "loki:sadb084375296"], "status": "REASONED"},
-    "loki-ingester-inverted-iterators": {"text": "From source reading, Loki v3.7.8's ingester stream, chunk and head-block iterators neither swap nor clamp an inverted interval: they read a chunk, block or head block only if it starts no later than the interval's end and ends no earlier than its start. Per that reading, the v3.7.8 ordered head block's log iterator drops each entry before the interval's start or at or after its end.", "components": ["loki"], "sources": ["loki:se3affc4818e6", "loki:s693d6421c2f0", "loki:sd5181aa115e4", "loki:scc80bfb6f547", "loki:s05d6c5fc01a2", "loki:s291928ddc0b1", "loki:s33683997e787", "loki:s0b40d7d25a3f", "loki:se34169c8b133"], "status": "REASONED"},
-    "loki-ingester-inverted-time-filter": {"text": "From source reading, Loki v3.7.8's chunk time-range filters, used for block entries in both directions, the head block in forward log queries and all sample queries, skip entries before the start but accept one timestamped exactly at it before testing the end; in this guide's assessment, they pass only such entries for an inverted interval.", "components": ["loki"], "sources": ["loki:sd5181aa115e4", "loki:scc80bfb6f547", "loki:s0dbdc425ddbb", "loki:s05d6bac1c352"], "status": "REASONED"},
-    "loki-push-future-bound": {"text": "From source reading, Loki v3.7.8's distributor validates each pushed entry against a time.Now() context: a timestamp strictly newer than now plus the tenant's creation_grace_period (default 10m) is rejected as too far in the future, so one exactly at that bound passes. Per that reading, reject_old_samples (default true) rejects entries older than now minus reject_old_samples_max_age (default 7d).", "components": ["loki"], "sources": ["loki:sa66ae191eb87", "loki:s883c99aaf259", "loki:s03a9eb3c1800", "loki:s7be82cdc7279", "loki:sc1c59c06ac21", "loki:s9acb77638396", "loki:s7e5e17b46be6"], "status": "REASONED"},
-    "loki-ingester-push-validation": {"text": "From source reading, Loki v3.7.8's ingester gRPC push chain compares timestamps with stream state and schema configuration, never the clock, with no future timestamp bound. Unordered writes (default true) drop entries below the stream's highest timestamp minus half max_chunk_age (default 2h); ordered appends reject those older than the head block's newest or, head empty, the last block's maximum.", "components": ["loki"], "sources": ["loki:sa5963eda217e", "loki:s02173d6919e0", "loki:s6d778dd956ad", "loki:s3683552f47e7", "loki:s48eb47bcb74e", "loki:s1d09c7438f6c", "loki:s631c8b46da80", "loki:s6259f9f6561b", "loki:sef39e72a9288", "loki:sfc254eaeb3c3", "loki:s19e37d99684b"], "status": "REASONED"},
-    "loki-ingester-inverted-hold": {"text": "Without a Loki run, in this guide's source assessment, an ingester can hold an entry dated exactly at the inverted interval's future start when the lookback's magnitude is at most creation_grace_period, on one clock, grace unchanged. For a larger magnitude a direct ingester gRPC push can; in-tree Go Kafka producers add no route of their own; duplicate shifts are open.", "components": ["loki"], "sources": ["loki:s529cd9a944d9", "loki:s7be82cdc7279", "loki:s03a9eb3c1800", "loki:s9acb77638396", "loki:sa66ae191eb87", "loki:sa5963eda217e", "loki:s3683552f47e7", "loki:s9044377b42e9", "loki:sd2ef570a75c2", "loki:sd01827189b1e", "loki:s9c1fabf63f70", "loki:s93219a6da66c", "loki:se9b1d3173a5a", "loki:s1086bb06662d", "loki:s861664803499", "loki:sf9ef7591755e", "loki:sa050ceb04cea", "loki:s11d04b8a83cd", "loki:s6e92710b6c7d", "loki:s15fcd48516e5", "loki:sc6b2e0b6d26a", "loki:s7832fbb96765", "loki:s27e4e7b322b7", "loki:sa05dadacc9a7", "loki:sdfe8e95abe48", "loki:sb999c70880c3", "loki:s104fbc7a699f", "loki:s9b3d31b2b6c1", "loki:sd72e6a5f3e04", "loki:s9dbe31d6448e", "loki:s04c8e8dc2ec3"], "status": "REASONED"},
-    "loki-ingester-inverted-unordered": {"text": "From source reading, Loki v3.7.8's backward log queries do not time-filter a chunk's head block, and the unordered head block queries its vendored go-datastructures v1.1.7 range tree from an interval's start to one nanosecond before its end, both inclusive. For an inverted interval that query returns no entry, so the head block yields nothing.", "components": ["loki"], "sources": ["loki:sd5181aa115e4", "loki:s33683997e787", "loki:s69faadc4a015", "loki:s18bc063957e1", "loki:sf185bec82940", "loki:s015710936d80", "loki:saf4f45f2d5c7", "loki:sd8ad9fae3598", "loki:sd82568caaafc", "loki:s996300b7bdcf", "loki:s9a133bb92cd3"], "status": "REASONED"},
-    "loki-ingester-empty-send": {"text": "From source reading, Loki v3.7.8's ingester Query or QuerySample sends one empty batch with stats and warnings for an empty, error-free iterator if the context is not done, failing only on a Send error besides context.Canceled, like grpc-go's status error from Write on a done stream; no interceptor read wraps SendMsg. The ingester querier's iterator records those, yields nothing and ends cleanly.", "components": ["loki"], "sources": ["loki:s4b1dc6d8d7ec", "loki:sb50c698e0afb", "loki:s76e4e638e936", "loki:s5732ba30414b", "loki:sa1a1efa48033", "loki:s00b4ce2d9a6a", "loki:s9f438349ea61", "loki:sf89b7c829a53", "loki:s6c74d0f4adb3", "loki:sdf678b8f143f", "loki:s61e16a1ac1f0", "loki:se2deb786e148", "loki:s4be52dc17660", "loki:s3eb2a64252dc", "loki:sbe53a886169a", "loki:sfa17c8b9744c", "loki:s6bbef377347c", "loki:s958c3fc5fde9", "loki:s6621f46a53f1", "loki:s72e8d6673510", "loki:s807df01bc8a9", "loki:sf19870535c9b", "loki:s86a537881f1c", "loki:s2fdef6108709", "loki:s4011490e4c44", "loki:sc764d609c18a", "loki:sc7f949d05c7e", "loki:sbc58e5ae2f15", "loki:s88b28c9fa838", "loki:s86f5e4dbf938", "loki:sf1dbb24b6f89", "loki:s347ea47da1d9", "loki:scedf32486af2", "loki:s09f50c15300b", "loki:scf2ca760e412", "loki:s658bfc32b613", "loki:s1b47472c83c8", "loki:s0540308a9bbf", "loki:s369533e16eb3", "loki:s334ac63c0892", "loki:s68c48fdded52", "loki:sbf9e7851df52", "loki:s326c544e4f05", "loki:sb8b9a8832798", "loki:s434d9489a883", "loki:s093f0844b29b", "loki:sd0a99a08256a", "loki:s00fcdec5c4ec", "loki:sf18867aee842", "loki:sfc08964ae1ac", "loki:s0f81a8e67d8a"], "status": "REASONED"},
-    "loki-stream-context": {"text": "From source reading, Loki v3.7.8's vendored grpc-go chains stats handlers' TagRPC in order; the dskit server's TagRPC methods, the propagator Extract paths and the SDK, global and noop tracers' Start return their input or a context.WithValue descendant, outside paths named as unread. The status code of a send after a failed write-quota wait is not established.", "components": ["loki"], "sources": ["loki:sb5f9683bc990", "loki:s6f56d1ed6b3f", "loki:sfdb7d43a2980", "loki:s833a9f682fd8", "loki:s191e0362b7d4", "loki:s2c80d5c08178", "loki:seadda9b48aa2", "loki:s55353854b212", "loki:s2ff883be9ce6", "loki:sdb0262c336d5", "loki:sd28c548a76d6", "loki:s3bd2ef28f5eb", "loki:sf5441c22b843", "loki:s13c2f2df2b51", "loki:s5fbd8b2f869a", "loki:se5dc791277fb", "loki:sb85966a1647c", "loki:s8caa30d7268e", "loki:s1d5e4de8178c", "loki:s816ec3b28f7a", "loki:s87a488ab017d", "loki:s195be863483a", "loki:sc721ca2d10be", "loki:s98ea18f5a30e", "loki:s6dea674467e6", "loki:sfe1b650e2542", "loki:sec27b6b62b83", "loki:s7f484d800206", "loki:s1f761db14084", "loki:s5f45265cff52", "loki:s50e474e6a856", "loki:sdd4428846203", "loki:sdf285f2c696c", "loki:sda7c216e072c", "loki:s8e15e7dac6b5", "loki:s537caf6030ab", "loki:sfca43a4aca4a", "loki:s997c8175cf06", "loki:s5f6956abae16", "loki:s40b82e4c0abc", "loki:sf01b2f9a53a9", "loki:s2157d4c926e7", "loki:s16dba5c6e972"], "status": "REASONED"},
-    "loki-tracing-install": {"text": "From source reading, Loki v3.7.8's main calls dskit's NewOTelOrJaegerFromEnv when tracing.enabled (default true) is set. If a JAEGER_AGENT_HOST, JAEGER_ENDPOINT, JAEGER_SAMPLER_MANAGER_HOST_PORT, OTEL_TRACES_EXPORTER or OTLP endpoint variable is non-empty and setup succeeds, it installs an otelpyroscope-wrapped SDK tracer provider and a composite propagator set by OTEL_PROPAGATORS; else none.", "components": ["loki"], "sources": ["loki:sde5d4b0f4af8", "loki:se0352cf5607d", "loki:sbc50b29a9eb0", "loki:s61aa9f686df5", "loki:sdbb2abd16b84", "loki:s98651a70b4fa", "loki:s339be8c4f2aa", "loki:s5b16e21a3e40", "loki:sfca43a4aca4a"], "status": "REASONED"},
-    "loki-querier-inverted-merge": {"text": "From source reading, a Loki v3.7.8 querier merges the ingester querier's per-ingester iterators for a log or sample selection with the iterator of any store query it makes for that selection, which it skips when query_ingester_only is set or it builds no store interval; a log selection with only one iterator gets that iterator unmerged.", "components": ["loki"], "sources": ["loki:s8f53a03e764f", "loki:sdc0d0e6ad95d", "loki:s86fc597288e2", "loki:s2d763a8942ef", "loki:s10870cc18ddc", "loki:se3f01b0b8f64", "loki:s6f04b102b391", "loki:s61e16a1ac1f0", "loki:s529cd9a944d9"], "status": "REASONED"},
-    "loki-ingester-wrapper-search": {"text": "From source reading, a word search for Wrapper in Loki v3.7.8 outside vendor finds only Ingester.Wrapper's declaration (no YAML key), its one-method Wrap interface and initIngester's nil check and Wrap call, besides comments and source maps, and no vendored package imports Loki's ingester or loki package; nothing in the repository sets it.", "components": ["loki"], "sources": ["loki:s24cd2d4a2bce", "loki:sd7efa15100d2", "loki:sf253d44e375f"], "status": "REASONED"},
-    "loki-querier-ingester-inverted-result": {"text": "Source reading of Loki's querier, ingester querier and ingester query code, with no Loki run, does not establish what they return for the inverted ingester interval a negative store lookback besides -1 yields: in this guide's assessment ingesters can hold entries dated exactly at its start when the lookback's magnitude is within the grace period, on one clock, grace unchanged; no run observed it.", "components": ["loki"], "sources": ["loki:s529cd9a944d9", "loki:sdc0d0e6ad95d", "loki:s10870cc18ddc", "loki:s61e16a1ac1f0", "loki:sadb084375296", "loki:s0b40d7d25a3f", "loki:se34169c8b133", "loki:sd5181aa115e4", "loki:s33683997e787", "loki:s69faadc4a015", "loki:sa66ae191eb87", "loki:s7be82cdc7279", "loki:s9acb77638396"], "status": "REASONED"},
-    "loki-internal-server": {"text": "From source reading, Run initializes target modules and starts them together. internal_server is off by default; when enabled it precedes Server and its HTTP listener defaults to localhost:3101.", "components": ["loki", "dskit"], "sources": ["loki:sb7c90a61ae40", "loki:scf7d98f51caa", "loki:sf4c3469d7ee1", "loki:sd4f78f9689f6", "loki:sd46d55125044", "loki:s9fd7d8bd80e3", "loki:sf19909de84b7", "loki:s319f6b7b5340", "dskit:s7848c6311aee"], "status": "REASONED"},
-    "loki-internal-server-grpc": {"text": "From source reading and Go's net.Listen docs, the internal server's flags and config_wrapper.go set no gRPC network, address or port, and initInternalServer passes that configuration to dskit's server.New, so unless YAML sets them, dskit opens an any-address tcp listener on an OS-chosen port carrying the HTTP bridge; not observed.", "components": ["loki", "dskit", "go"], "sources": ["loki:scf7d98f51caa", "loki:sd46d55125044", "loki:s9fd7d8bd80e3", "loki:sf19909de84b7", "loki:s4b5a89431203", "loki:s309318e5a59c", "loki:s39d479c8ba94", "dskit:s7848c6311aee", "dskit:s5fd7b12bfcf1", "go:s37204ff1b27c"], "status": "REASONED"},
-    "loki-internal-routes": {"text": "When enabled, the internal server's HTTP router serves routes including /ready and buildinfo and, when their modules run, /ring, /memberlist and the compactor handler prefix; these are source registrations, not observed responses.", "components": ["loki"], "sources": ["loki:sb7c90a61ae40", "loki:s319f6b7b5340", "loki:sb6c261fe940d", "loki:s81d8d94c3cea"], "status": "REASONED"},
-    "loki-target-modules": {"text": "From source reading, write depends on the ingester, distributor and pattern ingester, read on the query frontend and querier, backend on the query scheduler, ruler, compactor, index gateway and bloom modules, and all on read's and write's modules plus the scheduler, ruler, compactor and UI. dskit runs each init once, dependencies first.", "components": ["loki", "dskit"], "sources": ["loki:se7ef0218d7c5", "loki:sf4c3469d7ee1", "loki:s3eb2a64252dc", "loki:s80b37692fda0", "loki:sb7c90a61ae40", "dskit:s96305c045ce4"], "status": "REASONED"},
-    "loki-grpc-services": {"text": "From source reading, Loki's init functions register gRPC services only on the main server, some only when enabled: distributor and ingester Pusher, ingester Querier and StreamData, pattern, ingest limits, frontend, scheduler, ruler, compactor, job queue, bloom gateway, index gateway and bloom planner. A non-test search finds their callers only in Loki's own clients and a stream generator tool.", "components": ["loki"], "sources": ["loki:s9f316e1a5fef", "loki:sc2b013001317", "loki:s6b2a91bbd70f", "loki:sd4bf25cf533c", "loki:s6804d0b9ca37", "loki:saa25f09d653e", "loki:s2b784ff2e354", "loki:s1f38431776f2", "loki:s11c2c89339af", "loki:seaa8a690e518", "loki:s4a0aa7492160", "loki:s9a1dda234f64", "loki:sa19fa92e5d02", "loki:s61e16a1ac1f0", "loki:s6ae16575c268", "loki:s82a976e6b93c", "loki:s47c05209cd31", "loki:sc2705694b8c1", "loki:s34e985ffc25f", "loki:scdd1efa4b625", "loki:s9637e24d4a76", "loki:sfbbe8d6f0c8b", "loki:sb7905b55bf8a", "loki:sde152f1440c8", "loki:s158db2e4f90c", "loki:s5391a2d500b5", "loki:s2c42813fbbc1", "loki:s19b349e08fd1", "loki:s8c054d8b740d", "loki:sfca9a77e69b1", "loki:s9de56a5b8b27", "loki:s61779f8269a0"], "status": "REASONED"},
-    "loki-grpc-tls": {"text": "Inferred from dskit's server TLS source, gRPC TLS requires compatible TLS on every internal client; local users can reach plaintext loopback and, per Loki's authentication documentation, mTLS does not supply tenant headers.", "components": ["dskit", "loki"], "sources": ["dskit:sd35a28be4391", "loki:s70975c2655fa"], "status": "REASONED"},
-    "loki-proxy": {"text": "An authenticating proxy must overwrite X-Scope-OrgID with its identity and be the only caller that can reach Loki.", "components": ["loki"], "sources": ["loki:s70975c2655fa"], "status": "REASONED"},
-    "loki-store-secrets": {"text": "In v3.7.8 S3 keys are plain config strings. Guide advice: prefer instance-role, ADC or managed-identity access, or -config.expand-env=true with ${VAR}; undefined variables become empty strings and expansion does not keep values out of the process.", "components": ["loki"], "sources": ["loki:s29bbf7b1a4d1", "loki:s29bda7bdcb06"], "status": "REASONED"},
-    "verify-inventory": {"text": "Guide advice: inventory every TCP/UDP listener. Wildcard defaults, all Loki listeners and off-host isolation were not observed.", "components": ["node", "alert", "push", "jaeger", "dskit"], "sources": ["node:s896899f5a500", "alert:s0fd66cba968e", "push:s5c9f9745f42d", "jaeger:s5619bba2be59", "dskit:sb19d54a19636", "dskit:s23d81aeedf07"], "status": "REASONED", "verify": [1]},
+    "loki-listeners": {"text": "From source reading and Go's net.Listen documentation, empty TCP listen addresses yield wildcard HTTP 3100 and gRPC 9095; IPv4/IPv6 depends on Go/OS support.", "components": ["loki", "dskit", "go"], "sources": ["loki:s2be7a5370d30", "dskit:scaf9e88615a4", "dskit:s57251120ecb2", "go:s37204ff1b27c"], "status": "REASONED"},
+    "loki-samples": {"text": "Local sample uses gRPC 9096/auth_enabled false; production Docker config uses wildcard 3100/9095/auth_enabled true.", "components": ["loki"], "sources": ["loki:s729f7bb06d23", "loki:sc5aed7e6f5cb"], "status": "REASONED"},
+    "memberlist-bind": {"text": "With the memberlist store, TCP gossip defaults 0.0.0.0:7946; an empty list selects wildcard and an empty list entry is invalid.", "components": ["loki", "dskit"], "sources": ["loki:s73c8bc03c662", "dskit:s57c42132f9b8", "dskit:scad9be7d9125"], "status": "REASONED"},
+    "memberlist-label": {"text": "Cluster labels reject mismatches unless verification is disabled, but matching labels are not credentials; no SecretKey/keyring setting is wired.", "components": ["dskit"], "sources": ["dskit:s21f8a76f8ffc", "dskit:sc4eeab544274"], "status": "REASONED"},
+    "memberlist-updates": {"text": "Without TLS, reachable matching-label peers can submit KV/ring state subject to codecs/merge rules; disruption is inferred, not demonstrated.", "components": ["dskit"], "sources": ["dskit:sc4eeab544274", "dskit:s25cbc32f89fc", "dskit:s0fd4937475c5"], "status": "REASONED"},
+    "memberlist-tls": {"text": "TLS defaults off; enabled transport verifies outgoing servers but leaves incoming ClientAuth at NoClientCert, so it is not mutual peer authentication.", "components": ["dskit", "go"], "sources": ["dskit:s57c42132f9b8", "dskit:scad9be7d9125", "dskit:sf0a15120289b", "dskit:s4b082c54a3ac", "go:sd3b3c1c431ec"], "status": "REASONED"},
+    "memberlist-policy": {"text": "Guide advice: keep tls-insecure-skip-verify false, set expected server name as needed, bind privately and restrict trusted peers even with TLS.", "components": ["dskit"], "sources": ["dskit:sf0a15120289b", "dskit:s4b082c54a3ac"], "status": "REASONED"},
+    "memberlist-advertise": {"text": "Advertise address/port affect discovery, not bind; absent overrides derive an address from the first bind and actual port.", "components": ["dskit"], "sources": ["dskit:s8d43a4b0a197", "dskit:s21f8a76f8ffc"], "status": "REASONED"},
+    "loki-tenants": {"text": "From source reading, auth_enabled defaults true and requires tenant headers, not credentials; false uses fake, and tenant validation checks syntax/length only.", "components": ["loki", "dskit"], "sources": ["loki:sc4fd40d9dde1", "loki:sf09301734aa9", "dskit:sa3ee4d327ae1", "dskit:s53719762fe69"], "status": "REASONED"},
+    "loki-grpc-auth": {"text": "From source reading, default dskit interceptors lack credentials; Loki has tenant exemptions; complete interceptor behaviour was not re-traced.", "components": ["dskit", "loki"], "sources": ["dskit:s1dc3a02f6e1b", "dskit:s8eb7008ed8ea", "loki:s8189d3b95aab", "loki:s657611217064"], "status": "REASONED"},
+    "loki-push-query": {"text": "From source reading, reachable clients can push/query without credentials subject to tenant headers and ingest/query policies.", "components": ["loki"], "sources": ["loki:s3d83cd26c988", "loki:s470c42aea098"], "status": "REASONED"},
+    "loki-config": {"text": "From source reading, GET /config exposes configuration without a tenant-auth wrapper.", "components": ["loki"], "sources": ["loki:sfa725237e1ca", "loki:sa45c5164749a"], "status": "REASONED"},
+    "loki-diagnostics": {"text": "From source reading, metrics and pprof routes are registered by default without a tenant-auth wrapper.", "components": ["dskit"], "sources": ["dskit:scaf9e88615a4", "dskit:sc112beb9b092", "dskit:s39c3484ea8e4"], "status": "REASONED"},
+    "loki-maintenance": {"text": "From source reading, ingester flush/shutdown accept GET/POST; prepare_shutdown accepts POST/GET/DELETE, without tenant-auth wrappers.", "components": ["loki"], "sources": ["loki:s8684be216cc9"], "status": "REASONED"},
+    "loki-delete": {"text": "Non-worker compactor deletion routes require a supported shipper index, retention and a delete-request store; tenant and deletion-policy middleware gate create/list/cancel. After tenant validation, filter-only and filter-and-delete pass, disabled gets 403 and an unrecognized mode gets 400, by source reasoning, not observed responses; admission does not establish eventual deletion.", "components": ["loki"], "sources": ["loki:sa01238108b74", "loki:sd51f2055e241", "loki:sd24cefd303b5", "loki:sdea144e4f32e", "loki:sbcf1f9428ad1", "loki:s6ec183fa7649", "loki:s692e06c30a02", "loki:s5f05896fe0c5", "loki:s6b6f9901d0c1", "loki:s35d771fc19d9", "loki:sf6106ac15c47", "loki:s5739daeb6de0", "loki:sd27233a78f55"], "status": "REASONED"},
+    "loki-delete-mode": {"text": "In v3.7.11, validDeletionLimit parses the tenant's DeletionMode; only the exact strings disabled, filter-only and filter-and-delete parse, and DeleteEnabled is true for the latter two. TenantMiddleware returns 400 for tenant or parsing errors, 403 for disabled, otherwise invokes the handler; this is source reasoning, not observed responses.", "components": ["loki"], "sources": ["loki:sbcf1f9428ad1", "loki:sf6106ac15c47", "loki:s5739daeb6de0", "loki:sd27233a78f55"], "status": "REASONED"},
+    "loki-grpc-bridge": {"text": "From source reading, single-binary ingester RPC and HTTP-over-gRPC expose paths that HTTP-only TLS/proxying does not protect.", "components": ["loki", "dskit"], "sources": ["loki:s8684be216cc9", "dskit:sf8fcceebd5ae"], "status": "REASONED"},
+    "loki-mtls": {"text": "From source reading, HTTP/gRPC TLS defaults empty and requires a cert/key pair. Guide advice: configure client CA plus RequireAndVerifyClientCert, not CA alone.", "components": ["dskit"], "sources": ["dskit:scaf9e88615a4", "dskit:sf5a3a68e0284", "dskit:sb113fadcd71b"], "status": "REASONED"},
+    "loki-ring": {"text": "This guide's single-binary overlay uses inmemory ring, loopback instance address and replication_factor 1 instead of default 3 (from source reading). Guide advice: check no gossip listener remains.", "components": ["loki"], "sources": ["loki:sdc7f07774b29", "loki:s6c3b68a1ce53", "loki:sa87b0a4306eb"], "status": "REASONED"},
+    "loki-internal": {"text": "From source reading, querier worker init gets server gRPC listen address/port, target flags, scheduler ring and worker config; ingester lifecycler listen port is the gRPC listen port.", "components": ["loki"], "sources": ["loki:scac2c3babcd3", "loki:se4625a159387", "loki:s8684be216cc9"], "status": "REASONED"},
+    "loki-internal-dials": {"text": "Worker and distributor/querier ingester dial sites are traced by source reading; loopback gRPC is this guide's configuration-specific advice. Guide advice: verify advertised/dial addresses, internal worker/ingester success, any compactor calls and live reachability.", "components": ["loki", "dskit"], "sources": ["loki:s65e4a11a026e", "dskit:s0ab51cdebe90", "loki:s9e50c44bfef1", "loki:sfd1fab99278b", "loki:s5d044766292f", "dskit:s098bc66fffae", "dskit:sc5f2ab5e08d3", "loki:s5553c624f5e1", "loki:s27e9bbc7a7a5", "loki:s367aae54a84c", "loki:s8684be216cc9", "loki:scac2c3babcd3", "loki:se4625a159387", "loki:sa87b0a4306eb", "loki:s6c3b68a1ce53", "loki:sb9ce3235369d", "loki:sfaf9ee5d1a55", "loki:scf09a920d4f3", "loki:s491cc96a2b13", "loki:s3d40f2437249", "loki:s13e31a03914d", "loki:sfcee99809acf", "loki:s6f03ee9b8b0c", "loki:sb521c0b92e96", "loki:sb5c122434b6f", "loki:s4cb482aa700c", "loki:s17c9b8f17f2b", "loki:s2128d7373a08", "loki:s7521eb835dd1", "loki:sdb286dae6297", "loki:s716d940be628", "loki:s94fb96ac0c48", "loki:s086a32b74ab6", "dskit:s0c04972074eb", "dskit:s5f3e008d7a24", "dskit:s77010b082770", "dskit:sc4eeab544274"], "status": "REASONED"},
+    "loki-worker-init": {"text": "From source reading, with frontend, scheduler, read and all targets off, InitWorkerService returns no worker if the scheduler ring and both addresses are unset. Otherwise it passes worker config and ring to NewQuerierWorker; outside that standalone case, unset ring/addresses trigger a frontend address using the gRPC port and a nonempty listen address, else 127.0.0.1.", "components": ["loki"], "sources": ["loki:scac2c3babcd3", "loki:se4625a159387", "loki:s4668cfde4328", "loki:scb7acdea2faa"], "status": "REASONED"},
+    "loki-worker-dials": {"text": "From source reading, workers prefer scheduler ring, scheduler address, then frontend address; AddressAdded calls grpc.DialContext with that client's options, handing it to a processor manager. Frontend Process and scheduler QuerierLoop open on a supplied connection; scheduler results go to the message's FrontendAddress via grpc.Dial with frontend options; success unverified.", "components": ["loki"], "sources": ["loki:s13e31a03914d", "loki:sfcee99809acf", "loki:s6f03ee9b8b0c", "loki:sb521c0b92e96", "loki:sb5c122434b6f", "loki:s5553c624f5e1", "loki:s4cb482aa700c", "loki:s27e9bbc7a7a5", "loki:s8f9f3813b2f1", "loki:s3cf88070db00"], "status": "REASONED"},
+    "loki-instance-port": {"text": "From source reading, GetInstancePort returns a positive configured lifecycler port, else the listen port, which Loki sets to the server gRPC listen port or the bound port when that is 0; a configured common ring copies its instance_port into the lifecycler port. The advertised address is the configured address, else one chosen from the configured interfaces.", "components": ["loki", "dskit"], "sources": ["dskit:s2f4b390f26e4", "dskit:s43eb78cf67c0", "dskit:s5f3e008d7a24", "loki:s12721a3caabb", "loki:s8684be216cc9", "loki:sa87b0a4306eb", "loki:sde816b558e59", "dskit:s750a54eeab83"], "status": "REASONED"},
+    "loki-ring-kv": {"text": "From source reading, lifecyclers CAS their entry, with the advertised address, into the ring key at initialization and on heartbeat; KV backends are consul, etcd, process-wide inmemory, memberlist or multi, plus test-only mock.", "components": ["dskit"], "sources": ["dskit:s4831b9ba985f", "dskit:s4a1c83e5efce", "dskit:s971215065ff9", "dskit:s098bc66fffae", "dskit:see56362462e0"], "status": "REASONED"},
+    "loki-ring-reads": {"text": "From source reading, ring clients read then watch the ring key; distributors take per-stream write sets and queriers, outside partition-ingester queries, the healthy read set via ring.DoUntilQuorum.", "components": ["dskit", "loki"], "sources": ["dskit:sce066701e429", "dskit:sf3bdc76f648f", "dskit:s6b7ba236de02", "dskit:sa5db623ad3e5", "dskit:scd444e65cd94", "loki:s94fb96ac0c48", "loki:sdb286dae6297", "loki:sfefca189b241"], "status": "REASONED"},
+    "loki-client-pools": {"text": "From source reading, dskit pools cache one client per address, created on first use. With health checks on (frontend pool; ingester pools by default), one failed check removes a client, as Loki sets no grace period.", "components": ["loki", "dskit"], "sources": ["dskit:sacd604c3d327", "dskit:s296621422151", "dskit:sf3d096754dd2", "loki:s270ee6e22b1a", "loki:s367aae54a84c", "loki:s7521eb835dd1", "loki:s8f9f3813b2f1", "loki:sb95b708fc62c"], "status": "REASONED"},
+    "loki-client-pools-discovery": {"text": "From source reading, ingester pools drop addresses missing from healthy ring entries; the frontend pool has no discovery and checks every 5s. Pooling does not establish effective addresses or successful calls.", "components": ["loki", "dskit"], "sources": ["dskit:s296621422151", "dskit:sf3d096754dd2", "dskit:sfe6e0af3c57d", "loki:s270ee6e22b1a", "loki:s367aae54a84c", "loki:s7521eb835dd1", "loki:s8f9f3813b2f1"], "status": "REASONED"},
+    "loki-worker-watchers": {"text": "From source reading, ring watchers take the scheduler ring's key-0 Write set each lookup period and reconcile only non-empty results; DNS watchers poll at that period with no SRV name, report an IP target once and re-resolve host names, with dskit's default port 443 if none is given.", "components": ["loki", "dskit"], "sources": ["loki:s0f2d2fd3ef93", "loki:sd08b10de5d90", "loki:s4ad7bd7ba06c", "dskit:s9c11c4117b10", "dskit:s9c34946e421d", "dskit:se164e4d75058"], "status": "REASONED"},
+    "loki-worker-managers": {"text": "From source reading, addresses that the worker's ring or DNS watchers add get processor managers sharing max concurrency, at least one each; removal notifies the peer and closes the connection.", "components": ["loki"], "sources": ["loki:sfcee99809acf", "loki:s3cf88070db00", "loki:sd0bc7a714cbf", "loki:s0f2d2fd3ef93", "loki:sd08b10de5d90", "loki:s4ad7bd7ba06c"], "status": "REASONED"},
+    "loki-request-callers": {"text": "From source reading, push HTTP handlers call PushWithResolver; outside all, write and ingester targets the distributor also registers gRPC Pusher. Kafka writes default off, ingester writes on; Kafka writes need a partition ring and produce to an active partition.", "components": ["loki"], "sources": ["loki:s3d83cd26c988", "loki:s30d3c3b9b475", "loki:s394d18514060", "loki:sa08e9fe32080", "loki:s1035ea0edccd", "loki:s54f35b5e374c", "loki:s76b9ec937540", "loki:sb128a90b8052"], "status": "REASONED"},
+    "loki-ingester-query-window": {"text": "From source reading, without query_store_only, Loki queriers query ingesters for selections ending within the ingester store lookback if it is nonzero when the querier module initializes, else query_ingesters_within (0: all); a -1 lookback, documented as infinite, sends every selection to ingesters and none directly to the store.", "components": ["loki"], "sources": ["loki:s1d8def31bf95", "loki:s2bae983beea7", "loki:s5479b6058e95", "loki:s83f7aeb48e7a", "loki:s325034158b92", "loki:sb7ddc9921760", "loki:s4003a858076d", "loki:sbcbf4d09b595"], "status": "REASONED"},
+    "loki-ingester-lookback-all": {"text": "From source reading, when Loki's target list includes all but none of querier, ruler, read, index-gateway or backend, and the active or next schema period uses a boltdb-shipper or TSDB index, the store module turns a configured 0 ingester store lookback into a computed minimum that replaces query_ingesters_within. Per that reading, without all, 0 stays 0.", "components": ["loki", "dskit"], "sources": ["loki:s49879ed1aa66", "loki:sf6a90ff95915", "loki:s502380dd1dde", "loki:s043509877a10", "loki:s2b0d7eff0ed1", "loki:s83f7aeb48e7a", "loki:sde816b558e59", "loki:s8d34bfe9ce57", "loki:s0fc9e40becd1", "loki:s612781638c7e", "dskit:s750a54eeab83"], "status": "REASONED"},
+    "loki-ingester-lookback-minimum": {"text": "From source reading, Loki's computed minimum ingester store lookback is the ingester's maximum chunk age plus 21 minutes (a 15-minute boltdb shard period, 1-minute index upload interval and 5-minute buffer), the index cache validity and three resync intervals of the active or next period's shipper index.", "components": ["loki"], "sources": ["loki:s502380dd1dde", "loki:s1505d6f4e2fc", "loki:s51e629fb5ecb", "loki:s5a1d8c3b9bc1"], "status": "REASONED"},
+    "loki-ingester-lookback-store": {"text": "From source reading, Loki's query_store_max_look_back_period flag help limits it to boltdb-shipper/TSDB indexes with the filesystem object store; the all target's boltdb-shipper/TSDB store setup rejects a nonzero value with any other object store.", "components": ["loki"], "sources": ["loki:s325034158b92", "loki:sf6a90ff95915", "loki:s502380dd1dde", "loki:s2b0d7eff0ed1"], "status": "REASONED"},
+    "loki-ingester-store-all": {"text": "From source reading, when Loki's target list includes all but none of querier, ruler, read, index-gateway or backend, and the active or next schema period uses a boltdb-shipper or TSDB index, the ingester also queries the store for the log and sample selections it serves unless the lookback-adjusted start is after the selection end.", "components": ["loki", "dskit"], "sources": ["loki:sf6a90ff95915", "loki:s502380dd1dde", "loki:s043509877a10", "loki:s49879ed1aa66", "loki:s2b0d7eff0ed1", "loki:s29aef092ab07", "loki:sabae27bea797", "loki:s44ec137b8ab7", "loki:sde816b558e59", "dskit:s750a54eeab83", "loki:s8684be216cc9"], "status": "REASONED"},
+    "loki-ingester-store-range": {"text": "From source reading, when a Loki ingester queries the store for a log or sample selection, it moves the start of the store request up to now minus a positive store lookback, leaves it unchanged for -1 and other negative values, and skips the store query when that adjusted start is after the selection end.", "components": ["loki"], "sources": ["loki:s44ec137b8ab7", "loki:s29aef092ab07", "loki:sabae27bea797"], "status": "REASONED"},
+    "loki-ingester-lookback-bounds": {"text": "From source reading, when Loki's target list includes all but none of querier, ruler, read, index-gateway or backend, its boltdb-shipper or TSDB store setup with the filesystem object store rejects a positive query_store_max_look_back_period below the computed minimum. Per that reading, the same setup passes -1 and any other negative value through calculateMaxLookBack unchanged.", "components": ["loki"], "sources": ["loki:sf6a90ff95915", "loki:s502380dd1dde", "loki:s2b0d7eff0ed1"], "status": "REASONED"},
+    "loki-querier-store-window": {"text": "From source reading, when the ingester store lookback that the Loki querier module copies at initialization is positive, the querier limits its own store query to the part of a selection before now minus that lookback, querying only ingesters when the selection starts after that point. Per that reading, a copy of exactly -1 instead skips the store and sends the whole selection to ingesters.", "components": ["loki"], "sources": ["loki:s83f7aeb48e7a", "loki:s5479b6058e95", "loki:s2bae983beea7", "loki:s4003a858076d", "loki:sbcbf4d09b595"], "status": "REASONED"},
+    "loki-querier-store-negative": {"text": "From source reading, when the ingester store lookback the Loki querier module copies at initialization is negative but not -1, now minus that lookback lies in the future, and the querier sets the end of any store request to that point without clamping it to the selection end. Per that reading, the Loki ingester, by contrast, leaves its store request start unchanged for every negative lookback.", "components": ["loki"], "sources": ["loki:s83f7aeb48e7a", "loki:s5479b6058e95", "loki:s2bae983beea7", "loki:s4003a858076d", "loki:sbcbf4d09b595", "loki:s44ec137b8ab7"], "status": "REASONED"},
+    "loki-querier-ingester-inverted": {"text": "From source reading, if a Loki selection passing request validation reaches interval construction and the querier's initialization copy of the ingester store lookback is negative but not -1 with now minus it past the selection end, the querier starts its ingester interval there, ends it at the selection end without an order check and sends it to its ingester querier unless query_store_only is set.", "components": ["loki"], "sources": ["loki:s83f7aeb48e7a", "loki:s5479b6058e95", "loki:sf10d618030eb", "loki:s2bae983beea7", "loki:se5c296c2b938", "loki:s1d8def31bf95", "loki:saa92e6f212e6", "loki:sf40da5aaf7b1"], "status": "REASONED"},
+    "loki-ingester-inverted-call": {"text": "From source reading, Loki's ingester querier passes the log or sample request it receives, including an inverted interval from the querier, to each queried ingester's gRPC Query or QuerySample call. Per that reading, the ingester module registers the ingester, or a wrapper Loki-embedding Go code may set, as the Querier service whose generated handlers decode the request and call those methods.", "components": ["loki"], "sources": ["loki:s2bae983beea7", "loki:se5c296c2b938", "loki:saeab2bed9f83", "loki:sdcbb42ad9224", "loki:s04f58533c534"], "status": "REASONED"},
+    "loki-ingester-inverted-store": {"text": "From source reading, without a configured wrapper, a Loki ingester serving a log or sample request whose start is after its end makes no store query for it, whatever its store lookback: its store-request code moves a start only later, to now minus a positive lookback, and returns no store request when that adjusted start is after the end.", "components": ["loki"], "sources": ["loki:s44ec137b8ab7", "loki:s29aef092ab07", "loki:sabae27bea797"], "status": "REASONED"},
+    "loki-ingester-inverted-memory": {"text": "From source reading, without a configured wrapper, a Loki ingester's in-memory log or sample query skips every chunk of each index-matched stream unless the chunk's bounds start no later than the request end and end no earlier than the request start, so for an inverted interval it keeps only chunks spanning from that end to that start.", "components": ["loki"], "sources": ["loki:sd94111ff2569", "loki:seeefd69c198b", "loki:sb4fd316e36c0", "loki:sfd0af6c3132c", "loki:se6ff7120ed8c", "loki:sbc8eb42aaceb", "loki:s9ed69d17f321"], "status": "REASONED"},
+    "loki-ingester-inverted-lookup": {"text": "From source reading, a Loki v3.7.11 ingester adds every stream to each index it builds, and its index lookup uses an inverted interval's start only to pick the index of the schema period containing it, for a future start the latest period starting at or before it. Per that reading, the lookup matches label matchers and shard without reading time, so the interval's order causes no lookup error.", "components": ["loki"], "sources": ["loki:sd0e7fa5b0c20", "loki:s277a9ae630d7", "loki:s242ecd261989", "loki:s240c3bbc387e", "loki:s48552486d89e", "loki:sde8cf4b6eb15", "loki:sc851d05fd1c8", "loki:se6ff7120ed8c"], "status": "REASONED"},
+    "loki-ingester-inverted-iterators": {"text": "From source reading, Loki v3.7.11's ingester stream, chunk and head-block iterators neither swap nor clamp an inverted interval: they read a chunk, block or head block only if it starts no later than the interval's end and ends no earlier than its start. Per that reading, the v3.7.11 ordered head block's log iterator drops each entry before the interval's start or at or after its end.", "components": ["loki"], "sources": ["loki:s3d0549dc5a75", "loki:s223865f5bf24", "loki:sfabbd27ee0f4", "loki:s355845799355", "loki:se87b686b663e", "loki:sb339152424b1", "loki:s01a007a5191b", "loki:sbc8eb42aaceb", "loki:s9ed69d17f321"], "status": "REASONED"},
+    "loki-ingester-inverted-time-filter": {"text": "From source reading, Loki v3.7.11's chunk time-range filters, used for block entries in both directions, the head block in forward log queries and all sample queries, skip entries before the start but accept one timestamped exactly at it before testing the end; in this guide's assessment, they pass only such entries for an inverted interval.", "components": ["loki"], "sources": ["loki:sfabbd27ee0f4", "loki:s355845799355", "loki:s838e0b57cb31", "loki:sfc870a4db124"], "status": "REASONED"},
+    "loki-push-future-bound": {"text": "From source reading, Loki v3.7.11's distributor validates each pushed entry against a time.Now() context: a timestamp strictly newer than now plus the tenant's creation_grace_period (default 10m) is rejected as too far in the future, so one exactly at that bound passes. Per that reading, reject_old_samples (default true) rejects entries older than now minus reject_old_samples_max_age (default 7d).", "components": ["loki"], "sources": ["loki:scc7d1f273efa", "loki:s7634772b2e0d", "loki:s3fddc9e3b6bc", "loki:s59296c76a598", "loki:sa9a2bd0fa4b8", "loki:s2d398c565d15", "loki:sb79ede2ee7b9"], "status": "REASONED"},
+    "loki-ingester-push-validation": {"text": "From source reading, Loki v3.7.11's ingester gRPC push chain compares timestamps with stream state and schema configuration, never the clock, with no future timestamp bound. Unordered writes (default true) drop entries below the stream's highest timestamp minus half max_chunk_age (default 2h); ordered appends reject those older than the head block's newest or, head empty, the last block's maximum.", "components": ["loki"], "sources": ["loki:s7a19b909f36b", "loki:sdc28b6bd4e3c", "loki:s9e42d27f0073", "loki:scb3fd4575550", "loki:sd6324cdcfb55", "loki:s1a6144f15c7c", "loki:s2513460f05c5", "loki:s1a6c623da665", "loki:s84d10b0a8753", "loki:sb7fbfe7b6995", "loki:sf8ac37230881"], "status": "REASONED"},
+    "loki-ingester-inverted-hold": {"text": "Without a Loki run, in this guide's source assessment, an ingester can hold an entry dated exactly at the inverted interval's future start when the lookback's magnitude is at most creation_grace_period, on one clock, grace unchanged. For a larger magnitude a direct ingester gRPC push can; Go Kafka producers in the tree at commit 09e6ce2 add no route of their own; duplicate shifts are open.", "components": ["loki"], "sources": ["loki:s5479b6058e95", "loki:s59296c76a598", "loki:s3fddc9e3b6bc", "loki:s2d398c565d15", "loki:scc7d1f273efa", "loki:s7a19b909f36b", "loki:scb3fd4575550", "loki:sc1c0c82022ac", "loki:se3c7948d5c22", "loki:s73d0b7a68e34", "loki:s89760ecdbb85", "loki:s65e6d0cec914", "loki:sefc4ad5cad3f", "loki:s1086bb06662d", "loki:s861664803499", "loki:sf9ef7591755e", "loki:sa050ceb04cea", "loki:s11d04b8a83cd", "loki:s6e92710b6c7d", "loki:s15fcd48516e5", "loki:sc6b2e0b6d26a", "loki:s7832fbb96765", "loki:s27e4e7b322b7", "loki:sa05dadacc9a7", "loki:sdfe8e95abe48", "loki:sb999c70880c3", "loki:s104fbc7a699f", "loki:s9b3d31b2b6c1", "loki:sd72e6a5f3e04", "loki:s9dbe31d6448e", "loki:s04c8e8dc2ec3"], "status": "REASONED"},
+    "loki-ingester-inverted-unordered": {"text": "From source reading, Loki v3.7.11's backward log queries do not time-filter a chunk's head block, and the unordered head block queries its vendored go-datastructures v1.1.8 range tree from an interval's start to one nanosecond before its end, both inclusive. For an inverted interval that query returns no entry, so the head block yields nothing.", "components": ["loki"], "sources": ["loki:sfabbd27ee0f4", "loki:s01a007a5191b", "loki:s1dbdb310419d", "loki:s92adefd2f2e9", "loki:s8e8eae749ae4", "loki:s6ef61c2e8375", "loki:s798ff69fee5f", "loki:sea4516783e6c", "loki:s5a18d00ca590", "loki:sa261b4aa2816", "loki:s5bc2b9c71d33"], "status": "REASONED"},
+    "loki-ingester-empty-send": {"text": "Per source reading, Loki v3.7.11 ingester Query or QuerySample sends one empty batch of stats and warnings for an empty error-free iterator if the context is not done, failing only on Send errors but context.Canceled, like a done stream's status error, assuming grpc-go's HTTP/2 server transport; no interceptor read wraps SendMsg. Ingester querier iterators record those, yield nothing, end cleanly.", "components": ["loki"], "sources": ["loki:s358e6f704f4d", "loki:scdae321db39e", "loki:s6bf743f421e6", "loki:sb4f3bfc5dbe4", "loki:s74c3de537a34", "loki:sd61f5821ae01", "loki:se2991f398f42", "loki:se07779e4cf01", "loki:scc821253e6b9", "loki:s5915bded7397", "loki:saeab2bed9f83", "loki:sd2b25a792748", "loki:s2b3579a829de", "loki:s98f2dc33802f", "loki:s638f2545809b", "loki:sbf44e7d0259f", "loki:sdaf459396977", "loki:s3548f70d6175", "loki:s798cac3c078a", "loki:sa3b0ab6d8ad8", "loki:s66604e4895f1", "loki:sa8ca0fbd7fe4", "loki:sed6587e61620", "loki:s2452cb25e8cd", "loki:s315c7435a281", "loki:s80916b4f89a9", "loki:s74b584e26f6d", "loki:s0f257caf426c", "loki:s274ea9cdd60b", "loki:s075da26190fb", "loki:sa5e597387c5e", "loki:sfae39717542f", "loki:s502faa750bed", "loki:sbad26fb30352", "loki:s9de64f3334dc", "loki:s07b3775b4896", "loki:s6937f23a28c4", "loki:s25079966221c", "loki:s8819615d9800", "loki:s2d1dd4e12103", "loki:sa1c4cec3399d", "loki:sd40c0a2ba9cd", "loki:s199539d445f9", "loki:sb44a143e7e95", "loki:s56d4fb2a03e4", "loki:sb5e7b0f36cba", "loki:sfccc154352aa", "loki:s9542a0bf1455", "loki:s0fb53bd478ff", "loki:sca8509ae09a7", "loki:scecd81dd3fd3"], "status": "REASONED"},
+    "loki-stream-context": {"text": "From source reading, Loki v3.7.11's vendored grpc-go chains stats handlers' TagRPC in order; the dskit server's TagRPC methods, the propagator Extract paths and the SDK, global and noop tracers' Start return their input or a context.WithValue descendant, outside paths named as unread. The status code of a send after a failed write-quota wait is not established.", "components": ["loki"], "sources": ["loki:s16f9526e00ae", "loki:s0c4603acb422", "loki:s7c1dd0bca549", "loki:s4a123d38c398", "loki:s3976f2eedd5c", "loki:se0f459117965", "loki:sdeb6629c6268", "loki:sb2119c1079c5", "loki:sc5608504828c", "loki:s640685ce6ca5", "loki:s7dcb07984ae9", "loki:s5bba1b950f91", "loki:s1920181f3a64", "loki:s063b901f953b", "loki:sf55fae4384ba", "loki:sb2d95c070d8a", "loki:se6719ccd9612", "loki:sc9294d9c2990", "loki:s5a1def9c39a9", "loki:seac567a68d9f", "loki:s83363d47fef2", "loki:s82e75663b716", "loki:s85bd01e0d653", "loki:s2f8ebeb293d3", "loki:s798766b9bfeb", "loki:s1ccd35b821bb", "loki:s8bee44ecf7fc", "loki:sb6dc34d14163", "loki:sb89105d698be", "loki:s9ce3fdcba0a9", "loki:s6a72b5f6ab4c", "loki:sad7cb75d7e0a", "loki:s554001a49bf6", "loki:s307843d60721", "loki:se55ae2ab6259", "loki:s4c947fabe91b", "loki:s32697baa4357", "loki:s3fdc250fe71d", "loki:sc6df28ec0beb", "loki:s7225ffa8aedd", "loki:s43a07f5562f3", "loki:sb26412dc03a9", "loki:s34a7eafcc69e"], "status": "REASONED"},
+    "loki-tracing-install": {"text": "From source reading, Loki v3.7.11's main calls dskit's NewOTelOrJaegerFromEnv when tracing.enabled (default true) is set. If a JAEGER_AGENT_HOST, JAEGER_ENDPOINT, JAEGER_SAMPLER_MANAGER_HOST_PORT, OTEL_TRACES_EXPORTER or OTLP endpoint variable is non-empty and setup succeeds, it installs an otelpyroscope-wrapped SDK tracer provider and a composite propagator set by OTEL_PROPAGATORS; else none.", "components": ["loki"], "sources": ["loki:sf7b2c20ed969", "loki:s921f0930c4e0", "loki:s00a6d4ab37cc", "loki:sb736817acff2", "loki:se99349c19151", "loki:sc70f05d807c9", "loki:sd7ddf5963c75", "loki:s441934872c95", "loki:s32697baa4357"], "status": "REASONED"},
+    "loki-querier-inverted-merge": {"text": "From source reading, a Loki v3.7.11 querier merges the ingester querier's per-ingester iterators for a log or sample selection with the iterator of any store query it makes for that selection, which it skips when query_ingester_only is set or it builds no store interval; a log selection with only one iterator gets that iterator unmerged.", "components": ["loki"], "sources": ["loki:s1d8def31bf95", "loki:s2bae983beea7", "loki:s4003a858076d", "loki:s51c6935e864f", "loki:se5c296c2b938", "loki:sbcbf4d09b595", "loki:s9d90d2ad9f07", "loki:saeab2bed9f83", "loki:s5479b6058e95"], "status": "REASONED"},
+    "loki-ingester-wrapper-search": {"text": "From source reading, a word search for Wrapper in Loki v3.7.11's pkg, cmd and clients Go files finds only Ingester.Wrapper's declaration (no YAML key), its one-method Wrap interface and initIngester's nil check and Wrap call, besides a comment, and no vendored Go file imports Loki's ingester or loki package; nothing there sets it. Other v3.7.8 trees were not searched again.", "components": ["loki"], "sources": ["loki:s83e2196c6c8d", "loki:s032de2ef77e1", "loki:sdcbb42ad9224"], "status": "REASONED"},
+    "loki-querier-ingester-inverted-result": {"text": "Source reading of Loki's querier, ingester querier and ingester query code, with no Loki run, does not establish what they return for the inverted ingester interval a negative store lookback besides -1 yields: in this guide's assessment ingesters can hold entries dated exactly at its start when the lookback's magnitude is within the grace period, on one clock, grace unchanged; no run observed it.", "components": ["loki"], "sources": ["loki:s5479b6058e95", "loki:s2bae983beea7", "loki:se5c296c2b938", "loki:saeab2bed9f83", "loki:se6ff7120ed8c", "loki:sbc8eb42aaceb", "loki:s9ed69d17f321", "loki:sfabbd27ee0f4", "loki:s01a007a5191b", "loki:s1dbdb310419d", "loki:scc7d1f273efa", "loki:s59296c76a598", "loki:s2d398c565d15"], "status": "REASONED"},
+    "loki-internal-server": {"text": "From source reading, Run initializes target modules and starts them together. internal_server is off by default; when enabled it precedes Server and its HTTP listener defaults to localhost:3101.", "components": ["loki", "dskit"], "sources": ["loki:s612781638c7e", "loki:se46ef7d85685", "loki:sde816b558e59", "loki:sb998e7573636", "loki:s058f782d4d5c", "loki:s2be7a5370d30", "loki:s8a98a1e6fdf9", "loki:sed71f663adb2", "dskit:s57251120ecb2"], "status": "REASONED"},
+    "loki-internal-server-grpc": {"text": "From source reading and Go's net.Listen docs, the internal server's flags and config_wrapper.go set no gRPC network, address or port, and initInternalServer passes that configuration to dskit's server.New, so unless YAML sets them, dskit opens an any-address tcp listener on an OS-chosen port carrying the HTTP bridge; not observed.", "components": ["loki", "dskit", "go"], "sources": ["loki:se46ef7d85685", "loki:s058f782d4d5c", "loki:s2be7a5370d30", "loki:s8a98a1e6fdf9", "loki:sef78a4dda4a9", "loki:s26ba79ed0e93", "loki:s518981d2b79b", "dskit:s57251120ecb2", "dskit:sf8fcceebd5ae", "go:s37204ff1b27c"], "status": "REASONED"},
+    "loki-internal-routes": {"text": "When enabled, the internal server's HTTP router serves routes including /ready and buildinfo and, when their modules run, /ring, /memberlist and the compactor handler prefix; these are source registrations, not observed responses.", "components": ["loki"], "sources": ["loki:s612781638c7e", "loki:sed71f663adb2", "loki:sad98c8c830b6", "loki:sb6e823b2eff6"], "status": "REASONED"},
+    "loki-target-modules": {"text": "From source reading, write depends on the ingester, distributor and pattern ingester, read on the query frontend and querier, backend on the query scheduler, ruler, compactor, index gateway and bloom modules, and all on read's and write's modules plus the scheduler, ruler, compactor and UI. dskit runs each init once, dependencies first.", "components": ["loki", "dskit"], "sources": ["loki:s8987556f1ffc", "loki:sde816b558e59", "loki:s98f2dc33802f", "loki:s61e610c0e2ec", "loki:s612781638c7e", "dskit:s750a54eeab83"], "status": "REASONED"},
+    "loki-grpc-services": {"text": "From source reading, Loki's init functions register gRPC services only on the main server, some only when enabled: distributor and ingester Pusher, ingester Querier and StreamData, pattern, ingest limits, frontend, scheduler, ruler, compactor, job queue, bloom gateway, index gateway and bloom planner. Only Loki's clients call their constructors in Loki v3.7.11 non-test pkg, cmd, clients or vendor.", "components": ["loki"], "sources": ["loki:s3d83cd26c988", "loki:s8684be216cc9", "loki:sb1336ec4692c", "loki:s64b198469bb0", "loki:s258404cca81d", "loki:sed5706587624", "loki:s6001f6e6b399", "loki:sdea144e4f32e", "loki:s20c6826934a5", "loki:sd9aaa22bf0d3", "loki:sac4d31bc8177", "loki:s2387ca7f0830", "loki:s086a32b74ab6", "loki:saeab2bed9f83", "loki:s41934028cf37", "loki:sb521c0b92e96", "loki:sb5c122434b6f", "loki:sc2705694b8c1", "loki:s34e985ffc25f", "loki:scdd1efa4b625", "loki:s9637e24d4a76", "loki:sfbbe8d6f0c8b", "loki:sb7905b55bf8a", "loki:sde152f1440c8", "loki:s158db2e4f90c", "loki:s5391a2d500b5", "loki:s2c42813fbbc1", "loki:s19b349e08fd1", "loki:s8c054d8b740d", "loki:sfca9a77e69b1", "loki:s9de56a5b8b27", "loki:s61779f8269a0"], "status": "REASONED"},
+    "loki-grpc-tls": {"text": "Inferred from dskit's server TLS source, gRPC TLS requires compatible TLS on every internal client; local users can reach plaintext loopback and, per Loki's authentication documentation, mTLS does not supply tenant headers.", "components": ["dskit", "loki"], "sources": ["dskit:sb113fadcd71b", "loki:sa8ec6089a9a7"], "status": "REASONED"},
+    "loki-proxy": {"text": "An authenticating proxy must overwrite X-Scope-OrgID with its identity and be the only caller that can reach Loki.", "components": ["loki"], "sources": ["loki:sa8ec6089a9a7"], "status": "REASONED"},
+    "loki-store-secrets": {"text": "In v3.7.11 S3 keys are plain config strings. Guide advice: prefer instance-role, ADC or managed-identity access, or -config.expand-env=true with ${VAR}; undefined variables become empty strings and expansion does not keep values out of the process.", "components": ["loki"], "sources": ["loki:s2fb04794585e", "loki:s0d2fe4d0d77f"], "status": "REASONED"},
+    "verify-inventory": {"text": "Guide advice: inventory every TCP/UDP listener. Wildcard defaults, all Loki listeners and off-host isolation were not observed. The inventory block exits 2 when ss is missing, else 1 for a named port on a wildcard address, else 3 when ss or awk fails on either table, else 0.", "components": ["node", "alert", "push", "jaeger", "dskit"], "sources": ["node:s896899f5a500", "alert:s0fd66cba968e", "push:s5c9f9745f42d", "jaeger:s5619bba2be59", "dskit:scaf9e88615a4", "dskit:s57c42132f9b8"], "status": "REASONED", "verify": [1]},
     "verify-external": {"text": "External 200 exposes unauthenticated HTTP; HTTPS 401 shows auth, not isolation. Guide advice: confirm connection failures and a permitted positive control.", "components": ["security", "toolkit", "jaeger-docs"], "sources": ["security:s3ffe42e99660", "toolkit:sbb86207a38e5", "jaeger-docs:s4969c5ffaa59"], "status": "REASONED", "verify": [2]},
-    "verify-loki": {"text": "A tenant-header rejection is not authentication. Guide advice: repeat with an arbitrary X-Scope-OrgID and test both families, gRPC and internal RPCs.", "components": ["loki", "curl"], "sources": ["loki:s70975c2655fa", "loki:s057e686b00bb", "curl:s3db522258e44"], "status": "REASONED", "verify": [2]},
+    "verify-loki": {"text": "A tenant-header rejection is not authentication. Guide advice: repeat with an arbitrary X-Scope-OrgID and test both families, gRPC and internal RPCs.", "components": ["loki", "curl"], "sources": ["loki:sa8ec6089a9a7", "loki:s8189d3b95aab", "curl:s3db522258e44"], "status": "REASONED", "verify": [2]},
     "verify-basic": {"text": "Loopback HTTPS GETs on node/Pushgateway metrics, Alertmanager status and Jaeger v3 services gave no-credential 401 and credentialed 200. The runs covered an earlier form, whose guard refusals ended with status 0 and whose results set no exit status; gate bash -n and ShellCheck passes cover the current form.", "components": ["node", "push", "alert", "jaeger", "toolkit"], "sources": ["node:s896899f5a500", "push:s5c9f9745f42d", "alert:s120d6ecf3fcd", "jaeger:sc6f47d82b947", "toolkit:sbb86207a38e5"], "status": "DEMONSTRATED", "evidence": "The loopback runs gave exactly that pair over HTTPS for GETs of node_exporter `/metrics`, Pushgateway `/metrics`, Alertmanager `/api/v2/status` and Jaeger `/api/v3/services`.", "verify": [3]},
-    "verify-loki-mtls": {"text": "Guide advice: authorized HTTP mTLS should succeed, untrusted/missing client certs fail handshake and plaintext fail. No Loki listener/TLS run occurred.", "components": ["loki", "dskit"], "sources": ["loki:s70975c2655fa", "dskit:sd35a28be4391"], "status": "REASONED"},
+    "verify-loki-mtls": {"text": "Guide advice: authorized HTTP mTLS should succeed, untrusted/missing client certs fail handshake and plaintext fail. No Loki listener/TLS run occurred.", "components": ["loki", "dskit"], "sources": ["loki:sa8ec6089a9a7", "dskit:sb113fadcd71b"], "status": "REASONED"},
     "verify-secret": {"text": "Basic-auth stdin closes argv exposure only; shell history, tracing and your own account's view of the process can still leak the password.", "components": ["toolkit", "curl"], "sources": ["toolkit:sbb86207a38e5", "curl:s5e1383feef7d", "curl:s82a34ee18632"], "status": "REASONED"},
     "verify-receiver-bind": {"text": "Guide advice: rerun the listener inventory on the receiver host while Jaeger runs; a receiver port on a wildcard address is exposure, fixed needs every kept receiver port listed on a private address, and an inventory failure, missing port, empty listing or stopped process is inconclusive. Receiver TLS and auth are not checked. Not run.", "components": ["jaeger"], "sources": ["jaeger:s5619bba2be59"], "status": "REASONED"}
   }

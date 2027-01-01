@@ -20,7 +20,7 @@ verify instead of reporting it as passed.
 
 Written against AWS metadata and networking (no recorded version), Azure IMDS API 2025-04-07, iptables owner match v1.8.13, and nftables packet filtering v1.1.7; 1 further source is pinned to a commit and 5 carry no recorded version. Metadata reviewed 2026-10-18; documentation checked September 2026. The guide records 27 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
-A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach Maintainer Prime as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
+A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the lead maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
 An AI agent, RAG fetcher, or webhook handler that retrieves URLs can be steered by a prompt injection into requesting the cloud metadata endpoint or an internal service instead of the URL it was meant to fetch. Making the fetcher refuse that request is application security; this guide covers the deployment-side backstop, metadata hardening so the endpoint rejects an unqualified request, plus default-deny egress so the request never leaves the workload at all.
 
@@ -136,11 +136,9 @@ REASONED: metadata headers, token flow, network blocks, egress controls and appl
 
 REASONED: following block; metadata reachability and what each provider's probed path returns, per the cited AWS instance metadata, GCP metadata and Azure Instance Metadata Service documentation; no exposed/fixed run is recorded. In the network blocks below, a 200, or any HTTP response including a 401, means the metadata endpoint is reachable from the workload, whatever the header checks returned. Reachability is the finding. GCP's probed path returns a live access token (credential issuance). AWS's `/latest/meta-data/iam/security-credentials/` lists the attached role NAMES (append a role name to fetch the actual credentials), and the token PUT issues an IMDS session token, not IAM credentials, so treat the AWS checks as metadata reachability, not credential issuance. Azure's `/metadata/instance` likewise proves reachability only, its managed-identity token being a separate `/metadata/identity/oauth2/token` request.
 
-REASONED: following block; reading a failed probe and running the positive control, per the cited curl manual and AWS VPC Flow Logs limitations page; no exposed/fixed run is recorded. `http=000` on its own is not proof of a block: an endpoint that accepts the connection and then stalls produces it too. Read `time_connect`, which stays 0.000000 only when no connection completed, and corroborate with an enforcement-point deny record for THIS flow: a CNI NetworkPolicy drop counter or log, a host iptables or nftables DROP counter, or a packet capture. AWS VPC Flow Logs EXCLUDE traffic to and from 169.254.169.254, so they cannot corroborate a metadata block (they are fine for the other egress destinations in the negative control below). Run the network blocks BEFORE applying the block too (the positive control): they should reach metadata then, so a later refusal is the block working, not the endpoint being down.
+REASONED: following block; each of the AWS IMDSv2 token flow, metadata reachability, reading a failed probe, and running the positive control, per the cited AWS instance metadata documentation, curl manual and AWS VPC Flow Logs limitations page; no exposed/fixed run is recorded. `http=000` on its own is not proof of a block: an endpoint that accepts the connection and then stalls produces it too. Read `time_connect`, which stays 0.000000 only when no connection completed, and corroborate with an enforcement-point deny record for THIS flow: a CNI NetworkPolicy drop counter or log, a host iptables or nftables DROP counter, or a packet capture. AWS VPC Flow Logs EXCLUDE traffic to and from 169.254.169.254, so they cannot corroborate a metadata block (they are fine for the other egress destinations in the negative control below). Run the network blocks BEFORE applying the block too (the positive control): they should reach metadata then, so a later refusal is the block working, not the endpoint being down.
 
 ```bash
-# REASONED: the AWS IMDSv2 token flow and metadata reachability, per the cited AWS instance metadata
-# documentation and curl manual; no exposed/fixed run is recorded.
 # Stub runs on 2026-11-29 in bash 5.3.9, with stub curl and no network, ran no deployment. Both
 # forms exited 1 when both token PUTs answered 200. This form exited 1 when both PUTs answered 403,
 # 404 or 301, and when the IPv4 PUT failed with curl exit 7 while the IPv6 PUT answered 403. The
@@ -482,7 +480,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-18",
   "documentation_checked": "2026-09",
-  "body_sha256": "5d773ee1d201651cec138b8c3cf4e43e506a30d4de5b0cf587554f02d2c185aa",
+  "body_sha256": "381ff12d02d2e444771c339a40969487967d384e8c06197cb70c41b1adde1e8e",
   "components": {
     "aws": {
       "name": "AWS metadata and networking",

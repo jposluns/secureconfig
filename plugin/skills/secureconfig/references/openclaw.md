@@ -20,7 +20,7 @@ verify instead of reporting it as passed.
 
 Written against OpenClaw v2026.11.2; 1 further source carries no recorded version. Metadata reviewed 2026-11-09; documentation checked November 2026. The guide records 31 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
-A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach Maintainer Prime as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
+A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the lead maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
 An exposed, authenticated Gateway is remote code execution on the host. OpenClaw's own threat model says the authenticated caller is a trusted operator, the Control UI and HTTP surfaces are "intended for local use only", and public internet exposure is "out of scope and not hardened". A valid Gateway token or password is, in the vendor's words, to be treated like an owner or operator credential: the always-enabled `POST /tools/invoke` endpoint runs host tools for anyone holding it. Binding, authentication, TLS, and the tool and sandbox limits are therefore the whole game. OpenClaw is calendar-versioned and releases often, so pin the tag you tested and re-verify before relying on a default. The configuration file is `~/.openclaw/openclaw.json` (JSON5: comments and trailing commas are allowed), and the Gateway's default port is `18789`. [Gateway security and network exposure](https://docs.openclaw.ai/gateway/security/network-exposure), [tool-invoke HTTP API](https://docs.openclaw.ai/gateway/tools-invoke-http-api), [config overview](https://docs.openclaw.ai/gateway/configuration), [default port constant](https://github.com/openclaw/openclaw/blob/v2026.11.2/src/config/paths.ts) (`DEFAULT_GATEWAY_PORT = 18789`, line 283; `CONFIG_FILENAME = "openclaw.json"`, line 35).
 
@@ -216,7 +216,7 @@ Before the Gateway is reachable beyond loopback, every one of these must hold:
 
 ## Verify
 
-REASONED: Verification preparation. A live OpenClaw Gateway stand-up opens a listener and would run host tools; the authoring host forbids that without an isolated network namespace, and none was available. No Gateway, container runtime, or test deployment was exercised here, so every outcome below is REASONED from the cited source and documentation, not demonstrated. The guarded Bash blocks were written to pass `bash -n` and ShellCheck cleanly and to refuse on unsubstituted placeholders before they reach `curl`; the repository gate suite's `bash -n` and ShellCheck passes cover them. Service behaviour is REASONED, not demonstrated. Run each exposed-versus-fixed comparison only against an isolated test deployment you control, never by weakening production, and keep versions, paths, and credentials constant while changing the control under test. A rejection counts only when the positive control succeeds.
+REASONED: Verification preparation. A live OpenClaw Gateway stand-up opens a listener and would run host tools; the authoring host forbids that without an isolated network namespace, and none was available. No Gateway, container runtime, or test deployment was exercised here, so every outcome below is REASONED from the cited source and documentation, not demonstrated. The guarded Bash blocks were written to pass `bash -n` and ShellCheck cleanly and to refuse on unsubstituted placeholders before they reach `curl`; the project's gate suite's `bash -n` and ShellCheck passes cover them. Service behaviour is REASONED, not demonstrated. Run each exposed-versus-fixed comparison only against an isolated test deployment you control, never by weakening production, and keep versions, paths, and credentials constant while changing the control under test. A rejection counts only when the positive control succeeds.
 
 ### Inventory the listener and confirm the loopback bind
 
@@ -549,7 +549,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-09",
   "documentation_checked": "2026-11",
-  "body_sha256": "a17dba97d914aa00b1a633c648fc42de67c1eb7593bf8616e578e27c66496877",
+  "body_sha256": "3ed34d5a99095ab37c009a84319b643e300836d565aa6919aa62ff4b3a4c4ac6",
   "components": {
     "openclaw": {
       "name": "OpenClaw",

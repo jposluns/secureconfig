@@ -18,15 +18,15 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against frps source v0.72.0, frpc source v0.72.0, frp compare diff v0.71.0...v0.72.0, frp TLS default minimum v0.50.0, go-oidc source v3.21.0, wireguard-tools manual and source v1.0.20260223, Linux source v6.8, and iproute2 manuals v6.12.0; 2 further sources are pinned to a commit and 5 carry no recorded version. Metadata reviewed 2026-11-05; documentation checked September 2026. The guide records 39 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against frps source v0.72.1, frpc source v0.72.1, frp compare diff v0.71.0...v0.72.0, frp go.mod v0.72.1, frp TLS default minimum v0.50.0, go-oidc source v3.22.0, wireguard-tools manual and source v1.0.20260223, and Linux source v6.8, plus 1 more recorded basis; 2 further sources are pinned to a commit and 5 carry no recorded version. Metadata reviewed 2026-11-05; documentation checked September 2026. The guide records 39 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
-A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach Maintainer Prime as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
+A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the lead maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
 All three expose a private host to the internet without a public IP, the same job [cloudflare.md](cloudflare.md) and [tailscale.md](tailscale.md) do, but with no vendor edge: you run and secure both ends yourself, on a host still hardened per [host.md](host.md). The frp setup with a weak or absent token lets anyone bind proxies through your server; WireGuard has no login at all, only key pairs and the traffic scoping you configure; and `ssh -R` forwards a local port through your own SSH login, kept on the server's loopback by default but reachable by anyone if `GatewayPorts` is widened.
 
 ## frp
 
-`frps` (the server) listens for client connections on `bindPort`, default `7000` (as of v0.72.0). Authentication is token-based by default: set the identical `auth.token` in `frps.toml` and every `frpc.toml`, since "client needs to set the same value to pass authentication":
+`frps` (the server) listens for client connections on `bindPort`, default `7000` (as of v0.72.1). Authentication is token-based by default: set the identical `auth.token` in `frps.toml` and every `frpc.toml`, since "client needs to set the same value to pass authentication":
 
 ```toml
 # frps.toml
@@ -41,15 +41,15 @@ serverPort = 7000
 auth.token = "REPLACE_WITH_LONG_RANDOM_VALUE"
 ```
 
-frp also supports `auth.method = "oidc"`: frpc obtains a token from an OIDC provider through the Client Credentials Grant and frps validates it by issuer and audience, authenticating frpc to frps instead of using a shared token, useful for centralizing frp auth behind an identity provider. In frp v0.72.0, the OIDC auth setter for the client configuration builds a `golang.org/x/oauth2/clientcredentials` configuration from the client ID, client secret, scope and token endpoint URL. Audience validation is conditional, though: frps skips it when `auth.oidc.audience` is left empty (it sets the token verifier's `SkipClientIDCheck` in that case), so set a nonempty `auth.oidc.audience` and the intended `auth.oidc.issuer` explicitly rather than assuming that selecting `auth.method = "oidc"` binds the token to your server. In go-oidc v3.21.0, the ID token verifier performs no audience check when `SkipClientIDCheck` is set, and otherwise requires a nonempty client ID that the token's audience contains. GitHub's compare diff from frp v0.71.0 to v0.72.0 shows frp's `go.mod` moving `github.com/coreos/go-oidc/v3` from v3.18.0 to v3.21.0.
+frp also supports `auth.method = "oidc"`: frpc obtains a token from an OIDC provider through the Client Credentials Grant and frps validates it by issuer and audience, authenticating frpc to frps instead of using a shared token, useful for centralizing frp auth behind an identity provider. In frp v0.72.1, the OIDC auth setter for the client configuration builds a `golang.org/x/oauth2/clientcredentials` configuration from the client ID, client secret, scope and token endpoint URL. Audience validation is conditional, though: frps skips it when `auth.oidc.audience` is left empty (it sets the token verifier's `SkipClientIDCheck` in that case), so set a nonempty `auth.oidc.audience` and the intended `auth.oidc.issuer` explicitly rather than assuming that selecting `auth.method = "oidc"` binds the token to your server. In go-oidc v3.22.0, the ID token verifier performs no audience check when `SkipClientIDCheck` is set, and otherwise requires a nonempty client ID that the token's audience contains. GitHub's compare diff from frp v0.71.0 to v0.72.0 shows frp's `go.mod` moving `github.com/coreos/go-oidc/v3` from v3.18.0 to v3.21.0, and at v0.72.1 frp's `go.mod` requires v3.22.0 (`go.mod` L7).
 
-Both the shared token and OIDC authenticate `frpc` to `frps`; neither authenticates the callers who reach a service you publish through the tunnel. A registered tcp, udp, http, https or tcpmux proxy listens on `proxyBindAddr`, which defaults to the server's `bindAddr` of `0.0.0.0` (as of v0.72.0), so once the proxy is up anyone who can reach that listener reaches the service behind it, exactly as if the app faced a public port directly. An stcp, sudp or xtcp proxy opens no listener of its own on frps. Give the published service its own authentication, or keep the proxy on loopback and front it with an authenticated TLS proxy ([caddy.md](caddy.md), [nginx.md](nginx.md)); a strong `auth.token` protects the tunnel, not the service.
+Both the shared token and OIDC authenticate `frpc` to `frps`; neither authenticates the callers who reach a service you publish through the tunnel. A registered tcp, udp, http, https or tcpmux proxy listens on `proxyBindAddr`, which defaults to the server's `bindAddr` of `0.0.0.0` (as of v0.72.1), so once the proxy is up anyone who can reach that listener reaches the service behind it, exactly as if the app faced a public port directly. An stcp, sudp or xtcp proxy opens no listener of its own on frps. Give the published service its own authentication, or keep the proxy on loopback and front it with an authenticated TLS proxy ([caddy.md](caddy.md), [nginx.md](nginx.md)); a strong `auth.token` protects the tunnel, not the service.
 
-From frp v0.50.0, `transport.tls.enable` defaults to `true`, so the connection between `frpc` and `frps` is encrypted out of the box; the gap is verification, not encryption. `frpc` still does not verify `frps`'s certificate by default, so it will encrypt to whatever server answers on `serverAddr`, genuine or not. frp v0.72.0 adds an frpc setting, `transport.tls.useSystemCa`, that turns on verification against the system CAs, and its source comment says frpc skips verification when neither it nor `trustedCaFile` is set. Set `transport.tls.certFile`/`transport.tls.keyFile` on the server and `transport.tls.trustedCaFile` on every client so that `frpc` verifies the server's certificate against a trusted CA (this guide's reading; see the last paragraph of this section), and set `transport.tls.force = true` on the server so it refuses any client that did not negotiate TLS at all. If `transport.protocol` is `quic`, also keep `transport.tls.enable` true (the default from v0.50.0): frpc's QUIC dial passes `trustedCaFile` and `useSystemCa` only while it is true (`client/connector.go` L111-L119 at v0.72.0), and with it false the dial passes no `trustedCaFile`, as the QUIC sentence at the end of this section sets out.
+From frp v0.50.0, `transport.tls.enable` defaults to `true`, so the connection between `frpc` and `frps` is encrypted out of the box; the gap is verification, not encryption. `frpc` still does not verify `frps`'s certificate by default, so it will encrypt to whatever server answers on `serverAddr`, genuine or not. frp v0.72.0 adds an frpc setting, `transport.tls.useSystemCa`, that turns on verification against the system CAs, and its source comment says frpc skips verification when neither it nor `trustedCaFile` is set. Set `transport.tls.certFile`/`transport.tls.keyFile` on the server and `transport.tls.trustedCaFile` on every client so that `frpc` verifies the server's certificate against a trusted CA (this guide's reading; see the last paragraph of this section), and set `transport.tls.force = true` on the server so it refuses any client that did not negotiate TLS at all. If `transport.protocol` is `quic`, also keep `transport.tls.enable` true (the default from v0.50.0): frpc's QUIC dial passes `trustedCaFile` and `useSystemCa` only while it is true (`client/connector.go` L111-L119 at v0.72.1), and with it false the dial passes no `trustedCaFile`, as the QUIC sentence at the end of this section sets out.
 
 The `auth` block is schema-optional, and omitting it does not fail closed: frp defaults to the token method with an empty token, and `frps` derives its auth key from that empty string, so a client presenting an empty token authenticates. An unconfigured token is an open door, not a safe default: always set a long random `auth.token` (or OIDC) before exposing `bindPort` to the internet, and never rely on frp for anything without one.
 
-The gofrp.org pages cited here, as served on 2026-11-05, do not say which frp release they describe and each shows "Last modified October 21, 2026", so whether they describe frp v0.72.0 is not established. The statements resting on them alone are the `transport.tls.enable` default, `transport.tls.force` and the server's certificate setup, `transport.tls.certFile` and `transport.tls.keyFile`. The client's `transport.tls.trustedCaFile` handling rests on frp's source instead, and the cited lines show settings, not the handshake: GitHub's compare diff from v0.71.0 to v0.72.0 shows frpc passing that file to `NewClientTLSConfigWithSystemCA` (`client/connector.go` L111-L117 and L198-L203 at v0.72.0). With the file set and `useSystemCa` unset, the client TLS configuration that function builds takes `RootCAs` from that file and sets `InsecureSkipVerify` to false (`pkg/transport/tls.go` L182-L185 and L188-L189); with neither trust source it sets `InsecureSkipVerify` to true (L194-L195). The comment on `useSystemCa` says "With neither trust source, frpc skips verification." (`pkg/config/v1/common.go` L102-L105 at v0.72.0). As this guide's reading, with `InsecureSkipVerify` false Go's TLS client then checks the server certificate against `RootCAs`; that standard-library behaviour is not shown by these frp lines. With `transport.protocol` set to `quic` and `transport.tls.enable` false, frpc builds its QUIC dial's TLS configuration with `NewClientTLSConfig("", "", "", sn)` (`client/connector.go` L103-L134 at v0.72.0), which passes no `trustedCaFile` and `useSystemCa` as false (`pkg/transport/tls.go` L134-L136 at v0.72.0). `NewClientTLSConfigWithSystemCA` passes them on to `newClientTLSConfig` (L141-L142), where, with neither trust source, no case of the switch matches before its default arm (L163-L196), so that arm sets `InsecureSkipVerify` to true (L194-L195).
+The gofrp.org pages cited here, as served on 2026-11-05, do not say which frp release they describe and each shows "Last modified October 21, 2026", so whether they describe frp v0.72.0 is not established. The statements resting on them alone are the `transport.tls.enable` default, `transport.tls.force` and the server's certificate setup, `transport.tls.certFile` and `transport.tls.keyFile`. The client's `transport.tls.trustedCaFile` handling rests on frp's source instead, and the cited lines show settings, not the handshake: GitHub's compare diff from v0.71.0 to v0.72.0 shows frpc passing that file to `NewClientTLSConfigWithSystemCA` (`client/connector.go` L111-L117 and L198-L203 at v0.72.0). With the file set and `useSystemCa` unset, the client TLS configuration that function builds takes `RootCAs` from that file and sets `InsecureSkipVerify` to false (`pkg/transport/tls.go` L182-L185 and L188-L189); with neither trust source it sets `InsecureSkipVerify` to true (L194-L195). The comment on `useSystemCa` says "With neither trust source, frpc skips verification." (`pkg/config/v1/common.go` L102-L105 at v0.72.1). As this guide's reading, with `InsecureSkipVerify` false Go's TLS client then checks the server certificate against `RootCAs`; that standard-library behaviour is not shown by these frp lines. With `transport.protocol` set to `quic` and `transport.tls.enable` false, frpc builds its QUIC dial's TLS configuration with `NewClientTLSConfig("", "", "", sn)` (`client/connector.go` L103-L134 at v0.72.1), which passes no `trustedCaFile` and `useSystemCa` as false (`pkg/transport/tls.go` L134-L136 at v0.72.1). `NewClientTLSConfigWithSystemCA` passes them on to `newClientTLSConfig` (L141-L142), where, with neither trust source, no case of the switch matches before its default arm (L163-L196), so that arm sets `InsecureSkipVerify` to true (L194-L195).
 
 ## WireGuard
 
@@ -90,7 +90,7 @@ To publish such an app, do not widen `GatewayPorts`. Leave it `no` so the forwar
 
 ## Verify
 
-REASONED: following block; the cited frp authentication, WireGuard quickstart/Cryptokey Routing, Ubuntu Noble ufw source, nftables and OpenSSH documentation defines the checks below. The authoring environment cannot provision paired tunnel hosts or privileged network/firewall control; the guide records no live run. The checks span hosts and frpc runs in the foreground, so each step is its own block with its own exit status: paste each whole on the host it names. Each block other than the preshared-key check exits 0 when it leaves its output for you to judge against its comments, and 3 when a command whose failure it can recognize fails; the paragraph before each block says which. The frp block also refuses with status 2 when frpc is not installed, and the two listener inventories refuse with status 2 when `ss` is not installed, which in the WireGuard and firewall block holds only while no other read failed. The frp block records 3 when sed cannot generate a changed config from `frpc.toml`, and otherwise exits 0, leaving the frpc logs for you to judge. The preshared-key check records its provenance below. No earlier run of the other blocks is recorded. Their current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs of each block's passing and failing cases, made before #1580 added `env WG_HIDE_KEYS=always WG_COLOR_MODE=never` to the WireGuard read, with `ss` passing, failing and missing, under an inherited `readonly`, `declare -i` and `set -e`. Run this first block on the frp client, from the directory holding `frpc.toml`.
+REASONED: following block; the cited frp authentication, WireGuard quickstart/Cryptokey Routing, Ubuntu Noble ufw source, nftables and OpenSSH documentation defines the checks below. The authoring environment cannot provision paired tunnel hosts or privileged network/firewall control; the guide records no live run. The checks span hosts and frpc runs in the foreground, so each step is its own block with its own exit status: paste each whole on the host it names. Each block other than the preshared-key check exits 0 when it leaves its output for you to judge against its comments, and 3 when a command whose failure it can recognize fails; the paragraph before each block says which. The frp block also refuses with status 2 when frpc is not installed, and the two listener inventories refuse with status 2 when `ss` is not installed, which in the WireGuard and firewall block holds only while no other read failed. The frp block records 3 when sed cannot generate a changed config from `frpc.toml`, and otherwise exits 0, leaving the frpc logs for you to judge. The preshared-key check records its provenance below. No earlier run of the other blocks is recorded. Their form before the WireGuard and counter blocks gained `command -v` checks for sudo, `wg` and `nft` is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes. No run of those three blocks with the new checks is recorded here. The form without the checks is also covered by stub runs of each block's passing and failing cases, made before #1580 added `env WG_HIDE_KEYS=always WG_COLOR_MODE=never` to the WireGuard read, with `ss` passing, failing and missing, under an inherited `readonly`, `declare -i` and `set -e`. Run this first block on the frp client, from the directory holding `frpc.toml`.
 
 ```bash
 (                              # a subshell, so the exits below end only this step
@@ -122,14 +122,19 @@ REASONED: following block; the cited frp authentication, WireGuard quickstart/Cr
 )
 ```
 
-REASONED: following block; the WireGuard, UDP listener and firewall reads follow the cited WireGuard quickstart and wg(8) manual, iproute2 manuals, Linux source, Ubuntu Noble ufw manual and source, and nftables manual; no WireGuard host or privileged firewall control is available here. Run it on the host you are checking. It exits 3 when a read fails, 2 when `ss` is not installed and no read failed, and otherwise 0. A host that does not run ufw records 3 for the ufw reads, because the block does not tell a missing ufw from a failed read; read the nft ruleset there instead.
+REASONED: following block; the WireGuard, UDP listener and firewall reads follow the cited WireGuard quickstart and wg(8) manual, iproute2 manuals, Linux source, Ubuntu Noble ufw manual and source, and nftables manual; no WireGuard host or privileged firewall control is available here. Run it on the host you are checking. It exits 3 when a read fails, 2 when `sudo`, `wg` or `ss` is not installed and no read failed, and otherwise 0. A missing `sudo` or `wg` skips the `wg show` read, and a missing `sudo` also skips the ufw and nft reads. A host that does not run ufw records 3 for the ufw reads, because the block does not tell a missing ufw from a failed read; read the nft ruleset there instead. Per the guide's cited sudo sudoers manual, secure_path entry, where sudoers sets `secure_path`, sudo runs `env` with that path, so `env` looks `wg` up there instead of in your PATH; this guide infers that `env` keeps that path. So the `command -v wg` check can refuse although sudo would find `wg`, or pass and then end with status 3 when sudo cannot run it. If the tool is installed outside your PATH, for example in `/usr/sbin`, run `PATH=$PATH:/usr/sbin:/sbin` and paste the block again.
 
 ```bash
 (                         # a subshell, so the exit below ends only this step
   set +e                  # errexit off here, so a failed read is reported below instead of ending the step
-  set -- 0                # this step's status: 3 (a read failed) outranks 2 (ss is not installed), which outranks 0, because you judge what it prints
-  sudo env WG_HIDE_KEYS=always WG_COLOR_MODE=never wg show wg0   # needs privilege; private and preshared keys print as (hidden); shows the listen-port (51820) + per-peer state, and a recent 'latest handshake' is the liveness signal. wg show reports CONFIGURATION, so also confirm the interface is running:
-  case "$?" in 0) ;; *) echo "sudo wg show wg0 failed; inconclusive"; set -- 3 ;; esac
+  set -- 0                # this step's status: 3 (a read failed) outranks 2 (sudo, wg or ss is not installed), which outranks 0, because you judge what it prints
+  if { command -v sudo && command -v wg; } >/dev/null; then   # a missing sudo or wg is a refusal, ranked as above; ufw and nft stay unchecked: a host may run only one of them
+    sudo env WG_HIDE_KEYS=always WG_COLOR_MODE=never wg show wg0   # needs privilege; private and preshared keys print as (hidden); shows the listen-port (51820) + per-peer state, and a recent 'latest handshake' is the liveness signal. wg show reports CONFIGURATION, so also confirm the interface is running:
+    case "$?" in 0) ;; *) echo "sudo wg show wg0 failed; inconclusive"; set -- 3 ;; esac
+  else
+    echo "sudo and wg must both be installed here; run this on the WireGuard host; not reading the WireGuard configuration"
+    case "$1" in 0) set -- 2 ;; esac
+  fi
   ip link show wg0          # expect the UP flag in the <...> flags; a WireGuard interface usually shows operational 'state UNKNOWN', which is fine. wg show reporting a port while the interface is administratively down is why this check exists
   case "$?" in 0) ;; *) echo "ip link show wg0 failed; inconclusive"; set -- 3 ;; esac
   if command -v ss >/dev/null; then   # a missing ss is a refusal, ranked as above
@@ -139,23 +144,28 @@ REASONED: following block; the WireGuard, UDP listener and firewall reads follow
     echo "ss is not installed here; not listing sockets"
     case "$1" in 0) set -- 2 ;; esac
   fi
-  # ufw must be active with a default-deny (or default-reject) incoming policy, or this proves nothing
-  # ('inactive' or a default-allow policy would pass it while the port is open). Its status shows
-  # ufw-managed rules and defaults, not rules from ufw's rules files:
-  sudo ufw status verbose
-  case "$?" in 0) ;; *) echo "sudo ufw status verbose failed; inconclusive"; set -- 3 ;; esac
-  # Check IPV6 in /etc/default/ufw: yes applies IPv6 rules; no accepts IPv6 only on loopback.
-  # Confirm nothing admits UNAUTHORIZED external traffic to the tunneled service beyond the intended
-  # tunnel/proxy path, for BOTH IPv4 and IPv6. The pinned manual describes `ufw show raw`
-  # as displaying filter, nat, mangle and raw tables using iptables and ip6tables.
-  # The pinned backend raw branch lists IPv4 filter, nat, mangle and raw tables,
-  # and IPv6 filter, mangle and raw tables, beyond the status view:
-  sudo ufw show raw
-  case "$?" in 0) ;; *) echo "sudo ufw show raw failed; inconclusive"; set -- 3 ;; esac
-  # This guide's reasoning: the iptables/ip6tables report does not replace native nftables inspection.
-  # Read the native ruleset, including the forward rule above, separately:
-  sudo nft list ruleset
-  case "$?" in 0) ;; *) echo "sudo nft list ruleset failed; inconclusive"; set -- 3 ;; esac
+  if command -v sudo >/dev/null; then   # a missing sudo is a refusal, ranked as above; ufw and nft stay unchecked, as noted above
+    # ufw must be active with a default-deny (or default-reject) incoming policy, or this proves nothing
+    # ('inactive' or a default-allow policy would pass it while the port is open). Its status shows
+    # ufw-managed rules and defaults, not rules from ufw's rules files:
+    sudo ufw status verbose
+    case "$?" in 0) ;; *) echo "sudo ufw status verbose failed; inconclusive"; set -- 3 ;; esac
+    # Check IPV6 in /etc/default/ufw: yes applies IPv6 rules; no accepts IPv6 only on loopback.
+    # Confirm nothing admits UNAUTHORIZED external traffic to the tunneled service beyond the intended
+    # tunnel/proxy path, for BOTH IPv4 and IPv6. The pinned manual describes `ufw show raw`
+    # as displaying filter, nat, mangle and raw tables using iptables and ip6tables.
+    # The pinned backend raw branch lists IPv4 filter, nat, mangle and raw tables,
+    # and IPv6 filter, mangle and raw tables, beyond the status view:
+    sudo ufw show raw
+    case "$?" in 0) ;; *) echo "sudo ufw show raw failed; inconclusive"; set -- 3 ;; esac
+    # This guide's reasoning: the iptables/ip6tables report does not replace native nftables inspection.
+    # Read the native ruleset, including the forward rule above, separately:
+    sudo nft list ruleset
+    case "$?" in 0) ;; *) echo "sudo nft list ruleset failed; inconclusive"; set -- 3 ;; esac
+  else
+    echo "sudo is not installed here; not reading the firewall rules"
+    case "$1" in 0) set -- 2 ;; esac
+  fi
   echo "block exit $1; the WireGuard, UDP listener and firewall output above is not classified, so judge it against the comments yourself"
   exit "$1"
 )
@@ -300,7 +310,7 @@ REASONED: following block; the routing checks follow the cited WireGuard Cryptok
 )
 ```
 
-REASONED: following block; the counter checks follow the cited nftables manual and WireGuard Cryptokey Routing documentation; no WireGuard server or peer is available here. Confirm the drop is THIS rule acting, not a routing gap or a stale count, with the next three blocks, run on the server, the peer and the server in turn. The counter lives on the server and the traffic comes from the peer. It is a confirmation aid, not a rigorous proof: the counter increments on EVERY matching packet, so run it on an otherwise-idle peer. This first block exits 3 when nft fails, even after printing, or when its output lacks the chain header or the drop rule, which a missing chain, hook or rule and output in another form all cause, so it cannot tell these apart; otherwise it exits 0 and leaves the counter for you to note.
+REASONED: following block; the counter checks follow the cited nftables manual and WireGuard Cryptokey Routing documentation; no WireGuard server or peer is available here. Confirm the drop is THIS rule acting, not a routing gap or a stale count, with the next three blocks, run on the server, the peer and the server in turn. The counter lives on the server and the traffic comes from the peer. It is a confirmation aid, not a rigorous proof: the counter increments on EVERY matching packet, so run it on an otherwise-idle peer. This first block exits 2 before reading when `sudo` or `nft` is not installed. It exits 3 when nft fails, even after printing, or when its output lacks the chain header or the drop rule, which a missing chain, hook or rule and output in another form all cause, so it cannot tell these apart; otherwise it exits 0 and leaves the counter for you to note. Per the guide's cited sudo sudoers manual, secure_path entry, where sudoers sets `secure_path`, sudo looks `nft` up in that path instead of your PATH, so the `command -v nft` check can refuse although sudo would find `nft`, or pass and then end with status 3 when sudo cannot run it. If the tool is installed outside your PATH, for example in `/usr/sbin`, run `PATH=$PATH:/usr/sbin:/sbin` and paste the block again.
 
 ```bash
 (                         # a subshell, so the exit below ends only this step
@@ -310,6 +320,7 @@ REASONED: following block; the counter checks follow the cited nftables manual a
   # 1) On the SERVER, read the rule's packet counter. The chain header must say 'type filter hook forward'
   #    (an unreferenced regular chain gets no traffic) and the filter pins the full match AND the drop verdict
   #    so a same-match accept rule is not read instead; it prints both lines and fails unless both matched:
+  { command -v sudo && command -v nft; } >/dev/null || { echo "sudo and nft must both be installed here; run this on the server; not reading"; exit 2; }
   sudo nft list chain inet filter forward | awk '/type filter hook forward/ { print; h = 1 } /iifname "wg0" ip saddr 192.168.88.0\/24 ip daddr != 192.168.88.0\/24 counter .* drop/ { print; r = 1 } END { exit !(h && r) }'
   case "$?" in 0) ;; *) echo "nft failed, or the chain header or drop rule did not match; read any error above; inconclusive"; set -- 3 ;; esac
   echo "block exit $1; the chain header and counter above are not classified, so note the packet count yourself"
@@ -330,7 +341,7 @@ REASONED: following block; the forbidden ping for the counter check follows the 
 )
 ```
 
-REASONED: following block; the second counter read follows the cited nftables manual; no WireGuard server is available here. Run it on the server. It exits 3 when nft fails, even after printing, or when no drop-rule line matches, which it cannot tell apart, and otherwise 0, leaving you to compare the packet count with the first read.
+REASONED: following block; the second counter read follows the cited nftables manual; no WireGuard server is available here. Run it on the server. It exits 2 before reading when `sudo` or `nft` is not installed, 3 when nft fails, even after printing, or when no drop-rule line matches, which it cannot tell apart, and otherwise 0, leaving you to compare the packet count with the first read. Per the guide's cited sudo sudoers manual, secure_path entry, where sudoers sets `secure_path`, sudo looks `nft` up in that path instead of your PATH, so the `command -v nft` check can refuse although sudo would find `nft`, or pass and then end with status 3 when sudo cannot run it. If the tool is installed outside your PATH, for example in `/usr/sbin`, run `PATH=$PATH:/usr/sbin:/sbin` and paste the block again.
 
 ```bash
 (                         # a subshell, so the exit below ends only this step
@@ -338,6 +349,7 @@ REASONED: following block; the second counter read follows the cited nftables ma
   set -o pipefail         # a failed nft then fails the read below even after grep printed the rule line
   set -- 0                # this step's status: 3 if nft failed or no line matched, otherwise 0, because you compare the counter
   # 3) On the SERVER, read the counter again: the packet count must have INCREASED by that ping:
+  { command -v sudo && command -v nft; } >/dev/null || { echo "sudo and nft must both be installed here; run this on the server; not reading"; exit 2; }
   sudo nft list chain inet filter forward | grep -E 'iifname "wg0" ip saddr 192.168.88.0/24 ip daddr != 192.168.88.0/24 counter .* drop'
   case "$?" in 0) ;; *) echo "no line matched, or nft failed; read any error above; inconclusive"; set -- 3 ;; esac
   echo "block exit $1; compare this packet count with the first read yourself"
@@ -375,12 +387,13 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - wireguard-tools `showconf.c`: private and preshared key values in configuration output (lines 45 to 56) (pinned tag v1.0.20260223, checked December 2026): https://git.zx2c4.com/wireguard-tools/plain/src/showconf.c?h=v1.0.20260223
 - frp TLS (`transport.tls.enable` default from v0.50.0, `transport.tls.force`, cert/key/CA roles) (rolling documentation, checked November 2026): https://gofrp.org/en/docs/features/common/network/network-tls/
 - nftables manual (forward/input hooks, verdicts, and rule counters): https://netfilter.org/projects/nftables/manpage.html
-- frps `bindAddr` default `0.0.0.0` and `bindPort` default `7000`, and an empty `proxyBindAddr` takes `bindAddr` (pinned tag v0.72.0, checked November 2026): https://github.com/fatedier/frp/blob/v0.72.0/pkg/config/v1/server.go#L112-L116
-- frps TCP proxies listen on `proxyBindAddr` (pinned tag v0.72.0, checked November 2026): https://github.com/fatedier/frp/blob/v0.72.0/server/proxy/tcp.go#L76
-- frps UDP proxies listen on `proxyBindAddr` (pinned tag v0.72.0, checked November 2026): https://github.com/fatedier/frp/blob/v0.72.0/server/proxy/udp.go#L92-L97
-- frps HTTP and HTTPS vhost listeners bind `proxyBindAddr` (L289 and L322), sharing the main listener only when `bindAddr` equals `proxyBindAddr` (L215-L221) (pinned tag v0.72.0, checked November 2026). Sources for this item (pinned tag v0.72.0): https://github.com/fatedier/frp/blob/v0.72.0/server/service.go#L289-L307, https://github.com/fatedier/frp/blob/v0.72.0/server/service.go#L317-L328 and https://github.com/fatedier/frp/blob/v0.72.0/server/service.go#L215-L221
-- frps tcpmux HTTP CONNECT listener binds `proxyBindAddr` at `tcpmuxHTTPConnectPort` (pinned tag v0.72.0, checked November 2026): https://github.com/fatedier/frp/blob/v0.72.0/server/service.go#L182-L183
-- frps stcp and sudp proxies register an in-process visitor listener (`server/visitor/visitor.go` L49-L57, `NewInternalListener`), and xtcp registers with the NAT-hole controller (`server/proxy/xtcp.go` L63); none opens a socket (pinned tag v0.72.0, checked November 2026). Sources for this item (pinned tag v0.72.0, 1 of 2): https://github.com/fatedier/frp/blob/v0.72.0/server/visitor/visitor.go#L49-L57, https://github.com/fatedier/frp/blob/v0.72.0/server/proxy/stcp.go#L43-L46, https://github.com/fatedier/frp/blob/v0.72.0/server/proxy/sudp.go#L43-L46 and https://github.com/fatedier/frp/blob/v0.72.0/server/proxy/proxy.go#L202-L215. Sources for this item (pinned tag v0.72.0, 2 of 2): https://github.com/fatedier/frp/blob/v0.72.0/pkg/util/net/listener.go#L25-L37, https://github.com/fatedier/frp/blob/v0.72.0/server/proxy/xtcp.go#L63 and https://github.com/fatedier/frp/blob/v0.72.0/pkg/nathole/controller.go#L125-L139
+- sudo SUDO_1_9_16p2 sudoers manual, secure_path (checked October 2026): https://github.com/sudo-project/sudo/blob/SUDO_1_9_16p2/docs/sudoers.man.in#L5650-L5655
+- frps `bindAddr` default `0.0.0.0` and `bindPort` default `7000`, and an empty `proxyBindAddr` takes `bindAddr` (pinned tag v0.72.1, checked December 2026): https://github.com/fatedier/frp/blob/v0.72.1/pkg/config/v1/server.go#L112-L116
+- frps TCP proxies listen on `proxyBindAddr` (pinned tag v0.72.1, checked December 2026): https://github.com/fatedier/frp/blob/v0.72.1/server/proxy/tcp.go#L76
+- frps UDP proxies listen on `proxyBindAddr` (pinned tag v0.72.1, checked December 2026): https://github.com/fatedier/frp/blob/v0.72.1/server/proxy/udp.go#L92-L97
+- frps HTTP and HTTPS vhost listeners bind `proxyBindAddr` (L300 and L333), sharing the main listener only when `bindAddr` equals `proxyBindAddr` (L225-L231) (pinned tag v0.72.1, checked December 2026). Sources for this item (pinned tag v0.72.1): https://github.com/fatedier/frp/blob/v0.72.1/server/service.go#L300-L318, https://github.com/fatedier/frp/blob/v0.72.1/server/service.go#L328-L339 and https://github.com/fatedier/frp/blob/v0.72.1/server/service.go#L225-L231
+- frps tcpmux HTTP CONNECT listener binds `proxyBindAddr` at `tcpmuxHTTPConnectPort` (pinned tag v0.72.1, checked December 2026): https://github.com/fatedier/frp/blob/v0.72.1/server/service.go#L191-L192
+- frps stcp and sudp proxies register an in-process visitor listener (`server/visitor/visitor.go` L49-L57, `NewInternalListener`), and xtcp registers with the NAT-hole controller (`server/proxy/xtcp.go` L68); none opens a socket (pinned tag v0.72.1, checked December 2026). Sources for this item (pinned tag v0.72.1, 1 of 2): https://github.com/fatedier/frp/blob/v0.72.1/server/visitor/visitor.go#L49-L57, https://github.com/fatedier/frp/blob/v0.72.1/server/proxy/stcp.go#L43-L46, https://github.com/fatedier/frp/blob/v0.72.1/server/proxy/sudp.go#L43-L46 and https://github.com/fatedier/frp/blob/v0.72.1/server/proxy/proxy.go#L202-L215. Sources for this item (pinned tag v0.72.1, 2 of 2): https://github.com/fatedier/frp/blob/v0.72.1/pkg/util/net/listener.go#L25-L37, https://github.com/fatedier/frp/blob/v0.72.1/server/proxy/xtcp.go#L68 and https://github.com/fatedier/frp/blob/v0.72.1/pkg/nathole/controller.go#L135-L149
 - autossh SSH monitoring and restart (pinned commit 90a8c2f0129f6fe19ec26c7d0fdbab4bb468f476, checked October 2026): https://github.com/Autossh/autossh/blob/90a8c2f0129f6fe19ec26c7d0fdbab4bb468f476/README#L25-L26
 - Ubuntu Noble ufw manual, status verbose, show raw and IPv4/IPv6 rule visibility (rolling documentation, checked October 2026): https://manpages.ubuntu.com/manpages/noble/man8/ufw.8.html
 - Ubuntu Noble ufw manual, status and status verbose (pinned commit 4992be7722389108d5f2ebb5ca221b228f0c68b1, lines 70-93, checked October 2026): https://git.launchpad.net/ubuntu/+source/ufw/tree/doc/ufw.8?id=4992be7722389108d5f2ebb5ca221b228f0c68b1#n70
@@ -396,16 +409,17 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - iproute2 ss manual, UDP/TCP listeners (`-l`: "Display only listening sockets"), numeric output (`-n`: "Do not try to resolve service names.") and process display (`-p`: "Show process using socket.") (pinned tag v6.12.0, checked October 2026): https://raw.githubusercontent.com/iproute2/iproute2/v6.12.0/man/man8/ss.8
 - Linux WireGuard UDP socket creation (pinned tag v6.8, checked October 2026): https://github.com/torvalds/linux/blob/v6.8/drivers/net/wireguard/socket.c#L387-L393
 - Linux UDP tunnel kernel socket creation (pinned tag v6.8, checked October 2026): https://github.com/torvalds/linux/blob/v6.8/net/ipv4/udp_tunnel_core.c#L17-L19
-- frps OIDC verifier sets `SkipClientIDCheck` when `Audience` is empty (pinned tag v0.72.0, checked November 2026): https://github.com/fatedier/frp/blob/v0.72.0/pkg/auth/oidc.go#L281-L287
-- frps optional token field and default token method (pinned tag v0.72.0, checked November 2026): https://github.com/fatedier/frp/blob/v0.72.0/pkg/config/v1/server.go#L130-L141
-- frps login auth-key comparison (pinned tag v0.72.0, checked November 2026; empty-token acceptance is REASONED with the configuration and key derivation): https://github.com/fatedier/frp/blob/v0.72.0/pkg/auth/token.go#L64-L69
-- frp auth-key derivation from token and timestamp (pinned tag v0.72.0, checked November 2026; predictable empty-token keys are REASONED from this implementation): https://github.com/fatedier/frp/blob/v0.72.0/pkg/util/util/util.go#L50-L56
-- go-oidc ID token verifier, no audience check when `SkipClientIDCheck` is set, otherwise a nonempty `ClientID` that the token's audience must contain (pinned tag v3.21.0, checked November 2026): https://github.com/coreos/go-oidc/blob/v3.21.0/oidc/verify.go#L248-L257
+- frps OIDC verifier sets `SkipClientIDCheck` when `Audience` is empty (pinned tag v0.72.1, checked December 2026): https://github.com/fatedier/frp/blob/v0.72.1/pkg/auth/oidc.go#L281-L287
+- frps optional token field and default token method (pinned tag v0.72.1, checked December 2026): https://github.com/fatedier/frp/blob/v0.72.1/pkg/config/v1/server.go#L130-L141
+- frps login auth-key comparison (pinned tag v0.72.1, checked December 2026; empty-token acceptance is REASONED with the configuration and key derivation): https://github.com/fatedier/frp/blob/v0.72.1/pkg/auth/token.go#L64-L69
+- frp auth-key derivation from token and timestamp (pinned tag v0.72.1, checked December 2026; predictable empty-token keys are REASONED from this implementation): https://github.com/fatedier/frp/blob/v0.72.1/pkg/util/util/util.go#L50-L56
+- go-oidc ID token verifier, no audience check when `SkipClientIDCheck` is set, otherwise a nonempty `ClientID` that the token's audience must contain (pinned tag v3.22.0, checked December 2026): https://github.com/coreos/go-oidc/blob/v3.22.0/oidc/verify.go#L248-L257
 - frp compare diff from v0.71.0 to v0.72.0: its `go.mod` hunk moves `github.com/coreos/go-oidc/v3` from v3.18.0 to v3.21.0, and its `client/connector.go` (L111-L117, L198-L203) and `pkg/transport/tls.go` (L182-L185, L188-L189, L194-L195) hunks show `trustedCaFile` settings, not the handshake (tags v0.71.0 and v0.72.0, checked November 2026): https://github.com/fatedier/frp/compare/v0.71.0...v0.72.0
-- frpc `transport.tls.useSystemCa` field and its comment: verification using system CAs, supported only in frpc's `transport.tls`, and no verification with neither trust source (pinned tag v0.72.0, checked November 2026): https://github.com/fatedier/frp/blob/v0.72.0/pkg/config/v1/common.go#L102-L105
-- frp OIDC auth setter (`NewOidcAuthSetter`, taking `AuthOIDCClientConfig`) builds a `golang.org/x/oauth2/clientcredentials` configuration from the client ID, client secret, scope and token endpoint URL (pinned tag v0.72.0, checked November 2026): https://github.com/fatedier/frp/blob/v0.72.0/pkg/auth/oidc.go#L132-L152
-- frpc QUIC path: with `transport.tls.enable` false, `NewClientTLSConfig("", "", "", sn)` builds the TLS configuration for the QUIC dial and passes no `trustedCaFile` (pinned tag v0.72.0, checked November 2026): https://github.com/fatedier/frp/blob/v0.72.0/client/connector.go#L103-L134
-- frp `NewClientTLSConfig` calls `NewClientTLSConfigWithSystemCA` with `useSystemCa` false, which calls `newClientTLSConfig`, whose switch sets `InsecureSkipVerify` to true when neither `caPath` nor `useSystemCa` is set (pinned tag v0.72.0, checked November 2026): https://github.com/fatedier/frp/blob/v0.72.0/pkg/transport/tls.go#L134-L198
+- frp `go.mod` requirement of `github.com/coreos/go-oidc/v3` at v3.22.0 (pinned tag v0.72.1, checked December 2026): https://github.com/fatedier/frp/blob/v0.72.1/go.mod#L7
+- frpc `transport.tls.useSystemCa` field and its comment: verification using system CAs, supported only in frpc's `transport.tls`, and no verification with neither trust source (pinned tag v0.72.1, checked December 2026): https://github.com/fatedier/frp/blob/v0.72.1/pkg/config/v1/common.go#L102-L105
+- frp OIDC auth setter (`NewOidcAuthSetter`, taking `AuthOIDCClientConfig`) builds a `golang.org/x/oauth2/clientcredentials` configuration from the client ID, client secret, scope and token endpoint URL (pinned tag v0.72.1, checked December 2026): https://github.com/fatedier/frp/blob/v0.72.1/pkg/auth/oidc.go#L132-L152
+- frpc QUIC path: with `transport.tls.enable` false, `NewClientTLSConfig("", "", "", sn)` builds the TLS configuration for the QUIC dial and passes no `trustedCaFile` (pinned tag v0.72.1, checked December 2026): https://github.com/fatedier/frp/blob/v0.72.1/client/connector.go#L103-L134
+- frp `NewClientTLSConfig` calls `NewClientTLSConfigWithSystemCA` with `useSystemCa` false, which calls `newClientTLSConfig`, whose switch sets `InsecureSkipVerify` to true when neither `caPath` nor `useSystemCa` is set (pinned tag v0.72.1, checked December 2026): https://github.com/fatedier/frp/blob/v0.72.1/pkg/transport/tls.go#L134-L198
 
 
 <!-- version-basis:start -->
@@ -421,12 +435,13 @@ DEMONSTRATED refers to historical evidence in this guide; REASONED records sourc
 
 Components (recorded basis):
 
-- frps: frps source (v0.72.0)
-- frpc: frpc source (v0.72.0)
+- frps: frps source (v0.72.1)
+- frpc: frpc source (v0.72.1)
 - frp-compare: frp compare diff (v0.71.0...v0.72.0)
+- frp-compare-patch: frp go.mod (v0.72.1)
 - tls-min: frp TLS default minimum (v0.50.0)
 - frp: frp documentation (unknown)
-- go-oidc: go-oidc source (v3.21.0)
+- go-oidc: go-oidc source (v3.22.0)
 - wg: WireGuard (unknown)
 - wg-tools: wireguard-tools manual and source (v1.0.20260223)
 - ssh: OpenSSH (unknown)
@@ -442,7 +457,7 @@ Claims (full source mapping in the JSON block below):
 - frps-port (REASONED; frps): frps bindPort defaults to 7000.
 - frp-token (REASONED; frp, frps): Token authentication is the default. Guide advice: set the same long random auth.token on frps and every frpc.
 - frp-empty (REASONED; frp, frps): Omitted auth defaults to an empty token and accepts empty-token clients. Guide advice: configure token or OIDC before exposure.
-- frp-oidc (REASONED; frp, frps, frpc, frp-compare, go-oidc): auth.method=oidc uses Client Credentials Grant for frpc-to-frps authentication. Guide advice: set issuer and nonempty audience. An empty audience sets SkipClientIDCheck, under which go-oidc v3.21.0 performs no audience check.
+- frp-oidc (REASONED; frp, frps, frpc, frp-compare, frp-compare-patch, go-oidc): auth.method=oidc uses Client Credentials Grant for frpc-to-frps authentication. Guide advice: set issuer and nonempty audience. An empty audience sets SkipClientIDCheck, under which go-oidc v3.22.0 performs no audience check.
 - proxy-bind (REASONED; frps): proxyBindAddr defaults to bindAddr, whose default is 0.0.0.0.
 - proxy-tcp (REASONED; frps): Registered TCP proxies listen on proxyBindAddr.
 - proxy-udp (REASONED; frps): Registered UDP proxies listen on proxyBindAddr.
@@ -451,10 +466,10 @@ Claims (full source mapping in the JSON block below):
 - proxy-visitors (REASONED; frps): stcp, sudp and xtcp open no listener of their own on frps.
 - service-auth (REASONED; frp, frps): frp token/OIDC authenticates tunnel clients, not service callers. Guide advice: add app auth or a loopback authenticated TLS proxy.
 - tls-default (REASONED; tls-min): transport.tls.enable defaults true from v0.50.0, encrypting frpc-to-frps traffic.
-- tls-verify (REASONED; frp, frpc, frp-compare): frpc does not verify frps certificates by default; configure server certFile/keyFile and client trustedCaFile, which this guide reads as making frpc verify the server. With transport.protocol quic, keep transport.tls.enable true: frpc v0.72.0 passes trustedCaFile and useSystemCa to its QUIC dial only while it is true.
+- tls-verify (REASONED; frp, frpc, frp-compare): frpc does not verify frps certificates by default; configure server certFile/keyFile and client trustedCaFile, which this guide reads as making frpc verify the server. With transport.protocol quic, keep transport.tls.enable true: frpc v0.72.1 passes trustedCaFile and useSystemCa to its QUIC dial only while it is true.
 - tls-force (REASONED; frp): Set server transport.tls.force=true to reject clients that do not negotiate TLS.
 - tls-system-ca (REASONED; frpc, frp-compare): frp v0.72.0 adds the frpc setting transport.tls.useSystemCa for verification against system CAs; its source comment says frpc skips verification when neither it nor trustedCaFile is set.
-- tls-quic-no-ca (REASONED; frpc, frp-compare): With transport.protocol quic and transport.tls.enable false, frpc v0.72.0 builds its QUIC dial's TLS configuration with NewClientTLSConfig("", "", "", sn), so transport.tls.trustedCaFile is not passed; NewClientTLSConfig passes useSystemCa as false, so with neither trust source InsecureSkipVerify is set to true.
+- tls-quic-no-ca (REASONED; frpc, frp-compare): With transport.protocol quic and transport.tls.enable false, frpc v0.72.1 builds its QUIC dial's TLS configuration with NewClientTLSConfig("", "", "", sn), so transport.tls.trustedCaFile is not passed; NewClientTLSConfig passes useSystemCa as false, so with neither trust source InsecureSkipVerify is set to true.
 - frp-docs-release (REASONED; frp): The cited gofrp.org pages, as served on 2026-11-05, do not say which frp release they describe and show Last modified October 21, 2026; whether they describe v0.72.0 is not established.
 - wg-keys (REASONED; wg): WireGuard uses per-peer key pairs, not passwords; generate under umask 077 and share only public keys.
 - wg-endpoint (REASONED; wg, wg-tools): wg set configures wg0 listen-port 51820, private key, peer public key, AllowedIPs and UDP endpoint 203.0.113.10:51820. It passes no preshared key, which wg(8) marks optional, so a peer it adds uses classical Curve25519 alone, the exposed state for post-quantum confidentiality.
@@ -484,40 +499,40 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-05",
   "documentation_checked": "2026-09",
-  "body_sha256": "d1b97cd250ab177cf503e30f6059460243e983c6e1daa8a9ceee264cfb50f303",
+  "body_sha256": "028ba9dfbaf145922b6d65067015534ffc9e5b4db7a5f3065e0c415dec527d31",
   "components": {
     "frps": {
       "name": "frps source",
-      "basis": "v0.72.0",
+      "basis": "v0.72.1",
       "sources": {
-        "s09030000422a": "https://github.com/fatedier/frp/blob/v0.72.0/pkg/config/v1/server.go#L112-L116",
-        "s85dce7c56c14": "https://github.com/fatedier/frp/blob/v0.72.0/server/proxy/tcp.go#L76",
-        "s1d991aeee006": "https://github.com/fatedier/frp/blob/v0.72.0/server/service.go#L182-L183",
-        "s959d15a56615": "https://github.com/fatedier/frp/blob/v0.72.0/server/visitor/visitor.go#L49-L57",
-        "sbe6b9105aa7a": "https://github.com/fatedier/frp/blob/v0.72.0/server/proxy/udp.go#L92-L97",
-        "s9f51a3249b0e": "https://github.com/fatedier/frp/blob/v0.72.0/server/service.go#L289-L307",
-        "sf06509e4716f": "https://github.com/fatedier/frp/blob/v0.72.0/server/service.go#L317-L328",
-        "s011587ee9ab7": "https://github.com/fatedier/frp/blob/v0.72.0/server/service.go#L215-L221",
-        "s0cbd427864b6": "https://github.com/fatedier/frp/blob/v0.72.0/server/proxy/stcp.go#L43-L46",
-        "s611fe7dd2c05": "https://github.com/fatedier/frp/blob/v0.72.0/server/proxy/sudp.go#L43-L46",
-        "s83240f2fb530": "https://github.com/fatedier/frp/blob/v0.72.0/server/proxy/proxy.go#L202-L215",
-        "sb9b4fc07642f": "https://github.com/fatedier/frp/blob/v0.72.0/pkg/util/net/listener.go#L25-L37",
-        "s4bc4bedb9a2c": "https://github.com/fatedier/frp/blob/v0.72.0/server/proxy/xtcp.go#L63",
-        "s939e55614f6a": "https://github.com/fatedier/frp/blob/v0.72.0/pkg/nathole/controller.go#L125-L139",
-        "sa66bdab13188": "https://github.com/fatedier/frp/blob/v0.72.0/pkg/auth/oidc.go#L281-L287",
-        "sabb455b48565": "https://github.com/fatedier/frp/blob/v0.72.0/pkg/config/v1/server.go#L130-L141",
-        "sb112ed616c95": "https://github.com/fatedier/frp/blob/v0.72.0/pkg/auth/token.go#L64-L69",
-        "sf34ab9020639": "https://github.com/fatedier/frp/blob/v0.72.0/pkg/util/util/util.go#L50-L56"
+        "sadb65f5b5500": "https://github.com/fatedier/frp/blob/v0.72.1/pkg/config/v1/server.go#L112-L116",
+        "sb95704964281": "https://github.com/fatedier/frp/blob/v0.72.1/server/proxy/tcp.go#L76",
+        "s332d781872b4": "https://github.com/fatedier/frp/blob/v0.72.1/server/service.go#L191-L192",
+        "sd6cd148a2e33": "https://github.com/fatedier/frp/blob/v0.72.1/server/visitor/visitor.go#L49-L57",
+        "s23d321fb06ae": "https://github.com/fatedier/frp/blob/v0.72.1/server/proxy/udp.go#L92-L97",
+        "s1650312b3738": "https://github.com/fatedier/frp/blob/v0.72.1/server/service.go#L300-L318",
+        "s28b9d3ebd568": "https://github.com/fatedier/frp/blob/v0.72.1/server/service.go#L328-L339",
+        "scc72ef893d35": "https://github.com/fatedier/frp/blob/v0.72.1/server/service.go#L225-L231",
+        "s0704369ef06d": "https://github.com/fatedier/frp/blob/v0.72.1/server/proxy/stcp.go#L43-L46",
+        "s6a64b698f83c": "https://github.com/fatedier/frp/blob/v0.72.1/server/proxy/sudp.go#L43-L46",
+        "s6b02e1f10b5a": "https://github.com/fatedier/frp/blob/v0.72.1/server/proxy/proxy.go#L202-L215",
+        "sd36f23009307": "https://github.com/fatedier/frp/blob/v0.72.1/pkg/util/net/listener.go#L25-L37",
+        "s58ec6e452181": "https://github.com/fatedier/frp/blob/v0.72.1/server/proxy/xtcp.go#L68",
+        "sb6f8f015e519": "https://github.com/fatedier/frp/blob/v0.72.1/pkg/nathole/controller.go#L135-L149",
+        "s6e2dac24f462": "https://github.com/fatedier/frp/blob/v0.72.1/pkg/auth/oidc.go#L281-L287",
+        "sc5574da34e8f": "https://github.com/fatedier/frp/blob/v0.72.1/pkg/config/v1/server.go#L130-L141",
+        "s4668cff15092": "https://github.com/fatedier/frp/blob/v0.72.1/pkg/auth/token.go#L64-L69",
+        "s8c43a01de1fe": "https://github.com/fatedier/frp/blob/v0.72.1/pkg/util/util/util.go#L50-L56"
       }
     },
     "frpc": {
       "name": "frpc source",
-      "basis": "v0.72.0",
+      "basis": "v0.72.1",
       "sources": {
-        "sebaf70b5f00f": "https://github.com/fatedier/frp/blob/v0.72.0/pkg/auth/oidc.go#L132-L152",
-        "sf4fc148ec2ca": "https://github.com/fatedier/frp/blob/v0.72.0/pkg/config/v1/common.go#L102-L105",
-        "se8d1fb24f5ce": "https://github.com/fatedier/frp/blob/v0.72.0/client/connector.go#L103-L134",
-        "s7c50103c56ff": "https://github.com/fatedier/frp/blob/v0.72.0/pkg/transport/tls.go#L134-L198"
+        "sbedf90d6caa9": "https://github.com/fatedier/frp/blob/v0.72.1/pkg/auth/oidc.go#L132-L152",
+        "s1dcf4f0316dd": "https://github.com/fatedier/frp/blob/v0.72.1/pkg/config/v1/common.go#L102-L105",
+        "s6e519870e4fa": "https://github.com/fatedier/frp/blob/v0.72.1/client/connector.go#L103-L134",
+        "s940f2df5ee54": "https://github.com/fatedier/frp/blob/v0.72.1/pkg/transport/tls.go#L134-L198"
       }
     },
     "frp-compare": {
@@ -525,6 +540,13 @@ Claims (full source mapping in the JSON block below):
       "basis": "v0.71.0...v0.72.0",
       "sources": {
         "sd31f2e5a7705": "https://github.com/fatedier/frp/compare/v0.71.0...v0.72.0"
+      }
+    },
+    "frp-compare-patch": {
+      "name": "frp go.mod",
+      "basis": "v0.72.1",
+      "sources": {
+        "s2a16f59fefa4": "https://github.com/fatedier/frp/blob/v0.72.1/go.mod#L7"
       }
     },
     "tls-min": {
@@ -546,9 +568,9 @@ Claims (full source mapping in the JSON block below):
     },
     "go-oidc": {
       "name": "go-oidc source",
-      "basis": "v3.21.0",
+      "basis": "v3.22.0",
       "sources": {
-        "s074c31f14cf8": "https://github.com/coreos/go-oidc/blob/v3.21.0/oidc/verify.go#L248-L257"
+        "s401a361d7a5c": "https://github.com/coreos/go-oidc/blob/v3.22.0/oidc/verify.go#L248-L257"
       }
     },
     "wg": {
@@ -631,22 +653,22 @@ Claims (full source mapping in the JSON block below):
     }
   },
   "claims": {
-    "frps-port": {"text": "frps bindPort defaults to 7000.", "components": ["frps"], "sources": ["frps:s09030000422a"], "status": "REASONED"},
-    "frp-token": {"text": "Token authentication is the default. Guide advice: set the same long random auth.token on frps and every frpc.", "components": ["frp", "frps"], "sources": ["frp:seaee50f5c2ba", "frp:s7479bbde986d", "frps:sabb455b48565", "frps:sb112ed616c95"], "status": "REASONED"},
-    "frp-empty": {"text": "Omitted auth defaults to an empty token and accepts empty-token clients. Guide advice: configure token or OIDC before exposure.", "components": ["frp", "frps"], "sources": ["frp:seaee50f5c2ba", "frp:s7479bbde986d", "frps:sabb455b48565", "frps:sb112ed616c95", "frps:sf34ab9020639"], "status": "REASONED"},
-    "frp-oidc": {"text": "auth.method=oidc uses Client Credentials Grant for frpc-to-frps authentication. Guide advice: set issuer and nonempty audience. An empty audience sets SkipClientIDCheck, under which go-oidc v3.21.0 performs no audience check.", "components": ["frp", "frps", "frpc", "frp-compare", "go-oidc"], "sources": ["frp:s7479bbde986d", "frps:sa66bdab13188", "frp-compare:sd31f2e5a7705", "frpc:sebaf70b5f00f", "go-oidc:s074c31f14cf8"], "status": "REASONED"},
-    "proxy-bind": {"text": "proxyBindAddr defaults to bindAddr, whose default is 0.0.0.0.", "components": ["frps"], "sources": ["frps:s09030000422a"], "status": "REASONED"},
-    "proxy-tcp": {"text": "Registered TCP proxies listen on proxyBindAddr.", "components": ["frps"], "sources": ["frps:s85dce7c56c14"], "status": "REASONED"},
-    "proxy-udp": {"text": "Registered UDP proxies listen on proxyBindAddr.", "components": ["frps"], "sources": ["frps:sbe6b9105aa7a"], "status": "REASONED"},
-    "proxy-http": {"text": "HTTP and HTTPS proxy listeners bind proxyBindAddr.", "components": ["frps"], "sources": ["frps:s9f51a3249b0e", "frps:sf06509e4716f", "frps:s011587ee9ab7"], "status": "REASONED"},
-    "proxy-tcpmux": {"text": "tcpmux proxies listen on proxyBindAddr.", "components": ["frps"], "sources": ["frps:s1d991aeee006"], "status": "REASONED"},
-    "proxy-visitors": {"text": "stcp, sudp and xtcp open no listener of their own on frps.", "components": ["frps"], "sources": ["frps:s959d15a56615", "frps:s0cbd427864b6", "frps:s611fe7dd2c05", "frps:s83240f2fb530", "frps:sb9b4fc07642f", "frps:s4bc4bedb9a2c", "frps:s939e55614f6a"], "status": "REASONED"},
-    "service-auth": {"text": "frp token/OIDC authenticates tunnel clients, not service callers. Guide advice: add app auth or a loopback authenticated TLS proxy.", "components": ["frp", "frps"], "sources": ["frp:s7479bbde986d", "frps:s85dce7c56c14", "frps:sbe6b9105aa7a", "frps:s9f51a3249b0e", "frps:s1d991aeee006"], "status": "REASONED"},
+    "frps-port": {"text": "frps bindPort defaults to 7000.", "components": ["frps"], "sources": ["frps:sadb65f5b5500"], "status": "REASONED"},
+    "frp-token": {"text": "Token authentication is the default. Guide advice: set the same long random auth.token on frps and every frpc.", "components": ["frp", "frps"], "sources": ["frp:seaee50f5c2ba", "frp:s7479bbde986d", "frps:sc5574da34e8f", "frps:s4668cff15092"], "status": "REASONED"},
+    "frp-empty": {"text": "Omitted auth defaults to an empty token and accepts empty-token clients. Guide advice: configure token or OIDC before exposure.", "components": ["frp", "frps"], "sources": ["frp:seaee50f5c2ba", "frp:s7479bbde986d", "frps:sc5574da34e8f", "frps:s4668cff15092", "frps:s8c43a01de1fe"], "status": "REASONED"},
+    "frp-oidc": {"text": "auth.method=oidc uses Client Credentials Grant for frpc-to-frps authentication. Guide advice: set issuer and nonempty audience. An empty audience sets SkipClientIDCheck, under which go-oidc v3.22.0 performs no audience check.", "components": ["frp", "frps", "frpc", "frp-compare", "frp-compare-patch", "go-oidc"], "sources": ["frp:s7479bbde986d", "frps:s6e2dac24f462", "frp-compare:sd31f2e5a7705", "frp-compare-patch:s2a16f59fefa4", "frpc:sbedf90d6caa9", "go-oidc:s401a361d7a5c"], "status": "REASONED"},
+    "proxy-bind": {"text": "proxyBindAddr defaults to bindAddr, whose default is 0.0.0.0.", "components": ["frps"], "sources": ["frps:sadb65f5b5500"], "status": "REASONED"},
+    "proxy-tcp": {"text": "Registered TCP proxies listen on proxyBindAddr.", "components": ["frps"], "sources": ["frps:sb95704964281"], "status": "REASONED"},
+    "proxy-udp": {"text": "Registered UDP proxies listen on proxyBindAddr.", "components": ["frps"], "sources": ["frps:s23d321fb06ae"], "status": "REASONED"},
+    "proxy-http": {"text": "HTTP and HTTPS proxy listeners bind proxyBindAddr.", "components": ["frps"], "sources": ["frps:s1650312b3738", "frps:s28b9d3ebd568", "frps:scc72ef893d35"], "status": "REASONED"},
+    "proxy-tcpmux": {"text": "tcpmux proxies listen on proxyBindAddr.", "components": ["frps"], "sources": ["frps:s332d781872b4"], "status": "REASONED"},
+    "proxy-visitors": {"text": "stcp, sudp and xtcp open no listener of their own on frps.", "components": ["frps"], "sources": ["frps:sd6cd148a2e33", "frps:s0704369ef06d", "frps:s6a64b698f83c", "frps:s6b02e1f10b5a", "frps:sd36f23009307", "frps:s58ec6e452181", "frps:sb6f8f015e519"], "status": "REASONED"},
+    "service-auth": {"text": "frp token/OIDC authenticates tunnel clients, not service callers. Guide advice: add app auth or a loopback authenticated TLS proxy.", "components": ["frp", "frps"], "sources": ["frp:s7479bbde986d", "frps:sb95704964281", "frps:s23d321fb06ae", "frps:s1650312b3738", "frps:s332d781872b4"], "status": "REASONED"},
     "tls-default": {"text": "transport.tls.enable defaults true from v0.50.0, encrypting frpc-to-frps traffic.", "components": ["tls-min"], "sources": ["tls-min:sdd126f42c07d"], "status": "REASONED"},
-    "tls-verify": {"text": "frpc does not verify frps certificates by default; configure server certFile/keyFile and client trustedCaFile, which this guide reads as making frpc verify the server. With transport.protocol quic, keep transport.tls.enable true: frpc v0.72.0 passes trustedCaFile and useSystemCa to its QUIC dial only while it is true.", "components": ["frp", "frpc", "frp-compare"], "sources": ["frp:sdd126f42c07d", "frpc:se8d1fb24f5ce", "frp-compare:sd31f2e5a7705"], "status": "REASONED"},
+    "tls-verify": {"text": "frpc does not verify frps certificates by default; configure server certFile/keyFile and client trustedCaFile, which this guide reads as making frpc verify the server. With transport.protocol quic, keep transport.tls.enable true: frpc v0.72.1 passes trustedCaFile and useSystemCa to its QUIC dial only while it is true.", "components": ["frp", "frpc", "frp-compare"], "sources": ["frp:sdd126f42c07d", "frpc:s6e519870e4fa", "frp-compare:sd31f2e5a7705"], "status": "REASONED"},
     "tls-force": {"text": "Set server transport.tls.force=true to reject clients that do not negotiate TLS.", "components": ["frp"], "sources": ["frp:seaee50f5c2ba", "frp:sdd126f42c07d"], "status": "REASONED"},
-    "tls-system-ca": {"text": "frp v0.72.0 adds the frpc setting transport.tls.useSystemCa for verification against system CAs; its source comment says frpc skips verification when neither it nor trustedCaFile is set.", "components": ["frpc", "frp-compare"], "sources": ["frpc:sf4fc148ec2ca", "frp-compare:sd31f2e5a7705"], "status": "REASONED"},
-    "tls-quic-no-ca": {"text": "With transport.protocol quic and transport.tls.enable false, frpc v0.72.0 builds its QUIC dial's TLS configuration with NewClientTLSConfig(\"\", \"\", \"\", sn), so transport.tls.trustedCaFile is not passed; NewClientTLSConfig passes useSystemCa as false, so with neither trust source InsecureSkipVerify is set to true.", "components": ["frpc", "frp-compare"], "sources": ["frpc:se8d1fb24f5ce", "frpc:s7c50103c56ff", "frp-compare:sd31f2e5a7705"], "status": "REASONED"},
+    "tls-system-ca": {"text": "frp v0.72.0 adds the frpc setting transport.tls.useSystemCa for verification against system CAs; its source comment says frpc skips verification when neither it nor trustedCaFile is set.", "components": ["frpc", "frp-compare"], "sources": ["frpc:s1dcf4f0316dd", "frp-compare:sd31f2e5a7705"], "status": "REASONED"},
+    "tls-quic-no-ca": {"text": "With transport.protocol quic and transport.tls.enable false, frpc v0.72.1 builds its QUIC dial's TLS configuration with NewClientTLSConfig(\"\", \"\", \"\", sn), so transport.tls.trustedCaFile is not passed; NewClientTLSConfig passes useSystemCa as false, so with neither trust source InsecureSkipVerify is set to true.", "components": ["frpc", "frp-compare"], "sources": ["frpc:s6e519870e4fa", "frpc:s940f2df5ee54", "frp-compare:sd31f2e5a7705"], "status": "REASONED"},
     "frp-docs-release": {"text": "The cited gofrp.org pages, as served on 2026-11-05, do not say which frp release they describe and show Last modified October 21, 2026; whether they describe v0.72.0 is not established.", "components": ["frp"], "sources": ["frp:s7800b0cbd057", "frp:seaee50f5c2ba", "frp:s7479bbde986d", "frp:sdd126f42c07d"], "status": "REASONED"},
     "wg-keys": {"text": "WireGuard uses per-peer key pairs, not passwords; generate under umask 077 and share only public keys.", "components": ["wg"], "sources": ["wg:sd41c4b487466"], "status": "REASONED"},
     "wg-endpoint": {"text": "wg set configures wg0 listen-port 51820, private key, peer public key, AllowedIPs and UDP endpoint 203.0.113.10:51820. It passes no preshared key, which wg(8) marks optional, so a peer it adds uses classical Curve25519 alone, the exposed state for post-quantum confidentiality.", "components": ["wg", "wg-tools"], "sources": ["wg:sd41c4b487466", "wg:s421e40653af4", "wg-tools:s10ebc2b36fba"], "status": "REASONED"},
@@ -663,7 +685,7 @@ Claims (full source mapping in the JSON block below):
     "ssh-client": {"text": "GatewayPorts clientspecified honours requested wildcard or loopback binding.", "components": ["ssh"], "sources": ["ssh:s0fdb398555df", "ssh:s1f80cf6ae7f5"], "status": "REASONED"},
     "ssh-auth": {"text": "SSH authenticates the tunnel, not callers. Guide advice: retain GatewayPorts no and front localhost:8080 with authenticated TLS.", "components": ["ssh"], "sources": ["ssh:s0fdb398555df", "ssh:s1f80cf6ae7f5"], "status": "REASONED"},
     "ssh-persist": {"text": "Guide advice: use autossh for reconnection and a dedicated key on a restricted account for persistent forwarding.", "components": ["ssh", "autossh-source"], "sources": ["ssh:s1f80cf6ae7f5", "autossh-source:s6398847a2896"], "status": "REASONED"},
-    "verify-token": {"text": "Guide advice: correct token must log login success; changed and empty tokens must fail authentication, not configuration, DNS, TLS or transport. Guide advice: stop each foreground client.", "components": ["frp", "frps"], "sources": ["frp:s7479bbde986d", "frps:sabb455b48565", "frps:sb112ed616c95", "frps:sf34ab9020639"], "status": "REASONED", "verify": [1]},
+    "verify-token": {"text": "Guide advice: correct token must log login success; changed and empty tokens must fail authentication, not configuration, DNS, TLS or transport. Guide advice: stop each foreground client.", "components": ["frp", "frps"], "sources": ["frp:s7479bbde986d", "frps:sc5574da34e8f", "frps:s4668cff15092", "frps:s8c43a01de1fe"], "status": "REASONED", "verify": [1]},
     "verify-wg": {"text": "wg show needs privilege; inspect handshake and listen-port, then ip link UP because configuration alone does not prove a running interface.", "components": ["wg", "wg-tools", "iproute2-docs", "linux-source"], "sources": ["wg:sd41c4b487466", "wg-tools:s10ebc2b36fba", "iproute2-docs:s8aa0d96d25e7", "linux-source:sc7cb2448145d", "linux-source:sdfc1a2d0c3cc"], "status": "REASONED", "verify": [2]},
     "verify-firewall": {"text": "Inspect all UDP listeners and active default-deny/reject IPv4/IPv6 firewall policy; ufw status verbose shows ufw-managed rules and defaults but omits rules from ufw's rules files. Check IPV6 in /etc/default/ufw. The pinned manual describes ufw show raw as displaying filter, nat, mangle and raw tables using iptables and ip6tables; the pinned backend raw branch lists IPv4 filter, nat, mangle and raw tables and IPv6 filter, mangle and raw tables. Confirm nothing admits unauthorized external traffic to the tunneled service beyond the intended tunnel or proxy path, for both IPv4 and IPv6. This guide's reasoning is that ufw's view does not replace native nftables inspection.", "components": ["wg", "nft", "ufw-docs", "iproute2-docs", "linux-source", "ufw-source"], "sources": ["wg:sd41c4b487466", "nft:s0defde7f202b", "ufw-docs:scff3a017f30b", "iproute2-docs:s5d50117b1a36", "linux-source:scd9d50cf72b7", "linux-source:sb02ea8702b2a", "ufw-source:sa61919e3296d", "ufw-source:sf5e201b3987a", "ufw-source:s0b0f73700e57", "ufw-source:s6161b0ad44f0", "ufw-source:s4470c8632bc7", "ufw-source:s1fe29ea7aa5f", "ufw-source:s0dacc2148041"], "status": "REASONED", "verify": [2]},
     "verify-wg-psk": {"text": "The WireGuard protocol uses an all-zero value when the preshared key is unused. With wireguard-tools v1.0.20260223, a well-formed peer record with no preshared-key row is reported as missing a preshared key. A pass means all peers report masked rows. The check leaves all-zero display, key matching and provisioning unverified.", "components": ["wg", "wg-tools"], "sources": ["wg:s421e40653af4", "wg-tools:s10ebc2b36fba", "wg-tools:s063e5416f564", "wg-tools:s0fd8cf9f08cf"], "status": "REASONED", "verify": [3]},

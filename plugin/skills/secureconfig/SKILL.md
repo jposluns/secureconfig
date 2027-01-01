@@ -5,32 +5,27 @@ license: Apache-2.0
 compatibility: Every guide is bundled, so no network access is needed to use this skill. scripts/update-guides.sh and scripts/check-updates.py --check-online need network, and only when you choose to run them. Commands in the guides are run by you against the user's own systems.
 metadata:
   source: https://github.com/jposluns/secureconfig
-  version: "1.1.11"
+  version: "1.1.12"
 ---
 
 # Secure deployment configuration
 
-Publicly reachable services built with AI assistance are routinely deployed on plain HTTP with no
-authentication. This skill carries 108 short guides that close that gap, one per service or
-control, each line traced to the vendor page it came from.
+This skill carries 109 short guides, one per service or control, each line traced to the vendor
+page it came from.
 
 **A reader copies these configurations onto a system that faces the internet. An invented flag or
 a stale default is a security defect, not a typo. Every guide's Sources section is dated; if a
 default matters to the decision you are making, check it against the linked vendor page rather
 than trusting the bundled copy.**
 
-The guides are bundled so this works with no network, which means they are frozen at the version
-in this file's `metadata.version` (and in `plugin.json` in a plugin install). Run
-`scripts/update-guides.sh` only when the user asks for an update, and only when you have network.
-It works in a plugin install and in a skill-only install, which has no `plugin.json`. It downloads
-the guides of the latest published release, never the moving `main` branch, replaces the bundled
-copies and re-pins that version in `metadata.version` and in `plugin.json` where there is one; it
-refuses when the two disagree, and it never installs an
-older release than the one bundled. One `python3 -I` program reads the manifest once and accepts
-only a small manifest, with no NUL or CR byte, of well-formed digest lines for `.md` guides. After
-the fetch it checks each guide's SHA-256 against that read and refuses a missing or an extra file.
-The bundle is replaced only once all of them match, so an update that fails before that
-replacement, on a fetch or a digest, leaves the working bundle exactly as it was.
+The bundled guides need no network but are frozen at the version in this file's `metadata.version`
+(and in `plugin.json` in a plugin install). Run `scripts/update-guides.sh` only when the user asks
+for an update, and only when you have network. Run `python3 scripts/check-updates.py --check-online`
+from this skill's folder only when the user permits network egress; it finds guides whose recorded
+basis an upstream release has passed. Drift means a newer release exists, not that the guide is
+wrong. Verify a reported drift before you tell the user, or say that you could not verify it. Never
+file an issue: only the user does, from their own terminal. Read `docs/updating.md` before running
+either script.
 
 ## Rules that apply to every deployment
 
@@ -104,39 +99,6 @@ Two references answer questions rather than covering a tool:
 
 `references/README.md` carries the full index of every guide by category, and the verification
 checklist to run at the end of a deployment.
-
-## Keeping the guides current
-
-The bundled guides are frozen at the version in `metadata.version` above, and each guide's
-version-basis block records the release of each component it was written against. When the user permits
-network egress, run `python3 scripts/check-updates.py --check-online` from this skill's folder to
-find the guides whose upstream has published a newer release than that recorded basis.
-
-Without `--check-online` the script makes no network request and only lists what it would check.
-With it, the script asks GitHub's API for each upstream repository's latest release, using
-`GITHUB_TOKEN` or `GH_TOKEN` when either is set, and `--guide NAME` limits the run to the guides
-that matter to the deployment.
-
-It prints a report in four groups (currency drift, major available, could not check, and not
-automatically checkable) with a prefilled issue link for each drift or major row. It skips the
-cases it can detect that it cannot establish: no github.com blob, tree or releases source,
-sources in more than one GitHub repository, a basis that is not a clean dotted-numeric release
-(such as a commit or a range), and a failed, rate-limited, draft or pre-release answer. Those
-are listed for a manual check and never reported as drift.
-
-A reported drift is a prompt to verify, not a certainty. A repository that releases several
-packages under plain version tags with no package prefix can return a latest release that is
-not this component's, and the script does not look for an issue that is already open for the
-same drift.
-
-Drift means only that a newer upstream release exists, not that the guide is wrong. Tell the user
-which guides it affects, confirm that the newer release is this component's, check any default
-that matters against the vendor page as above, and share the issue links so the maintainer can
-update the guide. The script files issues only from an interactive terminal: when standard input
-is not one, `--file` asks nothing, files nothing and points to the report links. So when the
-user asks for the issues to be filed with their own authenticated `gh` or token, give them the
-`--check-online --file` command to run in their own terminal; the script then asks for a typed
-`yes` before each issue and otherwise files nothing.
 
 ## What this skill does not do
 

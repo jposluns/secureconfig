@@ -103,7 +103,7 @@ Every guide carries its own sources; this file covers only the checklist in `REA
 ## Verify
 
 This file is a citation list, not a configuration guide, so it has no setup steps of its own. To check
-it is still sound: every link above resolves (the weekly link sweep covers them), and every numbered
-entry still matches the correspondingly numbered item in the
+it is still sound: every link above resolves, and every numbered entry still matches the
+correspondingly numbered item in the
 [README verification checklist](README.md#verification-checklist). Nothing enforces that correspondence
 mechanically, so confirm it by reading whenever the checklist changes.

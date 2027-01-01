@@ -20,7 +20,7 @@ verify instead of reporting it as passed.
 
 Written against OAuth client credentials (no recorded version), nginx mTLS release-1.28.0, Apache mTLS 2.4, PostgreSQL client certificates 17, MySQL client certificates 8.4, Redis TLS client authentication 7.4.2, and RabbitMQ TLS client authentication 3.13, plus 9 more recorded bases; 4 further sources are pinned to a commit and 17 carry no recorded version. Metadata reviewed 2026-10-21; documentation checked September 2026. The guide records 45 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
-A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach Maintainer Prime as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
+A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the lead maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
 Machines cannot do MFA, so their credentials are long-lived by default, and long-lived credentials leak through repositories, container images, and logs. The fix is scoped, short-lived, and where possible credential-free access: a CI job or workload that holds no key cannot leak one. [authentication.md](authentication.md) sets the baseline and [secrets.md](secrets.md) covers handling and leak response; this guide covers the credential types themselves, from the weakest to the one that removes the secret entirely.
 
@@ -136,7 +136,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Trivy v0.76.0 image-configuration scanning (misconfigurations and secrets, disabled by default and enabled with `--image-config-scanners`; secrets in the image config converted into JSON with `--image-config-scanners secret`), at 531360e5d2a88e732373f1614ba99a38738538b8 (checked October 2026). Trivy v0.76.0 container-image documentation sources: https://github.com/aquasecurity/trivy/blob/531360e5d2a88e732373f1614ba99a38738538b8/docs/guide/target/container_image.md#L100-L109 ; https://github.com/aquasecurity/trivy/blob/531360e5d2a88e732373f1614ba99a38738538b8/docs/guide/target/container_image.md#L177-L185
 - HashiCorp Vault v1.20.0 secret storage and access control (checked October 2026): https://github.com/hashicorp/vault/blob/v1.20.0/README.md#L18
 - Infisical v0.165.16 secrets and configuration management (checked October 2026): https://github.com/Infisical/infisical/blob/v0.165.16/README.md#L48
-- Doppler CLI 3.76.6 secrets and configuration access (checked October 2026): https://github.com/DopplerHQ/cli/blob/3.76.6/README.md#L3
+- Doppler CLI 3.77.1 secrets and configuration access (checked December 2026): https://github.com/DopplerHQ/cli/blob/3.77.1/README.md#L3
 - gitleaks v8.19.0 root flags and conditional `source` lookup, source reading without a run (checked October 2026): https://github.com/gitleaks/gitleaks/blob/44ad62e0b103f7907c4b3dd494aca64e4fefd94f/cmd/root.go
 - gitleaks v8.19.0 `git` flags and unused positional path, source reading without a run (checked October 2026): https://github.com/gitleaks/gitleaks/blob/44ad62e0b103f7907c4b3dd494aca64e4fefd94f/cmd/git.go
 - gitleaks v8.19.0 `dir` flags and unused positional path, source reading without a run (checked October 2026): https://github.com/gitleaks/gitleaks/blob/44ad62e0b103f7907c4b3dd494aca64e4fefd94f/cmd/directory.go
@@ -185,7 +185,7 @@ Components (recorded basis):
 - mosquitto-mtls: Mosquitto TLS client authentication (v2.0.21)
 - vault: HashiCorp Vault (v1.20.0)
 - infisical: Infisical (v0.165.16)
-- doppler-cli: Doppler CLI (3.76.6)
+- doppler-cli: Doppler CLI (3.77.1)
 - openbao-release: OpenBao README (v2.7.1)
 - openbao-site: OpenBao website (unknown)
 - onepassword: 1Password Secrets Automation (unknown)
@@ -257,7 +257,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-21",
   "documentation_checked": "2026-09",
-  "body_sha256": "6d03d46499d9af3b1eac53b5d03b0453acdbba120aeb93250f7d24a8317afed7",
+  "body_sha256": "0d11a7dbef5b3619afd74f4ca4fa2981998fcbd69ff890dbe3f83c8d9b57c162",
   "components": {
     "oauth": {
       "name": "OAuth client credentials",
@@ -406,9 +406,9 @@ Claims (full source mapping in the JSON block below):
     },
     "doppler-cli": {
       "name": "Doppler CLI",
-      "basis": "3.76.6",
+      "basis": "3.77.1",
       "sources": {
-        "se354d6243027": "https://github.com/DopplerHQ/cli/blob/3.76.6/README.md#L3"
+        "seb8784deb101": "https://github.com/DopplerHQ/cli/blob/3.77.1/README.md#L3"
       }
     },
     "openbao-release": {
@@ -618,7 +618,7 @@ Claims (full source mapping in the JSON block below):
     "subject-format": {"text": "The guide records an immutable default subject with owner/repository IDs for repositories created after July 15, 2026. Guide advice: inspect the actual claim before writing trust.", "components": ["github"], "sources": ["github:s65bfc1e3ee0d"], "status": "REASONED"},
     "action-pins": {"text": "Guide advice: pin actions to full commit SHAs. Tags and branches can move to different code.", "components": ["github"], "sources": ["github:s65bfc1e3ee0d", "github:s653a0d94dd2f", "github:sa8ed4c86a8ea", "github:s80d46a4f675c"], "status": "REASONED"},
     "workload-attestation": {"text": "SPIFFE/SPIRE provides attested short-lived workload identities without a stored secret.", "components": ["spiffe"], "sources": ["spiffe:s96e9b9e2739d", "spiffe:sfa39616d8260"], "status": "REASONED"},
-    "secret-store": {"text": "Store unavoidable machine secrets in the listed secret managers. As this guide's advice, authenticate with platform identity where the selected store and workload support it, so access need not depend on another long-lived bootstrap key; otherwise protect the required store credential.", "components": ["azure", "google", "aws", "vault", "infisical", "doppler-cli", "owasp-secrets", "aws-store", "google-store", "azure-store", "openbao-release", "openbao-site", "onepassword", "bitwarden"], "sources": ["azure:sb7a38a36ac47", "google:s03844cd0246a", "aws:s6fff7087bca4", "vault:sc7513679fe7e", "infisical:s725a4ac24a82", "doppler-cli:se354d6243027", "owasp-secrets:s3acb98020188", "aws-store:s81b41c17ad57", "google-store:scd27be211781", "azure-store:seb86b29f4951", "openbao-release:sdb9d182ed195", "openbao-site:s76158fafba22", "onepassword:s3dba9e568d37", "bitwarden:se179d6bd5c04"], "status": "REASONED"},
+    "secret-store": {"text": "Store unavoidable machine secrets in the listed secret managers. As this guide's advice, authenticate with platform identity where the selected store and workload support it, so access need not depend on another long-lived bootstrap key; otherwise protect the required store credential.", "components": ["azure", "google", "aws", "vault", "infisical", "doppler-cli", "owasp-secrets", "aws-store", "google-store", "azure-store", "openbao-release", "openbao-site", "onepassword", "bitwarden"], "sources": ["azure:sb7a38a36ac47", "google:s03844cd0246a", "aws:s6fff7087bca4", "vault:sc7513679fe7e", "infisical:s725a4ac24a82", "doppler-cli:seb8784deb101", "owasp-secrets:s3acb98020188", "aws-store:s81b41c17ad57", "google-store:scd27be211781", "azure-store:seb86b29f4951", "openbao-release:sdb9d182ed195", "openbao-site:s76158fafba22", "onepassword:s3dba9e568d37", "bitwarden:se179d6bd5c04"], "status": "REASONED"},
     "verify-scope": {"text": "A protected header-file staging key must receive 401/403 in production while succeeding in staging; otherwise denial does not establish environment scoping.", "components": ["bearer"], "sources": ["bearer:sefd3dd623da3"], "status": "REASONED"},
     "verify-expiry": {"text": "Revoked or expired credentials must be rejected with a service-log record identifying the client.", "components": ["bearer", "jwt"], "sources": ["bearer:sefd3dd623da3", "jwt:sc36d79fcad94"], "status": "REASONED"},
     "verify-ci": {"text": "Repository Actions secrets should hold no long-lived cloud credentials and the workflow must declare id-token: write.", "components": ["github"], "sources": ["github:s65bfc1e3ee0d", "github:s653a0d94dd2f", "github:sa8ed4c86a8ea", "github:s80d46a4f675c"], "status": "REASONED"},

@@ -20,7 +20,9 @@ verify instead of reporting it as passed.
 
 Written against MySQL reference 8.4, 8.0, 9.7, and 26.7, MySQL Docker package mysql-8.4.9, and MariaDB package source mariadb-11.8.9; 2 further sources are pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-09-26; documentation checked September 2026. The guide records 58 claims: 2 demonstrated by a check that ran; 56 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
 
-A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach Maintainer Prime as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
+A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the lead maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
+
+The dates above are the guide's own; passages marked November or December 2026 were checked then.
 
 Default posture: keep the server on `127.0.0.1` and open it to remote clients only deliberately, with TLS required. Oracle documents MySQL's `bind_address` default as `*`; do not assume a package has already restricted it. [MySQL server variables](https://dev.mysql.com/doc/refman/8.4/en/server-system-variables.html#sysvar_bind_address).
 
@@ -261,7 +263,7 @@ secure_timestamp = replication
 
 MariaDB's reuse plugin provides a time-based policy, not MySQL's `PASSWORD HISTORY 6` syntax. Its interval defaults to zero, meaning unlimited retention, not disabled checking. Keep strict validation enabled so supplying password hashes cannot bypass the installed validators. [Simple Password Check](https://mariadb.com/docs/server/reference/plugins/password-validation-plugins/simple-password-check-plugin), [reuse interval](https://mariadb.com/docs/server/reference/plugins/password-validation-plugins/password_reuse_check_interval).
 
-Reuse checking appeared in MariaDB 10.7. Use a maintained release with plugin version 2.0; upgrading from its older storage format invalidated previously recorded reuse protection. MariaDB also supports the per-account expiration statement above when policy requires it. [Password Reuse Check](https://mariadb.com/docs/server/reference/plugins/password-validation-plugins/password-reuse-check-plugin), [MariaDB password expiry](https://mariadb.com/docs/server/security/user-account-management/user-password-expiry).
+Reuse checking appeared in MariaDB 10.7. Run the latest release of a supported MariaDB line; when checked in December 2026 those were 13.1.2 (rolling) and, on the long term support lines, 12.3.4, 11.8.10, 11.4.14 and 10.11.20. Upgrading from the reuse plugin's older storage format invalidates previously recorded reuse history, so reuse protection starts again from the upgrade; that older format could not tell some username and password pairs apart, a fixed flaw ([MDEV-28838](https://jira.mariadb.org/browse/MDEV-28838)). MariaDB also supports the per-account expiration statement above when policy requires it. [Password Reuse Check](https://mariadb.com/docs/server/reference/plugins/password-validation-plugins/password-reuse-check-plugin), [MariaDB password expiry](https://mariadb.com/docs/server/security/user-account-management/user-password-expiry).
 
 For MariaDB password expiration and temporal controls to resist session-clock tampering, set `secure_timestamp` to `YES` or `replication`, as in the option file above. The default `NO` lets any user use `SET TIMESTAMP` to advance the session clock before changing a password, recording a future last-change time and evading expiration. `YES` pins timestamps to the system clock; `replication` permits only replication threads to adjust them. Use `replication` on replicas, since `YES` can cause discrepancies with statement-based replication. This is a startup-only setting: restart and check the effective value before relying on expiration. Review existing password-change timestamps for prior tampering. [MariaDB password expiry bypass](https://mariadb.com/docs/server/security/user-account-management/user-password-expiry), [MariaDB secure_timestamp](https://mariadb.com/docs/server/server-management/variables-and-modes/server-system-variables#secure_timestamp).
 
@@ -683,7 +685,7 @@ WHERE Variable_name IN (
 );
 ```
 
-Require both validation plugins to be active and the selected values to survive restart. Require `secure_timestamp` to report `REPLICATION` for the example configuration, or `YES` for a deliberate non-replica policy; `NO` leaves the expiration bypass open. Confirm the installed reuse plugin is version 2.0 through the deployment's plugin metadata. [MariaDB validation plugin](https://mariadb.com/docs/server/reference/plugins/password-validation-plugins/simple-password-check-plugin), [MariaDB reuse plugin](https://mariadb.com/docs/server/reference/plugins/password-validation-plugins/password-reuse-check-plugin).
+Require both validation plugins to be active and the selected values to survive restart. Require `secure_timestamp` to report `REPLICATION` for the example configuration, or `YES` for a deliberate non-replica policy; `NO` leaves the expiration bypass open. Confirm the installed reuse plugin is version 2.0: `SELECT PLUGIN_VERSION FROM information_schema.PLUGINS WHERE PLUGIN_NAME = 'password_reuse_check';` must return 2.0. [MariaDB validation plugin](https://mariadb.com/docs/server/reference/plugins/password-validation-plugins/simple-password-check-plugin), [MariaDB reuse plugin](https://mariadb.com/docs/server/reference/plugins/password-validation-plugins/password-reuse-check-plugin).
 
 For behavioral checks, provision a disposable `policy_probe` account with the same authentication plugin and inherited policy as the account being tested. Through an administrative session, use the applicable statement repeatedly.
 
@@ -712,14 +714,13 @@ Verification scope:
 | Service checks | REASONED from the cited MySQL and MariaDB documentation and MariaDB source; not demonstrated | Provide isolated writable MySQL 8.4 and MariaDB 10.11/11.4 deployments, compatible clients, administrative access, certificates, files, and disposable accounts/tables. Demonstrate exposed and fixed outcomes for TLS and account requirements, listeners, scoped grants, cleanup, file loading, password policies, and MariaDB audit logging; run restart tests. Record versions, requests, positive controls, refusals, and observed outcomes. |
 | Native configuration checks | Not run; retained local work | Run native configuration checks with the applicable MySQL 8.4 and MariaDB 10.11/11.4 binaries and fixtures. |
 
-### Audit logging (REASONED: MariaDB audit-plugin comparison from the cited 11.8.9 plugin source; no MariaDB server or writable deployment.)
+### Audit logging (REASONED: MariaDB audit-plugin status and comparison from the cited 11.8.9 plugin source; no MariaDB server in the authoring environment and no writable deployment.)
 
 **REASONED: missing a MariaDB server with the audit plugin installed, administrative credentials, a disposable account, and read access to the audit log.**
 
 Through an administrative session on MariaDB:
 
 ```sql
--- REASONED: audit-plugin status from the cited MariaDB 11.8.9 plugin source; no MariaDB server in the authoring environment.
 SHOW GLOBAL STATUS LIKE 'server_audit%';
 SHOW GLOBAL VARIABLES LIKE 'server_audit%';
 ```
@@ -813,6 +814,10 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - MariaDB mysql.db grant table: https://mariadb.com/docs/server/reference/system-tables/the-mysql-database-tables/mysql-db-table
 - MariaDB Simple Password Check: https://mariadb.com/docs/server/reference/plugins/password-validation-plugins/simple-password-check-plugin
 - MariaDB Password Reuse Check and version notes: https://mariadb.com/docs/server/reference/plugins/password-validation-plugins/password-reuse-check-plugin
+- MDEV-28838, the reuse plugin mixed user name and password in its stored value (checked December 2026): https://jira.mariadb.org/browse/MDEV-28838
+- MariaDB stable supported lines when checked in December 2026, 13.1 (rolling) and 12.3, 11.8, 11.4 and 10.11 (long term support): https://downloads.mariadb.org/rest-api/mariadb/
+- MariaDB latest releases 13.1.2 and 12.3.4 when checked in December 2026: https://downloads.mariadb.org/rest-api/mariadb/13.1/ ; https://downloads.mariadb.org/rest-api/mariadb/12.3/
+- MariaDB latest releases 11.8.10, 11.4.14 and 10.11.20 when checked in December 2026: https://downloads.mariadb.org/rest-api/mariadb/11.8/ ; https://downloads.mariadb.org/rest-api/mariadb/11.4/ ; https://downloads.mariadb.org/rest-api/mariadb/10.11/
 - MariaDB password reuse interval: https://mariadb.com/docs/server/reference/plugins/password-validation-plugins/password_reuse_check_interval
 - MariaDB secure_timestamp and session-clock restrictions: https://mariadb.com/docs/server/server-management/variables-and-modes/server-system-variables#secure_timestamp
 - MariaDB password expiry: https://mariadb.com/docs/server/security/user-account-management/user-password-expiry
@@ -899,7 +904,7 @@ Claims (full source mapping in the JSON block below):
 - verify-cleanup (REASONED; mysql, maria): Before/after inventories must remove unintended anonymous, remote-root and test grants while preserving administrative and runtime positive controls.
 - verify-local (REASONED; mysql, maria): Disable LOCAL separately at client and server, keeping the other side enabled; a readable fixture loads in the exposed state, is refused fixed, and ordinary insertion succeeds.
 - verify-server-files (REASONED; mysql, maria): MySQL NULL must refuse a previously successful readable-file load; MariaDB must deny an outside-directory fixture while permitting the allowed directory.
-- verify-policy (REASONED; mysql, maria): Read global policy and account overrides, then repeat after restart; MariaDB plugins must be active, reuse version 2.0, and secure_timestamp REPLICATION or deliberate YES.
+- verify-policy (REASONED; mysql, maria): Read global policy and account overrides, then repeat after restart; MariaDB plugins must be active, the reuse plugin version 2.0, and secure_timestamp REPLICATION or deliberate YES.
 - verify-weak (REASONED; mysql, maria): Weak password accepted without validation must be rejected with validation while a fresh compliant password succeeds under the same auth plugin.
 - verify-reuse (REASONED; mysql, maria): After two compliant passwords, reuse of the first must fail only with recorded protection; a third fresh password must succeed.
 - visibility (REASONED; mysql): SHOW DATABASES visibility follows privileges and can broaden through global grants; hiding names is not an access boundary.
@@ -914,7 +919,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "8a92ad80be9b41973b064a4f0a18793afed99f6e846a4ec565fd14345ea82200",
+  "body_sha256": "60bc32ff7c10debfc43c3072db7ce829df59b48b674b5aca27f6ec8ca59e7687",
   "components": {
     "mysql": {
       "name": "MySQL reference",
@@ -1113,7 +1118,7 @@ Claims (full source mapping in the JSON block below):
     "verify-cleanup": {"text": "Before/after inventories must remove unintended anonymous, remote-root and test grants while preserving administrative and runtime positive controls.", "components": ["mysql", "maria"], "sources": ["mysql:sdde2cdb741bf", "mysql:sa14ee7281ad5", "maria:sad2488929b7b", "maria:s38f56f9ab3a3"], "status": "REASONED"},
     "verify-local": {"text": "Disable LOCAL separately at client and server, keeping the other side enabled; a readable fixture loads in the exposed state, is refused fixed, and ordinary insertion succeeds.", "components": ["mysql", "maria"], "sources": ["mysql:s09db2b328d11", "mysql:s37e2128d2672", "maria:se84c2903d176"], "status": "REASONED"},
     "verify-server-files": {"text": "MySQL NULL must refuse a previously successful readable-file load; MariaDB must deny an outside-directory fixture while permitting the allowed directory.", "components": ["mysql", "maria"], "sources": ["mysql:s5735e0088e90", "maria:saedca564ea11"], "status": "REASONED"},
-    "verify-policy": {"text": "Read global policy and account overrides, then repeat after restart; MariaDB plugins must be active, reuse version 2.0, and secure_timestamp REPLICATION or deliberate YES.", "components": ["mysql", "maria"], "sources": ["mysql:sf95e18b15977", "mysql:sa14ee7281ad5", "maria:s9e17c3adbc4f", "maria:sf9fb4aa4058e", "maria:sf1dfed44f8b4"], "status": "REASONED"},
+    "verify-policy": {"text": "Read global policy and account overrides, then repeat after restart; MariaDB plugins must be active, the reuse plugin version 2.0, and secure_timestamp REPLICATION or deliberate YES.", "components": ["mysql", "maria"], "sources": ["mysql:sf95e18b15977", "mysql:sa14ee7281ad5", "maria:s9e17c3adbc4f", "maria:sf9fb4aa4058e", "maria:sf1dfed44f8b4"], "status": "REASONED"},
     "verify-weak": {"text": "Weak password accepted without validation must be rejected with validation while a fresh compliant password succeeds under the same auth plugin.", "components": ["mysql", "maria"], "sources": ["mysql:sd3caefce406e", "maria:s9e17c3adbc4f", "maria:s1e467414669c"], "status": "REASONED"},
     "verify-reuse": {"text": "After two compliant passwords, reuse of the first must fail only with recorded protection; a third fresh password must succeed.", "components": ["mysql", "maria"], "sources": ["mysql:sf95e18b15977", "maria:sf9fb4aa4058e"], "status": "REASONED"},
     "visibility": {"text": "SHOW DATABASES visibility follows privileges and can broaden through global grants; hiding names is not an access boundary.", "components": ["mysql"], "sources": ["mysql:s72c17cae9130"], "status": "REASONED"},

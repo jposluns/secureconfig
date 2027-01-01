@@ -20,7 +20,7 @@ verify instead of reporting it as passed.
 
 Written against nginx source release-1.31.10, Certbot nginx configurator v2.3.0, Authelia nginx integration v4.39.28, oauth2-proxy nginx integration v7.15.6, Apache httpd source 2.4.69, Debian apache2 packaging 2.4.69-1, HSTS specification RFC 6797, and OWASP Password Storage Cheat Sheet commit 72865b1e, plus 1 more recorded basis; 3 further sources carry no recorded version. Metadata reviewed 2026-12-03; documentation checked September 2026. The guide records 30 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
-A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach Maintainer Prime as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
+A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the lead maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
 Get a certificate first: [free-certificates.md](free-certificates.md) for a public host (note that `certbot --nginx` edits the server block for you), or [self-signed.md](self-signed.md) for internal use.
 
@@ -147,38 +147,66 @@ that tolerance rather than removing the timeout.
 
 Mind the client address these headers carry. At a direct internet edge the block above appends the peer to `X-Forwarded-For` with `$proxy_add_x_forwarded_for`, so the app must read the LAST entry (the one nginx added), never the client-controlled first one. And if nginx sits behind a CDN or another proxy (for example fronting the site with Cloudflare Access, above), `$binary_remote_addr` is the CDN's edge IP, not the client's, so all callers arriving via the same edge IP share one `limit_req`/`limit_conn` bucket. That CDN or proxy arrangement means the limits blur across clients or throttle real users, and a client-supplied `X-Forwarded-For` reaches the app, to be trusted if the app reads its first entry. Recover the real client address with `set_real_ip_from <cdn-ranges>` and `real_ip_header CF-Connecting-IP` (or `X-Forwarded-For`) from `ngx_http_realip_module`, so the limit key and the logged address are the client rather than the edge.
 
-## 5. Verify (REASONED: all Verify scenarios follow the cited nginx documentation; this guide records no exposed/fixed deployment run. This metadata-only review has no authorized nginx deployment fixture. The gate suite's bash -n and ShellCheck 0.11.0 passes cover the current form of this block. Stub runs with the network and host commands replaced ran its guards but no deployment on an earlier form, which lowercased the host with `tr` and checked `tr`'s exit status before refusing reserved names; earlier QA reports record stub runs of forms before that one, and no exposed/fixed deployment run of any form is recorded. The current form refuses a reserved name under bash's `nocasematch` option instead of through `tr`, and each of its two host parts refuses with 2, saying the block needs bash, when `shopt` fails, as it does in dash. Stub runs on 2026-11-01 of the previous form, before the curl exit 60, TLS 1.1, body-size and rate-limit changes recorded below, with stub curl, sudo, head, rm and ss and no network, also ran no deployment. In bash, each host part refused example.com, example.net, example.org and their subdomains in lower, upper and mixed case with 2 and no curl call, also with `tr` absent from PATH or failing and under an inherited `nocasematch`, `readonly`, `declare -i` or `set -e`, and a host name outside the reserved names reached its probes. Under dash, those stub runs refused every host name in each host part with 2 and the bash message before its probes; the block still ran `sudo nginx -t`, the reload and `ss -tlnp` and exited 3, as the earlier form did there for every host, which it reported inconclusive at its `tr` step. Stub runs on 2026-11-02 of the form with those changes, in bash 5.3.9 with stub curl, sudo, ss, openssl, wget and nc and no network, also ran no deployment. In them, curl exit 60 on the HTTPS request and a TLS 1.1 request failing locally with exit 35 each recorded 3 with a message that also names the client-side cause, an 11M body answered with the 9M control's own 405 or 302 recorded 3 with a message naming three readings, a 405 pair after an earlier TLS 1.1 finding kept 1, a 200 pair recorded 1 as accepted, and an 11M 413 passed. An 11M 400 after a 405 control recorded 3, a voided 9M control (401, 413, 502 or curl exit 28) never made the 11M answer a finding, a failing `xargs` or curl in the rate-limit run recorded 3 with the message naming `xargs`, and under dash 0.5.12 the block still exited 3. When `ss` is missing, the block prints `ss is not installed here; not listing sockets` and exits 2 only if no other part found something or was inconclusive. Stub runs on 2026-11-29 in bash 5.3.9, with stub curl, sudo, nginx, systemctl and ss and no network, compared the earlier size-check form, which wrote fixed `/tmp/under.bin` and `/tmp/over.bin` files, with the later form, before its non-ASCII refusals, which writes them in a new `mktemp -d` directory under `${TMPDIR:-/tmp}`. Every `/tmp` in both forms was mapped to a scratch directory, so neither form wrote to the real `/tmp`. Both forms exited 0 for an 11M 413 after a 200 control, 1 for an 11M 200 and 3 for curl exit 7 on both bodies, with the same output apart from the file paths. The later form left a planted `under.bin`, and an `over.bin` symlink to a victim file, unchanged in the mapped `/tmp` and under a set `TMPDIR`, while the earlier form overwrote the victim and deleted both. With `TMPDIR` naming a missing directory, the later form reported the `mktemp` failure, sent no body and exited 3; with a readonly `sizedir` it refused that part with 2 before its probes. Interrupted by SIGINT, SIGTERM or SIGHUP during the 11M request, both forms ended by that signal, and only the later form removed its files. The current form also refuses, in each of its two host parts, a host name that holds a non-ASCII character with status 2 before its probes; no stub run of the current form is recorded here.)
+## 5. Verify (REASONED: all Verify scenarios follow the cited nginx documentation; this guide records no exposed/fixed deployment run. This metadata-only review has no authorized nginx deployment fixture. The gate suite's bash -n and ShellCheck 0.11.0 passes covered the form before the input checks moved ahead of `sudo nginx -t` on 2026-12-18; no gate suite run of a later form is recorded, and a local bash -n and ShellCheck 0.11.0 check on 2026-12-18 of the first reordered form reported nothing. Stub runs with the network and host commands replaced ran its guards but no deployment on an earlier form, which lowercased the host with `tr` and checked `tr`'s exit status before refusing reserved names; earlier QA reports record stub runs of forms before that one, and no exposed/fixed deployment run of any form is recorded. The form that followed it refused a reserved name under bash's `nocasematch` option instead of through `tr`, and each of its two host parts refused with 2, saying the block needs bash, when `shopt` failed, as it does in dash. Stub runs on 2026-11-01 of the previous form, before the curl exit 60, TLS 1.1, body-size and rate-limit changes recorded below, with stub curl, sudo, head, rm and ss and no network, also ran no deployment. In bash, each host part refused example.com, example.net, example.org and their subdomains in lower, upper and mixed case with 2 and no curl call, also with `tr` absent from PATH or failing and under an inherited `nocasematch`, `readonly`, `declare -i` or `set -e`, and a host name outside the reserved names reached its probes. Under dash, those stub runs refused every host name in each host part with 2 and the bash message before its probes; the block still ran `sudo nginx -t`, the reload and `ss -tlnp` and exited 3, as the earlier form did there for every host, which it reported inconclusive at its `tr` step. Stub runs on 2026-11-02 of the form with those changes, in bash 5.3.9 with stub curl, sudo, ss, openssl, wget and nc and no network, also ran no deployment. In them, curl exit 60 on the HTTPS request and a TLS 1.1 request failing locally with exit 35 each recorded 3 with a message that also names the client-side cause, an 11M body answered with the 9M control's own 405 or 302 recorded 3 with a message naming three readings, a 405 pair after an earlier TLS 1.1 finding kept 1, a 200 pair recorded 1 as accepted, and an 11M 413 passed. An 11M 400 after a 405 control recorded 3, a voided 9M control (401, 413, 502 or curl exit 28) never made the 11M answer a finding, a failing `xargs` or curl in the rate-limit run recorded 3 with the message naming `xargs`, and under dash 0.5.12 the block still exited 3. When `ss` is missing, the block prints `ss is not installed here; not listing sockets` and exits 2 only if no other part found something or was inconclusive. When sudo, `nginx` or `systemctl` is missing, it prints `sudo, nginx and systemctl must all be installed here; not testing or reloading the configuration`, skips that part and exits 2 on the same terms. Where sudoers sets `secure_path`, sudo looks `nginx` and `systemctl` up in that path instead of your PATH, so the `command -v` checks for them can refuse although sudo would find them, or pass and then end with status 3 when sudo cannot run them, per the guide's cited sudo sudoers manual, secure_path entry. If the tool is installed outside your PATH, for example in `/usr/sbin`, run `PATH=$PATH:/usr/sbin:/sbin` and paste the block again. Stub runs on 2026-11-29 in bash 5.3.9, with stub curl, sudo, nginx, systemctl and ss and no network, compared the earlier size-check form, which wrote fixed `/tmp/under.bin` and `/tmp/over.bin` files, with the later form, before its non-ASCII refusals, which writes them in a new `mktemp -d` directory under `${TMPDIR:-/tmp}`. Every `/tmp` in both forms was mapped to a scratch directory, so neither form wrote to the real `/tmp`. Both forms exited 0 for an 11M 413 after a 200 control, 1 for an 11M 200 and 3 for curl exit 7 on both bodies, with the same output apart from the file paths. The later form left a planted `under.bin`, and an `over.bin` symlink to a victim file, unchanged in the mapped `/tmp` and under a set `TMPDIR`, while the earlier form overwrote the victim and deleted both. With `TMPDIR` naming a missing directory, the later form reported the `mktemp` failure, sent no body and exited 3; with a readonly `sizedir` it refused that part with 2 before its probes. Interrupted by SIGINT, SIGTERM or SIGHUP during the 11M request, both forms ended by that signal, and only the later form removed its files. The form before 2026-12-18 also refused, in each of its two host parts, a host name that holds a non-ASCII character with status 2 before its probes. Every run recorded above covered the earlier order, in which `sudo nginx -t` and the reload ran first and each part checked its own inputs only afterward. The current form, like apache.md's block, runs every input check of both set -- lines, the password and `sizedir` checks included, before `sudo nginx -t` and the reload, and any refusal ends the whole block with 2. Three forms followed one another on 2026-12-18: the first reordered form, which moved the input checks ahead of `sudo nginx -t`; the form that added part 1's marker; and the last form, in which each part also requires the marker and which differs from the form that followed it only in the text of the 11M message for a matching 9M control. Stub runs on 2026-12-18 in bash 5.3.9, with stub sudo, nginx, systemctl, curl, head and ss and no network, compared the two orders. With the block unfilled, a partial paste, a wrong value count, a bad, reserved or non-ASCII host on either set -- line, a bad auth or open value, an unfilled or empty password or a readonly `sizedir`, the earlier order ran `sudo nginx -t` and the reload before refusing with 2. The first reordered form printed the same refusal, exited 2 and called no stub. Under dash it also exited 2 and called no stub, where the earlier order exited 3: the unfilled block, a partial paste, a wrong value count and a bad or non-ASCII host on the first set -- line printed their own refusal, since those checks precede the first `shopt`, and every other case, valid values included, printed the bash message. With valid values both orders printed the same output: 0 with `nginx -t` passing, 3 with it failing, and 1 for an uncredentialed 200 under auth, with `nginx -t` passing or failing. Neither order ran a deployment. Further stub runs on 2026-12-18, with the same stubs, started the filled block at each line from the first input check through the `sudo nginx -t` line, in bash and dash, each given the lines with -c and reading them interactively. In the first reordered form, a start from the comment above the second set -- line through that set -- line, or at the `sizedir` or status line, ran `sudo nginx -t`, the reload and part 1's curl in bash with the shell's own values and exited 3, as interactive bash also did for a start inside the auth or open check. The auth or open check sets part 1's marker, which the second set -- line carries and the status line requires. In the form that added part 1's marker, every one of those starts exited 2 and called no stub in bash, in interactive bash and in dash with -c. Interactive dash, started inside a `case`, exited 2 or 3 and reached some `curl` or `head` calls but never `sudo`, `nginx` or `systemctl`, as in the first reordered form. A start at the `sudo nginx -t` line itself still ran it in those forms. The bad-input and valid cases above, re-run that day on the form that added part 1's marker, gave the same statuses, refusals and stub call counts as the first reordered form. Later stub runs that day, with stub curl, mktemp, ss, sudo, nginx and systemctl, started the block at each probing part's opening parenthesis in bash and dash, with -c and interactively. Before each part required the marker, those starts reached `curl` in bash and `ss` in dash; in the last form of 2026-12-18, every one exited 2 and called no stub, and whole-block pastes gave the same statuses, output and stub calls as before each part required the marker. The current form adds a `command -v` check for sudo, `nginx` and `systemctl` after the input checks and before `sudo nginx -t`, so every run recorded above covered an earlier form. It passed a local bash -n and ShellCheck 0.11.0 check on 2026-12-25. Stub runs that day in bash 5.3.9, with stub sudo, nginx, systemctl, curl and ss, valid values and no network, compared it with the form before that check and ran no deployment. Both forms exited 0 with every stub passing, 2 with `ss` missing, and 3 with `nginx -t` failing or with `curl`, `mktemp`, `head`, `rm`, `rmdir`, `seq`, `xargs`, `sort`, `uniq` or `awk` missing. With sudo, `nginx` or `systemctl` missing, the current form exited 2 and the form before it exited 3. With `nginx` missing, the current form still exited 1 for an uncredentialed 200 under auth, and 3 for curl exit 7 or a failing `ss`. A start at the `command -v` line with every stub present still ran `sudo nginx -t` and the reload, then exited 2.)
 
 ```bash
 (                                       # the whole block in one subshell, so one exit status covers every part of it
   set +e                                # errexit off here, so a part that ends nonzero is folded into the status below instead of ending the block
-  set -- 0                              # the block's status so far: 1 (a finding) outranks 3 (inconclusive), which outranks 2 (a part refused its input or found ss missing), which outranks 0
-  if sudo nginx -t && sudo systemctl reload nginx; then :; else
-    echo "nginx -t or reload exit $?: the requests below may test the configuration nginx was already running; inconclusive"; set -- 3
+  # Every input check below runs, and refuses the whole block with 2, before nginx -t, the reload or any probe, as in apache.md
+  set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_YOUR_HOST' 'REPLACE_WITH_auth_OR_open'   # your public host name (the server_name), no scheme, user name, port, path, query, fragment, percent sign or trailing dot, then auth if section 3's auth covers location / or open if you left / public on purpose: replace inside the quotes, keeping them
+  [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
+  shift
+  [ "$#" -eq 2 ] || { echo "the set -- line needs exactly 2 values; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  case "$1" in
+    ""|*REPLACE_WITH_*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute your public host name (no scheme, user name, port, path, query, fragment, percent sign or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
+  esac
+  shopt -s nocasematch || { echo "this block needs bash; run it in bash; not probing"; exit 2; }   # host names ignore letter case, so this case matches them in any case through a bash option, not an outside command that could fail
+  case "$1" in
+    example.com|example.net|example.org|*.example.com|*.example.net|*.example.org) echo "example.com, example.net, example.org and their subdomains are not your deployment: substitute your own host name on the set -- line above; not probing"; exit 2 ;;
+  esac
+  shopt -u nocasematch   # every match below compares letter case exactly again
+  case "$2" in
+    auth|open) set -- "$1" "$2" PART_1_CHECKED ;;   # only this checked path sets part 1's marker, which the set -- line below carries, so a paste that starts after part 1's checks refuses with 2 before nginx -t
+    *) echo "substitute auth (section 3's auth covers location /) or open (you left / public on purpose) inside the quotes on the set -- line above; not probing"; exit 2 ;;
+  esac
+  # The password you substitute on the set -- line below enters shell history.
+  # Clear that history line afterward.
+  # Stdin closes the argv channel only: it does not hide the password from
+  # set -x tracing or your own account's view of the process.
+  set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_YOUR_HOST' 'REPLACE_WITH_PASSWORD' "$1" "$2" "${3-}"   # your public host name (the server_name), no scheme, user name, port, path, query, fragment, percent sign or trailing dot, then the admin password: replace inside the quotes, keeping them; "$1" "$2" carry the values checked above and "${3-}" part 1's marker
+  [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
+  shift
+  [ "$#" -eq 5 ] || { echo "the set -- line needs exactly 2 values; not probing"; exit 2; }   # its 2 values, then the 2 carried from the set -- line above and part 1's marker
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  case "$1" in
+    ""|*REPLACE_WITH_*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute your public host name (no scheme, user name, port, path, query, fragment, percent sign or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
+  esac
+  shopt -s nocasematch || { echo "this block needs bash; run it in bash; not probing"; exit 2; }   # host names ignore letter case, so this case matches them in any case through a bash option, not an outside command that could fail
+  case "$1" in
+    example.com|example.net|example.org|*.example.com|*.example.net|*.example.org) echo "example.com, example.net, example.org and their subdomains are not your deployment: substitute your own host name on the set -- line above; not probing"; exit 2 ;;
+  esac
+  shopt -u nocasematch   # every match below compares letter case exactly again
+  # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the admin password, value 2, a secret that its own case checks for the placeholder, emptiness and control characters and that reaches curl only on stdin, inside the quoted user value of a --config - file with its backslashes and double quotes escaped, never in a host name or URL
+  case "$2" in *REPLACE_WITH_*|""|*[[:cntrl:]]*) echo "substitute the admin password on the set -- line above; not probing"; exit 2 ;; esac
+  { unset -n sizedir && unset -v sizedir; } 2>/dev/null || { echo "cannot clear sizedir in this shell; not probing"; exit 2; }   # the size checks keep their private directory's path in sizedir, so a nameref'd sizedir from your shell is cleared here and a readonly one is refused
+  if [ "${5-}" = PART_1_CHECKED ]; then set -- 0 "$3" "$4" "$1" "$2" "$5"; else echo "paste the whole block, including its set -- line; not probing"; exit 2; fi   # without part 1's marker, part 1's checks did not run; with it, the block's status so far: 1 (a finding) outranks 3 (inconclusive), which outranks 2 (an input check refused, which ends the block above or at the top of a part below, or sudo, nginx, systemctl or ss is missing), which outranks 0; then each part's two checked values, then part 1's marker, which each part below requires
+  if ! { command -v sudo && command -v nginx && command -v systemctl; } >/dev/null; then   # your PATH only: sudo's secure_path may differ
+    echo "sudo, nginx and systemctl must all be installed here; not testing or reloading the configuration, so the requests below test the configuration nginx was already running"; set -- 2 "$2" "$3" "$4" "$5" "$6"
+  elif sudo nginx -t && sudo systemctl reload nginx; then :; else
+    echo "nginx -t or reload exit $?: the requests below may test the configuration nginx was already running; inconclusive"; set -- 3 "$2" "$3" "$4" "$5" "$6"
   fi
   (                                     # a nested subshell, so this part's set -- and exit leave the block's status above untouched
-    set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_YOUR_HOST' 'REPLACE_WITH_auth_OR_open'   # your public host name (the server_name), no scheme, user name, port, path, query, fragment, percent sign or trailing dot, then auth if section 3's auth covers location / or open if you left / public on purpose: replace inside the quotes, keeping them
-    [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
-    shift
-    [ "$#" -eq 2 ] || { echo "the set -- line needs exactly 2 values; not probing"; exit 2; }
-    case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
-      a) ;;
-      n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
-      *) echo "could not switch to the C locale; not probing"; exit 2 ;;
-    esac
-    case "$1" in
-      ""|*REPLACE_WITH_*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute your public host name (no scheme, user name, port, path, query, fragment, percent sign or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
-    esac
-    shopt -s nocasematch || { echo "this block needs bash; run it in bash; not probing"; exit 2; }   # host names ignore letter case, so this case matches them in any case through a bash option, not an outside command that could fail
-    case "$1" in
-      example.com|example.net|example.org|*.example.com|*.example.net|*.example.org) echo "example.com, example.net, example.org and their subdomains are not your deployment: substitute your own host name on the set -- line above; not probing"; exit 2 ;;
-    esac
-    shopt -u nocasematch   # every match below compares letter case exactly again
-    case "$2" in
-      auth|open) ;;
-      *) echo "substitute auth (section 3's auth covers location /) or open (you left / public on purpose) inside the quotes on the set -- line above; not probing"; exit 2 ;;
-    esac
-    set -- "$1" "$2" 0                  # the 3rd value is this part's status so far, ranked as above
+    [ "${6-}" = PART_1_CHECKED ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }   # without the marker carried from the status line above, the input checks did not run, so a paste that starts at this part's ( refuses with 2 before any command, and the fold below ends the block
+    set -- "$2" "$3" 0                  # the host name and auth or open, then this part's status so far, ranked as above
     curl -q -g -sI "http://$1/" ||      # expect 301 with a https:// Location
       { echo "curl exit $?: the redirect request failed; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3; }
     if curl -q -g -sI --max-time 10 "https://$1/"; then :; else   # TLS must verify with NO -k (a cert error means TLS is misconfigured, or that this client does not trust your CA); status is 200 if / is open, or 401 if you applied section 3's auth to it
@@ -199,39 +227,18 @@ Mind the client address these headers carry. At a direct internet edge the block
     esac
     exit "$3"
   )
-  case "$?:$1" in 0:*) ;; 1:*) set -- 1 ;; 2:0) set -- 2 ;; 2:*|*:1) ;; *) set -- 3 ;; esac   # fold that part's status into the block's, ranked as above
+  case "$?:$1" in 0:*) ;; 1:*) set -- 1 "$2" "$3" "$4" "$5" "$6" ;; 2:*) exit 2 ;; *:1) ;; *) set -- 3 "$2" "$3" "$4" "$5" "$6" ;; esac   # fold that part's status into the block's, ranked as above, keeping the next part's values and part 1's marker; the part exits 2 only when it refused at its top, which ends the block with 2
   (
     # The admin password reaches curl through a config file on stdin (curl
     # --config -), never through argv: -u admin:PASSWORD is world-readable via
-    # ps and /proc/<pid>/cmdline on a shared host. Paste the whole parenthesised
-    # block, including its set -- line. (The TLS-floor, size-prep and rate-limit
-    # steps sit inside the same block only so the host and password are entered
-    # once.)
+    # ps and /proc/<pid>/cmdline on a shared host. This part has no set -- line
+    # of its own: paste the whole block, whose checks above give this part its
+    # host name and password, since without part 1's marker it refuses with 2.
+    # (The TLS-floor, size-prep and rate-limit steps sit inside the same block
+    # only so the host and password are entered once.)
+    [ "${6-}" = PART_1_CHECKED ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }   # without the marker carried from the status line above, the input checks did not run, so a paste that starts at this part's ( refuses with 2 before any command, and the fold below ends the block
     trap - DEBUG RETURN ERR  # assumes a clean shell (CONTRIBUTING rule 7): no inherited DEBUG trap, extdebug, function or alias
-    # The password you substitute on the set -- line enters shell history.
-    # Clear that history line afterward.
-    # Stdin closes the argv channel only: it does not hide the password from
-    # set -x tracing or your own account's view of the process.
-    set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_YOUR_HOST' 'REPLACE_WITH_PASSWORD'   # your public host name (the server_name), no scheme, user name, port, path, query, fragment, percent sign or trailing dot, then the admin password: replace inside the quotes, keeping them
-    [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
-    shift
-    [ "$#" -eq 2 ] || { echo "the set -- line needs exactly 2 values; not probing"; exit 2; }
-    case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
-      a) ;;
-      n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
-      *) echo "could not switch to the C locale; not probing"; exit 2 ;;
-    esac
-    case "$1" in
-      ""|*REPLACE_WITH_*|*/*|*:*|*.|*[@?%]*|*'#'*|*[[:space:][:cntrl:]]*) echo "substitute your public host name (no scheme, user name, port, path, query, fragment, percent sign or trailing dot) inside the quotes on the set -- line above; not probing"; exit 2 ;;
-    esac
-    shopt -s nocasematch || { echo "this block needs bash; run it in bash; not probing"; exit 2; }   # host names ignore letter case, so this case matches them in any case through a bash option, not an outside command that could fail
-    case "$1" in
-      example.com|example.net|example.org|*.example.com|*.example.net|*.example.org) echo "example.com, example.net, example.org and their subdomains are not your deployment: substitute your own host name on the set -- line above; not probing"; exit 2 ;;
-    esac
-    shopt -u nocasematch   # every match below compares letter case exactly again
-    # guard-conventions: allow C5-NON-ASCII-TARGET not a host: the admin password, value 2, a secret that its own case checks for the placeholder, emptiness and control characters and that reaches curl only on stdin, inside the quoted user value of a --config - file with its backslashes and double quotes escaped, never in a host name or URL
-    case "$2" in *REPLACE_WITH_*|""|*[[:cntrl:]]*) echo "substitute the admin password on the set -- line above; not probing"; exit 2 ;; esac
-    { unset -n sizedir && unset -v sizedir; } 2>/dev/null || { echo "cannot clear sizedir in this shell; not probing"; exit 2; }   # the size checks keep their private directory's path in sizedir, so a nameref'd sizedir from your shell is cleared here and a readonly one is refused
+    set -- "$4" "$5"                    # the host name and admin password checked before nginx -t above
     set -- "$1" "${2//\\/\\\\}"
     set -- "$1" "${2//\"/\\\"}"
     set -- "$1" "$2" 0                  # the 3rd value is this part's status so far, ranked as above
@@ -286,7 +293,7 @@ Mind the client address these headers carry. At a direct internet edge the block
       case "$4:$5" in
         0:413) ;;
         0:2??) echo "FINDING: the 11M body was accepted with $5, so no body-size limit refused it"; set -- "$1" "$2" 1 ;;
-        "0:${6:-none}") echo "HTTP $5 for the 11M body is the 9M control's own response, so one of three readings holds: no body-size limit refused it, something answered both requests before nginx's limit applies (a proxy in front, or a server-level return or rewrite), or an error_page remapped the limit's 413; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3 ;;
+        "0:${6:-none}") echo "HTTP $5 for the 11M body is the 9M control's own response, so one of three readings holds: no body-size limit refused it, something answered both requests before nginx's limit applies (a proxy in front, or a server-level return or redirecting rewrite), or an error_page remapped the limit's 413; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3 ;;
         0:*) echo "HTTP $5 for the 11M body is neither the 413 pass, a 2xx nor the 9M control's response; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3 ;;
         *) echo "curl exit $4: the 11M request failed; inconclusive"; [ "$3" = 1 ] || set -- "$1" "$2" 3 ;;
       esac
@@ -313,7 +320,7 @@ Mind the client address these headers carry. At a direct internet edge the block
     fi
     exit "$3"
   )
-  case "$?:$1" in 0:*) ;; 1:*) set -- 1 ;; 2:0) set -- 2 ;; 2:*|*:1) ;; *) set -- 3 ;; esac   # fold that part's status into the block's, ranked as above
+  case "$?:$1" in 0:*) ;; 1:*) set -- 1 ;; 2:*) exit 2 ;; *:1) ;; *) set -- 3 ;; esac   # fold that part's status into the block's, ranked as above; the part exits 2 only when it refused at its top, which ends the block with 2
   if command -v ss >/dev/null; then
     set -- "$1" "$(if ss -tlnp; then printf '\n0'; else printf '\n%s' "$?"; fi)"   # the block's status so far, then the listener table
     set -- "$1" "${2%$'\n'*}" "${2##*$'\n'}"                                    # status, the listener table, then ss's exit status
@@ -356,6 +363,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Core module (`client_max_body_size`): https://nginx.org/en/docs/http/ngx_http_core_module.html
 - Request rate limiting (`limit_req_zone`, `limit_req`, `burst`, `nodelay`): https://nginx.org/en/docs/http/ngx_http_limit_req_module.html
 - Connection limiting (`limit_conn_zone`, `limit_conn`): https://nginx.org/en/docs/http/ngx_http_limit_conn_module.html
+- Rewrite module `return`, and `rewrite` with its `last`, `break`, `redirect` and `permanent` flags (unversioned page, checked December 2026): https://nginx.org/en/docs/http/ngx_http_rewrite_module.html
 - Proxy module (`proxy_read_timeout`, and `proxy_send_timeout` and `proxy_connect_timeout` if you add them): https://nginx.org/en/docs/http/ngx_http_proxy_module.html
 - ngx_http_auth_basic_module: https://nginx.org/en/docs/http/ngx_http_auth_basic_module.html
 - Real IP module (`set_real_ip_from`, `real_ip_header`) for nginx behind a CDN or proxy: https://nginx.org/en/docs/http/ngx_http_realip_module.html
@@ -370,6 +378,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - SSL module `ssl_verify_client`, `ssl_client_certificate` and `ssl_trusted_certificate` (unversioned page, checked December 2026): https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_verify_client
 - Headers module `add_header` inheritance and `add_header_inherit` (unversioned page, checked December 2026): https://nginx.org/en/docs/http/ngx_http_headers_module.html#add_header
 - auth_request module subrequest status handling (unversioned page, checked December 2026): https://nginx.org/en/docs/http/ngx_http_auth_request_module.html
+- sudo SUDO_1_9_16p2 sudoers manual, secure_path (checked October 2026): https://github.com/sudo-project/sudo/blob/SUDO_1_9_16p2/docs/sudoers.man.in#L5650-L5655
 - Mozilla SSL Configuration Generator: https://ssl-config.mozilla.org/
 - Certbot v2.3.0 nginx server-block installation (checked October 2026): https://github.com/certbot/certbot/blob/v2.3.0/certbot-nginx/certbot_nginx/_internal/configurator.py#L711
 - RFC 6797 HSTS policy lifetime and subdomains (checked October 2026): https://www.rfc-editor.org/rfc/rfc6797.html#section-6.1.2
@@ -472,7 +481,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-12-03",
   "documentation_checked": "2026-09",
-  "body_sha256": "c7c2282ba6f6e209726a458271c59b4f850af2631e8171409048fb2f553fb120",
+  "body_sha256": "e3a2f8e7686e318ce637fe3abc8b9b75096db278d318047cd12fd5349c6fb27e",
   "components": {
     "nginx-source": {
       "name": "nginx source",

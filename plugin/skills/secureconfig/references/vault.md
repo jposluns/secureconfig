@@ -18,9 +18,9 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Vault loopback run 2.1.1, Vault handler source v2.2.1, Vault forwarding source v2.2.1, Vault JWT audience minimum 1.17, Vault historical wrapping qualification 0.8, and curl minimum write-out version 7.75.0; 1 further source carries no recorded version. Metadata reviewed 2026-09-26; documentation checked September 2026. The guide records 36 claims: 16 demonstrated by a check that ran; 20 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
+Written against Vault loopback run 2.1.1, Vault handler source v2.2.1, Vault forwarding source v2.2.1, Vault client and refusal source v2.2.1, Vault dev server run v2.2.1, Vault JWT audience minimum 1.17, Vault historical wrapping qualification 0.8, and curl minimum write-out version 7.75.0; 1 further source carries no recorded version. Metadata reviewed 2026-09-26; documentation checked September 2026. The guide records 38 claims: 17 demonstrated by a check that ran; 21 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
 
-A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach Maintainer Prime as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
+A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the lead maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
 Vault's own defaults are careful: the listener binds loopback, TLS is assumed (`tls_disable` is
 `false`), and the web UI is off. The exposures are the deployment decisions you make on top of that,
@@ -417,7 +417,9 @@ network). These expectations follow the cited Vault documentation. The authoring
 so the first block's `sudo ss -tlnp` ran through a stand-in that runs `ss` without it; as the same
 account, `ss` still showed the Vault process. The runs of the first block used an earlier form of it;
 the gate suite's bash -n and ShellCheck 0.11.0 passes and the stub runs recorded after the two
-inspection blocks cover its current form, which checks for `ss` before running it.
+inspection blocks cover its current form, which checks for `ss` before running it. The current form of
+the mandatory-wrapping block ran on 29 December 2026, against a Vault 2.2.1 dev server. That run is
+recorded after that block and is not one of the loopback runs named here.
 
 REASONED: curl result interpretation: transport or TLS failure is inconclusive, and only matched authenticated controls support a fixed outcome. Per the guide's cited curl options (write-out fields require 7.75.0; header files, TLS verification, direct connections, and write-out fields). Related Verify blocks passed `bash -n` and ShellCheck 0.11.0 silently; written placeholders printed `substitute value 1; not probing` (exit 1), and substituted fixtures printed stub calls (exit 0). The bash -n, ShellCheck and stub runs recorded here covered an earlier form of the Verify blocks, whose guard refusals exited with status 1; the gate suite's bash -n and ShellCheck 0.11.0 passes cover the current form, whose guard refusals exit with status 2. Stub runs of the current form of the two inspection blocks are recorded in the paragraph after those blocks; they do not establish live Vault behavior, and no live run of the current form is recorded. This marking review used stubs: a live Vault stand-up opens a listener; the authoring host forbids that without an isolated network namespace, and none was available. The curl `exitcode` and `errormsg` write-out fields require curl 7.75.0 or newer.
 For authenticated and on-host checks, transport failure, TLS failure, an unexpected redirect, or a
@@ -1034,15 +1036,19 @@ REASONED: credential and token discriminators: fresh allowed credentials succeed
 [AppRole constraints](https://developer.hashicorp.com/vault/docs/auth/approle), and
 [token lifetime rules](https://developer.hashicorp.com/vault/docs/concepts/tokens).
 
+DEMONSTRATED: preceding block; that is, not the fence below: this label covers this paragraph only, by
+the runs recorded after that fence.
 **Mandatory wrapping (demonstrated on loopback):** select the deployment identity, not an administrator or root token. In an isolated test deployment,
 the first two requests below must be rejected for their wrapping settings. Vault's error, `403`
 `permission denied`, does not name the setting, so rely on the controls: the sixty-second positive
 control and the exposed comparison below. The sixty-second request is the matched
-positive control and must return wrapping information. Unexpectedly successful negative requests
-are findings; their credential-bearing output is discarded.
+positive control and must return wrapping information. A negative request is a finding when its
+answer holds a wrapping token or, for the unwrapped request, the SecretID. The block looks for those
+lines only and does not print that answer. The sixty-second request prints a
+wrapping token, which is a credential: keep that output out of recordings and logs.
 
 ```bash
-# DEMONSTRATED: loopback mandatory-wrapping negative requests and matched positive control recorded below. The loopback runs used an earlier form of the block, whose guard refusals exited with status 1 and which ended with the positive control's status; the current form, whose guard refusals exit with status 2 and which exits with status 1 after a finding and 3 after a failed positive control, has not been run.
+# DEMONSTRATED: loopback mandatory-wrapping negative requests and matched positive control recorded below. The loopback runs used an earlier form of the block, whose guard refusals exited with status 1, which counted any failed negative request as refused and which ended with the positive control's status. The current form counts only Vault's own 403 permission denied as refused, a forbidden request as a finding only when its answer holds a credential, and the positive control only when it prints a wrapping token; the paragraphs after the block say what was run of it.
 (
   set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_VAULT_HTTPS_URL' \
     'REPLACE_WITH_CA_FILE'
@@ -1063,23 +1069,36 @@ are findings; their credential-bearing output is discarded.
         *)
           case "$1" in https://*) ;; *) echo "use an HTTPS URL"; exit 2 ;; esac
           [ -r "$2" ] || { echo "CA file is not readable"; exit 2; }
-          unset VAULT_SKIP_VERIFY VAULT_AGENT_ADDR VAULT_NAMESPACE VAULT_WRAP_TTL || exit 2
+          unset VAULT_SKIP_VERIFY VAULT_AGENT_ADDR VAULT_NAMESPACE VAULT_WRAP_TTL VAULT_DISABLE_REDIRECTS VAULT_FORMAT || exit 2
           export VAULT_ADDR="$1" VAULT_CACERT="$2" || exit 2
-          if vault write -f auth/approle/role/payments/secret-id > /dev/null; then
-            echo "FINDING: unwrapped issuance succeeded"
-            set -- "$@" 1   # records the finding; the block exits once, after the positive control
-          else
-            echo "Refused; this counts only if the sixty-second request below succeeds"
-          fi
-          if vault write -wrap-ttl=61s -f auth/approle/role/payments/secret-id > /dev/null; then
-            echo "FINDING: issuance above the wrapping TTL ceiling succeeded"
-            set -- "$@" 1
-          else
-            echo "Refused; this counts only if the sixty-second request below succeeds"
-          fi
-          vault write -wrap-ttl=60s -f auth/approle/role/payments/secret-id || set -- "$@" 3
-          # Status: 1 for any finding; otherwise 3 if the positive control failed; otherwise 0.
-          case "${3-}${4-}${5-}" in *1*) exit 1 ;; *3*) exit 3 ;; esac
+          # Of the two negative requests only vault's error text is held as a value. The answer, which can hold a credential, goes to awk alone,
+          # which prints one word: "issued" when a line holds a wrapping token or, for the unwrapped request, the SecretID; otherwise "none".
+          # Refused means Vault's own answer, HTTP 403 with "permission denied". With "invalid token" beside it, the token was
+          # rejected and not the wrapping. A stopped, sealed or slow server, or a standby that finds no active node, gives another text.
+          # vault also exits 0 for an empty answer and for a redirect that it did not follow, so an exit status of 0 alone shows no write.
+          # The 3rd value is the status so far. The 4th is the error text, awk's word and vault's exit status, which pipefail passes on.
+          set -o pipefail
+          set -- "$1" "$2" 0 "$(if { vault write -f auth/approle/role/payments/secret-id | awk '$1 ~ /^(secret_id|wrapping_token):?$/ && NF > 1 { s = 1 } END { printf "%s", (s ? " issued" : " none") }'; } 2>&1; then printf ' 0'; else printf ' %s' "$?"; fi)"
+          case "${4##* }:${4% *}" in
+            0:*" issued") echo "FINDING: unwrapped issuance succeeded"; set -- "$1" "$2" 1 ;;
+            0:*) echo "INCONCLUSIVE: vault write exit 0, but its answer held no secret_id or wrapping_token line, as with an empty answer or a redirect not followed, so the unwrapped request did not test the wrapping rule"; set -- "$1" "$2" 3 ;;
+            2:*"invalid token"*) echo "INCONCLUSIVE: Vault rejected the selected token as invalid, so the unwrapped request did not test the wrapping rule"; set -- "$1" "$2" 3 ;;
+            2:*"Code: 403. Errors:"*"* permission denied"*) echo "Refused with 403 permission denied, unwrapped; this counts only if the sixty-second request below succeeds" ;;
+            *) printf '%s\n' "${4% * *}"; echo "INCONCLUSIVE: vault write exit ${4##* } without Vault's 403 permission denied, so the unwrapped request did not test the wrapping rule"; set -- "$1" "$2" 3 ;;
+          esac
+          set -- "$1" "$2" "$3" "$(if { vault write -wrap-ttl=61s -f auth/approle/role/payments/secret-id | awk '$1 ~ /^wrapping_token:?$/ && NF > 1 { s = 1 } END { printf "%s", (s ? " issued" : " none") }'; } 2>&1; then printf ' 0'; else printf ' %s' "$?"; fi)"
+          case "${4##* }:${4% *}" in
+            0:*" issued") echo "FINDING: issuance above the wrapping TTL ceiling succeeded"; set -- "$1" "$2" 1 ;;
+            0:*) echo "INCONCLUSIVE: vault write exit 0, but its answer held no wrapping_token line, as with an empty answer or a redirect not followed, so the sixty-one-second request did not test the ceiling"; [ "$3" = 1 ] || set -- "$1" "$2" 3 ;;
+            2:*"invalid token"*) echo "INCONCLUSIVE: Vault rejected the selected token as invalid, so the sixty-one-second request did not test the ceiling"; [ "$3" = 1 ] || set -- "$1" "$2" 3 ;;
+            2:*"Code: 403. Errors:"*"* permission denied"*) echo "Refused with 403 permission denied, above the ceiling; this counts only if the sixty-second request below succeeds" ;;
+            *) printf '%s\n' "${4% * *}"; echo "INCONCLUSIVE: vault write exit ${4##* } without Vault's 403 permission denied, so the sixty-one-second request did not test the ceiling"; [ "$3" = 1 ] || set -- "$1" "$2" 3 ;;
+          esac
+          # The control too counts only with a wrapping token: awk prints this answer unchanged and looks for that line.
+          vault write -wrap-ttl=60s -f auth/approle/role/payments/secret-id | awk 'BEGIN { s = 1 } { print } $1 ~ /^wrapping_token:?$/ && NF > 1 { s = 0 } END { exit s }' || { echo "INCONCLUSIVE: the sixty-second request, the positive control, failed or returned no wrapping token"; [ "$3" = 1 ] || set -- "$1" "$2" 3; }
+          # Status: 1 for any finding; otherwise 3 for any inconclusive request or a failed positive control; otherwise 0.
+          echo "block exit $3; only a 0 says that Vault refused both forbidden requests and then answered the sixty-second one with a wrapping token"
+          exit "$3"
           ;;
       esac
       ;;
@@ -1087,6 +1106,8 @@ are findings; their credential-bearing output is discarded.
 )
 ```
 
+DEMONSTRATED: following block; that is, not the fence above: this label covers this paragraph only, by
+the Vault 2.1.1 loopback runs of an earlier form of that fence.
 Without the policy restrictions, otherwise authorized issuance can succeed without wrapping or
 with a longer wrapping TTL. That is the exposed comparison. A failure of the sixty-second positive
 control leaves the result inconclusive. On the loopback run, both negative requests were refused
@@ -1094,11 +1115,70 @@ with `403` `permission denied`, which does not name the wrapping setting, so the
 what separates a wrapping refusal from a missing permission; the sixty-second request returned
 `wrapping_token_ttl` `1m` and `wrapping_token_creation_path` `auth/approle/role/payments/secret-id`. With a delivery policy that sets
 neither wrapping TTL, the same kind of identity's unwrapped request returned the SecretID fields and a
-sixty-one-second request succeeded: the exposed comparison. In the follow-up run, the block printed
-`Refused; this counts only if the sixty-second request below succeeds` for each refusal in the fixed
-state, and both `FINDING` lines in the exposed state.
+sixty-one-second request succeeded: the exposed comparison. In the follow-up run, that earlier form of
+the block printed `Refused; this counts only if the sixty-second request below succeeds` for each
+refusal in the fixed state, and both `FINDING` lines in the exposed state.
 See [required wrapping TTLs](https://developer.hashicorp.com/vault/docs/concepts/policies#required-response-wrapping-ttls)
 and [wrapping requests](https://developer.hashicorp.com/vault/docs/concepts/response-wrapping).
+
+REASONED: from the Vault v2.2.1 client and server source cited in Sources, not from the loopback runs,
+which used 2.1.1. The access check refuses a request without wrapping and one above the ceiling with
+the same error, so both print `Code: 403. Errors:` and `permission denied`. An invalid or expired
+token gets `403` `permission denied` with `invalid token` beside it. A sealed server and one without
+an active node give a `5xx` code. A standby forwards the request or redirects it to the active node.
+What you read is that node's answer only if the request was forwarded or the client followed the
+redirect to it; the client follows one redirect. A redirect that it does not follow is no error to it,
+so `vault write` prints `Success! Data written to:` without an answer and exits 0. The block then
+counts the sixty-second request as failed. A forbidden request that ends this way is inconclusive, and
+the block says which line its answer did not hold. `FINDING` needs a `wrapping_token` line in the
+answer or, for the unwrapped request, a `secret_id` line. A stopped server, and one slower than the
+client's sixty-second default limit, give a connection or deadline error without a `Code:` line. The
+block counts only the first form as refused. Where a forbidden request meets an invalid token it
+prints an `INCONCLUSIVE` line only; for any other error it prints the text and an `INCONCLUSIVE` line.
+It then ends with status 3 unless a finding makes it 1. Against a server that does not answer, each of
+the three requests can take up to a minute.
+
+DEMONSTRATED: the current form of this block, in both states, in one run on 29 December 2026 on a
+throwaway Ubuntu 24.04 runner. It is not one of the loopback runs that the block's first comment
+names, which used Vault 2.1.1. The copy that ran had the sha256 of the lines printed here; only its
+URL and CA file were then filled in. The server was a Vault 2.2.1 dev server with TLS on the runner's
+own `127.0.0.1:8200`, from the image `hashicorp/vault:2.2.1` (image digest
+`sha256:962a92876e168d68eaaa24b0b8b49bbce1cb63024060a67bba95cd158a366fc2`). The client came from the
+same image and printed `Vault v2.2.1 (0e7c41b936218bd2401ab0f891c93bec10e2e8e4)`. A script made the
+role, the policies and the tokens; the delivery policy was the one in section 7.
+With that policy both forbidden requests were refused, each with `Code: 403. Errors:` and
+`permission denied`. The sixty-second request returned a wrapping token, a `wrapping_token_ttl` that
+starts with `1m` and the expected creation path, and the block ended with status 0. It ended the same
+way with `VAULT_FORMAT=json` and `VAULT_DISABLE_REDIRECTS=true` set before it, which it unsets. With a
+policy without the wrapping limits the block printed both `FINDING` lines and ended with status 1: the
+exposed state. The run withheld every output that held a credential, so its log says only that the
+expected lines were there. A token without permission on the path got both `Refused` lines, but its sixty-second request failed too, so
+the block ended with status 3. A revoked token was reported as invalid, with status 3. A paused, a
+sealed and a stopped server were each reported as inconclusive, with status 3. The client's texts for
+those three were `context deadline exceeded` (with its limit set to five seconds), `Code: 503. Errors:`
+with `Vault is sealed`, and `connection refused`. After the pause the block ended with status 0 again.
+
+DEMONSTRATED: redirects and an empty answer, with the same block and client, in the same run. They came
+from a small TLS server that the run's script started on the runner's `127.0.0.1:8243`. It is no Vault
+server, so these cases show how the client and the block take such an answer, not when Vault gives it.
+Where it redirected each request once to the dev server, the block ended with status 0. In two cases it
+refused both forbidden requests itself. It then answered the sixty-second request with an empty `204`
+or with a redirect that led to a second one. Both times the client printed `Success! Data written to:`
+and the block ended with status 3. Where every request met a second redirect, all three were
+inconclusive, no `FINDING` was printed and the block ended with status 3.
+
+REASONED: a standby's answer, from the source cited above and from stub cases of that same run: no
+real standby and no cluster ran. In 39 stub cases a stand-in `vault` gave one chosen answer to each of
+the three requests, so they show how the block sorts an answer, not what Vault answers. The answers
+with a credential were a SecretID, a wrapping token, and a wrapping token followed by an error. The
+errors were a refusal, an invalid token, a standby without an active node, a sealed server, a proxy's
+own 403 page, a local `connect: permission denied`, a deadline error and a usage error. The others were
+an empty answer, and `Success! Data written to:` with no answer, also as the end of a second redirect.
+The block ended with status 0 in 3 cases, each two refusals and then a wrapping token. It ended with 1
+in the 7 cases with a finding, and with 3 in the other 29, also when only the sixty-second request
+succeeded. In one case both forbidden requests got a credential and the sixty-second one was refused,
+and the block printed no part of either answer. Not part of that run: the block's guard refusals, an
+expired token, and a server slower than the client's default limit of sixty seconds.
 
 REASONED: from the shell behaviour of file input on stdin, not from the loopback lookup runs,
 which did not test it. What was run: on 2026-10-13 UTC a QA review ran both wrapping-lookup blocks
@@ -1489,6 +1569,12 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - curl options (write-out fields require 7.75.0; header files, TLS verification, direct connections, and write-out fields): https://curl.se/docs/manpage.html
 - Vault HA redirect implementation (pinned v2.2.1): https://raw.githubusercontent.com/hashicorp/vault/v2.2.1/http/handler.go
 - Vault local-only forwarding implementation (pinned v2.2.1): https://raw.githubusercontent.com/hashicorp/vault/v2.2.1/http/logical.go
+- Vault write command's error line and exit status 2 (pinned v2.2.1; checked December 2026): https://raw.githubusercontent.com/hashicorp/vault/v2.2.1/command/client/write.go
+- Vault client's text for an HTTP error, `Code:` with the status and the error list (pinned v2.2.1; checked December 2026): https://raw.githubusercontent.com/hashicorp/vault/v2.2.1/api/response.go
+- Vault client's sixty-second default limit, retries and single redirect (pinned v2.2.1; checked December 2026): https://raw.githubusercontent.com/hashicorp/vault/v2.2.1/api/client.go
+- Vault access check of the minimum and maximum wrapping TTL (pinned v2.2.1; checked December 2026): https://raw.githubusercontent.com/hashicorp/vault/v2.2.1/vault/acl.go
+- Vault request handling: `permission denied`, `invalid token`, sealed and standby errors (pinned v2.2.1; checked December 2026): https://raw.githubusercontent.com/hashicorp/vault/v2.2.1/vault/request_handling.go
+- Vault mapping of errors to HTTP status codes (pinned v2.2.1; checked December 2026): https://raw.githubusercontent.com/hashicorp/vault/v2.2.1/sdk/logical/response_util.go
 - sudo SUDO_1_9_16p2 sudoers manual, secure_path (checked October 2026): https://github.com/sudo-project/sudo/blob/SUDO_1_9_16p2/docs/sudoers.man.in#L5650-L5655
 
 
@@ -1508,6 +1594,8 @@ Components (recorded basis):
 - run: Vault loopback run (2.1.1)
 - ha: Vault handler source (v2.2.1)
 - forward: Vault forwarding source (v2.2.1)
+- refusal: Vault client and refusal source (v2.2.1)
+- dev-run: Vault dev server run (v2.2.1)
 - jwt-min: Vault JWT audience minimum (1.17)
 - wrap-history: Vault historical wrapping qualification (0.8)
 - docs: Vault documentation (unknown)
@@ -1544,7 +1632,9 @@ Claims (full source mapping in the JSON block below):
 - secretid (DEMONSTRATED; docs, run): SecretID one-use and TTL/tidy discrimination use fresh positive controls; expired IDs can work until tidy. The recorded loopback runs used an earlier form of the block, whose guard refusals exited with status 1; the current form has no recorded run.
 - cidr (DEMONSTRATED; docs, run): SecretID and token source restrictions discriminate on two loopback addresses; curl --interface replaces CLI source selection. The recorded loopback runs used an earlier form of the block, whose guard refusals exited with status 1; the current form has no recorded run.
 - token (DEMONSTRATED; docs, run): Service/batch prefixes, TTL, 100-use limit and shortened renewal-ceiling experiment have exposed/fixed controls. The recorded loopback runs used an earlier form of the block, whose guard refusals exited with status 1; the current form has no recorded run.
-- wrap-test (DEMONSTRATED; docs, run): No-wrap/61s issuance refused, 60s succeeds; unrestricted delivery policy supplies exposed control. The recorded loopback runs used an earlier form of the block, whose guard refusals exited with status 1 and which ended with the positive control's status; the current form has no recorded run.
+- wrap-test (DEMONSTRATED; docs, run): No-wrap/61s issuance refused, 60s succeeds; unrestricted delivery policy supplies exposed control. The recorded loopback runs used an earlier form of the block, whose guard refusals exited with status 1 and which counted any failed negative request as refused; the paragraphs after the block say what was run of the current form.
+- wrap-refusal (REASONED; refusal, ha): Only Code 403 with permission denied and no invalid token is a refusal of the wrapping; a stopped, sealed or slow server, or a standby that finds no active node, gives another text, which is inconclusive. The positive control counts only with a wrapping token, and a finding only with a credential in the answer.
+- wrap-dev-run (DEMONSTRATED; dev-run): On a Vault 2.2.1 dev server the block's current form ended 0 with the delivery policy, 1 with a policy without wrapping limits, and 3 with a token without the permission, a revoked token, or a paused, sealed or stopped server. Empty answers and lost redirects came from a stand-in server and ended 3. A standby was a stub case only.
 - lookup-test (DEMONSTRATED; docs, run): Lookup returns path/time/original TTL; consumed and expired tokens fail. The recorded loopback runs used an earlier form of the block, whose guard refusals exited with status 1; the current form has no recorded run.
 - recipient (REASONED; docs): Receiving application must reject an unexpected creation path; its implementation is not demonstrated.
 - unwrap-test (DEMONSTRATED; docs, run): First unwrap succeeds, reuse fails, fresh control succeeds. The recorded loopback runs used an earlier form of the block, whose guard refusals exited with status 1; the current form has no recorded run.
@@ -1557,7 +1647,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "d946bc6552c6ad881121cfa6df28a713ec42313c1e9f9db4b9e074e17c102fd4",
+  "body_sha256": "d1b4a49a7b776359ff48f89053a96080ee34e111ee041d88923f127e6846d132",
   "components": {
     "run": {
       "name": "Vault loopback run",
@@ -1578,6 +1668,25 @@ Claims (full source mapping in the JSON block below):
       "basis": "v2.2.1",
       "sources": {
         "s2c568094f4a5": "https://raw.githubusercontent.com/hashicorp/vault/v2.2.1/http/logical.go"
+      }
+    },
+    "refusal": {
+      "name": "Vault client and refusal source",
+      "basis": "v2.2.1",
+      "sources": {
+        "sd3d9c40691ed": "https://raw.githubusercontent.com/hashicorp/vault/v2.2.1/command/client/write.go",
+        "s24646e421da8": "https://raw.githubusercontent.com/hashicorp/vault/v2.2.1/api/response.go",
+        "s345f887b8f1e": "https://raw.githubusercontent.com/hashicorp/vault/v2.2.1/api/client.go",
+        "s5b0104e14474": "https://raw.githubusercontent.com/hashicorp/vault/v2.2.1/vault/acl.go",
+        "s5f7b6931a748": "https://raw.githubusercontent.com/hashicorp/vault/v2.2.1/vault/request_handling.go",
+        "saf88ff524e3f": "https://raw.githubusercontent.com/hashicorp/vault/v2.2.1/sdk/logical/response_util.go"
+      }
+    },
+    "dev-run": {
+      "name": "Vault dev server run",
+      "basis": "v2.2.1",
+      "sources": {
+        "sd3d9c40691ed": "https://raw.githubusercontent.com/hashicorp/vault/v2.2.1/command/client/write.go"
       }
     },
     "jwt-min": {
@@ -1687,7 +1796,9 @@ Claims (full source mapping in the JSON block below):
     "secretid": {"text": "SecretID one-use and TTL/tidy discrimination use fresh positive controls; expired IDs can work until tidy. The recorded loopback runs used an earlier form of the block, whose guard refusals exited with status 1; the current form has no recorded run.", "components": ["docs", "run"], "sources": ["docs:s553adec7c375", "run:sd936be5e4c41"], "status": "DEMONSTRATED", "evidence": "SecretIDs 10 seconds past their TTL logged in, while one 70 seconds past it was refused", "verify": [5]},
     "cidr": {"text": "SecretID and token source restrictions discriminate on two loopback addresses; curl --interface replaces CLI source selection. The recorded loopback runs used an earlier form of the block, whose guard refusals exited with status 1; the current form has no recorded run.", "components": ["docs", "run"], "sources": ["docs:s553adec7c375", "run:sd936be5e4c41"], "status": "DEMONSTRATED", "evidence": "a login from 127.0.0.1 succeeded, and its token read the payments secret with `200` from 127.0.0.1 and `403` from 127.0.0.2", "verify": [5]},
     "token": {"text": "Service/batch prefixes, TTL, 100-use limit and shortened renewal-ceiling experiment have exposed/fixed controls. The recorded loopback runs used an earlier form of the block, whose guard refusals exited with status 1; the current form has no recorded run.", "components": ["docs", "run"], "sources": ["docs:s449e83b31426", "docs:s553adec7c375", "run:sd936be5e4c41"], "status": "DEMONSTRATED", "evidence": "100 reads returned `200` before read 101 got `403`; with `token_num_uses=0`, all 101 reads returned `200`.", "verify": [5]},
-    "wrap-test": {"text": "No-wrap/61s issuance refused, 60s succeeds; unrestricted delivery policy supplies exposed control. The recorded loopback runs used an earlier form of the block, whose guard refusals exited with status 1 and which ended with the positive control's status; the current form has no recorded run.", "components": ["docs", "run"], "sources": ["docs:sfbfbd7179dca", "docs:sa79f2fd07092", "run:sd936be5e4c41"], "status": "DEMONSTRATED", "evidence": "the same kind of identity's unwrapped request returned the SecretID fields and a sixty-one-second request succeeded", "verify": [6]},
+    "wrap-test": {"text": "No-wrap/61s issuance refused, 60s succeeds; unrestricted delivery policy supplies exposed control. The recorded loopback runs used an earlier form of the block, whose guard refusals exited with status 1 and which counted any failed negative request as refused; the paragraphs after the block say what was run of the current form.", "components": ["docs", "run"], "sources": ["docs:sfbfbd7179dca", "docs:sa79f2fd07092", "run:sd936be5e4c41"], "status": "DEMONSTRATED", "evidence": "the same kind of identity's unwrapped request returned the SecretID fields and a sixty-one-second request succeeded", "verify": [6]},
+    "wrap-refusal": {"text": "Only Code 403 with permission denied and no invalid token is a refusal of the wrapping; a stopped, sealed or slow server, or a standby that finds no active node, gives another text, which is inconclusive. The positive control counts only with a wrapping token, and a finding only with a credential in the answer.", "components": ["refusal", "ha"], "sources": ["refusal:sd3d9c40691ed", "refusal:s24646e421da8", "refusal:s345f887b8f1e", "refusal:s5b0104e14474", "refusal:s5f7b6931a748", "refusal:saf88ff524e3f", "ha:s277fb66ef17f"], "status": "REASONED"},
+    "wrap-dev-run": {"text": "On a Vault 2.2.1 dev server the block's current form ended 0 with the delivery policy, 1 with a policy without wrapping limits, and 3 with a token without the permission, a revoked token, or a paused, sealed or stopped server. Empty answers and lost redirects came from a stand-in server and ended 3. A standby was a stub case only.", "components": ["dev-run"], "sources": ["dev-run:sd3d9c40691ed"], "status": "DEMONSTRATED", "evidence": "With a policy without the wrapping limits the block printed both `FINDING` lines and ended with status 1: the exposed state.", "verify": [6]},
     "lookup-test": {"text": "Lookup returns path/time/original TTL; consumed and expired tokens fail. The recorded loopback runs used an earlier form of the block, whose guard refusals exited with status 1; the current form has no recorded run.", "components": ["docs", "run"], "sources": ["docs:sca6c552728d7", "docs:s17fb33326e35", "run:sd936be5e4c41"], "status": "DEMONSTRATED", "evidence": "A wrapping token looked up three seconds after its two-second TTL failed the same way.", "verify": [7]},
     "recipient": {"text": "Receiving application must reject an unexpected creation path; its implementation is not demonstrated.", "components": ["docs"], "sources": ["docs:sa79f2fd07092", "docs:sca6c552728d7"], "status": "REASONED", "verify": [8]},
     "unwrap-test": {"text": "First unwrap succeeds, reuse fails, fresh control succeeds. The recorded loopback runs used an earlier form of the block, whose guard refusals exited with status 1; the current form has no recorded run.", "components": ["docs", "run"], "sources": ["docs:sa79f2fd07092", "docs:sd1209454cb98", "run:sd936be5e4c41"], "status": "DEMONSTRATED", "evidence": "the first unwrap returned the SecretID fields, the second failed with `wrapping token is not valid or does not exist`, and a fresh wrapping token unwrapped.", "verify": [9]},

@@ -20,7 +20,7 @@ verify instead of reporting it as passed.
 
 Written against Forgejo v17.0.1; 1 further source carries no recorded version. Metadata reviewed 2026-11-10; documentation checked November 2026. The guide records 32 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
-A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach Maintainer Prime as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
+A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the lead maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
 An exposed Forgejo whose first-run installer is still unlocked is an instant, unauthenticated admin takeover. `INSTALL_LOCK` defaults to `false`, and while it is false the whole web server serves only the installer at `/`. A single unauthenticated `POST /` then creates an `IsAdmin: true` account with an attacker-chosen password, writes `SECRET_KEY`, `INTERNAL_TOKEN` and the OAuth2 `JWT_SECRET` into `app.ini`, flips `INSTALL_LOCK` to true, and logs the caller in as that admin. From admin, Forgejo Actions plus an attacker-registered runner is code execution on the runner host. So reaching an un-installed Forgejo means owning the forge; reaching an installed one makes the fight authentication, registration, and the Actions and runner surface. The default listener binds `0.0.0.0:3000` as plain HTTP with `DOMAIN` `localhost`, so this guide pins Forgejo v17.0.1 and reads every default from source. The configuration file is `app.ini` (INI sections such as `[server]` and `[security]`), and the default web port is `3000`. [Server bind, port and protocol defaults](https://codeberg.org/forgejo/forgejo/src/tag/v17.0.1/modules/setting/server.go) (`HTTP_ADDR` `0.0.0.0`, `HTTP_PORT` `3000`, `Protocol` HTTP and `DOMAIN` `localhost`, lines 150-154), [configuration cheat sheet](https://forgejo.org/docs/latest/admin/config-cheat-sheet/).
 
@@ -156,14 +156,13 @@ Before Forgejo is reachable beyond loopback, every one of these must hold:
 
 ## Verify
 
-REASONED: Verification preparation. A live Forgejo stand-up opens a listener and, with an unlocked installer, would accept an unauthenticated admin-takeover POST; the authoring host forbids opening listeners without an isolated network namespace, and none was available. No Forgejo instance, container runtime or test deployment was exercised here, so every outcome below is REASONED from the cited source and documentation, not demonstrated. The guarded Bash blocks were written to pass `bash -n` and ShellCheck cleanly and to refuse on unsubstituted placeholders before they reach `curl`; the repository gate suite's `bash -n` and ShellCheck passes cover them. Service behaviour is REASONED, not demonstrated. Run each exposed-versus-fixed comparison only against an isolated test deployment you control, never by weakening production, and keep versions, paths and credentials constant while changing the control under test. A rejection counts only when the positive control succeeds.
+REASONED: Verification preparation. A live Forgejo stand-up opens a listener and, with an unlocked installer, would accept an unauthenticated admin-takeover POST; the authoring host forbids opening listeners without an isolated network namespace, and none was available. No Forgejo instance, container runtime or test deployment was exercised here, so every outcome below is REASONED from the cited source and documentation, not demonstrated. The guarded Bash blocks were written to pass `bash -n` and ShellCheck cleanly and to refuse on unsubstituted placeholders before they reach `curl`; the project's gate suite's `bash -n` and ShellCheck passes cover them. Service behaviour is REASONED, not demonstrated. Run each exposed-versus-fixed comparison only against an isolated test deployment you control, never by weakening production, and keep versions, paths and credentials constant while changing the control under test. A rejection counts only when the positive control succeeds.
 
 ### Inventory the listener and confirm the bind
 
-REASONED: No Forgejo instance runs here. `ss` inventories local binds in this namespace only, not firewall or NAT, and a failed netlink inventory proves no absence. Expect Forgejo on `127.0.0.1:3000` when `HTTP_ADDR` is loopback, and treat a `0.0.0.0:3000` or `[::]:3000` listener as exposed to every interface, which is the shipped default. Confirm the actual external entry point separately.
+REASONED: No Forgejo instance runs in the authoring environment; this block is a local listener inventory only. `ss` inventories local binds in this namespace only, not firewall or NAT, and a failed netlink inventory proves no absence. Expect Forgejo on `127.0.0.1:3000` when `HTTP_ADDR` is loopback, and treat a `0.0.0.0:3000` or `[::]:3000` listener as exposed to every interface, which is the shipped default. Confirm the actual external entry point separately.
 
 ```bash
-# REASONED: no Forgejo instance runs in the authoring environment; local listener inventory only.
 (
   set +e
   if ! command -v ss > /dev/null 2>&1; then
@@ -194,10 +193,9 @@ REASONED: No Forgejo instance runs here. `ss` inventories local binds in this na
 
 ### Confirm the installer is locked and TLS is on
 
-REASONED: No Forgejo instance runs here. An un-installed Forgejo serves the installer form at `/`, whose markup carries the installer-only `name="db_type"` field, and a single unauthenticated `POST /` would create a site admin; a locked instance serves the application instead. The probe fetches `/` over HTTPS, which also confirms TLS, and refuses placeholders before it calls `curl`; it sends no credential. Paste the whole block and substitute the two values inside the single quotes.
+REASONED: No Forgejo instance runs in the authoring environment; this block makes an unauthenticated GET only and sends no POST. An un-installed Forgejo serves the installer form at `/`, whose markup carries the installer-only `name="db_type"` field, and a single unauthenticated `POST /` would create a site admin; a locked instance serves the application instead. The probe fetches `/` over HTTPS, which also confirms TLS, and refuses placeholders before it calls `curl`; it sends no credential. Paste the whole block and substitute the two values inside the single quotes.
 
 ```bash
-# REASONED: no Forgejo instance runs in the authoring environment; unauthenticated GET only, no POST.
 (
   set +x
   set +e
@@ -262,10 +260,9 @@ REASONED: No Forgejo instance runs here. An un-installed Forgejo serves the inst
 
 ### Confirm anonymous browsing is blocked
 
-REASONED: No Forgejo instance runs here. With `REQUIRE_SIGNIN_VIEW` true, an anonymous request to a browse page such as `/explore/repos` is redirected to `/user/login` with `303 See Other`; with it false, the page returns `200` to anonymous callers. The probe does not follow redirects, so the status code alone discriminates. Paste the whole block and substitute the two values inside the single quotes.
+REASONED: No Forgejo instance runs in the authoring environment; this block makes an unauthenticated GET only. With `REQUIRE_SIGNIN_VIEW` true, an anonymous request to a browse page such as `/explore/repos` is redirected to `/user/login` with `303 See Other`; with it false, the page returns `200` to anonymous callers. The probe does not follow redirects, so the status code alone discriminates. Paste the whole block and substitute the two values inside the single quotes.
 
 ```bash
-# REASONED: no Forgejo instance runs in the authoring environment; unauthenticated GET only.
 (
   set +x
   set +e
@@ -320,10 +317,9 @@ REASONED: No Forgejo instance runs here. With `REQUIRE_SIGNIN_VIEW` true, an ano
 
 ### Confirm self-registration is closed
 
-REASONED: No Forgejo instance runs here. Forgejo serves `/user/sign_up` with `200` either way, but when registration is disabled it sets a registration-disabled notice and suppresses the sign-up form, so the installer-style form field `name="user_name"` is present only when registration is open. The probe fetches the page over HTTPS and reports whether that field is present. Paste the whole block and substitute the two values inside the single quotes.
+REASONED: No Forgejo instance runs in the authoring environment; this block makes an unauthenticated GET only. Forgejo serves `/user/sign_up` with `200` either way, but when registration is disabled it sets a registration-disabled notice and suppresses the sign-up form, so the installer-style form field `name="user_name"` is present only when registration is open. The probe fetches the page over HTTPS and reports whether that field is present. Paste the whole block and substitute the two values inside the single quotes.
 
 ```bash
-# REASONED: no Forgejo instance runs in the authoring environment; unauthenticated GET only.
 (
   set +x
   set +e
@@ -469,7 +465,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-10",
   "documentation_checked": "2026-11",
-  "body_sha256": "c46fbc3b03c051df87bbcaa9fd75509ab05cd9b38771548f65c3716c0c614143",
+  "body_sha256": "d69f81219eb21823ca39d4a4120618a3b1e8fb0a423dadeb7b8a9fc846a542fc",
   "components": {
     "forgejo": {
       "name": "Forgejo",
