@@ -1,4 +1,0 @@
-# Row 3.38 one-time seed at 3e0cb90; remove exemptions as items are fixed.
-# guide<TAB>sha256<TAB>count. Hash binds component, basis, URL and exact item text.
-# Inventory comments: component | literal basis | URL | shortened Sources item.
-# No automatic refresh. Duplicate occurrences are counted.

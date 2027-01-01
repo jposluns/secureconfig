@@ -20,7 +20,7 @@ verify instead of reporting it as passed.
 
 Written against HAProxy 3.5.0, HAProxy http-after-response minimum 2.2+, OpenSSL password command 3.0, OpenSSL group-list documentation openssl-3.5, and Certbot deploy hook documentation v2.3.0; 1 further source is pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-12-03; documentation checked September 2026. The guide records 34 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
-A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach Maintainer Prime as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
+A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the lead maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
 HAProxy's public frontend, its stats interface, its runtime API, and any directly reachable backend are separate exposure surfaces; protect and verify each one you enable. These examples target HAProxy 3.5.0 (released 2026-12-02, the newest stable branch as of December 2026). Newest is not the same as safe: HAProxy 3.5.0 is a new `.0` release. For long-term support, the conservative choice is HAProxy `3.4` LTS (`3.4.9` as of December 2026). Check vendor advisories for the exact version you deploy.
 
@@ -162,15 +162,21 @@ The runtime API (the `stats socket` added to `global` above) is not enabled by d
   set +e                                # errexit off here, so a part that ends nonzero is folded into the status below instead of ending the block
   set -- 0                              # the block's status so far: 3 (inconclusive) outranks 2 (a part refused its input), which outranks 0; no answer here is classified
   # A failed haproxy -c records 3, not 2: the configuration test is the check the verify-config claim names, not a guard on your setup.
-  sudo haproxy -c -f /etc/haproxy/haproxy.cfg && sudo systemctl reload haproxy
-  case "$?" in 0) ;; *) echo "haproxy -c or reload exit $?: the requests below may test the configuration HAProxy was already running; inconclusive"; set -- 3 ;; esac
-  # REASONED, not demonstrated here: no HAProxy runtime in the authoring environment, so the shell of an earlier
-  # form of this block was checked but the exposed-vs-fixed responses were not. The current form is covered by
-  # the repository gate suite's bash -n and ShellCheck 0.11.0 passes over every block and by stub runs on
-  # 2026-10-31 with Bash 5.3.9, stub curl, sudo, haproxy, systemctl, rm and ss, a pty for the hidden prompt and
-  # no network; no HAProxy answered them. A missing ss records 2 only when nothing else was recorded, and an ss
-  # that runs and fails records 3. A transport, TLS, or
-  # DNS error is inconclusive, never a pass.
+  if { command -v sudo && command -v haproxy && command -v systemctl; } >/dev/null; then
+    sudo haproxy -c -f /etc/haproxy/haproxy.cfg && sudo systemctl reload haproxy
+    case "$?" in 0) ;; *) echo "haproxy -c or reload exit $?: the requests below may test the configuration HAProxy was already running; inconclusive"; set -- 3 ;; esac
+  else
+    echo "sudo, haproxy and systemctl must all be installed here; not testing or reloading the configuration"; set -- 2
+  fi
+  # A missing sudo, haproxy or systemctl records 2 and skips the configuration test and reload. Where sudoers sets
+  # secure_path, sudo looks haproxy and systemctl up in that path instead of your PATH, so the command -v check can
+  # refuse although sudo would find them, or pass and then end with status 3 when sudo cannot run them, per the
+  # guide's cited sudo sudoers manual, secure_path entry. REASONED, not demonstrated here: no HAProxy runtime in the
+  # authoring environment, so the exposed-vs-fixed responses were not checked. The current form is covered by the
+  # project's gate suite's bash -n and ShellCheck 0.11.0 passes over every block, and by stub runs on 2026-12-25
+  # with Bash 5.3.9, stubbed tools, a pty for the password and no network: expected answers, failing commands,
+  # missing tools and each refusal; no HAProxy answered them. A missing ss records 2 only when nothing else was
+  # recorded, and an ss that runs and fails records 3. A transport, TLS, or DNS error is inconclusive, never a pass.
   (
     trap - DEBUG RETURN ERR  # assumes a clean shell (CONTRIBUTING rule 7): no inherited DEBUG trap, extdebug, function or alias
     set +x +a +e                                  # never trace or export the credential read below
@@ -244,7 +250,7 @@ The runtime API (the `stats socket` added to `global` above) is not enabled by d
 )
 ```
 
-REASONED: following block; management-surface comparisons follow the cited HAProxy stats, runtime API and TLS documentation, with no HAProxy runtime or certificate fixtures available. Bash 5.3.9(1)-release passed bash -n on an earlier form, when the stats, client-certificate and runtime-socket checks shared one block, and extracted guards with local printf markers rejected empty, placeholder and missing host setup but admitted both proxy.internal and bad host, so hostname syntax is not validated. In that earlier form the certificate/key guards skipped placeholders, empty and nonexistent paths with exit 0 and reached the marker for readable plain-text files, proving neither certificate validity nor a successful TLS check; they now refuse with status 2. No network command ran. The current forms of the three blocks below are covered by the repository gate suite's bash -n and ShellCheck 0.11.0 passes over every block, and by stub runs on 2026-10-31 with Bash 5.3.9, stub curl, sudo and socat, a pty for the hidden prompt and no network. On 2026-10-31, run against a local mode-000 Unix socket with no network, a real socat 1.8.1.1 printed its denial as `socat[pid] E GOPEN: ...: Permission denied`, or as `E stat(...): Permission denied` when the socket's directory was not searchable, so the runtime-socket block reads only socat's own error line with a permission denial as the `nobody` denial. Each of them exits 2 when a guard refuses, 1 for a finding, 3 when a command it attempts or its positive control fails or an answer is neither the pass nor the finding, and otherwise 0, and its last line names what it leaves for you to judge. Verify each management surface you enabled, REASONED from the cited HAProxy documentation: the stats listener, the runtime
+REASONED: following block; management-surface comparisons follow the cited HAProxy stats, runtime API and TLS documentation, with no HAProxy runtime or certificate fixtures available. Bash 5.3.9(1)-release passed bash -n on an earlier form, when the stats, client-certificate and runtime-socket checks shared one block, and extracted guards with local printf markers rejected empty, placeholder and missing host setup but admitted both proxy.internal and bad host, so hostname syntax is not validated. In that earlier form the certificate/key guards skipped placeholders, empty and nonexistent paths with exit 0 and reached the marker for readable plain-text files, proving neither certificate validity nor a successful TLS check; they now refuse with status 2. No network command ran. The current forms of the three blocks below are covered by the project's gate suite's bash -n and ShellCheck 0.11.0 passes over every block, and by stub runs on 2026-12-25 with Bash 5.3.9, stubbed tools, a pty for the hidden prompt and no network: expected answers, findings, failing commands, missing tools and each refusal message. On 2026-10-31, run against a local mode-000 Unix socket with no network, a real socat 1.8.1.1 printed its denial as `socat[pid] E GOPEN: ...: Permission denied`, or as `E stat(...): Permission denied` when the socket's directory was not searchable, so the runtime-socket block reads only socat's own error line with a permission denial as the `nobody` denial. Each of them exits 2 when a guard refuses, 1 for a finding, 3 when a command it attempts or its positive control fails or an answer is neither the pass nor the finding, and otherwise 0, and its last line names what it leaves for you to judge. The runtime-socket block's check for a missing sudo or socat skips only the two socat parts and records 2, so the ls -l part still runs and its failure still ends that block with 3. Where sudoers sets `secure_path`, sudo looks `socat` up in that path instead of your PATH, so the runtime-socket block's `command -v socat` check can refuse although sudo would find `socat`, or pass and then end with status 3 when sudo cannot run it, per the guide's cited sudo sudoers manual, secure_path entry. Verify each management surface you enabled, REASONED from the cited HAProxy documentation: the stats listener, the runtime
 socket and, where `verify required` is set, client certificates. Run only the blocks for the surfaces you
 enabled. The step for an enabled stats listener,
 REASONED from the cited HAProxy documentation, is to verify that listener with an unauthenticated request
@@ -307,7 +313,6 @@ every line after the first for your shell to run.
 ```
 
 ```bash
-# REASONED: client-certificate checks follow the cited HAProxy bind verify documentation; no HAProxy runtime or certificate fixtures are available.
 # mTLS, only if `bind ... verify required`: no cert and an untrusted cert must be rejected at TLS; a trusted
 # cert must be admitted (it may still return 401 if Basic auth is also configured). The path guards keep a
 # local file error from standing in for a server rejection.
@@ -375,31 +380,34 @@ every line after the first for your shell to run.
 )
 ```
 
-REASONED: per-client rate-limit check for section 3, from the cited HAProxy 3.5.0 configuration manual (`stick-table`, `track-sc0`, `sc_http_req_rate`, `deny_status`) and management guide (`show table`); no HAProxy deployment is available here; no run is recorded. Use an isolated test deployment. From one client with no other traffic from its source address, send the no-credentials request more than 100 times within 10 seconds: `curl -q -g -sS --noproxy '*' --resolve 'REPLACE_WITH_HOST:443:REPLACE_WITH_HAPROXY_ADDRESS' -o /dev/null -w '%{http_code}\n' 'https://REPLACE_WITH_HOST/'`. Substitute the certificate hostname in both places and the direct frontend address in `--resolve`. Bracket an IPv6 frontend address. Before each run, send nothing from the test client for more than 30 seconds, the table's `expire`, so the run starts with no table entry for it. With the deny rule enabled, expect 401 at first and then 429. Remove only the `http-request deny deny_status 429 if { sc_http_req_rate(0) gt 100 }` line, reload the test configuration, and repeat the same burst. With the line removed, expect 401 throughout.
+REASONED: per-client rate-limit check for section 3, from the cited HAProxy 3.5.0 configuration manual (`stick-table`, `track-sc0`, `sc_http_req_rate`, `deny_status`) and management guide (`show table`); no HAProxy deployment is available here; no run is recorded. The preceding block's client-certificate checks are also REASONED, from the cited HAProxy `bind` `verify` documentation; for that block, no HAProxy runtime or certificate fixtures are available. For the rate-limit check, use an isolated test deployment. From one client with no other traffic from its source address, send the no-credentials request more than 100 times within 10 seconds: `curl -q -g -sS --noproxy '*' --resolve 'REPLACE_WITH_HOST:443:REPLACE_WITH_HAPROXY_ADDRESS' -o /dev/null -w '%{http_code}\n' 'https://REPLACE_WITH_HOST/'`. Substitute the certificate hostname in both places and the direct frontend address in `--resolve`. Bracket an IPv6 frontend address. Before each run, send nothing from the test client for more than 30 seconds, the table's `expire`, so the run starts with no table entry for it. With the deny rule enabled, expect 401 at first and then 429. Remove only the `http-request deny deny_status 429 if { sc_http_req_rate(0) gt 100 }` line, reload the test configuration, and repeat the same burst. With the line removed, expect 401 throughout.
 
-REASONED: table-counter check for the rate-limit bursts above, from the cited HAProxy 3.5.0 management guide (`show table`); no HAProxy deployment is available here and nothing was run. Immediately after each burst, run this on the HAProxy host in Bash: `(set -o pipefail && printf 'show table web\n' | sudo socat - /run/haproxy/admin.sock | awk -v key='REPLACE_WITH_TABLE_KEY' '$2 == "key=" key { for (i = 3; i <= NF; i++) { split($i, field, "="); if (field[1] == "http_req_rate(10000)" && field[2] ~ /^[[:digit:]]+$/ && field[2] > 100) above = 1 } } END { exit !above }')`. Substitute the test client's address as stored in the table, using its IPv4-mapped IPv6 form where applicable. Exit 0 confirms the counter is above 100 without printing the table. Both runs must confirm that counter for the same client. With that confirmation and 401 throughout in the run with the rule removed, the configured run is fixed if it gives 401 at first and then 429, and exposed if it stays at 401. The counter is read once after the burst, so it does not show which response crossed 100. Any other result, including a request or counter check failure, is inconclusive. Restore the deny rule and reload when the test ends, including after an inconclusive result.
+REASONED: table-counter check for the rate-limit bursts above, from the cited HAProxy 3.5.0 management guide (`show table`); no HAProxy deployment is available here and nothing was run. The following block's runtime-socket checks are also REASONED, from the cited HAProxy management documentation; for that block, no HAProxy runtime is available. Immediately after each burst, run this on the HAProxy host in Bash: `(set -o pipefail && printf 'show table web\n' | sudo socat - /run/haproxy/admin.sock | awk -v key='REPLACE_WITH_TABLE_KEY' '$2 == "key=" key { for (i = 3; i <= NF; i++) { split($i, field, "="); if (field[1] == "http_req_rate(10000)" && field[2] ~ /^[[:digit:]]+$/ && field[2] > 100) above = 1 } } END { exit !above }')`. Substitute the test client's address as stored in the table, using its IPv4-mapped IPv6 form where applicable. Exit 0 confirms the counter is above 100 without printing the table. Both runs must confirm that counter for the same client. With that confirmation and 401 throughout in the run with the rule removed, the configured run is fixed if it gives 401 at first and then 429, and exposed if it stays at 401. The counter is read once after the burst, so it does not show which response crossed 100. Any other result, including a request or counter check failure, is inconclusive. Restore the deny rule and reload when the test ends, including after an inconclusive result.
 
 ```bash
-# REASONED: runtime-socket checks follow the cited HAProxy management documentation; no HAProxy runtime is available.
 # Runtime socket: root-owned mode-600 Unix socket, and an unauthorized local identity must be denied.
 (                                       # a subshell, so the exit below ends only the subshell
   set +e                                # errexit off here, so the expected denial below is classified instead of ending the block
-  set -- 0                              # the block's status so far: 1 (a finding) outranks 3 (inconclusive), which outranks 0
+  set -- 0                              # the block's status so far: 1 (a finding) outranks 3 (inconclusive), which outranks 2 (sudo or socat is not installed), which outranks 0
   ls -l /run/haproxy/admin.sock                                       # expect srw------- root root
   case "$?" in 0) ;; *) echo "ls exit $?: /run/haproxy/admin.sock could not be listed; inconclusive"; set -- 3 ;; esac
-  # guard-conventions: allow fixed local HAProxy admin socket /run/haproxy/admin.sock; no reader-substituted target
-  set -- "$1" "$(if printf 'show info\n' | sudo socat - /run/haproxy/admin.sock; then printf '\n0'; else printf '\n%s' "$?"; fi)"
-  set -- "$1" "${2##*$'\n'}" "${2%%$'\n'*}"                          # socat's exit status, then the first line it printed
-  printf '%s\n' "$3"                                                  # authorized (root): prints info
-  case "$2" in 0) ;; *) echo "socat exit $2: the authorized show info request failed; inconclusive"; set -- 3 ;; esac
-  set -- "$1" "$(if sudo -u nobody socat - /run/haproxy/admin.sock < /dev/null 2>&1; then printf '\n0'; else printf '\n%s' "$?"; fi)"   # unauthorized identity: expect permission denied
-  set -- "$1" "${2##*$'\n'}" "${2%$'\n'*}"                           # socat's exit status, then what it printed
-  printf '%s\n' "${3%$'\n'}"                                          # without its own final line feed, so no blank line follows
-  case "$2:$3" in
-    0:*) echo "FINDING: the nobody account connected to the runtime socket"; set -- 1 ;;
-    *"] E "*"ermission denied"*) ;;                                   # socat's own error line (socat[pid] E ...) with a permission denial, as observed with socat 1.8.1.1; not sudo's or another tool's
-    *) echo "socat exit $2 without a permission denial; inconclusive"; set -- 3 ;;
-  esac
+  if { command -v sudo && command -v socat; } >/dev/null; then        # only the two socat parts below need sudo and socat, so the ls -l part above runs without them
+    # guard-conventions: allow fixed local HAProxy admin socket /run/haproxy/admin.sock; no reader-substituted target
+    set -- "$1" "$(if printf 'show info\n' | sudo socat - /run/haproxy/admin.sock; then printf '\n0'; else printf '\n%s' "$?"; fi)"
+    set -- "$1" "${2##*$'\n'}" "${2%%$'\n'*}"                        # socat's exit status, then the first line it printed
+    printf '%s\n' "$3"                                                # authorized (root): prints info
+    case "$2" in 0) ;; *) echo "socat exit $2: the authorized show info request failed; inconclusive"; set -- 3 ;; esac
+    set -- "$1" "$(if sudo -u nobody socat - /run/haproxy/admin.sock < /dev/null 2>&1; then printf '\n0'; else printf '\n%s' "$?"; fi)"   # unauthorized identity: expect permission denied
+    set -- "$1" "${2##*$'\n'}" "${2%$'\n'*}"                         # socat's exit status, then what it printed
+    printf '%s\n' "${3%$'\n'}"                                        # without its own final line feed, so no blank line follows
+    case "$2:$3" in
+      0:*) echo "FINDING: the nobody account connected to the runtime socket"; set -- 1 ;;
+      *"] E "*"ermission denied"*) ;;                                 # socat's own error line (socat[pid] E ...) with a permission denial, as observed with socat 1.8.1.1; not sudo's or another tool's
+      *) echo "socat exit $2 without a permission denial; inconclusive"; set -- 3 ;;
+    esac
+  else
+    echo "sudo and socat must both be installed here; run this on the HAProxy host; not querying the socket"; case "$1" in 0) set -- 2 ;; esac
+  fi
   echo "block exit $1; the socket's mode and owner in the ls -l line and the show info output are not classified, so judge them yourself"
   exit "$1"
 )
@@ -433,6 +441,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - HAProxy statistics dashboard (`stats enable`/`auth`/`admin` capabilities): https://www.haproxy.com/documentation/haproxy-configuration-tutorials/alerts-and-monitoring/statistics/
 - Authelia HAProxy integration (MFA portal): https://www.authelia.com/integration/proxies/haproxy/
 - Mozilla SSL Configuration Generator (TLS policy, not HAProxy syntax): https://ssl-config.mozilla.org/
+- sudo SUDO_1_9_16p2 sudoers manual, secure_path (checked October 2026): https://github.com/sudo-project/sudo/blob/SUDO_1_9_16p2/docs/sudoers.man.in#L5650-L5655
 - OpenSSL 3.0 `passwd -6` SHA-512 crypt and terminal prompting (checked October 2026): https://docs.openssl.org/3.0/man1/openssl-passwd/
 - Certbot v2.3.0 deploy hooks after successful renewal (checked October 2026): https://github.com/certbot/certbot/blob/v2.3.0/certbot/docs/using.rst#L659-L675
 - Cloudflare Access MFA documentation at c896795b8e8bab68d05ae78d64c9cbcda1fdb104, application or policy MFA (checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/policies/mfa-requirements.mdx#L35-L81
@@ -501,7 +510,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-12-03",
   "documentation_checked": "2026-09",
-  "body_sha256": "9c280717a4f36591fb7e88e27373921f99720a6b71643404d9691f319ba438e6",
+  "body_sha256": "c00a6b2321eef215fd0ae4872af205a58fd12ad233535205cc7f8170e8963c8d",
   "components": {
     "haproxy": {
       "name": "HAProxy",

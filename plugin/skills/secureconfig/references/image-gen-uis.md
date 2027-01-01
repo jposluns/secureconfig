@@ -18,9 +18,9 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against ComfyUI v0.37.0, AUTOMATIC1111 v1.10.1, Fooocus v2.5.5, Gradio 3.41.2, Docker Engine minimum loopback boundary 28.0, Docker Compose source v2.32.4, and curl minimum write-out version 7.75.0; 1 further source is pinned to a commit and 6 carry no recorded version. Metadata reviewed 2026-09-27; documentation checked September 2026. The guide records 28 claims: 2 demonstrated by a check that ran; 26 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
+Written against ComfyUI v0.49.0, AUTOMATIC1111 v1.10.1, Fooocus v2.5.5, Gradio 3.41.2, Docker Engine minimum loopback boundary 28.0, Docker Compose source v2.32.4, and curl minimum write-out version 7.75.0; 1 further source is pinned to a commit and 6 carry no recorded version. Metadata reviewed 2026-12-19; documentation checked September 2026. The guide records 29 claims: 2 demonstrated by a check that ran; 27 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
 
-A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach Maintainer Prime as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
+A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the lead maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
 None of these tools ships real authentication by default, and each accepts arbitrary Python through custom nodes or extensions. **Binding one to a public interface is host compromise, not just data exposure.** Keep every instance on loopback and reach it only through a tunnel or an authenticated TLS proxy: [fronting-auth.md](fronting-auth.md), [cloudflare.md](cloudflare.md), [tailscale.md](tailscale.md), or a reverse proxy per [nginx.md](nginx.md)/[caddy.md](caddy.md).
 
@@ -28,15 +28,19 @@ If you run any of these in a container, do not stop at the network boundary: a c
 
 ## ComfyUI
 
-`--listen` with no argument binds to `0.0.0.0,::` (every IPv4 and IPv6 interface); given an address it binds only there. The default with the flag absent is `127.0.0.1`, and the default port is `8188` (both as of v0.37.0). There is no built-in login: the server accepts any workflow from anyone who can reach it.
+`--listen` with no argument binds to `0.0.0.0,::` (every IPv4 and IPv6 interface); given an address it binds only there. The default with the flag absent is `127.0.0.1`, and the default port is `8188` (both as of v0.49.0). There is no built-in login: the server accepts any workflow from anyone who can reach it, and at v0.49.0 the `/prompt` handler reads the posted workflow with no credential check. The core middlewares at v0.49.0 only set `Cache-Control`, CORS or `--offline` `Content-Security-Policy` headers, log deprecated frontend paths, compress responses or apply the origin check, and the CORS, origin-check and `--offline` middlewares also answer every `OPTIONS` request themselves without passing it on to a route handler. None of them checks a credential; the ComfyUI-Manager middleware that `--enable-manager` adds to the same chain is not one of these core middlewares and was not read. By default (without `--enable-cors-header`) the server does answer 403 to a browser request sent with `Sec-Fetch-Site: cross-site`, or with an `Origin` host that differs from a loopback `Host`, but that is not a login: a client that omits those headers or sends matching ones is not refused.
 
-Custom nodes are the bigger risk. They run as plain Python with the same privileges as the server process; ComfyUI's own security update warns that `eval`/`exec` calls in a node are "direct attack vectors" for remote code execution. ComfyUI-Manager (the default node installer) had its own unauthenticated-RCE advisory, CVE-2025-67303 (GHSA-95pq-hr8p-f5g7): an unprotected alternate channel left the manager's data and configuration directories insufficiently protected by ComfyUI's web API access control, letting an attacker upload arbitrary files for full system compromise with no credentials at all. The fix spans both projects and needs both minimums together: ComfyUI v0.3.76 or later (adds the protected-directory API the fix depends on) and ComfyUI-Manager v3.38 or later (contains the fix itself). Keep both at or above those versions, and only install nodes you trust regardless.
+Newer releases add cloud features, and none of the code read for them puts a login in front of the server (as of v0.49.0). The `local_web_sso`, `partner_node_token` and `local_mcp_connect` feature flags have registry defaults that seed the server's feature flags, which `get_server_features` returns and which, by the docstring of the module's `set_server_feature`, are reported to clients. By their descriptions, they are an offer to sign in to Comfy's cloud from the browser, a renewable token for partner API nodes, and an MCP sidebar tab, with the first two on by default and the third off. A search of v0.49.0 `server.py` finds no reference to them, and what the frontend does with them was not read. The server also registers `/api/deploy/summary` and `/api/deploy/bundle`, and neither route checks the `deploy_to_cloud` flag, which only tells the frontend whether to offer the feature. The summary route returns the number of custom nodes and model files with no credential. The bundle route checks only that the caller sent one credential header, a nonempty bearer token or an API key in Comfy's format, then uploads the install's custom node list with their git remotes, its Python packages and its model file names to Comfy's builder service with that credential. Both routes refuse with 403 under `--offline`. As this guide's inference, anyone who can reach the port can read those counts and have that inventory uploaded to a Comfy account of their own, which is one more reason to keep the port on loopback behind a login proxy.
+
+Custom nodes are the bigger risk. They run as plain Python with the same privileges as the server process; ComfyUI's own security update warns that `eval`/`exec` calls in a node are "direct attack vectors" for remote code execution. ComfyUI-Manager (a node installer) had its own unauthenticated-RCE advisory, CVE-2025-67303 (GHSA-95pq-hr8p-f5g7): an unprotected alternate channel left the manager's data and configuration directories insufficiently protected by ComfyUI's web API access control, letting an attacker upload arbitrary files for full system compromise with no credentials at all. At v0.49.0, `--enable-manager` (off unless given) and `--enable-manager-legacy-ui`, which turns it on, make the core server import the packaged Manager, the `comfyui_manager` module. A ComfyUI-Manager copy in `custom_nodes` goes through the same loader as any other custom node. That loader first skips `.disabled` entries, plain files that are not `.py` files and, under `--disable-all-custom-nodes`, every entry not whitelisted. With `--enable-manager` on, it then asks the packaged Manager's `should_be_disabled` check about each remaining custom node path, a Manager copy's included, and skips any it flags; that check was not read. The loader then asks ComfyUI's `governance` module whether to refuse each remaining pack. At v0.49.0 that pack check refuses no pack while no custom node policy is set: `GOVERNANCE_REQUIRED` is `False`, and the module's startup then returns before reading any policy. This covers the pack check only. The loader also builds each custom node's module spec through the module's `pack_module_spec`, which this guide does not describe. The rest of the module, including its handling of a `--disabled-nodes-config` list, which its startup refuses unsigned only in a governed build, was not traced to its callers. A governed build with a signed custom node policy refuses any pack that policy does not admit, always refuses a pack folder named `comfyui-manager`, and turns `--enable-manager` off. The fix spans both projects and needs both minimums together: ComfyUI v0.3.76 or later (adds the protected-directory API the fix depends on) and ComfyUI-Manager v3.38 or later (contains the fix itself). Keep both at or above those versions, and only install nodes you trust regardless.
 
 ```bash
 python main.py --listen 127.0.0.1 --port 8188
 ```
 
 Front it with a TLS proxy that adds login before anything reaches port 8188. If you must run untrusted workflows, `--disable-all-custom-nodes` starts the server with none of them loaded, and `--whitelist-custom-nodes FOLDER...` re-allows specific folders despite that flag; neither is a substitute for keeping the port off the network.
+
+Leave `--enable-cors-header` off. Given without a value it sets the allowed origin to `*`, which allows every origin (as of v0.49.0). Any non-empty value, an exact origin included, also replaces the check that otherwise refuses a request marked cross-site and a request whose `Origin` host differs from a loopback `Host`. As this guide's inference, with that check gone a web page open in a browser on the same machine can send workflows to a ComfyUI bound only to loopback.
 
 ## AUTOMATIC1111 Stable Diffusion WebUI
 
@@ -175,7 +179,7 @@ The image build excludes `auth.json`, so mount it read-only at `/content/app/aut
 
 None of this guide's live Verify checks has a recorded demonstration. The missing capability is an isolated host or network namespace in which the services and their proxy may open listeners, as described for Fooocus below. The checks remain REASONED from the cited vendor documentation and pinned sources, as detailed below.
 
-The ComfyUI (8188), AUTOMATIC1111 (7860 with the explicit `--port 7860` above) and InvokeAI (9090) entries in the listener inventory and external probe loop are each REASONED, not demonstrated: the authoring host forbids opening a listener until an isolated network namespace exists, and it has none. From the cited ComfyUI v0.37.0 argument parser, AUTOMATIC1111 v1.10.1 `gradio_server_name()` and InvokeAI YAML Config reference, a host process bound to a wildcard address should appear that way in `ss` and answer the external probe with an HTTP code when the network permits it. The expectation drawn from the same cited sources is that a host process bound to `127.0.0.1` as above should appear only on loopback, and that the external probe should report a refusal or timeout reaching your address. Without that explicit AUTOMATIC1111 port, Gradio searches from `GRADIO_SERVER_PORT` (7860 when unset) for up to `GRADIO_NUM_PORTS` ports (default 100); replace 7860 in the inventory and probe loop with the actual listener port. Confirm each service is running and answers on host loopback before interpreting an external refusal as the fixed state. These are expected outcomes from the sources, not observations.
+The ComfyUI (8188), AUTOMATIC1111 (7860 with the explicit `--port 7860` above) and InvokeAI (9090) entries in the listener inventory and external probe loop are each REASONED, not demonstrated: the authoring host forbids opening a listener until an isolated network namespace exists, and it has none. From the cited ComfyUI v0.49.0 argument parser, AUTOMATIC1111 v1.10.1 `gradio_server_name()` and InvokeAI YAML Config reference, a host process bound to a wildcard address should appear that way in `ss` and answer the external probe with an HTTP code when the network permits it. The expectation drawn from the same cited sources is that a host process bound to `127.0.0.1` as above should appear only on loopback, and that the external probe should report a refusal or timeout reaching your address. Without that explicit AUTOMATIC1111 port, Gradio searches from `GRADIO_SERVER_PORT` (7860 when unset) for up to `GRADIO_NUM_PORTS` ports (default 100); replace 7860 in the inventory and probe loop with the actual listener port. Confirm each service is running and answers on host loopback before interpreting an external refusal as the fixed state. These are expected outcomes from the sources, not observations.
 
 The InvokeAI `/api/v1/boards/` check is also REASONED: the authoring host forbids opening a listener until an isolated network namespace exists, and it has none. The cited Multi-User Administrator Guide distinguishes the default single-user mode from `multiuser: true`, which requires a login. The [Multi-User API Guide](https://invoke.ai/features/multi-user-mode/api-guide/) documents the boards endpoint and missing-token `401`. The expected pair is an unauthenticated boards response in single-user mode (the cited guides give no status code for it; record the observed code) and `401` in multi-user mode.
 
@@ -308,6 +312,7 @@ The listener inventory in the following fence, which refuses with status 2 when 
 - Adding `--listen`/`host: 0.0.0.0` "just to test from my phone" and forgetting it is still set a week later.
 - Treating `--share` (Stable Diffusion WebUI, Fooocus) as a deployment option instead of a short-lived demo link.
 - Installing a custom node or extension without reading it, on the assumption that "it's just a UI".
+- Adding `--enable-cors-header` to ComfyUI so that a page on another origin can call it: the bare flag allows every origin, and any non-empty value turns off the check that refuses cross-site browser requests.
 - Relying on the Gradio login (`--gradio-auth-path`) or Fooocus's `auth.json` alone: single-factor credentials over plain HTTP still leak on the wire without a TLS proxy in front.
 - Passing `--gradio-auth user:pass` on the command line, where other local accounts can read the password through `ps` for as long as the UI runs and the launcher prints it at startup; or in `COMMANDLINE_ARGS`, where it is held in the environment, readable by the same account and by root, printed at startup the same way, and returned by `/internal/sysinfo` (read from the code, not run).
 - Assuming InvokeAI's multi-user mode is on by default; the base install has no login at all, so loopback binding still carries the whole burden.
@@ -346,7 +351,30 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - InvokeAI Multi-User API Guide, boards endpoint and missing-token `401` (rolling documentation, checked September 2026): https://invoke.ai/features/multi-user-mode/api-guide/
 - Fooocus README, UI access and authentication (`--listen`, `--port`, `--share`, `auth.json`; pinned tag v2.5.5): https://github.com/lllyasviel/Fooocus/blob/v2.5.5/readme.md#L296-L301
 - curl manual (the `exitcode` and `errormsg` write-out variables, both added in curl 7.75.0): https://curl.se/docs/manpage.html
-- ComfyUI `--listen` default `127.0.0.1`, `0.0.0.0,::` when given without a value, and `--port` default `8188` (pinned tag v0.37.0): https://github.com/Comfy-Org/ComfyUI/blob/v0.37.0/comfy/cli_args.py#L63-L64
+- ComfyUI `--listen` default `127.0.0.1`, `0.0.0.0,::` when given without a value, and `--port` default `8188` (pinned tag v0.49.0, checked December 2026): https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/comfy/cli_args.py#L63-L64
+- ComfyUI `--enable-cors-header`, allowed origin `*` when given without a value (pinned tag v0.49.0, checked December 2026): https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/comfy/cli_args.py#L67
+- ComfyUI server's origin check, refusing `Sec-Fetch-Site: cross-site` and an `Origin` host that differs from a loopback `Host` (pinned tag v0.49.0, checked December 2026): https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/server.py#L205-L243
+- ComfyUI server's middleware chain, with the CORS header in place of the origin check when `--enable-cors-header` is set (pinned tag v0.49.0, checked December 2026): https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/server.py#L280-L296
+- ComfyUI server's CORS or origin check choice, where any non-empty `--enable-cors-header` value adds the CORS middleware in place of the origin check (pinned tag v0.49.0, checked December 2026): https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/server.py#L284-L287
+- ComfyUI server's own middlewares, none of which checks a credential: the deprecated path warning at lines 129 to 145, response compression at 148 to 158, CORS headers at 161 to 176, the origin check at 205 to 243 and the `--offline` content security policy at 246 to 258 (pinned tag v0.49.0, checked December 2026): https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/server.py#L129-L258
+- ComfyUI `cache_control` middleware, which only sets `Cache-Control` headers (pinned tag v0.49.0, checked December 2026): https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/middleware/cache_middleware.py#L22-L54
+- ComfyUI `/prompt` handler, which reads the posted JSON with no credential check (pinned tag v0.49.0, checked December 2026): https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/server.py#L1166-L1170
+- ComfyUI `partner_node_token`, `local_web_sso` and `local_mcp_connect` feature flags, with their defaults and descriptions (pinned tag v0.49.0, checked December 2026): https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/comfy_api/feature_flags.py#L39-L54
+- ComfyUI server feature flags, built from the registry defaults, then the core flags, then `--feature-flag` values (pinned tag v0.49.0, checked December 2026): https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/comfy_api/feature_flags.py#L139-L149
+- ComfyUI `get_server_features`, which returns a copy of the server feature flags (pinned tag v0.49.0, checked December 2026): https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/comfy_api/feature_flags.py#L195-L202
+- ComfyUI `set_server_feature`, whose docstring says a server feature flag is reported to clients and returned by `get_server_features` (pinned tag v0.49.0, checked December 2026): https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/comfy_api/feature_flags.py#L205-L207
+- ComfyUI `deploy_to_cloud` feature flag, set from `--offline` and earlier headless use (pinned tag v0.49.0, checked December 2026): https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/app/deploy_to_cloud.py#L34-L35
+- ComfyUI deploy bundle credential check, which tests only the header's form (pinned tag v0.49.0, checked December 2026): https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/app/deploy_to_cloud.py#L327-L339
+- ComfyUI `/api/deploy/summary` and `/api/deploy/bundle` routes and the bundle upload (pinned tag v0.49.0, checked December 2026): https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/app/deploy_to_cloud.py#L366-L403
+- ComfyUI deploy bundle contents, the custom nodes with their git remotes, the Python packages and the model file names that `collect()` gathers (pinned tag v0.49.0, checked December 2026): https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/app/deploy_to_cloud.py#L144-L304
+- ComfyUI server registering the deploy routes (pinned tag v0.49.0, checked December 2026): https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/server.py#L1356
+- ComfyUI `--enable-manager`, an on/off switch that is off unless given (pinned tag v0.49.0, checked December 2026): https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/comfy/cli_args.py#L163
+- ComfyUI `--enable-manager-legacy-ui`, which turns on `--enable-manager` (pinned tag v0.49.0, checked December 2026): https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/comfy/cli_args.py#L327-L328
+- ComfyUI server importing the packaged Manager, `comfyui_manager`, only when `--enable-manager` is on (pinned tag v0.49.0, checked December 2026): https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/server.py#L80-L81
+- ComfyUI custom node loader, which handles a ComfyUI-Manager copy in `custom_nodes` like any other custom node, checks with the Manager only when `--enable-manager` is on, and then asks the `governance` pack check, `pack_refusal`, about every pack it has not skipped (pinned tag v0.49.0, checked December 2026): https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/nodes.py#L2360-L2392
+- ComfyUI `GOVERNANCE_REQUIRED`, `False` in the published source (pinned tag v0.49.0, checked December 2026): https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/app/governance.py#L20
+- ComfyUI `governance` pack check, `pack_refusal`, which refuses no pack without a custom node policy, and under one always refuses a `comfyui-manager` folder (pinned tag v0.49.0, checked December 2026): https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/app/governance.py#L130-L168
+- ComfyUI `governance` startup, which returns at once unless `GOVERNANCE_REQUIRED` is set, in a governed build refuses an unsigned `--disabled-nodes-config`, and turns `--enable-manager` off under a custom node policy (pinned tag v0.49.0, checked December 2026): https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/app/governance.py#L427-L448
 - Fooocus `--listen` default `127.0.0.1`, and `0.0.0.0` when given without a value (pinned tag v2.5.5): https://github.com/lllyasviel/Fooocus/blob/v2.5.5/ldm_patched/modules/args_parser.py#L36
 - Fooocus sets no port default of its own (`port=None`, pinned tag v2.5.5): https://github.com/lllyasviel/Fooocus/blob/v2.5.5/args_manager.py#L43-L47
 - Fooocus sets `GRADIO_SERVER_PORT` to `7865` only when it is unset (pinned tag v2.5.5): https://github.com/lllyasviel/Fooocus/blob/v2.5.5/launch.py#L13-L14
@@ -382,7 +410,7 @@ DEMONSTRATED refers to historical evidence in this guide; REASONED records sourc
 
 Components (recorded basis):
 
-- comfy: ComfyUI (v0.37.0)
+- comfy: ComfyUI (v0.49.0)
 - webui: AUTOMATIC1111 (v1.10.1)
 - fooocus: Fooocus (v2.5.5)
 - comfy-rolling: ComfyUI documentation (rolling) (unknown)
@@ -400,7 +428,8 @@ Components (recorded basis):
 Claims (full source mapping in the JSON block below):
 
 - comfy-bind (REASONED; comfy, comfy-rolling): Default loopback:8188, bare --listen binds IPv4/IPv6 wildcards; explicit bind/port and proxy login.
-- comfy-nodes (REASONED; comfy-advisory, comfy-registry-rolling, comfy-rolling): ComfyUI has no built-in login; Python custom nodes run with server privileges. Trust nodes and apply container containment.
+- comfy-nodes (REASONED; comfy, comfy-advisory, comfy-registry-rolling, comfy-rolling): ComfyUI has no built-in login; Python custom nodes run with server privileges. Trust nodes and apply container containment.
+- comfy-cors (REASONED; comfy): Leave --enable-cors-header off: bare flag allows every origin, and any non-empty value replaces the cross-site and loopback Origin check.
 - fooocus-login (REASONED; fooocus): Fooocus is unauthenticated by default and offers optional auth.json login; keep it off public interfaces.
 - manager (REASONED; comfy-manager-advisory): Manager RCE advisory requires ComfyUI at least v0.3.76 and Manager at least v3.38 together.
 - node-flags (REASONED; comfy-rolling): --disable-all-custom-nodes and --whitelist-custom-nodes limit loaded nodes, not network exposure.
@@ -431,15 +460,38 @@ Claims (full source mapping in the JSON block below):
 ````json
 {
   "schema": 1,
-  "checked": "2026-09-27",
+  "checked": "2026-12-19",
   "documentation_checked": "2026-09",
-  "body_sha256": "952c51f8a16466686209a59cd8a4227005468eaf4b3199c3dbf1f700a9437a2e",
+  "body_sha256": "e867f81748b20c64e2e6e9645409ba2afdec3d75f56b50a835d066cea136f247",
   "components": {
     "comfy": {
       "name": "ComfyUI",
-      "basis": "v0.37.0",
+      "basis": "v0.49.0",
       "sources": {
-        "sbd178d58a098": "https://github.com/Comfy-Org/ComfyUI/blob/v0.37.0/comfy/cli_args.py#L63-L64"
+        "sc4916c78a63e": "https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/comfy/cli_args.py#L63-L64",
+        "se0e04855027c": "https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/comfy/cli_args.py#L67",
+        "s07ab5c7ef757": "https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/server.py#L205-L243",
+        "s4b8c3c085f60": "https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/server.py#L280-L296",
+        "s9f7a5d5d8177": "https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/server.py#L284-L287",
+        "sc9937e490517": "https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/server.py#L129-L258",
+        "scca10fb296b9": "https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/middleware/cache_middleware.py#L22-L54",
+        "sa476c46d3873": "https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/server.py#L1166-L1170",
+        "s634da0b2abe2": "https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/comfy_api/feature_flags.py#L39-L54",
+        "s08bdfef30e46": "https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/comfy_api/feature_flags.py#L139-L149",
+        "s06347c03f507": "https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/comfy_api/feature_flags.py#L195-L202",
+        "sedd44973d5d8": "https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/comfy_api/feature_flags.py#L205-L207",
+        "s04737ccc4709": "https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/app/deploy_to_cloud.py#L34-L35",
+        "se993eb26cc18": "https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/app/deploy_to_cloud.py#L327-L339",
+        "s7cce1b4dc4a7": "https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/app/deploy_to_cloud.py#L366-L403",
+        "s117d18cfe2fe": "https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/app/deploy_to_cloud.py#L144-L304",
+        "s99f35a47fba1": "https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/server.py#L1356",
+        "sd32aeea94bfb": "https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/comfy/cli_args.py#L163",
+        "se6a7b11b7ed2": "https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/comfy/cli_args.py#L327-L328",
+        "s757200be3fd2": "https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/server.py#L80-L81",
+        "s44cac9b515f3": "https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/nodes.py#L2360-L2392",
+        "sfc49fdd8c6b7": "https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/app/governance.py#L20",
+        "s11492c18d599": "https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/app/governance.py#L130-L168",
+        "s70cbbffcacbe": "https://github.com/Comfy-Org/ComfyUI/blob/v0.49.0/app/governance.py#L427-L448"
       }
     },
     "webui": {
@@ -579,8 +631,9 @@ Claims (full source mapping in the JSON block below):
     }
   },
   "claims": {
-    "comfy-bind": {"text": "Default loopback:8188, bare --listen binds IPv4/IPv6 wildcards; explicit bind/port and proxy login.", "components": ["comfy", "comfy-rolling"], "sources": ["comfy:sbd178d58a098", "comfy-rolling:s8b2f213483c1"], "status": "REASONED"},
-    "comfy-nodes": {"text": "ComfyUI has no built-in login; Python custom nodes run with server privileges. Trust nodes and apply container containment.", "components": ["comfy-advisory", "comfy-registry-rolling", "comfy-rolling"], "sources": ["comfy-advisory:sfde3f2261e67", "comfy-registry-rolling:sb5912e72af4b", "comfy-rolling:s8b2f213483c1"], "status": "REASONED"},
+    "comfy-bind": {"text": "Default loopback:8188, bare --listen binds IPv4/IPv6 wildcards; explicit bind/port and proxy login.", "components": ["comfy", "comfy-rolling"], "sources": ["comfy:sc4916c78a63e", "comfy-rolling:s8b2f213483c1"], "status": "REASONED"},
+    "comfy-nodes": {"text": "ComfyUI has no built-in login; Python custom nodes run with server privileges. Trust nodes and apply container containment.", "components": ["comfy", "comfy-advisory", "comfy-registry-rolling", "comfy-rolling"], "sources": ["comfy:s4b8c3c085f60", "comfy:sc9937e490517", "comfy:scca10fb296b9", "comfy:sa476c46d3873", "comfy:s634da0b2abe2", "comfy:s08bdfef30e46", "comfy:s06347c03f507", "comfy:sedd44973d5d8", "comfy:s04737ccc4709", "comfy:se993eb26cc18", "comfy:s7cce1b4dc4a7", "comfy:s117d18cfe2fe", "comfy:s99f35a47fba1", "comfy:sd32aeea94bfb", "comfy:se6a7b11b7ed2", "comfy:s757200be3fd2", "comfy:s44cac9b515f3", "comfy:sfc49fdd8c6b7", "comfy:s11492c18d599", "comfy:s70cbbffcacbe", "comfy-advisory:sfde3f2261e67", "comfy-registry-rolling:sb5912e72af4b", "comfy-rolling:s8b2f213483c1"], "status": "REASONED"},
+    "comfy-cors": {"text": "Leave --enable-cors-header off: bare flag allows every origin, and any non-empty value replaces the cross-site and loopback Origin check.", "components": ["comfy"], "sources": ["comfy:se0e04855027c", "comfy:s07ab5c7ef757", "comfy:s4b8c3c085f60", "comfy:s9f7a5d5d8177"], "status": "REASONED"},
     "fooocus-login": {"text": "Fooocus is unauthenticated by default and offers optional auth.json login; keep it off public interfaces.", "components": ["fooocus"], "sources": ["fooocus:s38232435e83d"], "status": "REASONED"},
     "manager": {"text": "Manager RCE advisory requires ComfyUI at least v0.3.76 and Manager at least v3.38 together.", "components": ["comfy-manager-advisory"], "sources": ["comfy-manager-advisory:s4ce66189c3c9"], "status": "REASONED"},
     "node-flags": {"text": "--disable-all-custom-nodes and --whitelist-custom-nodes limit loaded nodes, not network exposure.", "components": ["comfy-rolling"], "sources": ["comfy-rolling:s8b2f213483c1"], "status": "REASONED"},
@@ -604,7 +657,7 @@ Claims (full source mapping in the JSON block below):
     "image-build": {"text": "Build pinned source, not unchecked GHCR default; Compose build/image pull policy and --build determine selected/tagged image.", "components": ["fooocus", "compose", "compose-cli"], "sources": ["fooocus:s79380d927e3b", "fooocus:s431336fa6375", "compose:sfb1cd5e15347", "compose:s2d25c00e22f6", "compose:s16a4e1bb5e9f", "compose-cli:s0e2ca4d9b8c0"], "status": "REASONED"},
     "auth-mount": {"text": "Image excludes auth.json; mount read-only, use built image user UID and mode 0400; remapped/rootless ownership is unchecked.", "components": ["fooocus"], "sources": ["fooocus:s6157fae93872", "fooocus:scb18d8c421f5", "fooocus:s21eb28118a14"], "status": "REASONED"},
     "argparse": {"text": "Isolated argparse definition yields loopback with no flag and wildcard for bare --listen; this is not a server demonstration.", "components": ["fooocus"], "sources": ["fooocus:s63ce6f5a8fa9"], "status": "DEMONSTRATED", "evidence": "returns `127.0.0.1` with no flag and `0.0.0.0` for a bare `--listen`."},
-    "verify-network": {"text": "Inventory every service and port, confirm loopback service is up, probe actual IPv4/IPv6; container PORTS or host-network ss have different scope.", "components": ["comfy", "webui", "fooocus", "engine", "curl", "invoke-rolling"], "sources": ["comfy:sbd178d58a098", "webui:s370f032e0497", "invoke-rolling:sb0dc1b679ef2", "fooocus:s63ce6f5a8fa9", "engine:s1e53417c513d", "curl:s2b2686afaf41"], "status": "REASONED", "verify": [1, 3]},
+    "verify-network": {"text": "Inventory every service and port, confirm loopback service is up, probe actual IPv4/IPv6; container PORTS or host-network ss have different scope.", "components": ["comfy", "webui", "fooocus", "engine", "curl", "invoke-rolling"], "sources": ["comfy:sc4916c78a63e", "webui:s370f032e0497", "invoke-rolling:sb0dc1b679ef2", "fooocus:s63ce6f5a8fa9", "engine:s1e53417c513d", "curl:s2b2686afaf41"], "status": "REASONED", "verify": [1, 3]},
     "verify-invoke": {"text": "Unauthenticated /api/v1/boards/ should answer in single-user mode and reject with 401 in multi-user mode; exposed status is unrecorded and no listener demonstration was available.", "components": ["invoke-rolling"], "sources": ["invoke-rolling:s23a1a14da479", "invoke-rolling:s4c6175f3800d"], "status": "REASONED", "verify": [2]},
     "verify-proxy": {"text": "TLS/header and browser checks should require login before UI; no service/proxy listeners were run.", "components": ["fooocus", "comfy-rolling"], "sources": ["comfy-rolling:s8b2f213483c1", "fooocus:s38232435e83d"], "status": "REASONED", "verify": [4]}
   }

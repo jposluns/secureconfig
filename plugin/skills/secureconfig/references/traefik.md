@@ -18,9 +18,11 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Traefik v3 documentation v3.8, Traefik ACME storage source v3.8.0, Traefik BasicAuth source v3.8.0, Apache httpd htpasswd source 2.4.69, curl write-out minimum 7.75.0, Traefik go.mod v3.8.0, and Go crypto/tls source go1.27.4; 2 further sources are pinned to a commit and 4 carry no recorded version. Metadata reviewed 2026-12-02; documentation checked September 2026. The guide records 32 claims: 1 demonstrated by a check that ran; 31 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
+Written against Traefik v3 documentation v3.8, Traefik ACME storage source v3.8.3, Traefik BasicAuth source v3.8.3, Apache httpd htpasswd source 2.4.69, curl write-out minimum 7.75.0, Traefik go.mod v3.8.3, and Go crypto/tls source go1.27.4; 2 further sources are pinned to a commit and 5 carry no recorded version. Metadata reviewed 2026-12-19; documentation checked September 2026. The guide records 33 claims: 1 demonstrated by a check that ran; 32 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
 
-A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach Maintainer Prime as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
+A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the lead maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
+
+The dates above are the guide's own; passages marked October, November or December 2026 were checked then.
 
 Applies to Traefik v2 and v3. Traefik obtains and renews certificates itself through ACME resolvers, which suits container deployments.
 
@@ -74,7 +76,7 @@ tls:
       minVersion: VersionTLS12
 ```
 
-Post-quantum key exchange: Traefik v3.8.0's `go.mod` declares `go 1.27.0` ([go.mod](https://github.com/traefik/traefik/blob/v3.8.0/go.mod#L3)), and Go's `crypto/tls` default includes hybrid ML-KEM key exchanges, from Go 1.24 and 1.26, when `CurvePreferences` is empty ([CurvePreferences](https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L807-L821)). As this guide's reading, the `go.mod` line does not show which toolchain built your binary or whether Traefik leaves that list empty, so confirm both and keep `tlsmlkem=0` and `tlssecpmlkem=0` out of its `GODEBUG` environment; [post-quantum.md](post-quantum.md) has the details.
+Post-quantum key exchange: Traefik v3.8.3's `go.mod` declares `go 1.27.0` ([go.mod](https://github.com/traefik/traefik/blob/v3.8.3/go.mod#L3)) and `toolchain go1.27.5` ([toolchain](https://github.com/traefik/traefik/blob/v3.8.3/go.mod#L5)), and Go's `crypto/tls` default at go1.27.4 includes hybrid ML-KEM key exchanges, from Go 1.24 and 1.26, when `CurvePreferences` is empty ([CurvePreferences](https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L807-L821)). As this guide's reading, the `toolchain` line names the Go toolchain the module suggests for its builds, while a build can use another Go release that meets `go 1.27.0`, so neither line shows which Go release built your binary. Neither line shows whether Traefik leaves that list empty either, so confirm both and keep `tlsmlkem=0` and `tlssecpmlkem=0` out of its `GODEBUG` environment. This guide has not confirmed that its go1.27.4 reading holds at go1.27.5, whose `crypto/tls` source differs. [post-quantum.md](post-quantum.md) says more about the Go defaults and these two settings; the Traefik release it names can be older than v3.8.3.
 
 ## 2. Route a service with TLS (Docker labels)
 
@@ -117,7 +119,7 @@ http:
 
 Load that dynamic file with `providers.file.directory` (or `providers.file.filename`) in the static config, and when a Docker-labelled router references a file-defined middleware, qualify it as `app-auth@file`. basicAuth is single-factor. For human-facing sites, add MFA with the `forwardAuth` middleware pointed at [Authelia](https://www.authelia.com/) or [oauth2-proxy](https://github.com/oauth2-proxy/oauth2-proxy), or front the site with Cloudflare Access and require MFA in its governing Access setting (policy over application over organization); options in [mfa.md](mfa.md).
 
-Run Traefik v3.7.10 or later, or v3.6.25 or later on the 3.6 line. Advisory GHSA-6765-c87h-8mrf, rated low, reports that in Traefik v3.6.11 to v3.6.24 and v3.7.0 to v3.7.9 the BasicAuth singleflight key that deduplicates password checks could collide across different credential pairs, so a request could be authenticated as a different user than its own credentials; it is fixed in v3.6.25 and v3.7.10. This guide's prior v3.5.0 and v3.7.20 bases and the current v3.8.0 are outside that affected range. Traefik v3.8.0 keys the check on the user and the password, refuses to create a BasicAuth middleware with no users, and checks an unknown user's password against one of the configured hashes, which its source says resists timing attacks only when every configured hash uses the same algorithm. Traefik v3.8.0 also rejects any password longer than 1024 bytes without checking it against a hash, whether or not the user exists.
+Update Traefik to the latest release, which was v3.8.3 when checked in December 2026. Traefik ended security support for v2.11 on 7 September 2026, and a fix still came on 17 December (v2.11.67), so on v2 run that release only until you move to v3. The advisory records for the seven fixes listed by v3.8.1 and v3.8.3 show that v3.8.3 carries all seven. Four of the seven records also cover the `github.com/traefik/traefik/v2` module, and the other three say v2 is not affected. On the 3.7 line, which still gets security fixes, run v3.7.23. v3.0 to v3.6 and v2.0 to v2.10 get no fix. Of those seven, GHSA-h422-c34x-hh7w (entry point TLS options shared across routers) and GHSA-m3gr-xf9r-m4pm (an unreadable `clientAuth.caFiles` entry silently dropping client-certificate checks, or an unreadable `serversTransports` `rootCAs` entry leaving backend certificates checked against the system roots) concern the TLS options and file provider this guide configures. As this guide's reading, they apply only when an entry point sets TLS options, a TLS option sets `clientAuth` or a servers transport sets `rootCAs`, which the examples here do not. The other five concern TCP routers (GHSA-7vpc-68c2-vjw4), the Compress middleware (GHSA-jh7r-pf92-7jp8), the Kubernetes providers (GHSA-h7j7-gm2j-mq6j and GHSA-wggr-xpvg-397w) and WASM plugin mounts (GHSA-mr26-95m4-7g93), none of which this guide configures. Advisory GHSA-6765-c87h-8mrf, rated low, reports a fixed flaw in which the BasicAuth singleflight key that deduplicates password checks could collide across different credential pairs, so a request could be authenticated as a different user than its own credentials. The current v3.8.3 is outside the affected range that the advisory gives. Traefik v3.8.3 keys the check on the user and the password, refuses to create a BasicAuth middleware with no users, and checks an unknown user's password against one of the configured hashes, which its source says resists timing attacks only when every configured hash uses the same algorithm. Traefik v3.8.3 also rejects any password longer than 1024 bytes without checking it against a hash, whether or not the user exists.
 
 ## 4. Bound the expensive endpoints
 
@@ -137,7 +139,7 @@ Three middlewares, attached to the router alongside the auth middleware from sec
       - traefik.http.routers.app.middlewares=app-rate,app-inflight,app-auth,app-body
 ```
 
-Order matters here. `app-rate` and `app-inflight` come before `app-auth` so they bound failed-login attempts: Traefik v3.8.0 BasicAuth returns on failed credentials without calling its next handler, so a limiter placed after auth cannot count a rejected attempt. `buffering` reads the request into memory or disk before forwarding it, so it must
+Order matters here. `app-rate` and `app-inflight` come before `app-auth` so they bound failed-login attempts: Traefik v3.8.3 BasicAuth returns on failed credentials without calling its next handler, so a limiter placed after auth cannot count a rejected attempt. `buffering` reads the request into memory or disk before forwarding it, so it must
 come after the admission controls; placed first, an accepted upload consumes the buffer before
 `ratelimit` or `inflightreq` has considered it. `maxRequestBodyBytes` sets the largest body accepted;
 `memRequestBodyBytes`, which defaults to 1048576, is the separate threshold at which buffering moves
@@ -145,7 +147,7 @@ from memory to disk. Raising the first increases what you will buffer, not where
 in-flight requests rather than their rate, and its `sourceCriterion` defaults to the request host rather
 than the client, so set it explicitly if you want a per-client cap.
 
-## 5. Verify (REASONED: all Verify scenarios follow the cited Traefik and curl documentation; no live Docker/Traefik canary demonstration is recorded. The recorded 429 alone does not demonstrate limiter attribution, and the 429 was recorded before the flood probe took a guarded host and before the first block ran its parts in one subshell with one exit status. This metadata-only review has no authorized deployment fixture. The redirect, unauthenticated, body-size and flood requests take the app's host name on guarded `set --` lines that refuse example.com, example.net, example.org and their subdomains. The repository gate suite's bash -n and ShellCheck 0.11.0 passes over every block cover the current forms of the three blocks. Stub runs on 2026-10-31 with Bash 5.3.9, stub curl, docker, sudo, rm and ss and no network ran the guards and every exit status, on the current forms of the second and third blocks and on the earlier form of the first, which lowercased the host with `tr` before refusing reserved names; no Traefik answered them. The first block now refuses a reserved name under bash's `nocasematch` option instead of through `tr`, and each of its host parts refuses with 2, saying the block needs bash, when `shopt` fails, as it does in dash. That current form is covered by stub runs on 2026-11-01 with stub curl, docker, sudo, head, rm and ss and no network. In bash, each host part refused example.com, example.net, example.org and their subdomains in lower, upper and mixed case with 2 and no curl call, also with `tr` absent from PATH or failing and under an inherited `nocasematch`, `readonly`, `declare -i` or `set -e`, and a host name outside the reserved names reached its probes. Under dash, stub runs of the current form refused every host name in each host part with 2 and the bash message before its probes; the block still ran `docker compose ps` and `sudo ss -tlnp` and exited 2. The first block records 2 for a missing `ss` only when nothing else was recorded, because none of its other parts needs `ss`, and 3 when `sudo ss -tlnp` runs and fails. Where sudoers sets `secure_path`, sudo looks `ss` up in that path instead of your PATH (the guide's cited sudo sudoers manual, secure_path entry), so the `command -v ss` check can refuse although sudo would find `ss`, or pass and then end with status 3 when sudo cannot run it. Stub runs on 2026-11-29 in bash 5.3.9, with stub curl, docker, sudo and ss and no network, compared the earlier size-check form, which wrote fixed `/tmp/under.bin` and `/tmp/over.bin` files, with the current form, which writes them in a new `mktemp -d` directory under `${TMPDIR:-/tmp}`. Every `/tmp` in both forms was mapped to a scratch directory, so neither form wrote to the real `/tmp`. Both forms exited 0 for an 11M 413 after a 200 control, 0 for an 11M 200, which this block leaves unclassified, and 3 for curl exit 7 on both bodies, with the same output apart from the file paths. The current form left a planted `under.bin`, and an `over.bin` symlink to a victim file, unchanged in the mapped `/tmp` and under a set `TMPDIR`, while the earlier form overwrote the victim and deleted both. With `TMPDIR` naming a missing directory, the current form reported the `mktemp` failure, sent no body and exited 3; with a readonly `sizedir` it refused that part with 2 before its probes. Interrupted by SIGINT, SIGTERM or SIGHUP during the 11M request, both forms ended by that signal, and only the current form removed its files.)
+## 5. Verify (REASONED: all Verify scenarios follow the cited Traefik and curl documentation; no live Docker/Traefik canary demonstration is recorded. The recorded 429 alone does not demonstrate limiter attribution, and the 429 was recorded before the flood probe took a guarded host and before the first block ran its parts in one subshell with one exit status. This metadata-only review has no authorized deployment fixture. The redirect, unauthenticated, body-size and flood requests take the app's host name on guarded `set --` lines that refuse example.com, example.net, example.org and their subdomains. The project's gate suite's bash -n and ShellCheck 0.11.0 passes over every block cover the current forms of the three blocks. Stub runs on 2026-10-31 with Bash 5.3.9, stub curl, docker, sudo, rm and ss and no network ran the guards and every exit status, on the current forms of the second and third blocks and on the earlier form of the first, which lowercased the host with `tr` before refusing reserved names; no Traefik answered them. The first block now refuses a reserved name under bash's `nocasematch` option instead of through `tr`, and each of its host parts refuses with 2, saying the block needs bash, when `shopt` fails, as it does in dash. That current form is covered by stub runs on 2026-11-01 with stub curl, docker, sudo, head, rm and ss and no network. In bash, each host part refused example.com, example.net, example.org and their subdomains in lower, upper and mixed case with 2 and no curl call, also with `tr` absent from PATH or failing and under an inherited `nocasematch`, `readonly`, `declare -i` or `set -e`, and a host name outside the reserved names reached its probes. Under dash, stub runs of the current form refused every host name in each host part with 2 and the bash message before its probes; the block still ran `docker compose ps` and `sudo ss -tlnp` and exited 2. The first block records 2 for a missing `ss` only when nothing else was recorded, because none of its other parts needs `ss`, and 3 when `sudo ss -tlnp` runs and fails. Where sudoers sets `secure_path`, sudo looks `ss` up in that path instead of your PATH (the guide's cited sudo sudoers manual, secure_path entry), so the `command -v ss` check can refuse although sudo would find `ss`, or pass and then end with status 3 when sudo cannot run it. Stub runs on 2026-11-29 in bash 5.3.9, with stub curl, docker, sudo and ss and no network, compared the earlier size-check form, which wrote fixed `/tmp/under.bin` and `/tmp/over.bin` files, with the current form, which writes them in a new `mktemp -d` directory under `${TMPDIR:-/tmp}`. Every `/tmp` in both forms was mapped to a scratch directory, so neither form wrote to the real `/tmp`. Both forms exited 0 for an 11M 413 after a 200 control, 0 for an 11M 200, which this block leaves unclassified, and 3 for curl exit 7 on both bodies, with the same output apart from the file paths. The current form left a planted `under.bin`, and an `over.bin` symlink to a victim file, unchanged in the mapped `/tmp` and under a set `TMPDIR`, while the earlier form overwrote the victim and deleted both. With `TMPDIR` naming a missing directory, the current form reported the `mktemp` failure, sent no body and exited 3; with a readonly `sizedir` it refused that part with 2 before its probes. Interrupted by SIGINT, SIGTERM or SIGHUP during the 11M request, both forms ended by that signal, and only the current form removed its files.)
 
 ```bash
 (                                       # the whole block in one subshell, so one exit status covers every part of it
@@ -294,10 +296,10 @@ Check the Traefik log for ACME errors on first start; issuance failures otherwis
 ```yaml
 services:
   canary:
-    image: traefik/whoami   # one HTTP port, echoes its own hostname; no traefik.* labels, no ports:
+    image: traefik/whoami:v1.12.0   # one HTTP port, echoes its own hostname; no traefik.* labels, no ports:
 ```
 
-`traefik/whoami` listens on a single HTTP port, so Traefik's single-port detection can build a service for it and a routed reply is unmistakable (the body carries a `Hostname:` line). Read the router rule Traefik generated for the canary; its `Host(...)` value is the canary's normalized name, and you pass that value as the `Host:` header below. Probe plain HTTP against the `:443` listener: the auto-generated router never requested TLS, so it answers plain HTTP even there. Run these probe blocks with Bash and curl 7.75.0 or newer, which added the `exitcode` and `errormsg` write-out variables they print.
+`traefik/whoami` listens on a single HTTP port, so Traefik's single-port detection can build a service for it and a routed reply is unmistakable (the body carries a `Hostname:` line). The canary uses whoami `v1.12.0` or a later version. Read the router rule Traefik generated for the canary; its `Host(...)` value is the canary's normalized name, and you pass that value as the `Host:` header below. Probe plain HTTP against the `:443` listener: the auto-generated router never requested TLS, so it answers plain HTTP even there. Run these probe blocks with Bash and curl 7.75.0 or newer, which added the `exitcode` and `errormsg` write-out variables they print.
 
 ```bash
 (                              # a subshell, so your own shell arguments are untouched; it exits 0 for 404, 1 for 200, 502 or 504, 3 otherwise
@@ -405,17 +407,28 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - RateLimit middleware (`average`, `burst`, `period`): https://doc.traefik.io/traefik/middlewares/http/ratelimit/
 - Traefik v3.8 entry-point HTTPS redirection (checked December 2026): https://doc.traefik.io/traefik/v3.8/reference/install-configuration/entrypoints/
 - Traefik v3.8 ACME renewal, challenges and certificate storage (checked December 2026): https://doc.traefik.io/traefik/v3.8/reference/install-configuration/tls/certificate-resolvers/acme/
-- Traefik v3.8.0 ACME storage file creation with mode 600 (checked December 2026): https://github.com/traefik/traefik/blob/v3.8.0/pkg/provider/acme/local_store.go#L172
+- Traefik v3.8.3 ACME storage file creation with mode 600 (checked December 2026): https://github.com/traefik/traefik/blob/v3.8.3/pkg/provider/acme/local_store.go#L172
 - Traefik v3.8 minimum TLS version (checked December 2026): https://doc.traefik.io/traefik/v3.8/reference/routing-configuration/http/tls/tls-options/
 - Traefik v3.8 file-provider configuration (checked December 2026): https://doc.traefik.io/traefik/v3.8/reference/install-configuration/providers/others/file/
 - Traefik v3.8 BasicAuth and Compose dollar-sign escaping (checked December 2026): https://doc.traefik.io/traefik/v3.8/reference/routing-configuration/http/middlewares/basicauth/
 - Traefik v3.8 ForwardAuth delegation (checked December 2026): https://doc.traefik.io/traefik/v3.8/reference/routing-configuration/http/middlewares/forwardauth/
 - Traefik v3.8 buffering option that streams the request body and stops enforcing its size limit (checked December 2026): https://doc.traefik.io/traefik/v3.8/reference/routing-configuration/http/middlewares/buffering/
-- Traefik v3.8.0 BasicAuth failure and next-handler path (checked December 2026): https://github.com/traefik/traefik/blob/v3.8.0/pkg/middlewares/auth/basic_auth.go#L83-L120
-- Traefik v3.8.0 BasicAuth refusal of an empty users list and choice of a configured hash for unknown users (checked December 2026): https://github.com/traefik/traefik/blob/v3.8.0/pkg/middlewares/auth/basic_auth.go#L49-L56
-- Traefik v3.8.0 BasicAuth unknown-user hash check and user-and-password singleflight key (checked December 2026): https://github.com/traefik/traefik/blob/v3.8.0/pkg/middlewares/auth/basic_auth.go#L123-L144
-- Traefik v3.8.0 BasicAuth 1024-byte password limit (checked December 2026): https://github.com/traefik/traefik/blob/v3.8.0/pkg/middlewares/auth/basic_auth.go#L24
-- Traefik security advisory GHSA-6765-c87h-8mrf (severity low; affects v3.6.11 to v3.6.24 and v3.7.0 to v3.7.9, fixed in v3.6.25 and v3.7.10), cited in the comment above `singleflightKey` in the v3.8.0 BasicAuth source (checked November 2026): https://github.com/traefik/traefik/security/advisories/GHSA-6765-c87h-8mrf
+- Traefik v3.8.3 BasicAuth failure and next-handler path (checked December 2026): https://github.com/traefik/traefik/blob/v3.8.3/pkg/middlewares/auth/basic_auth.go#L83-L120
+- Traefik v3.8.3 BasicAuth refusal of an empty users list and choice of a configured hash for unknown users (checked December 2026): https://github.com/traefik/traefik/blob/v3.8.3/pkg/middlewares/auth/basic_auth.go#L49-L56
+- Traefik v3.8.3 BasicAuth unknown-user hash check and user-and-password singleflight key (checked December 2026): https://github.com/traefik/traefik/blob/v3.8.3/pkg/middlewares/auth/basic_auth.go#L123-L144
+- Traefik v3.8.3 BasicAuth 1024-byte password limit (checked December 2026): https://github.com/traefik/traefik/blob/v3.8.3/pkg/middlewares/auth/basic_auth.go#L24
+- Traefik v3.8.3, the latest release when checked in December 2026: https://github.com/traefik/traefik/releases/tag/v3.8.3
+- Traefik release support dates: 3.8 and 3.7 have security support, 3.6 security support ended 16 August 2026, 3.0 to 3.5 have none, and v2.11 security support ended 7 September 2026 (checked December 2026): https://doc.traefik.io/traefik/deprecation/releases/
+- Traefik releases list, v3.7.23 published 17 December 2026 beside v3.8.3 and the newest 3.7 release when checked in December 2026: https://github.com/traefik/traefik/releases
+- Traefik v2.11.67, the v2.11 release of 17 December 2026 (checked December 2026): https://github.com/traefik/traefik/releases/tag/v2.11.67
+- Traefik security advisory GHSA-6765-c87h-8mrf (severity low; affects v3.6.11 to v3.6.24 and v3.7.0 to v3.7.9, fixed in v3.6.25 and v3.7.10), cited in the comment above `singleflightKey` in the v3.8.3 BasicAuth source (checked November 2026): https://github.com/traefik/traefik/security/advisories/GHSA-6765-c87h-8mrf
+- Traefik security advisory GHSA-h422-c34x-hh7w (severity high; entry point TLS options shared across routers, so a same-named option from another provider can replace an mTLS option; patched in v2.11.65, v3.7.21 and v3.8.1; the latest release has it) (checked December 2026): https://github.com/traefik/traefik/security/advisories/GHSA-h422-c34x-hh7w
+- Traefik security advisory GHSA-m3gr-xf9r-m4pm (severity high; file provider drops an unreadable `clientAuth.caFiles` entry, disabling client-certificate checks, or `serversTransports` `rootCAs` entry, using system roots for backends; patched in v2.11.65, v3.7.21 and v3.8.1; the latest release has it; the record says the v2.4 to v2.10 lines will not receive a patch) (checked December 2026): https://github.com/traefik/traefik/security/advisories/GHSA-m3gr-xf9r-m4pm
+- Traefik security advisory GHSA-mr26-95m4-7g93 (severity high; WASM plugin mounts follow symbolic links; patched in v3.7.21 and v3.8.1; v3.8.3 includes the fix) (checked December 2026): https://github.com/traefik/traefik/security/advisories/GHSA-mr26-95m4-7g93
+- Traefik security advisory GHSA-wggr-xpvg-397w (severity high; Kubernetes providers read `crossProviderNamespaces: []` as unset; patched in v2.11.65, v3.7.21 and v3.8.1; the latest release has it) (checked December 2026): https://github.com/traefik/traefik/security/advisories/GHSA-wggr-xpvg-397w
+- Traefik security advisory GHSA-7vpc-68c2-vjw4 (severity high; unbounded TLS handshake on TCP routers with TLS termination; patched in v2.11.67, v3.7.23 and v3.8.3; the latest release has it; the record says v2.0 to v2.10 are affected and will not receive a patch) (checked December 2026): https://github.com/traefik/traefik/security/advisories/GHSA-7vpc-68c2-vjw4
+- Traefik security advisory GHSA-h7j7-gm2j-mq6j (severity high; Kubernetes Ingress NGINX provider forwards forged `X-Original-URL` and related headers to `auth-url`; patched in v3.7.23 and v3.8.3; v3.8.3 includes the fix) (checked December 2026): https://github.com/traefik/traefik/security/advisories/GHSA-h7j7-gm2j-mq6j
+- Traefik security advisory GHSA-jh7r-pf92-7jp8 (severity high; Compress middleware memory exhaustion through unbounded `Accept-Encoding` parsing; patched in v3.7.23 and v3.8.3; v3.8.3 includes the fix) (checked December 2026): https://github.com/traefik/traefik/security/advisories/GHSA-jh7r-pf92-7jp8
 - Apache httpd 2.4.69 htpasswd bcrypt default cost (checked October 2026): https://github.com/apache/httpd/blob/2.4.69/support/passwd_common.h#L45
 - Apache httpd 2.4.69 htpasswd default cost applied (checked October 2026): https://github.com/apache/httpd/blob/2.4.69/support/passwd_common.c#L292-L295
 - Apache httpd 2.4.69 htpasswd `-C` cost option (checked October 2026): https://github.com/apache/httpd/blob/2.4.69/support/passwd_common.c#L373-L382
@@ -423,7 +436,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - OWASP Password Storage Cheat Sheet at 72865b1e3b5754246a101778dc00b37f9c233373, legacy bcrypt work factor (checked October 2026): https://github.com/OWASP/CheatSheetSeries/blob/72865b1e3b5754246a101778dc00b37f9c233373/cheatsheets/Password_Storage_Cheat_Sheet.md#L13
 - Cloudflare Access MFA documentation at c896795b8e8bab68d05ae78d64c9cbcda1fdb104, application or policy MFA (checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/policies/mfa-requirements.mdx#L35-L81
 - sudo SUDO_1_9_16p2 sudoers manual, secure_path (checked October 2026): https://github.com/sudo-project/sudo/blob/SUDO_1_9_16p2/docs/sudoers.man.in#L5650-L5655
-- Traefik go.mod go directive, at v3.8.0, and Go crypto/tls CurvePreferences, at go1.27.4 (checked December 2026): https://github.com/traefik/traefik/blob/v3.8.0/go.mod#L3 ; https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L807-L821
+- Traefik go.mod go and toolchain directives, at v3.8.3, and Go crypto/tls CurvePreferences, at go1.27.4 (checked December 2026): https://github.com/traefik/traefik/blob/v3.8.3/go.mod#L3 ; https://github.com/traefik/traefik/blob/v3.8.3/go.mod#L5 ; https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L807-L821
 
 
 <!-- version-basis:start -->
@@ -440,8 +453,9 @@ DEMONSTRATED refers to historical evidence in this guide; REASONED records sourc
 Components (recorded basis):
 
 - traefik-v3: Traefik v3 documentation (v3.8)
-- traefik-source: Traefik ACME storage source (v3.8.0)
-- traefik-basicauth-source: Traefik BasicAuth source (v3.8.0)
+- traefik-source: Traefik ACME storage source (v3.8.3)
+- traefik-basicauth-source: Traefik BasicAuth source (v3.8.3)
+- traefik-advisories: Traefik security advisory records (unknown)
 - traefik-docs: Traefik documentation (rolling) (unknown)
 - docker: Traefik Docker provider (unknown)
 - swarm: Traefik Swarm provider (unknown)
@@ -450,7 +464,7 @@ Components (recorded basis):
 - cloudflare-source: Cloudflare Access MFA documentation (c896795b8e8bab68d05ae78d64c9cbcda1fdb104)
 - curl: curl write-out minimum (7.75.0)
 - owasp-source: OWASP Password Storage Cheat Sheet (72865b1e3b5754246a101778dc00b37f9c233373)
-- traefik-gomod: Traefik go.mod (v3.8.0)
+- traefik-gomod: Traefik go.mod (v3.8.3)
 - go-tls: Go crypto/tls source (go1.27.4)
 
 Claims (full source mapping in the JSON block below):
@@ -468,12 +482,13 @@ Claims (full source mapping in the JSON block below):
 - compose-hash (REASONED; traefik-docs, traefik-v3): Double each dollar sign in Compose hash labels; file-provider hashes need no such escaping.
 - file-provider (REASONED; traefik-docs, traefik-v3): Load dynamic files with providers.file.directory/filename and reference their middleware from Docker as app-auth@file.
 - mfa (REASONED; traefik-docs, traefik-v3, cloudflare-source): Basic is single-factor; use forwardAuth with Authelia/oauth2-proxy or front the site with Cloudflare Access and require MFA in its governing Access setting (policy over application over organization).
-- basicauth-advisory (REASONED; traefik-basicauth-source): GHSA-6765-c87h-8mrf (low): in Traefik v3.6.11-v3.6.24 and v3.7.0-v3.7.9 a colliding BasicAuth singleflight key could authenticate a request as another user; v3.6.25/v3.7.10 key on user plus password. v3.8.0 refuses a middleware with no users, checks unknown users against a configured hash, and rejects passwords over 1024 bytes. Run v3.7.10+ (v3.6.25+ on 3.6); v3.5.0/v3.7.20/v3.8.0 are unaffected.
+- basicauth-advisory (REASONED; traefik-basicauth-source): GHSA-6765-c87h-8mrf (low): a fixed flaw in which a colliding BasicAuth singleflight key could authenticate a request as another user. Traefik v3.8.3 keys on user plus password, refuses a middleware with no users, checks unknown users against a configured hash, and rejects passwords over 1024 bytes. Release v3.8.3 is outside the affected range.
+- version-floor (REASONED; traefik-advisories): Guide advice: update to the latest release, v3.8.3 at this guide's basis, patched for all 7 fixes in v3.8.1 and v3.8.3 (4 also reach the v2 module); on the 3.7 line v3.7.21 has 4 of them and v3.7.23 all 7; v3.0 to v3.6 and v2.0 to v2.10 get no patch. GHSA-h422-c34x-hh7w and GHSA-m3gr-xf9r-m4pm need entry point TLS options, clientAuth or serversTransports rootCAs set.
 - body-limit (REASONED; middleware, traefik-v3): Guide advice: attach buffering.maxRequestBodyBytes=10485760 alongside existing auth/routing labels. It bounds accepted body size; Traefik v3.8 stops enforcing it when disableRequestBuffer is true.
 - buffer-storage (REASONED; middleware): memRequestBodyBytes defaults to 1048576 and controls the memory-to-disk threshold independently of maximum accepted body size.
 - rate-limit (REASONED; middleware): average=10 and burst=20 configure a rate cap, per source by default.
 - inflight (REASONED; middleware): inflightreq.amount=10 bounds concurrent requests; sourceCriterion defaults to request host rather than client, so configure a per-client cap explicitly.
-- middleware-order (REASONED; traefik-docs, middleware, traefik-basicauth-source): Rate/inflight precede auth to count rejected logins: Traefik v3.8.0 BasicAuth returns on failure without calling the next handler; buffering follows admission controls to avoid buffering rejected uploads.
+- middleware-order (REASONED; traefik-docs, middleware, traefik-basicauth-source): Rate/inflight precede auth to count rejected logins: Traefik v3.8.3 BasicAuth returns on failure without calling the next handler; buffering follows admission controls to avoid buffering rejected uploads.
 - dashboard (REASONED; traefik-docs): Guide advice: keep api.insecure and unprotected api@internal routers off public entry points or protect the dashboard with auth.
 - swarm (REASONED; swarm): Standalone Docker guidance does not cover Swarm; v3 uses providers.swarm and its separate exposedByDefault also defaults true.
 - verify-redirect (REASONED; traefik-docs): Guide advice: HTTP should redirect to HTTPS.
@@ -486,14 +501,14 @@ Claims (full source mapping in the JSON block below):
 - canary-route (REASONED; docker, traefik-docs): On a disposable deployment, unlabelled traefik/whoami has one HTTP port; use its generated Host rule and plain HTTP even on :443 because the generated router requests no TLS.
 - verify-canary (REASONED; docker, curl): Calibrate exposedByDefault true with 200 and the canary Hostname body; false should give 404. Missing discovery/provider also gives 404, unreachable backend 502/504.
 - verify-app-control (REASONED; docker, traefik-docs, curl): In the same run, the app must return 401 or known authenticated 200 while the canary gives 404; app 401 proves routing, not proxy-auth attachment. Keep TLS verification.
-- pqc-kex (REASONED; traefik-gomod, go-tls): Traefik v3.8.0 go.mod declares go 1.27.0, and Go crypto/tls at go1.27.4 includes hybrid ML-KEM key exchanges in the default used when CurvePreferences is empty; confirm the build toolchain and empty list, keep tlsmlkem=0 and tlssecpmlkem=0 unset, and confirm the negotiated group.
+- pqc-kex (REASONED; traefik-gomod, go-tls): Traefik v3.8.3 go.mod declares go 1.27.0 and toolchain go1.27.5, a suggested toolchain that does not show what built a binary. Go crypto/tls at go1.27.4, not confirmed at go1.27.5, includes hybrid ML-KEM key exchanges in the default used when CurvePreferences is empty; confirm the build toolchain and empty list, keep tlsmlkem=0 and tlssecpmlkem=0 unset, and confirm the negotiated group.
 
 ````json
 {
   "schema": 1,
-  "checked": "2026-12-02",
+  "checked": "2026-12-19",
   "documentation_checked": "2026-09",
-  "body_sha256": "100ec5fc753a1e35d699214f9b932b205f6f053d4594d7563196547ba0d4af3b",
+  "body_sha256": "2b9e79b9a49488daa5d44495a7efff36a4a1ee58bfd3b08ee8900e33144f24d3",
   "components": {
     "traefik-v3": {
       "name": "Traefik v3 documentation",
@@ -510,20 +525,33 @@ Claims (full source mapping in the JSON block below):
     },
     "traefik-source": {
       "name": "Traefik ACME storage source",
-      "basis": "v3.8.0",
+      "basis": "v3.8.3",
       "sources": {
-        "se52de1c5362a": "https://github.com/traefik/traefik/blob/v3.8.0/pkg/provider/acme/local_store.go#L172"
+        "s7053f53c55d9": "https://github.com/traefik/traefik/blob/v3.8.3/pkg/provider/acme/local_store.go#L172"
       }
     },
     "traefik-basicauth-source": {
       "name": "Traefik BasicAuth source",
-      "basis": "v3.8.0",
+      "basis": "v3.8.3",
       "sources": {
-        "s68aaeb5d2a17": "https://github.com/traefik/traefik/blob/v3.8.0/pkg/middlewares/auth/basic_auth.go#L83-L120",
-        "sbc070e4a73d2": "https://github.com/traefik/traefik/blob/v3.8.0/pkg/middlewares/auth/basic_auth.go#L49-L56",
-        "s29988946c21e": "https://github.com/traefik/traefik/blob/v3.8.0/pkg/middlewares/auth/basic_auth.go#L123-L144",
-        "s5f819480277e": "https://github.com/traefik/traefik/blob/v3.8.0/pkg/middlewares/auth/basic_auth.go#L24",
+        "s64b50d86fc1f": "https://github.com/traefik/traefik/blob/v3.8.3/pkg/middlewares/auth/basic_auth.go#L83-L120",
+        "s782e63363a0f": "https://github.com/traefik/traefik/blob/v3.8.3/pkg/middlewares/auth/basic_auth.go#L49-L56",
+        "s1fb30a14bd58": "https://github.com/traefik/traefik/blob/v3.8.3/pkg/middlewares/auth/basic_auth.go#L123-L144",
+        "s6a99561c9e2b": "https://github.com/traefik/traefik/blob/v3.8.3/pkg/middlewares/auth/basic_auth.go#L24",
         "s08f357bbcbd2": "https://github.com/traefik/traefik/security/advisories/GHSA-6765-c87h-8mrf"
+      }
+    },
+    "traefik-advisories": {
+      "name": "Traefik security advisory records",
+      "basis": "unknown",
+      "sources": {
+        "s3409e1e9998f": "https://github.com/traefik/traefik/security/advisories/GHSA-h422-c34x-hh7w",
+        "s85af595671a3": "https://github.com/traefik/traefik/security/advisories/GHSA-m3gr-xf9r-m4pm",
+        "s2cd1e519de5c": "https://github.com/traefik/traefik/security/advisories/GHSA-mr26-95m4-7g93",
+        "s4c8d13303771": "https://github.com/traefik/traefik/security/advisories/GHSA-wggr-xpvg-397w",
+        "sf959f55a1df2": "https://github.com/traefik/traefik/security/advisories/GHSA-7vpc-68c2-vjw4",
+        "sc0e90c3c4f7b": "https://github.com/traefik/traefik/security/advisories/GHSA-h7j7-gm2j-mq6j",
+        "s9c9b84f3695d": "https://github.com/traefik/traefik/security/advisories/GHSA-jh7r-pf92-7jp8"
       }
     },
     "traefik-docs": {
@@ -589,9 +617,10 @@ Claims (full source mapping in the JSON block below):
     },
     "traefik-gomod": {
       "name": "Traefik go.mod",
-      "basis": "v3.8.0",
+      "basis": "v3.8.3",
       "sources": {
-        "sb6a04d072531": "https://github.com/traefik/traefik/blob/v3.8.0/go.mod#L3"
+        "s63fbe9d2413c": "https://github.com/traefik/traefik/blob/v3.8.3/go.mod#L3",
+        "s164749312721": "https://github.com/traefik/traefik/blob/v3.8.3/go.mod#L5"
       }
     },
     "go-tls": {
@@ -604,7 +633,7 @@ Claims (full source mapping in the JSON block below):
   },
   "claims": {
     "entrypoints": {"text": "For Traefik v2/v3, web :80 redirects to HTTPS websecure :443 and an ACME resolver obtains/renews certificates.", "components": ["traefik-docs", "traefik-v3"], "sources": ["traefik-docs:scbc0f2135c78", "traefik-v3:sdf9746f0b9e4", "traefik-v3:s345c10d500d6"], "status": "REASONED"},
-    "acme-storage": {"text": "Guide advice: persist acme.json across restarts with mode 600 to retain certificates and avoid repeated issuance/rate limits.", "components": ["traefik-docs", "traefik-v3", "traefik-source"], "sources": ["traefik-docs:scbc0f2135c78", "traefik-v3:s345c10d500d6", "traefik-source:se52de1c5362a"], "status": "REASONED"},
+    "acme-storage": {"text": "Guide advice: persist acme.json across restarts with mode 600 to retain certificates and avoid repeated issuance/rate limits.", "components": ["traefik-docs", "traefik-v3", "traefik-source"], "sources": ["traefik-docs:scbc0f2135c78", "traefik-v3:s345c10d500d6", "traefik-source:s7053f53c55d9"], "status": "REASONED"},
     "acme-challenges": {"text": "TLS-ALPN requires inbound 443; HTTP-01 uses 80, while DNS supports wildcards without inbound ports.", "components": ["traefik-docs", "traefik-v3"], "sources": ["traefik-docs:scbc0f2135c78", "traefik-v3:s345c10d500d6"], "status": "REASONED"},
     "docker-default": {"text": "Docker discovery defaults exposedByDefault to true. Guide advice: set false and opt each intended container in with traefik.enable=true.", "components": ["docker"], "sources": ["docker:se23fe4fe79fa"], "status": "REASONED"},
     "docker-scope": {"text": "Discovery is daemon-wide, not Compose-project scoped; eligible unlabelled containers get routers unless excluded. Missing usable ports skip service creation.", "components": ["docker"], "sources": ["docker:se23fe4fe79fa"], "status": "REASONED"},
@@ -616,25 +645,26 @@ Claims (full source mapping in the JSON block below):
     "compose-hash": {"text": "Double each dollar sign in Compose hash labels; file-provider hashes need no such escaping.", "components": ["traefik-docs", "traefik-v3"], "sources": ["traefik-docs:scbc0f2135c78", "traefik-v3:s3ffcf19fe66c"], "status": "REASONED"},
     "file-provider": {"text": "Load dynamic files with providers.file.directory/filename and reference their middleware from Docker as app-auth@file.", "components": ["traefik-docs", "traefik-v3"], "sources": ["traefik-docs:scbc0f2135c78", "traefik-v3:s34fdc74282e1"], "status": "REASONED"},
     "mfa": {"text": "Basic is single-factor; use forwardAuth with Authelia/oauth2-proxy or front the site with Cloudflare Access and require MFA in its governing Access setting (policy over application over organization).", "components": ["traefik-docs", "traefik-v3", "cloudflare-source"], "sources": ["traefik-docs:scbc0f2135c78", "traefik-v3:sca3abf28dc43", "cloudflare-source:sdcac732541da"], "status": "REASONED"},
-    "basicauth-advisory": {"text": "GHSA-6765-c87h-8mrf (low): in Traefik v3.6.11-v3.6.24 and v3.7.0-v3.7.9 a colliding BasicAuth singleflight key could authenticate a request as another user; v3.6.25/v3.7.10 key on user plus password. v3.8.0 refuses a middleware with no users, checks unknown users against a configured hash, and rejects passwords over 1024 bytes. Run v3.7.10+ (v3.6.25+ on 3.6); v3.5.0/v3.7.20/v3.8.0 are unaffected.", "components": ["traefik-basicauth-source"], "sources": ["traefik-basicauth-source:s29988946c21e", "traefik-basicauth-source:sbc070e4a73d2", "traefik-basicauth-source:s68aaeb5d2a17", "traefik-basicauth-source:s5f819480277e", "traefik-basicauth-source:s08f357bbcbd2"], "status": "REASONED"},
+    "basicauth-advisory": {"text": "GHSA-6765-c87h-8mrf (low): a fixed flaw in which a colliding BasicAuth singleflight key could authenticate a request as another user. Traefik v3.8.3 keys on user plus password, refuses a middleware with no users, checks unknown users against a configured hash, and rejects passwords over 1024 bytes. Release v3.8.3 is outside the affected range.", "components": ["traefik-basicauth-source"], "sources": ["traefik-basicauth-source:s1fb30a14bd58", "traefik-basicauth-source:s782e63363a0f", "traefik-basicauth-source:s64b50d86fc1f", "traefik-basicauth-source:s6a99561c9e2b", "traefik-basicauth-source:s08f357bbcbd2"], "status": "REASONED"},
+    "version-floor": {"text": "Guide advice: update to the latest release, v3.8.3 at this guide's basis, patched for all 7 fixes in v3.8.1 and v3.8.3 (4 also reach the v2 module); on the 3.7 line v3.7.21 has 4 of them and v3.7.23 all 7; v3.0 to v3.6 and v2.0 to v2.10 get no patch. GHSA-h422-c34x-hh7w and GHSA-m3gr-xf9r-m4pm need entry point TLS options, clientAuth or serversTransports rootCAs set.", "components": ["traefik-advisories"], "sources": ["traefik-advisories:s3409e1e9998f", "traefik-advisories:s85af595671a3", "traefik-advisories:s2cd1e519de5c", "traefik-advisories:s4c8d13303771", "traefik-advisories:sf959f55a1df2", "traefik-advisories:sc0e90c3c4f7b", "traefik-advisories:s9c9b84f3695d"], "status": "REASONED"},
     "body-limit": {"text": "Guide advice: attach buffering.maxRequestBodyBytes=10485760 alongside existing auth/routing labels. It bounds accepted body size; Traefik v3.8 stops enforcing it when disableRequestBuffer is true.", "components": ["middleware", "traefik-v3"], "sources": ["middleware:sd987195d64dd", "traefik-v3:scf17d5986539"], "status": "REASONED"},
     "buffer-storage": {"text": "memRequestBodyBytes defaults to 1048576 and controls the memory-to-disk threshold independently of maximum accepted body size.", "components": ["middleware"], "sources": ["middleware:sd987195d64dd"], "status": "REASONED"},
     "rate-limit": {"text": "average=10 and burst=20 configure a rate cap, per source by default.", "components": ["middleware"], "sources": ["middleware:scf1b1e35ef5d"], "status": "REASONED"},
     "inflight": {"text": "inflightreq.amount=10 bounds concurrent requests; sourceCriterion defaults to request host rather than client, so configure a per-client cap explicitly.", "components": ["middleware"], "sources": ["middleware:sd20dcba7ebca"], "status": "REASONED"},
-    "middleware-order": {"text": "Rate/inflight precede auth to count rejected logins: Traefik v3.8.0 BasicAuth returns on failure without calling the next handler; buffering follows admission controls to avoid buffering rejected uploads.", "components": ["traefik-docs", "middleware", "traefik-basicauth-source"], "sources": ["traefik-docs:scbc0f2135c78", "middleware:sd987195d64dd", "middleware:scf1b1e35ef5d", "middleware:sd20dcba7ebca", "traefik-basicauth-source:s68aaeb5d2a17"], "status": "REASONED"},
+    "middleware-order": {"text": "Rate/inflight precede auth to count rejected logins: Traefik v3.8.3 BasicAuth returns on failure without calling the next handler; buffering follows admission controls to avoid buffering rejected uploads.", "components": ["traefik-docs", "middleware", "traefik-basicauth-source"], "sources": ["traefik-docs:scbc0f2135c78", "middleware:sd987195d64dd", "middleware:scf1b1e35ef5d", "middleware:sd20dcba7ebca", "traefik-basicauth-source:s64b50d86fc1f"], "status": "REASONED"},
     "dashboard": {"text": "Guide advice: keep api.insecure and unprotected api@internal routers off public entry points or protect the dashboard with auth.", "components": ["traefik-docs"], "sources": ["traefik-docs:scbc0f2135c78"], "status": "REASONED"},
     "swarm": {"text": "Standalone Docker guidance does not cover Swarm; v3 uses providers.swarm and its separate exposedByDefault also defaults true.", "components": ["swarm"], "sources": ["swarm:s256d46f3f558"], "status": "REASONED"},
     "verify-redirect": {"text": "Guide advice: HTTP should redirect to HTTPS.", "components": ["traefik-docs"], "sources": ["traefik-docs:scbc0f2135c78"], "status": "REASONED", "verify": [1]},
     "verify-auth": {"text": "Unauthenticated HTTPS should return 401 once auth is attached.", "components": ["traefik-docs"], "sources": ["traefik-docs:scbc0f2135c78"], "status": "REASONED", "verify": [1]},
     "verify-size": {"text": "Authenticated 1M must reach the app and 11M return 413; 401/000 invalidate the control. Remove app-body in isolation to rule out backend refusal.", "components": ["middleware", "traefik-docs"], "sources": ["middleware:sd987195d64dd", "traefik-docs:scbc0f2135c78"], "status": "REASONED", "verify": [1]},
     "observed-429": {"text": "The guide records only a 429 response; no limiter attribution or exposed/fixed demonstration is established; recorded on an earlier form of the flood probe, before it took a guarded host and ran inside the first block's single subshell.", "components": ["middleware"], "sources": ["middleware:scf1b1e35ef5d", "middleware:sd20dcba7ebca"], "status": "DEMONSTRATED", "evidence": "A 429 appeared. That is all this shows."},
-    "verify-rate": {"text": "Concurrent unauthenticated probes can reach pre-auth limiters; 429 alone cannot distinguish rate, inflight or upstream refusal. Compare each limiter alone against both disabled.", "components": ["middleware", "traefik-basicauth-source"], "sources": ["middleware:scf1b1e35ef5d", "middleware:sd20dcba7ebca", "traefik-basicauth-source:s68aaeb5d2a17"], "status": "REASONED", "verify": [1]},
+    "verify-rate": {"text": "Concurrent unauthenticated probes can reach pre-auth limiters; 429 alone cannot distinguish rate, inflight or upstream refusal. Compare each limiter alone against both disabled.", "components": ["middleware", "traefik-basicauth-source"], "sources": ["middleware:scf1b1e35ef5d", "middleware:sd20dcba7ebca", "traefik-basicauth-source:s64b50d86fc1f"], "status": "REASONED", "verify": [1]},
     "verify-isolation": {"text": "Compose ps covers one project; ss misses NAT-only publication without a userland proxy. Neither finds unintended routes through Traefik.", "components": ["docker"], "sources": ["docker:se23fe4fe79fa"], "status": "REASONED", "verify": [1]},
     "verify-acme": {"text": "Guide advice: inspect ACME startup errors. Failed issuance can leave a self-signed TRAEFIK DEFAULT CERT.", "components": ["traefik-docs"], "sources": ["traefik-docs:scbc0f2135c78"], "status": "REASONED", "verify": [1]},
     "canary-route": {"text": "On a disposable deployment, unlabelled traefik/whoami has one HTTP port; use its generated Host rule and plain HTTP even on :443 because the generated router requests no TLS.", "components": ["docker", "traefik-docs"], "sources": ["docker:se23fe4fe79fa", "traefik-docs:scbc0f2135c78"], "status": "REASONED", "verify": [2]},
     "verify-canary": {"text": "Calibrate exposedByDefault true with 200 and the canary Hostname body; false should give 404. Missing discovery/provider also gives 404, unreachable backend 502/504.", "components": ["docker", "curl"], "sources": ["docker:se23fe4fe79fa", "curl:s2b2686afaf41"], "status": "REASONED", "verify": [2]},
     "verify-app-control": {"text": "In the same run, the app must return 401 or known authenticated 200 while the canary gives 404; app 401 proves routing, not proxy-auth attachment. Keep TLS verification.", "components": ["docker", "traefik-docs", "curl"], "sources": ["docker:se23fe4fe79fa", "traefik-docs:scbc0f2135c78", "curl:s2b2686afaf41"], "status": "REASONED", "verify": [3]},
-    "pqc-kex": {"text": "Traefik v3.8.0 go.mod declares go 1.27.0, and Go crypto/tls at go1.27.4 includes hybrid ML-KEM key exchanges in the default used when CurvePreferences is empty; confirm the build toolchain and empty list, keep tlsmlkem=0 and tlssecpmlkem=0 unset, and confirm the negotiated group.", "components": ["traefik-gomod", "go-tls"], "sources": ["traefik-gomod:sb6a04d072531", "go-tls:s4518c479eb2c"], "status": "REASONED"}
+    "pqc-kex": {"text": "Traefik v3.8.3 go.mod declares go 1.27.0 and toolchain go1.27.5, a suggested toolchain that does not show what built a binary. Go crypto/tls at go1.27.4, not confirmed at go1.27.5, includes hybrid ML-KEM key exchanges in the default used when CurvePreferences is empty; confirm the build toolchain and empty list, keep tlsmlkem=0 and tlssecpmlkem=0 unset, and confirm the negotiated group.", "components": ["traefik-gomod", "go-tls"], "sources": ["traefik-gomod:s63fbe9d2413c", "traefik-gomod:s164749312721", "go-tls:s4518c479eb2c"], "status": "REASONED"}
   }
 }
 ````

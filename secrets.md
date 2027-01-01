@@ -18,9 +18,9 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Git ignore patterns 2.42.0, gitleaks git/dir path argument 8.19.1 to 8.30.1, gitleaks 8.19.0 git/dir source flag v8.19.0, gitleaks detect before 8.19.0 v8.18.4, OpenSSL random bytes 3.0, Python secrets 3.13, Vite environment variables 6, and GNU Bash reference manual bash-5.3; 1 further source is pinned to a commit and 18 carry no recorded version. Metadata reviewed 2026-10-05; documentation checked September 2026. The guide records 25 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against Git ignore patterns 2.42.0, gitleaks git/dir path argument 8.19.1 to 8.30.1, gitleaks 8.19.0 git/dir source flag v8.19.0, gitleaks detect before 8.19.0 v8.17.0, v8.18.0 and v8.18.4, OpenSSL random bytes 3.0, Python secrets 3.13, Vite environment variables 6, and GNU Bash reference manual bash-5.3; 1 further source is pinned to a commit and 18 carry no recorded version. Metadata reviewed 2026-10-05; documentation checked September 2026. The guide records 25 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
-A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach Maintainer Prime as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
+A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the lead maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
 Leaked API keys and credentials in public repositories are the most common security incident in AI-assisted projects, and scanners harvest fresh commits within minutes. [authentication.md](authentication.md) states the baseline; this guide covers the handling.
 
@@ -135,14 +135,14 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - gitleaks v8.19.0 `version` registration, source reading without a run (checked October 2026): https://github.com/gitleaks/gitleaks/blob/44ad62e0b103f7907c4b3dd494aca64e4fefd94f/cmd/version.go
 - gitleaks v8.19.0 top-level command inventory, source reading without a run (checked October 2026): https://github.com/gitleaks/gitleaks/tree/44ad62e0b103f7907c4b3dd494aca64e4fefd94f/cmd
 - gitleaks v8.19.0 `generate` directory listing only, source reading without a run (checked October 2026): https://github.com/gitleaks/gitleaks/tree/44ad62e0b103f7907c4b3dd494aca64e4fefd94f/cmd/generate
-- gitleaks v8.18.4 README `--source` default (checked October 2026): https://github.com/gitleaks/gitleaks/blob/02808f45d038526bfcceebcbf6421c1047997ff9/README.md#L162
-- gitleaks v8.18.4 README `detect` and `--no-git` (checked October 2026): https://github.com/gitleaks/gitleaks/blob/02808f45d038526bfcceebcbf6421c1047997ff9/README.md#L172-L183
-- gitleaks v8.18.4 root persistent `--source`, source reading without a run (checked October 2026): https://github.com/gitleaks/gitleaks/blob/02808f45d038526bfcceebcbf6421c1047997ff9/cmd/root.go#L41-L65
-- gitleaks root persistent `--source` comparison with v8.18.4: v8.17.0 source reading without a run (checked October 2026): https://github.com/gitleaks/gitleaks/blob/7804d652c0460f0b61ea9bb2c1f202bfcdbbf144/cmd/root.go#L38-L56
-- gitleaks root persistent `--source` comparison with v8.18.4: v8.18.0 source reading without a run (checked October 2026): https://github.com/gitleaks/gitleaks/blob/45266551ba14dcc339106a08acf6cd0a5e81c76f/cmd/root.go#L38-L56
-- gitleaks v8.18.4 `detect` scan selection, source reading without a run (checked October 2026): https://github.com/gitleaks/gitleaks/blob/02808f45d038526bfcceebcbf6421c1047997ff9/cmd/detect.go
-- gitleaks `detect` comparison with v8.18.4: v8.17.0 source reading without a run (checked October 2026): https://github.com/gitleaks/gitleaks/blob/7804d652c0460f0b61ea9bb2c1f202bfcdbbf144/cmd/detect.go
-- gitleaks `detect` comparison with v8.18.4: v8.18.0 source reading without a run (checked October 2026): https://github.com/gitleaks/gitleaks/blob/45266551ba14dcc339106a08acf6cd0a5e81c76f/cmd/detect.go
+- gitleaks v8.17.0, v8.18.0 and v8.18.4 `detect` basis, v8.18.4 README `--source` default (checked October 2026): https://github.com/gitleaks/gitleaks/blob/02808f45d038526bfcceebcbf6421c1047997ff9/README.md#L162
+- gitleaks v8.17.0, v8.18.0 and v8.18.4 `detect` basis, v8.18.4 README `detect` and `--no-git` (checked October 2026): https://github.com/gitleaks/gitleaks/blob/02808f45d038526bfcceebcbf6421c1047997ff9/README.md#L172-L183
+- gitleaks v8.17.0, v8.18.0 and v8.18.4 `detect` basis, v8.18.4 root persistent `--source`, source reading without a run (checked October 2026): https://github.com/gitleaks/gitleaks/blob/02808f45d038526bfcceebcbf6421c1047997ff9/cmd/root.go#L41-L65
+- gitleaks v8.17.0, v8.18.0 and v8.18.4 `detect` basis, root persistent `--source` comparison with v8.18.4: v8.17.0 source reading without a run (checked October 2026): https://github.com/gitleaks/gitleaks/blob/7804d652c0460f0b61ea9bb2c1f202bfcdbbf144/cmd/root.go#L38-L56
+- gitleaks v8.17.0, v8.18.0 and v8.18.4 `detect` basis, root persistent `--source` comparison with v8.18.4: v8.18.0 source reading without a run (checked October 2026): https://github.com/gitleaks/gitleaks/blob/45266551ba14dcc339106a08acf6cd0a5e81c76f/cmd/root.go#L38-L56
+- gitleaks v8.17.0, v8.18.0 and v8.18.4 `detect` basis, v8.18.4 `detect` scan selection, source reading without a run (checked October 2026): https://github.com/gitleaks/gitleaks/blob/02808f45d038526bfcceebcbf6421c1047997ff9/cmd/detect.go
+- gitleaks v8.17.0, v8.18.0 and v8.18.4 `detect` basis, `detect` comparison with v8.18.4: v8.17.0 source reading without a run (checked October 2026): https://github.com/gitleaks/gitleaks/blob/7804d652c0460f0b61ea9bb2c1f202bfcdbbf144/cmd/detect.go
+- gitleaks v8.17.0, v8.18.0 and v8.18.4 `detect` basis, `detect` comparison with v8.18.4: v8.18.0 source reading without a run (checked October 2026): https://github.com/gitleaks/gitleaks/blob/45266551ba14dcc339106a08acf6cd0a5e81c76f/cmd/detect.go
 - trufflehog: https://github.com/trufflesecurity/trufflehog
 - sops: https://github.com/getsops/sops and age: https://github.com/FiloSottile/age
 - git-filter-repo: https://github.com/newren/git-filter-repo
@@ -183,7 +183,7 @@ Components (recorded basis):
 - git-ignore: Git ignore patterns (2.42.0)
 - gitleaks: gitleaks git/dir path argument (8.19.1 to 8.30.1)
 - gitleaks-8190: gitleaks 8.19.0 git/dir source flag (v8.19.0)
-- gitleaks-detect: gitleaks detect before 8.19.0 (v8.18.4)
+- gitleaks-detect: gitleaks detect before 8.19.0 (v8.17.0, v8.18.0 and v8.18.4)
 - trufflehog: TruffleHog (unknown)
 - sops: SOPS (unknown)
 - age: age (unknown)
@@ -241,7 +241,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-05",
   "documentation_checked": "2026-09",
-  "body_sha256": "93d96bdc29508d29835f7d8915dec7bd0859502b437d8d38a8656006d44c38b7",
+  "body_sha256": "933bda2dd57f047ee8ea211de42d341b1b1191e1689825305fea2d8f21900bfc",
   "components": {
     "git-ignore": {
       "name": "Git ignore patterns",
@@ -278,7 +278,7 @@ Claims (full source mapping in the JSON block below):
     },
     "gitleaks-detect": {
       "name": "gitleaks detect before 8.19.0",
-      "basis": "v8.18.4",
+      "basis": "v8.17.0, v8.18.0 and v8.18.4",
       "sources": {
         "s6686fd9533da": "https://github.com/gitleaks/gitleaks/blob/02808f45d038526bfcceebcbf6421c1047997ff9/README.md#L162",
         "s71b141fe4768": "https://github.com/gitleaks/gitleaks/blob/02808f45d038526bfcceebcbf6421c1047997ff9/README.md#L172-L183",

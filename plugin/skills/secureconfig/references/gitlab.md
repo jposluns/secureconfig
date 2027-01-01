@@ -20,7 +20,7 @@ verify instead of reporting it as passed.
 
 Written against GitLab v19.5.3, Omnibus GitLab 19.5.3+ce.0, and Omnibus GitLab EE 19.5.3+ee.0; 1 further source carries no recorded version. Metadata reviewed 2026-11-10; documentation checked November 2026. The guide records 60 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
-A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach Maintainer Prime as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
+A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the lead maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
 Unlike a forge whose first run is an open installer or a world-known key, GitLab ships a fail-safe front door: the root admin is seeded with a forced random password, self-service signups are held for admin approval, default project and group visibility is private, and webhook SSRF to the local network is off. So the real exposure is not the login page. It is the plain-HTTP, all-interfaces listener that ships before you set `external_url https`, and the CI/CD runner. A runner executing a pipeline runs the project's `.gitlab-ci.yml` as arbitrary code on the runner host, so a reachable instance becomes remote code execution the moment a runner is attached and a pipeline can be triggered. This guide pins GitLab v19.5.3 and reads every application default from the `v19.5.3-ee` source and every package default from Omnibus `19.5.3+ce.0`. The application config file is `gitlab.yml`; the Omnibus package config is `/etc/gitlab/gitlab.rb`. Runner hardening is [self-hosted-ci-runners.md](self-hosted-ci-runners.md); this guide owns the server-side exposure, its operation, and its recovery.
 
@@ -158,14 +158,13 @@ Before GitLab is reachable beyond loopback, every one of these must hold:
 
 ## Verify
 
-REASONED: Verification preparation. A live GitLab stand-up opens listeners on 80, 443, 22 and, with the registry on, 5050; the authoring host forbids opening listeners without an isolated network namespace, and none was available. No GitLab instance, container runtime or test deployment was exercised here, so every outcome below is REASONED from the cited source and documentation, not demonstrated. The guarded Bash blocks were written to pass `bash -n` and ShellCheck cleanly and to refuse on unsubstituted placeholders before they reach `curl`; the repository gate suite's `bash -n` and ShellCheck passes cover them. Service behaviour is REASONED, not demonstrated. Run each exposed-versus-fixed comparison only against an isolated test deployment you control, never by weakening production, and keep versions, paths and credentials constant while changing the control under test. A rejection counts only when the positive control succeeds.
+REASONED: Verification preparation. A live GitLab stand-up opens listeners on 80, 443, 22 and, with the registry on, 5050; the authoring host forbids opening listeners without an isolated network namespace, and none was available. No GitLab instance, container runtime or test deployment was exercised here, so every outcome below is REASONED from the cited source and documentation, not demonstrated. The guarded Bash blocks were written to pass `bash -n` and ShellCheck cleanly and to refuse on unsubstituted placeholders before they reach `curl`; the project's gate suite's `bash -n` and ShellCheck passes cover them. Service behaviour is REASONED, not demonstrated. Run each exposed-versus-fixed comparison only against an isolated test deployment you control, never by weakening production, and keep versions, paths and credentials constant while changing the control under test. A rejection counts only when the positive control succeeds.
 
 ### Inventory the listeners and confirm the binds
 
-REASONED: No GitLab instance runs here. `ss` inventories local binds in this namespace only, not firewall or NAT, and a failed netlink inventory proves no absence. Expect GitLab's nginx on 80 or 443, git-over-SSH on 22, and, only when the registry is configured, nginx on 5050. Treat a `0.0.0.0` or wildcard bind on any of those as exposed to every interface, which is the shipped default for the web listener. Confirm the actual external entry point separately.
+REASONED: No GitLab instance runs in the authoring environment; this block is a local listener inventory only. `ss` inventories local binds in this namespace only, not firewall or NAT, and a failed netlink inventory proves no absence. Expect GitLab's nginx on 80 or 443, git-over-SSH on 22, and, only when the registry is configured, nginx on 5050. Treat a `0.0.0.0` or wildcard bind on any of those as exposed to every interface, which is the shipped default for the web listener. Confirm the actual external entry point separately.
 
 ```bash
-# REASONED: no GitLab instance runs in the authoring environment; local listener inventory only.
 (
   set +e
   if ! command -v ss > /dev/null 2>&1; then
@@ -194,10 +193,9 @@ REASONED: No GitLab instance runs here. `ss` inventories local binds in this nam
 
 ### Confirm TLS is on and the application, not an error, is served
 
-REASONED: No GitLab instance runs here. A configured GitLab serves the sign-in page at `/users/sign_in`, whose markup carries the `new_user` sign-in form; an un-configured or broken instance returns an error page instead. The probe fetches `/users/sign_in` over HTTPS with certificate validation on, which also confirms TLS, and refuses placeholders before it calls `curl`; it sends no credential. Paste the whole block and substitute the two values inside the single quotes.
+REASONED: No GitLab instance runs in the authoring environment; this block makes an unauthenticated GET only. A configured GitLab serves the sign-in page at `/users/sign_in`, whose markup carries the `new_user` sign-in form; an un-configured or broken instance returns an error page instead. The probe fetches `/users/sign_in` over HTTPS with certificate validation on, which also confirms TLS, and refuses placeholders before it calls `curl`; it sends no credential. Paste the whole block and substitute the two values inside the single quotes.
 
 ```bash
-# REASONED: no GitLab instance runs in the authoring environment; unauthenticated GET only.
 (
   set +x
   set +e
@@ -262,10 +260,9 @@ REASONED: No GitLab instance runs here. A configured GitLab serves the sign-in p
 
 ### Confirm anonymous browsing matches your intent
 
-REASONED: No GitLab instance runs here. By default GitLab lets anonymous callers reach the explore area, which lists only public projects; with default-private visibility that list is empty, so any project shown there is public and readable without a login. The probe fetches `/explore/projects` over HTTPS and reports the status; it does not follow redirects. Paste the whole block and substitute the two values inside the single quotes.
+REASONED: No GitLab instance runs in the authoring environment; this block makes an unauthenticated GET only. By default GitLab lets anonymous callers reach the explore area, which lists only public projects; with default-private visibility that list is empty, so any project shown there is public and readable without a login. The probe fetches `/explore/projects` over HTTPS and reports the status; it does not follow redirects. Paste the whole block and substitute the two values inside the single quotes.
 
 ```bash
-# REASONED: no GitLab instance runs in the authoring environment; unauthenticated GET only.
 (
   set +x
   set +e
@@ -320,10 +317,9 @@ REASONED: No GitLab instance runs here. By default GitLab lets anonymous callers
 
 ### Check the Omnibus initial root password file
 
-REASONED: No GitLab instance runs here. On Omnibus and the Docker image the generated root password is written to `/etc/gitlab/initial_root_password` and the documentation says it is deleted on the first reconfigure or restart after 24 hours, so a present file means the generated password has probably not been rotated. The check needs Docker access and reads the file's presence only; absence does not prove the password was rotated, and a present file means rotate root now. The container is named `gitlab`.
+REASONED: No GitLab instance runs in the authoring environment; this block is a file-presence check only. On Omnibus and the Docker image the generated root password is written to `/etc/gitlab/initial_root_password` and the documentation says it is deleted on the first reconfigure or restart after 24 hours, so a present file means the generated password has probably not been rotated. The check needs Docker access and reads the file's presence only; absence does not prove the password was rotated, and a present file means rotate root now. The container is named `gitlab`.
 
 ```bash
-# REASONED: no GitLab instance runs in the authoring environment; file-presence check only.
 # status: 1 when the file is present, 3 when the check did not run, 0 when the file is absent
 (
   set -- "$(if docker exec gitlab sh -c 'test -f /etc/gitlab/initial_root_password && echo PRESENT || echo ABSENT' 2>/dev/null; then printf '\n0'; else printf '\n%s' "$?"; fi)"
@@ -343,10 +339,9 @@ REASONED: No GitLab instance runs here. On Omnibus and the Docker image the gene
 
 ### Inventory the bundled internal listeners
 
-REASONED: No GitLab instance runs here. `ss` inventories local binds in this namespace only, not firewall or NAT, and a failed inventory proves no absence. GitLab's bundled Puma (8080), Prometheus (9090), node_exporter (9100) and gitlab_exporter (9168) should answer only on loopback, so a `0.0.0.0` or wildcard bind on any of them is internal exposure; bind them to loopback and keep them off the public network.
+REASONED: No GitLab instance runs in the authoring environment; this block is a local internal-listener inventory only. `ss` inventories local binds in this namespace only, not firewall or NAT, and a failed inventory proves no absence. GitLab's bundled Puma (8080), Prometheus (9090), node_exporter (9100) and gitlab_exporter (9168) should answer only on loopback, so a `0.0.0.0` or wildcard bind on any of them is internal exposure; bind them to loopback and keep them off the public network.
 
 ```bash
-# REASONED: no GitLab instance runs in the authoring environment; local internal-listener inventory only.
 (
   set +e
   if ! command -v ss > /dev/null 2>&1; then
@@ -375,10 +370,9 @@ REASONED: No GitLab instance runs here. `ss` inventories local binds in this nam
 
 ### Confirm a data backup and a separate secrets backup exist
 
-REASONED: No GitLab instance runs here. A data backup under `gitlab-backup create` excludes `/etc/gitlab/gitlab-secrets.json`, so a working recovery needs both a recent data tar and a separate secrets backup; this check reads local file presence and age only. A missing or stale data tar, or a missing secrets file, means the instance is not recoverable, and absence of the directory is not proof a backup ran elsewhere. Point the paths at your own `backup_path` if you changed it.
+REASONED: No GitLab instance runs in the authoring environment; this block checks only that a local data tar under 7 days old is present and that the live `/etc/gitlab/gitlab-secrets.json` exists, not that a backup of it exists. A data backup under `gitlab-backup create` excludes `/etc/gitlab/gitlab-secrets.json`, so a working recovery needs both a recent data tar and a separate secrets backup. A missing or stale data tar, or a missing secrets file, means the instance is not recoverable, and absence of the directory is not proof a backup ran elsewhere. Point the paths at your own `backup_path` if you changed it.
 
 ```bash
-# REASONED: no GitLab instance runs in the authoring environment; local backup-presence check only.
 # status: 0 when a recent data tar and a secrets file are both present, 1 when either is missing or stale, 3 when the check did not run
 (
   set +e
@@ -547,7 +541,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-10",
   "documentation_checked": "2026-11",
-  "body_sha256": "7605fd0f8ed47deda937823f007d2775b59ec8fb0a2047131682af64e78b0244",
+  "body_sha256": "9bd08ac884bbbe5d7f68650d71f681709896b318ea8b694125b83ebfb6c125d9",
   "components": {
     "gitlab": {
       "name": "GitLab",

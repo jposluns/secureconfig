@@ -20,7 +20,7 @@ verify instead of reporting it as passed.
 
 Written against Apache HTTP Server 2.4, Apache TLSv1.3 minimum 2.4.36+, Apache per-vhost protocol minimum 2.4.42+, Apache chain-file minimum 2.4.8, httpd htpasswd 2.4.69, OpenSSL qualification 1.1.1+, Certbot Apache installation v2.3.0, and Debian apache2 packaging 2.4.69-1, plus 6 more recorded bases; 1 further source carries no recorded version. Metadata reviewed 2026-10-18; documentation checked September 2026. The guide records 23 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
-A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach Maintainer Prime as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
+A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the lead maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
 Applies to Apache 2.4. Get a certificate first: [free-certificates.md](free-certificates.md) for a public host, or [self-signed.md](self-signed.md) for internal use. The advice for a public host is to note that `certbot --apache` obtains and installs the certificate and, at the time of writing, enables the HTTP-to-HTTPS redirect by default (`--redirect` requests it explicitly), but to review its generated TLS config against steps 1 to 3 and add HSTS yourself, since certbot's `--hsts` is off by default.
 
@@ -143,10 +143,14 @@ dash, it refuses with status 2 before probing. The block then runs the
 configuration test and reload, classifies its requests to the site root and to the
 unconfigured name, records each outcome as it runs, and exits once at the end. It exits 1 if
 either request answers 200, otherwise 3 if either answers anything but 401 or the configuration
-test, the reload or one of its curl or ss commands fails, otherwise 2 if `ss` is not installed,
+test, the reload or one of its curl or ss commands fails, otherwise 2 if `ss` is not installed
+or if sudo, `apachectl` or `systemctl` is not, which skips the configuration test and reload,
 and 0 when both answer 401. The redirect headers and the listener list stay for you to judge.
-The `apachectl -S` block exits 3 if the command fails and 0 otherwise, because you judge the
-vhost list it prints.
+The `apachectl -S` block exits 2 if sudo or `apachectl` is not installed, 3 if the command fails
+and 0 otherwise, because you judge the vhost list it prints. Where sudoers sets `secure_path`,
+sudo looks `apachectl` and `systemctl` up in that path instead of your PATH, so the `command -v`
+checks for them can refuse although sudo would find them, or pass and then end with status 3
+when sudo cannot run them, per the guide's cited sudo sudoers manual, secure_path entry. If the tool is installed outside your PATH, for example in `/usr/sbin`, run `PATH=$PATH:/usr/sbin:/sbin` and paste the block again.
 
 ```bash
 (                                       # a subshell, so your own script arguments are untouched
@@ -198,7 +202,9 @@ vhost list it prints.
     exit 2
   fi
   set -- "$1" "$2" "$3" 0                 # the 4th value is the block's status so far: 1 (a finding) outranks 3 (inconclusive), which outranks 2 (a part refused to run), which outranks 0
-  if sudo apachectl configtest && sudo systemctl reload apache2; then :; else   # httpd on RHEL
+  if ! { command -v sudo && command -v apachectl && command -v systemctl; } >/dev/null; then   # your PATH only: sudo's secure_path may differ
+    echo "sudo, apachectl and systemctl must all be installed here; not testing or reloading the configuration"; set -- "$1" "$2" "$3" 2
+  elif sudo apachectl configtest && sudo systemctl reload apache2; then :; else   # httpd on RHEL
     echo "configuration test or reload exit $?: the requests below may test the configuration Apache was already running; inconclusive"; set -- "$1" "$2" "$3" 3
   fi
   curl -q -g -sSI --noproxy '*' "http://$1/" ||         # expect 301 with a https:// Location
@@ -265,6 +271,7 @@ choose does not serve the protected `DocumentRoot`.
 
 ```bash
 (                                       # a subshell, so the exit below ends only the subshell
+  { command -v sudo && command -v apachectl; } >/dev/null || { echo "sudo and apachectl must both be installed here; not listing virtual hosts"; exit 2; }   # your PATH only: sudo's secure_path may differ
   sudo apachectl -S ||                  # the vhost list, in Apache's own matching order
     { echo "apachectl -S failed; inconclusive"; exit 3; }
   echo "unclassified observation: read the vhost list above; the first vhost Apache would choose for that address and port must not serve the protected DocumentRoot"
@@ -303,6 +310,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - OWASP cheat sheet at commit 72865b1e legacy bcrypt guidance: https://github.com/OWASP/CheatSheetSeries/blob/72865b1e3b5754246a101778dc00b37f9c233373/cheatsheets/Password_Storage_Cheat_Sheet.md#L13
 - Authelia v4.39.28 Apache proxy support: https://github.com/authelia/authelia/blob/v4.39.28/docs/content/integration/proxies/support.md#L112-L115
 - Cloudflare Access self-hosted application at commit c896795b8e8bab68d05ae78d64c9cbcda1fdb104 (checked October 2026). Sources for this item (1 of 2): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app.mdx#L14-L16. Sources for this item (2 of 2): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app.mdx#L40-L54
+- sudo SUDO_1_9_16p2 sudoers manual, secure_path (checked October 2026): https://github.com/sudo-project/sudo/blob/SUDO_1_9_16p2/docs/sudoers.man.in#L5650-L5655
 - Cloudflare Access origin reachability at commit c896795b8e8bab68d05ae78d64c9cbcda1fdb104 (checked October 2026). Sources for this item (1 of 2): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app.mdx#L45-L45. Sources for this item (2 of 2): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app.mdx#L48-L48
 - Cloudflare Access MFA policy controls at commit c896795b8e8bab68d05ae78d64c9cbcda1fdb104 (checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/policies/mfa-requirements.mdx#L35-L81
 - mod_auth_openidc v2.4.20.3 relying-party description: https://github.com/OpenIDC/mod_auth_openidc/blob/v2.4.20.3/README.md#L11-L20
@@ -371,7 +379,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-18",
   "documentation_checked": "2026-09",
-  "body_sha256": "63870dabdad68c48905afb24dfc0cc3f161ab00c03a317be88baa863675880f6",
+  "body_sha256": "d76eb5da09d47a2d59ec060c9cb70804af94a6b48762b1f80ce6953ed65a80fc",
   "components": {
     "apache": {
       "name": "Apache HTTP Server",

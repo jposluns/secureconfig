@@ -18,11 +18,24 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against PostgreSQL initdb source REL_17_11, PostgreSQL libpq source REL_17_11, PostgreSQL TLS minimum 12, PostgreSQL SCRAM default 14, PostgreSQL schema defaults 15, PostgreSQL membership and require_auth 16, and PostgreSQL MD5 and logging changes 18; 2 further sources are pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-09-26; documentation checked September 2026. The guide records 46 claims: 2 demonstrated by a check that ran; 44 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
+Written against PostgreSQL server source REL_19_0, PostgreSQL initdb source REL_19_0 and REL_17_12, PostgreSQL libpq source REL_19_0 and REL_17_12, PostgreSQL TLS minimum 12, PostgreSQL SCRAM default 14, PostgreSQL schema defaults 15, and PostgreSQL membership and require_auth 16, plus 4 more recorded bases; 2 further sources are pinned to a commit and 1 carries no recorded version. Metadata reviewed 2026-12-26; documentation checked September 2026. The guide records 48 claims: 2 demonstrated by a check that ran; 46 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
 
-A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach Maintainer Prime as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
+A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the lead maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
 Default posture: PostgreSQL should not listen on public interfaces at all. Widen `listen_addresses` only for genuine remote clients, and then require both TLS and SCRAM authentication as below.
+
+Run the latest minor release of a supported major version. The PostgreSQL project ships security fixes in minor releases and says that a new major release ["has every prior security fix"](https://www.postgresql.org/support/security/19/), so 19.0 holds the fixes below. PostgreSQL 19 also removed `radius`, so replace such rules before you upgrade (see the MFA paragraph in section 2). The project's tables for [PostgreSQL 17](https://www.postgresql.org/support/security/17/) and [PostgreSQL 18](https://www.postgresql.org/support/security/18/), read on 2026-12-26, name these releases for this guide's topics:
+
+- Fixed in 18.7 and 17.12: `REASSIGN OWNED` "bypasses role SET and CREATEDB checks" (CVE-2026-120146).
+- Fixed in 18.7 and 17.12: "security-restricted operations can create types in pg_temp, which later queries of the session find" (CVE-2026-116316).
+- Fixed in 18.7, with only 18 affected: "pre-authentication cancel request can leak a spinlock" (CVE-2026-116322), scored as needing no login.
+- Fixed in 18.6 and 17.11: "improper enforcement of GSSAPI encryption when coupled with SSL" (CVE-2026-14681).
+- Fixed in 18.6 and 17.11: "observable response discrepancy with non-default scram_iterations provides user existence oracle" (CVE-2026-14672), scored as needing no login.
+- Fixed in 18.6 and 17.11: "stack buffer overflow in argument match writes 0x0 and 0x1 to server memory" (CVE-2026-14679), scored as needing no login.
+- Fixed in 18.4 and 17.10: "discloses MD5-hashed passwords via covert timing channel" (CVE-2026-6478), scored as needing no login.
+- Fixed in 18.4 and 17.10: "SSL/GSS init causes denial of service, via uncontrolled recursion" (CVE-2026-6479), scored as needing no login.
+
+The PostgreSQL 17 table also gives the fixed 16, 15 and 14 releases. This is a selection, not the full list: the tables also hold issues that let a logged-in user run arbitrary code. The project lists PostgreSQL 14 as unsupported and says that "no further security patches are made available" for such versions.
 
 ## 1. Server TLS
 
@@ -45,9 +58,11 @@ SELECT pg_reload_conf();
 
 A true result means the reload signal was sent; it does not establish that replacement certificate files were accepted. Invalid TLS files during reload can leave the previous TLS configuration active. Inspect the server logs and reconnect. Passphrase-protected keys have additional reload requirements involving `ssl_passphrase_command_supports_reload`; do not assume every `ssl*` setting behaves identically. See [server TLS file handling](https://www.postgresql.org/docs/current/ssl-tcp.html) and [TLS configuration](https://www.postgresql.org/docs/current/runtime-config-connection.html).
 
+PostgreSQL 19 adds `ssl_sni`, which is off by default. With `ssl_sni = on`, a non-empty `hosts_file` (`pg_hosts.conf` in the data directory) takes precedence over the certificate and key settings in `postgresql.conf`. Each entry names a hostname, a certificate and a key, and can name its own client CA. Once the hosts file has entries, `ssl_cert_file` is no fallback: a name that no entry matches is refused unless there is a `*` entry. A client that connects by IP address sends no name and needs a `/no_sni/` or `*` entry. Each entry needs its own client CA when a rule uses `clientcert`, or that rule rejects every login. If you turn it on, apply this section's certificate and key advice to every entry in that file. See [SNI configuration in PostgreSQL 19](https://www.postgresql.org/docs/19/ssl-tcp.html).
+
 Changing `listen_addresses` requires a server restart through the deployment's service manager. Confirm the resulting listeners with the guarded `ss` check under Verify. The historical version boundaries above are documented in the [PostgreSQL 12](https://www.postgresql.org/docs/12/release-12.html) and [PostgreSQL 14](https://www.postgresql.org/docs/14/release-14.html) release notes.
 
-The official Docker images (PostgreSQL 14 through 19, Debian and Alpine, at the pinned commit) start wider. Their build sets `listen_addresses = '*'` in the sample configuration that a new data directory is initialized from. When the entrypoint initializes a new data directory, it runs initdb with no authentication method beyond what `POSTGRES_INITDB_ARGS` supplies. The initdb default, `trust` in every release checked (14.24, 15.19, 16.15, 17.11, 18.6 and 19 beta 4), therefore applies to the local-socket rule unless those arguments pass `--auth-local` or `--auth` (`-A`), and to the loopback (`127.0.0.1/32`, `::1/128`) rules unless they pass `--auth-host` or `--auth` (`-A`). The entrypoint then appends `host all all all` with `POSTGRES_HOST_AUTH_METHOD`, which defaults to the server's `password_encryption` setting. `pg_hba.conf` uses the first rule that matches, so with initdb's default, loopback connections inside the container's network namespace need no password (with `--network host`, or in a Kubernetes pod, that namespace is shared), and other addresses get the `POSTGRES_HOST_AUTH_METHOD` method, a password method by default. The entrypoint refuses to initialize without `POSTGRES_PASSWORD` (or `POSTGRES_PASSWORD_FILE`) unless `POSTGRES_HOST_AUTH_METHOD=trust`, and `trust` lets every address that reaches the port connect without a password. Publish the port only to host loopback or a private network, give `POSTGRES_INITDB_ARGS` an `--auth-host` and `--auth-local` method if loopback should need a password too, and never set `POSTGRES_HOST_AUTH_METHOD=trust`.
+The official Docker images (PostgreSQL 15 through 19, Debian and Alpine, at the pinned commit) start wider. Their build sets `listen_addresses = '*'` in the sample configuration that a new data directory is initialized from. When the entrypoint initializes a new data directory, it runs initdb with no authentication method beyond what `POSTGRES_INITDB_ARGS` supplies. The initdb default, `trust` in every release checked (14.24, 15.19, 15.20, 16.15, 16.16, 17.12, 18.6, 18.7 and 19.0), therefore applies to the local-socket rule unless those arguments pass `--auth-local` or `--auth` (`-A`), and to the loopback (`127.0.0.1/32`, `::1/128`) rules unless they pass `--auth-host` or `--auth` (`-A`). The entrypoint then appends `host all all all` with `POSTGRES_HOST_AUTH_METHOD`, which defaults to the server's `password_encryption` setting. `pg_hba.conf` uses the first rule that matches, so with initdb's default, loopback connections inside the container's network namespace need no password (with `--network host`, or in a Kubernetes pod, that namespace is shared), and other addresses get the `POSTGRES_HOST_AUTH_METHOD` method, a password method by default. The entrypoint refuses to initialize without `POSTGRES_PASSWORD` (or `POSTGRES_PASSWORD_FILE`) unless `POSTGRES_HOST_AUTH_METHOD=trust`, and `trust` lets every address that reaches the port connect without a password. Publish the port only to host loopback or a private network, give `POSTGRES_INITDB_ARGS` an `--auth-host` and `--auth-local` method if loopback should need a password too, and never set `POSTGRES_HOST_AUTH_METHOD=trust`.
 
 ## 2. Require TLS per connection in pg_hba.conf
 
@@ -62,11 +77,11 @@ hostssl    app       app   10.0.0.0/24     scram-sha-256
 
 Inspect the complete rule order, including included files. PostgreSQL uses the first matching record, with no fall-through after authentication failure. On this guide's Unix-style deployment, reload after editing `pg_hba.conf`; Windows applies HBA edits to subsequent new connections without the same reload requirement. See the [HBA reference](https://www.postgresql.org/docs/current/auth-pg-hba-conf.html).
 
-Changing `password_encryption` does not convert existing password verifiers. In an administrative psql session using `scram-sha-256`, reset the application's password with `\password app`, which prompts without embedding the password in SQL or command-line arguments. PostgreSQL 18 deprecates MD5 password support. An HBA entry named `md5` can still negotiate SCRAM when the stored verifier is SCRAM; checking the negotiated method does not prove that every `md5` entry was removed. See [password authentication](https://www.postgresql.org/docs/current/auth-password.html), [psql password changes](https://www.postgresql.org/docs/current/app-psql.html) and the [PostgreSQL 18 release notes](https://www.postgresql.org/docs/18/release-18.html).
+Changing `password_encryption` does not convert existing password verifiers. In an administrative psql session using `scram-sha-256`, reset the application's password with `\password app`, which prompts without embedding the password in SQL or command-line arguments. PostgreSQL 18 deprecates MD5 password support. PostgreSQL 19 also issues a warning after a successful login with an MD5 password, unless `md5_password_warnings` is off; leave it on and reset the password of each account that gets the warning. An HBA entry named `md5` can still negotiate SCRAM when the stored verifier is SCRAM; checking the negotiated method does not prove that every `md5` entry was removed. See [password authentication](https://www.postgresql.org/docs/current/auth-password.html), [psql password changes](https://www.postgresql.org/docs/current/app-psql.html), the [PostgreSQL 18 release notes](https://www.postgresql.org/docs/18/release-18.html) and the [PostgreSQL 19 release notes](https://www.postgresql.org/docs/release/19.0/).
 
 For machine-to-machine links, add client certificate verification on top of SCRAM: configure `ssl_ca_file` with the CA that signs the client certificates, then append `clientcert=verify-full` to the applicable `hostssl` line. This option is available from PostgreSQL 12. It checks the certificate identity against the requested database username or a configured mapping. By default, that identity is the certificate Common Name, not the client's DNS hostname. Provision certificates accordingly. See [client certificate HBA options](https://www.postgresql.org/docs/current/auth-pg-hba-conf.html).
 
-MFA: a client certificate adds a possession factor held by the connecting machine, but does not by itself establish MFA for a person. `radius` is an alternative HBA authentication method, not a second method appended to SCRAM. PostgreSQL documents username/password validation with Access Accept or Access Reject, not a general interactive MFA conversation. Use an external MFA integration only with documentation and a test for its compatible flow. Put human access to SSH and administrative UIs behind MFA per [mfa.md](mfa.md). See [RADIUS authentication](https://www.postgresql.org/docs/current/auth-radius.html).
+MFA: a client certificate adds a possession factor held by the connecting machine, but does not by itself establish MFA for a person. PostgreSQL 19 removed RADIUS support, and its [release notes](https://www.postgresql.org/docs/release/19.0/) say that PostgreSQL "only supported RADIUS over UDP, which is unfixably insecure". Do not start using `radius` on 18 or earlier. Replace each `radius` rule now, and in any case before an upgrade to 19: there the method is invalid, and one invalid line makes the server refuse the whole file, so it does not start, and at a reload, on a Unix-style system, the previous rules stay in force. In 18 and earlier `radius` is an alternative HBA authentication method, not a second method appended to SCRAM. The PostgreSQL 17 page documents username/password validation with Access Accept or Access Reject, not a general interactive MFA conversation. Use an external MFA integration only with documentation and a test for its compatible flow. Put human access to SSH and administrative UIs behind MFA per [mfa.md](mfa.md). See [RADIUS authentication in PostgreSQL 17](https://www.postgresql.org/docs/17/auth-radius.html) and [its removal in PostgreSQL 19](https://www.postgresql.org/docs/19/auth-radius.html).
 
 ## 3. Separate runtime privileges from object ownership
 
@@ -211,7 +226,7 @@ Enabling `logging_collector` requires a restart. Retest with fresh connections. 
 
 `ddl` excludes ordinary reads and writes. `mod` adds data-changing statements; `all` adds reads, increasing volume and the risk of recording sensitive values. Restrict log access and establish retention. Core statement logging is not a complete audit trail.
 
-These are core settings. PostgreSQL 18 accepts a list for `log_connections`; `on` remains supported and enables receipt, authentication, and authorization logging. It does not enable every new connection-log option. See the [logging reference](https://www.postgresql.org/docs/current/runtime-config-logging.html).
+These are core settings. PostgreSQL 18 and 19 accept a list for `log_connections`; `on` remains supported and enables receipt, authentication, and authorization logging. It does not enable every new connection-log option. See the [logging reference](https://www.postgresql.org/docs/current/runtime-config-logging.html).
 
 ### Optional: pgAudit for detailed audit records
 
@@ -231,13 +246,13 @@ ALTER DATABASE app SET pgaudit.log = 'read,write,ddl,role';
 
 Create the extension before setting `pgaudit.log`. Reconnect to apply the database default. Choose audit classes for the actual requirement and measure volume. Installing the extension alone does not demonstrate auditing.
 
-At the time of writing, pgAudit 18.x targets PostgreSQL 18. Package and managed-service availability need separate checks. Its parameters are extension parameters, not PostgreSQL core settings. See the [official pgAudit 18 documentation](https://github.com/pgaudit/pgaudit/blob/dedd42ec3fe880bf581dd578c0df87ed4ad246cd/README.md), [CREATE EXTENSION](https://www.postgresql.org/docs/current/sql-createextension.html) and [shared_preload_libraries](https://www.postgresql.org/docs/current/runtime-config-client.html#GUC-SHARED-PRELOAD-LIBRARIES).
+At the time of writing, pgAudit 18.x targets PostgreSQL 18, and [pgAudit 19.0](https://github.com/pgaudit/pgaudit/releases/tag/19.0), released on 2026-11-17, supports PostgreSQL 19. Package and managed-service availability need separate checks. Its parameters are extension parameters, not PostgreSQL core settings. See the [official pgAudit 18 documentation](https://github.com/pgaudit/pgaudit/blob/dedd42ec3fe880bf581dd578c0df87ed4ad246cd/README.md), [CREATE EXTENSION](https://www.postgresql.org/docs/current/sql-createextension.html) and [shared_preload_libraries](https://www.postgresql.org/docs/current/runtime-config-client.html#GUC-SHARED-PRELOAD-LIBRARIES).
 
 ## 8. Verify
 
 REASONED: service-check scope from the authoring limitations recorded in this paragraph and the PostgreSQL and pgAudit documentation cited at each check below. This revision's service checks are **REASONED, not demonstrated**. The authoring environment has psql 18.6 and PostgreSQL server binaries, but is read-only and has no authorized writable test deployment. Neither Docker nor Podman was found on `PATH`. Missing binaries are not the reason for the service-test limitation. Earlier execution evidence is not recorded in this file; this does not establish whether a previous author ran the earlier probes.
 
-REASONED: the local checks recorded in this paragraph, partially re-run at marking time: both blocks passed bash -n (Bash 5.3.9) and ShellCheck 0.11.0, and 19 guard and argument cases ran with local command spies (13 rejected with their not-probing messages, and the valid values and every documented mode dispatched to the spy). The PostgreSQL configuration parse was re-run at marking time with the PostgreSQL 18.6 server binary installed outside PATH at /usr/lib/postgresql/18/bin: postgres -C returned all 14 values from the combined TLS, logging and preload fragments with exit 0, and an ssl=not_a_boolean control was rejected with exit 1 (parameter "ssl" requires a Boolean value); no server was started. Local checks performed: both shell blocks passed `bash -n` and ShellCheck. Unsubstituted blocks exited locally, and 22 guard/argument cases passed using explicit local command spies without contacting a service. The bash -n, ShellCheck, guard and argument runs recorded in this paragraph covered an earlier form of both blocks, whose refusals exited with status 1. In the current form of both blocks, refusals exit with status 2 and classified results exit 0, 1 or 3. The repository gate suite's bash -n and ShellCheck 0.11.0 checks passed on the listener block's form before its non-ASCII refusal and on an earlier form of the connection block, which had no `psql` guard, and the guard and argument cases recorded above were not repeated. The connection block's next form added a `command -v psql` guard, which refuses with status 2 and no psql call when psql is not installed; neither gate check was re-run on that form, and that guard was not run, until the form before its non-ASCII refusal added the `scram` classification described after the block. The current form's refusals include the connection block's refusal when `psql` is missing and the listener block's refusal when `ss` is missing, and stub runs of the listener block, with a stand-in `ss` present and passing, present and failing, and absent, exited 0, 3 and 2 under an inherited `readonly`, `declare -i` and `set -e`; no PostgreSQL server or real `ss` was involved. PostgreSQL 18.6 parsed and returned the 14 configuration values shown in the TLS, logging, and preload blocks using anonymous memory; an invalid Boolean control was rejected. This did not load certificates or pgAudit, parse HBA through a running server, or execute SQL. At drafting time, the connection block's form before its non-ASCII refusal, whose `scram` mode reports libpq's refusal of a non-SCRAM exchange as a finding, passed bash -n (Bash 5.3.9) and ShellCheck 0.11.0 with no output. The same 8 `scram`-mode stub cases ran on that form and on the previous form, which already had the `psql` guard, with a stand-in `psql`, a stand-in CA file and no server. Stand-in refusals naming a cleartext password, a hashed password and an incomplete authentication exited 1, where the previous form exited 3. In both forms, a stand-in refusal naming SASL authentication and an unrelated failure exited 3, a stand-in success exited 0, and a missing `psql` and an unsubstituted block exited 2. Both blocks now first refuse an address that holds a non-ASCII character with 2 and a message asking for an ASCII IP address or the punycode (xn--) form; no stub run of that refusal is recorded here.
+REASONED: the local checks recorded in this paragraph, partially re-run at marking time: both blocks passed bash -n (Bash 5.3.9) and ShellCheck 0.11.0, and 19 guard and argument cases ran with local command spies (13 rejected with their not-probing messages, and the valid values and every documented mode dispatched to the spy). The PostgreSQL configuration parse was re-run at marking time with the PostgreSQL 18.6 server binary installed outside PATH at /usr/lib/postgresql/18/bin: postgres -C returned all 14 values from the combined TLS, logging and preload fragments with exit 0, and an ssl=not_a_boolean control was rejected with exit 1 (parameter "ssl" requires a Boolean value); no server was started. Local checks performed: both shell blocks passed `bash -n` and ShellCheck. Unsubstituted blocks exited locally, and 22 guard/argument cases passed using explicit local command spies without contacting a service. The bash -n, ShellCheck, guard and argument runs recorded in this paragraph covered an earlier form of both blocks, whose refusals exited with status 1. In the current form of both blocks, refusals exit with status 2 and classified results exit 0, 1 or 3. The project's gate suite's bash -n and ShellCheck 0.11.0 checks passed on the listener block's form before its non-ASCII refusal and on an earlier form of the connection block, which had no `psql` guard, and the guard and argument cases recorded above were not repeated. The connection block's next form added a `command -v psql` guard, which refuses with status 2 and no psql call when psql is not installed; neither gate check was re-run on that form, and that guard was not run, until the form before its non-ASCII refusal added the `scram` classification described after the block. The current form's refusals include the connection block's refusal when `psql` is missing and the listener block's refusal when `ss` is missing, and stub runs of the listener block, with a stand-in `ss` present and passing, present and failing, and absent, exited 0, 3 and 2 under an inherited `readonly`, `declare -i` and `set -e`; no PostgreSQL server or real `ss` was involved. PostgreSQL 18.6 parsed and returned the 14 configuration values shown in the TLS, logging, and preload blocks using anonymous memory; an invalid Boolean control was rejected. This did not load certificates or pgAudit, parse HBA through a running server, or execute SQL. At drafting time, the connection block's form before its non-ASCII refusal, whose `scram` mode reports libpq's refusal of a non-SCRAM exchange as a finding, passed bash -n (Bash 5.3.9) and ShellCheck 0.11.0 with no output. The same 8 `scram`-mode stub cases ran on that form and on the previous form, which already had the `psql` guard, with a stand-in `psql`, a stand-in CA file and no server. Stand-in refusals naming a cleartext password, a hashed password and an incomplete authentication exited 1, where the previous form exited 3. In both forms, a stand-in refusal naming SASL authentication and an unrelated failure exited 3, a stand-in success exited 0, and a missing `psql` and an unsubstituted block exited 2. Both blocks now first refuse an address that holds a non-ASCII character with 2 and a message asking for an ASCII IP address or the punycode (xn--) form; no stub run of that refusal is recorded here.
 
 REASONED: deployment-demonstration procedure per the cited PostgreSQL documentation; no isolated disposable deployment is available in the authoring environment, so this remains the required procedure rather than a recorded run. Demonstrate exposed configurations only in an isolated disposable deployment. Record the server/client versions, fixture, commands, output, and relevant server logs for both states. A DNS error, timeout, missing CA file, or unrelated authentication failure does not prove enforcement.
 
@@ -339,7 +354,7 @@ The fourth value selects `tls`, `wrong`, `scram`, `plaintext`, or an interactive
 
 Run each mode separately so an expected failure cannot skip the next positive control.
 
-In `scram` mode the block reports a finding, exit 1, when psql's output carries libpq's refusal `authentication method requirement "scram-sha-256" failed: ` followed by a reason that begins `server `. At pinned tag REL_17_11, libpq's `check_expected_areq` builds that refusal with the format `authentication method requirement \"%s\" failed: %s` from the `require_auth` value and a reason. The reasons are `server did not complete authentication` or one of the `auth_method_description` texts, such as `server requested a cleartext password` and `server requested a hashed password`. A refusal naming `server requested SASL authentication`, and any other failure, stays inconclusive, exit 3. In this guide's assessment, the match needs libpq's untranslated messages, because libpq passes each reason through `libpq_gettext`, so run the `scram` mode under an English locale. Other releases' message text was not read.
+In `scram` mode the block reports a finding, exit 1, when psql's output carries libpq's refusal `authentication method requirement "scram-sha-256" failed: ` followed by a reason that begins `server `. At pinned tags REL_17_12 and REL_19_0, libpq's `check_expected_areq` builds that refusal with the format `authentication method requirement \"%s\" failed: %s` from the `require_auth` value and a reason. The reasons are `server did not complete authentication` or one of the `auth_method_description` texts, such as `server requested a cleartext password` and `server requested a hashed password`. At REL_19_0, `pg_SASL_init` adds a refusal of the same form that names the SASL mechanism libpq selected, such as `server requested OAUTHBEARER authentication`. By this guide's reading, the block reports that one as a finding too, since the exchange is not SCRAM. A refusal naming `server requested SASL authentication`, and any other failure, stays inconclusive, exit 3. In this guide's assessment, the match needs libpq's untranslated messages, because libpq passes each reason through `libpq_gettext`, so run the `scram` mode under an English locale. At REL_18_7 the same format and the SASL mechanism refusal are present; the message text of other releases was not read. If you set an `oauth` rule for this login on purpose, an OAUTHBEARER finding reports that choice and not a fault, since this mode tests for SCRAM only.
 
 | Check | Exposed fixture and expected result | Fixed result and matched positive control |
 | --- | --- | --- |
@@ -685,17 +700,28 @@ WHERE error IS NOT NULL OR NOT applied;
 
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
 
-- Official PostgreSQL Docker images (14 through 19, Debian and Alpine; shown for 19/bookworm; pinned commit d588a44673ea9d123c1acb1a6924de10a27fc315). The cited Docker image files cover the build's `listen_addresses = '*'` edit to postgresql.conf.sample, `CMD ["postgres"]`, the entrypoint's initdb call with no authentication method beyond `POSTGRES_INITDB_ARGS`, the init-only password check (`POSTGRES_PASSWORD` read with `file_env`), and the appended `host all all all` line defaulting to `password_encryption`. Official PostgreSQL Docker image sources: https://github.com/docker-library/postgres/blob/d588a44673ea9d123c1acb1a6924de10a27fc315/19/bookworm/Dockerfile#L183-L184 and https://github.com/docker-library/postgres/blob/d588a44673ea9d123c1acb1a6924de10a27fc315/19/bookworm/Dockerfile#L223-L224. More official PostgreSQL Docker image sources: https://github.com/docker-library/postgres/blob/d588a44673ea9d123c1acb1a6924de10a27fc315/19/bookworm/docker-entrypoint.sh#L92 and https://github.com/docker-library/postgres/blob/d588a44673ea9d123c1acb1a6924de10a27fc315/19/bookworm/docker-entrypoint.sh#L105-L138. More official PostgreSQL Docker image sources: https://github.com/docker-library/postgres/blob/d588a44673ea9d123c1acb1a6924de10a27fc315/19/bookworm/docker-entrypoint.sh#L235 and https://github.com/docker-library/postgres/blob/d588a44673ea9d123c1acb1a6924de10a27fc315/19/bookworm/docker-entrypoint.sh#L268-L286. One more official PostgreSQL Docker image source: https://github.com/docker-library/postgres/blob/d588a44673ea9d123c1acb1a6924de10a27fc315/19/bookworm/docker-entrypoint.sh#L347-L355
-- initdb's default authentication method `trust` when none is given, and the sample `pg_hba.conf` loopback rules that take it (pinned tag REL_17_11; the same default in REL_14_24, REL_15_19, REL_16_15, REL_18_6 and REL_19_BETA4). PostgreSQL initdb and `pg_hba.conf` sources: https://github.com/postgres/postgres/blob/REL_17_11/src/bin/initdb/initdb.c#L2550-L2557, https://github.com/postgres/postgres/blob/REL_17_11/src/bin/initdb/initdb.c#L3434-L3435 and https://github.com/postgres/postgres/blob/REL_17_11/src/backend/libpq/pg_hba.conf.sample#L113-L117
-- Secure TCP/IP connections with SSL and TLS file reload behaviour: https://www.postgresql.org/docs/current/ssl-tcp.html
-- Connections and authentication settings: https://www.postgresql.org/docs/current/runtime-config-connection.html
-- HBA matching, reload behaviour, and client certificate options: https://www.postgresql.org/docs/current/auth-pg-hba-conf.html
-- Password authentication and SCRAM negotiation through md5 HBA entries: https://www.postgresql.org/docs/current/auth-password.html
-- RADIUS authentication: https://www.postgresql.org/docs/current/auth-radius.html
+- Official PostgreSQL Docker images (15 through 19, Debian and Alpine; shown for 19/bookworm; pinned commit 5f4fd2610c1a678ef1bc7ec2962e39f32d895387). The cited Docker image files cover the build's `listen_addresses = '*'` edit to postgresql.conf.sample, `CMD ["postgres"]`, the entrypoint's initdb call with no authentication method beyond `POSTGRES_INITDB_ARGS`, the init-only password check (`POSTGRES_PASSWORD` read with `file_env`), and the appended `host all all all` line defaulting to `password_encryption`. Official PostgreSQL Docker image sources: https://github.com/docker-library/postgres/blob/5f4fd2610c1a678ef1bc7ec2962e39f32d895387/19/bookworm/Dockerfile#L193-L194 and https://github.com/docker-library/postgres/blob/5f4fd2610c1a678ef1bc7ec2962e39f32d895387/19/bookworm/Dockerfile#L232. More official PostgreSQL Docker image sources: https://github.com/docker-library/postgres/blob/5f4fd2610c1a678ef1bc7ec2962e39f32d895387/19/bookworm/docker-entrypoint.sh#L92 and https://github.com/docker-library/postgres/blob/5f4fd2610c1a678ef1bc7ec2962e39f32d895387/19/bookworm/docker-entrypoint.sh#L105-L138. More official PostgreSQL Docker image sources: https://github.com/docker-library/postgres/blob/5f4fd2610c1a678ef1bc7ec2962e39f32d895387/19/bookworm/docker-entrypoint.sh#L235 and https://github.com/docker-library/postgres/blob/5f4fd2610c1a678ef1bc7ec2962e39f32d895387/19/bookworm/docker-entrypoint.sh#L268-L286. One more official PostgreSQL Docker image source: https://github.com/docker-library/postgres/blob/5f4fd2610c1a678ef1bc7ec2962e39f32d895387/19/bookworm/docker-entrypoint.sh#L352-L360
+- initdb's default authentication method `trust` when none is given, and the sample `pg_hba.conf` loopback rules that take it (pinned tag REL_19_0, checked December 2026). PostgreSQL initdb and `pg_hba.conf` sources: https://github.com/postgres/postgres/blob/REL_19_0/src/bin/initdb/initdb.c#L2574-L2581, https://github.com/postgres/postgres/blob/REL_19_0/src/bin/initdb/initdb.c#L3461-L3462 and https://github.com/postgres/postgres/blob/REL_19_0/src/backend/libpq/pg_hba.conf.sample#L113-L117
+- The same initdb default at PostgreSQL 18.7, and at REL_14_24, REL_15_19, REL_15_20, REL_16_15, REL_16_16 and REL_18_6, read beside REL_19_0 (checked December 2026): https://github.com/postgres/postgres/blob/REL_18_7/src/bin/initdb/initdb.c, https://github.com/postgres/postgres/blob/REL_14_24/src/bin/initdb/initdb.c, https://github.com/postgres/postgres/blob/REL_15_19/src/bin/initdb/initdb.c, https://github.com/postgres/postgres/blob/REL_15_20/src/bin/initdb/initdb.c, https://github.com/postgres/postgres/blob/REL_16_15/src/bin/initdb/initdb.c, https://github.com/postgres/postgres/blob/REL_16_16/src/bin/initdb/initdb.c and https://github.com/postgres/postgres/blob/REL_18_6/src/bin/initdb/initdb.c
+- PostgreSQL 19 HBA method parsing and whole-file refusal, pinned tag REL_19_0 (checked December 2026): https://github.com/postgres/postgres/blob/REL_19_0/src/backend/libpq/hba.c#L2452-L2540 and https://github.com/postgres/postgres/blob/REL_19_0/src/backend/libpq/hba.c#L1693-L1759
+- PostgreSQL 19 HBA load at reload, pinned tag REL_19_0 (checked December 2026): https://github.com/postgres/postgres/blob/REL_19_0/src/backend/postmaster/postmaster.c#L2036-L2040
+- PostgreSQL 19 HBA load at server start, pinned tag REL_19_0 (checked December 2026): https://github.com/postgres/postgres/blob/REL_19_0/src/backend/postmaster/postmaster.c#L1340-L1351
+- PostgreSQL 19 server SNI selection, pinned tag REL_19_0 (checked December 2026): https://github.com/postgres/postgres/blob/REL_19_0/src/backend/libpq/be-secure-openssl.c#L1966-L2121 and https://github.com/postgres/postgres/blob/REL_19_0/src/backend/libpq/be-secure-openssl.c#L1909-L1952
+- PostgreSQL 19 libpq sends no SNI for an IP address, pinned tag REL_19_0 (checked December 2026): https://github.com/postgres/postgres/blob/REL_19_0/src/interfaces/libpq/fe-secure-openssl.c#L1105-L1120
+- PostgreSQL 19 clientcert check, pinned tag REL_19_0 (checked December 2026): https://github.com/postgres/postgres/blob/REL_19_0/src/backend/libpq/auth.c#L405-L411
+- The same initdb default and sample loopback rules in PostgreSQL 17 (pinned tag REL_17_12, checked December 2026): https://github.com/postgres/postgres/blob/REL_17_12/src/bin/initdb/initdb.c#L2550-L2557, https://github.com/postgres/postgres/blob/REL_17_12/src/bin/initdb/initdb.c#L3434-L3435 and https://github.com/postgres/postgres/blob/REL_17_12/src/backend/libpq/pg_hba.conf.sample#L113-L117
+- Secure TCP/IP connections with SSL and TLS file reload behaviour (17 and 19 pages compared, checked December 2026): https://www.postgresql.org/docs/current/ssl-tcp.html
+- Connections and authentication settings (17 and 19 pages compared, checked December 2026): https://www.postgresql.org/docs/current/runtime-config-connection.html
+- HBA matching, reload behaviour, and client certificate options (17 and 19 pages compared, checked December 2026): https://www.postgresql.org/docs/current/auth-pg-hba-conf.html
+- Password authentication and SCRAM negotiation through md5 HBA entries (17 and 19 pages compared, checked December 2026): https://www.postgresql.org/docs/current/auth-password.html
+- PostgreSQL 17 RADIUS authentication, with Access Accept or Access Reject (checked December 2026): https://www.postgresql.org/docs/17/auth-radius.html
+- PostgreSQL 19 RADIUS removal page, "PostgreSQL 18 and below supported the RADIUS authentication protocol" (checked December 2026): https://www.postgresql.org/docs/19/auth-radius.html
 - Libpq TLS verification and client certificates: https://www.postgresql.org/docs/current/libpq-ssl.html
 - Libpq connection parameters: https://www.postgresql.org/docs/current/libpq-connect.html
-- Libpq `require_auth` refusal message (`authentication method requirement \"%s\" failed: %s`) and its reasons in `check_expected_areq` and `auth_method_description` (pinned tag REL_17_11, checked November 2026): https://raw.githubusercontent.com/postgres/postgres/REL_17_11/src/interfaces/libpq/fe-auth.c
+- Libpq `require_auth` refusal message (`authentication method requirement \"%s\" failed: %s`) and its reasons in `check_expected_areq` and `auth_method_description`, with the SASL mechanism refusal in `pg_SASL_init` (pinned tag REL_19_0, checked December 2026): https://raw.githubusercontent.com/postgres/postgres/REL_19_0/src/interfaces/libpq/fe-auth.c
+- The same libpq refusal message and reasons in PostgreSQL 17, without the `pg_SASL_init` refusal (pinned tag REL_17_12, checked December 2026): https://raw.githubusercontent.com/postgres/postgres/REL_17_12/src/interfaces/libpq/fe-auth.c
 - CREATE ROLE: https://www.postgresql.org/docs/current/sql-createrole.html
+- The same refusal format and the SASL mechanism refusal at PostgreSQL 18.7, read beside REL_19_0 (checked December 2026): https://raw.githubusercontent.com/postgres/postgres/REL_18_7/src/interfaces/libpq/fe-auth.c
 - ALTER ROLE and login defaults: https://www.postgresql.org/docs/current/sql-alterrole.html
 - Role membership: https://www.postgresql.org/docs/current/role-membership.html
 - ALTER DATABASE: https://www.postgresql.org/docs/current/sql-alterdatabase.html
@@ -709,7 +735,8 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Client defaults, search_path, and shared_preload_libraries: https://www.postgresql.org/docs/current/runtime-config-client.html
 - CREATE FUNCTION and safe SECURITY DEFINER functions: https://www.postgresql.org/docs/current/sql-createfunction.html
 - ALTER FUNCTION: https://www.postgresql.org/docs/current/sql-alterfunction.html
-- Logging configuration: https://www.postgresql.org/docs/current/runtime-config-logging.html
+- Logging configuration (17 and 19 pages compared, checked December 2026): https://www.postgresql.org/docs/current/runtime-config-logging.html
+- pgAudit 19.0 release notes, PostgreSQL 19 support, read beside the pgAudit 18 documentation at commit dedd42ec3fe880bf581dd578c0df87ed4ad246cd (checked December 2026): https://github.com/pgaudit/pgaudit/releases/tag/19.0
 - Official pgAudit 18 documentation: https://github.com/pgaudit/pgaudit/blob/dedd42ec3fe880bf581dd578c0df87ed4ad246cd/README.md
 - CREATE EXTENSION: https://www.postgresql.org/docs/current/sql-createextension.html
 - CREATE TABLE and temporary tables: https://www.postgresql.org/docs/current/sql-createtable.html
@@ -736,6 +763,12 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - PostgreSQL 16 membership options: https://www.postgresql.org/docs/16/role-membership.html
 - PostgreSQL 16 require_auth introduction: https://www.postgresql.org/docs/16/release-16.html
 - PostgreSQL 18 MD5 deprecation and connection logging changes: https://www.postgresql.org/docs/18/release-18.html
+- PostgreSQL 19 release notes, for the MD5 login warning and the end of RADIUS support (checked December 2026): https://www.postgresql.org/docs/release/19.0/
+- PostgreSQL 19 server TLS files, for `ssl_sni` and `pg_hosts.conf` (checked December 2026): https://www.postgresql.org/docs/19/ssl-tcp.html
+- PostgreSQL 19 connection settings, for the `ssl_sni` and `md5_password_warnings` defaults (checked December 2026): https://www.postgresql.org/docs/19/runtime-config-connection.html
+- PostgreSQL 17 security table (checked 2026-12-26): https://www.postgresql.org/support/security/17/
+- PostgreSQL 18 security table (checked 2026-12-26): https://www.postgresql.org/support/security/18/
+- PostgreSQL 19 security page, with no issue listed, the statement on prior fixes and the unsupported versions (checked 2026-12-26): https://www.postgresql.org/support/security/19/
 - ss listener options and sport filter: https://manpages.ubuntu.com/manpages/noble/man8/ss.8.html
 
 
@@ -752,34 +785,42 @@ DEMONSTRATED refers to historical evidence in this guide; REASONED records sourc
 
 Components (recorded basis):
 
-- init: PostgreSQL initdb source (REL_17_11)
-- libpq: PostgreSQL libpq source (REL_17_11)
+- server-src: PostgreSQL server source (REL_19_0)
+- init: PostgreSQL initdb source (REL_19_0)
+- init-prev: PostgreSQL initdb source (REL_17_12)
+- libpq: PostgreSQL libpq source (REL_19_0)
+- libpq-prev: PostgreSQL libpq source (REL_17_12)
 - pg12: PostgreSQL TLS minimum (12)
 - pg14: PostgreSQL SCRAM default (14)
 - pg15: PostgreSQL schema defaults (15)
 - pg16: PostgreSQL membership and require_auth (16)
 - pg18: PostgreSQL MD5 and logging changes (18)
+- pg19: PostgreSQL SNI, MD5 warning and RADIUS removal (19)
+- radius: PostgreSQL RADIUS method (17)
+- security: PostgreSQL security tables (checked 2026-12-26)
 - docs: PostgreSQL documentation (unknown)
-- docker: PostgreSQL image source (d588a44673ea9d123c1acb1a6924de10a27fc315)
+- docker: PostgreSQL image source (5f4fd2610c1a678ef1bc7ec2962e39f32d895387)
 - audit: pgAudit source (dedd42ec3fe880bf581dd578c0df87ed4ad246cd)
 
 Claims (full source mapping in the JSON block below):
 
 - bind (REASONED; docs): Keep listen_addresses local; widening requires a restart and listener inspection.
 - server-tls (REASONED; docs): Guide advice: enable TLS with certificate/key files and a postgres-owned key at mode 600.
+- server-sni (REASONED; pg19, server-src): PostgreSQL 19 ssl_sni is off by default; with hosts-file entries, unmatched names need a * entry, IP clients /no_sni/ or *, and each entry its client CA for clientcert. Guide advice: apply the same certificate and key care to each entry.
+- fixed-releases (REASONED; security): The project's security tables give 18.7 and 17.12, 18.6 and 17.11, or 18.4 and 17.10 as the fixed releases for the listed issues; a new major release has every prior security fix, and PostgreSQL 14 is unsupported. Guide advice: run the latest minor release.
 - tls-minimum (REASONED; pg12, docs): ssl_min_protocol_version sets TLSv1.2; this setting requires PostgreSQL 12+.
 - scram-default (REASONED; pg14, docs): password_encryption is scram-sha-256 by default from PostgreSQL 14.
 - reload (REASONED; docs): pg_reload_conf signals reload, not certificate acceptance; invalid TLS replacements can retain old settings; passphrase reload has extra requirements.
-- image-bind (REASONED; docker): Pinned Debian/Alpine images for 14 through 19 initialize from listen_addresses='*'. Guide advice: restrict published ports.
-- image-init-auth (REASONED; init, docker): Pinned initdb defaults to trust for sockets and loopback unless auth arguments override it; recorded tags cover 14.24 through 19 beta 4.
+- image-bind (REASONED; docker): Pinned Debian/Alpine images for 15 through 19 initialize from listen_addresses='*'. Guide advice: restrict published ports.
+- image-init-auth (REASONED; init, init-prev, docker): Pinned initdb defaults to trust for sockets and loopback unless auth arguments override it; read at tags from 14.24 through 19.0, 15.20, 16.16 and 18.7 included.
 - image-host-auth (REASONED; docker, docs): The entrypoint appends host all all all using POSTGRES_HOST_AUTH_METHOD, defaulting to password_encryption; earlier matching rules win.
 - image-password (REASONED; docker): New-directory initialization requires POSTGRES_PASSWORD or its file unless host auth is trust; never select trust for reachable clients.
 - hba (REASONED; docs): host permits plaintext and TLS; hostssl plus SCRAM restricts remote access. Local peer is separate; first-match HBA has no fallback after authentication failure.
 - hba-reload (REASONED; docs): Unix HBA edits require reload; Windows applies edits to subsequent connections without that same requirement.
 - password-migration (REASONED; docs): Changing encryption does not convert stored verifiers. Guide advice: use prompted psql password reset. An md5 rule can negotiate SCRAM.
-- md5-deprecation (REASONED; pg18): PostgreSQL 18 deprecates MD5 password support.
+- md5-deprecation (REASONED; pg18, pg19): PostgreSQL 18 deprecates MD5 password support; PostgreSQL 19 also warns after a successful login with an MD5 password unless md5_password_warnings is off.
 - clientcert (REASONED; pg12, docs): PostgreSQL 12+ clientcert=verify-full adds CA-validated client identity to SCRAM, matching username/mapping, normally by Common Name.
-- mfa (REASONED; docs): Machine certificates do not establish human MFA; RADIUS is an alternative HBA method, not an added SCRAM factor or general interactive MFA flow.
+- mfa (REASONED; pg19, radius, docs, server-src): Machine certificates do not establish human MFA; RADIUS, an alternative HBA method through PostgreSQL 18 and removed in 19, is not an added SCRAM factor or general interactive MFA flow. Guide advice: replace radius rules now, and before 19, where one refuses the whole HBA file.
 - runtime (REASONED; docs): Guide advice: separate NOLOGIN owner/runtime roles; remove superuser, database/role creation, replication and RLS bypass from app; review inherited grants.
 - ownership (REASONED; docs): NOLOGIN does not prevent membership access. Guide advice: keep app outside owner roles and transfer existing objects separately from database ownership.
 - grants (REASONED; docs): Guide advice: grant runtime schema, table and sequence access only inside its boundary. Owner-specific default grants affect future objects, not existing ones.
@@ -792,10 +833,10 @@ Claims (full source mapping in the JSON block below):
 - client-tls (REASONED; docs): libpq verify-full checks hostname and CA; require does not check hostname, even when a root CA makes it validate the chain.
 - gss (REASONED; docs): Set gssencmode=disable when requiring TLS verification; working GSSAPI encryption otherwise can take precedence; other drivers need equivalent settings.
 - logging (REASONED; docs): Collect connection/disconnection and DDL logs; logging_collector requires restart, log_file_mode is Unix-only, and broader statement logging risks sensitive values.
-- logging-version (REASONED; pg18, docs): PostgreSQL 18 log_connections accepts a list; on retains receipt, authentication and authorization logging, not every new option.
-- pgaudit (REASONED; audit, docs): pgAudit 18.x targets PostgreSQL 18; match server major, preserve preloads, restart, create extension before pgaudit.log and reconnect; installation is not audit delivery.
+- logging-version (REASONED; pg18, docs): PostgreSQL 18 and 19 log_connections accepts a list; on retains receipt, authentication and authorization logging, not every new option.
+- pgaudit (REASONED; docs, audit): pgAudit 18.x targets PostgreSQL 18 and pgAudit 19.0 supports 19; match server major, preserve preloads, restart, create extension before pgaudit.log and reconnect; installation is not audit delivery.
 - verify-password (REASONED; docs): Wrong prompted password succeeds under trust but must fail under password authentication while the correct-password TLS control succeeds.
-- verify-scram (REASONED; pg16, docs, libpq): libpq 16+ require_auth=scram-sha-256 rejects a non-SCRAM exchange; success proves negotiation, not removal of all md5 rules. At REL_17_11 the refusal reads authentication method requirement "scram-sha-256" failed, then a reason; the block reports it as a finding.
+- verify-scram (REASONED; libpq, libpq-prev, pg16, docs): libpq 16+ require_auth=scram-sha-256 rejects a non-SCRAM exchange; success proves negotiation, not removal of all md5 rules. At REL_17_12, REL_18_7 and REL_19_0 the refusal reads authentication method requirement "scram-sha-256" failed, then a reason, which at REL_18_7 and REL_19_0 can name another SASL mechanism; the block reports it as a finding.
 - verify-plaintext (REASONED; docs): Plaintext succeeds under a permitting host rule; fixed HBA refuses no-encryption access while the same TLS login succeeds.
 - verify-identity (REASONED; docs): A trusted wrong-host certificate can pass require but must fail verify-full; restore the matching certificate as the positive control.
 - verify-clientcert (REASONED; docs): Compare matching and mismatched trusted client identities: verify-ca accepts both, verify-full rejects the mismatch while correct identity/password succeeds.
@@ -815,24 +856,62 @@ Claims (full source mapping in the JSON block below):
 ````json
 {
   "schema": 1,
-  "checked": "2026-09-26",
+  "checked": "2026-12-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "dc9fd25bd9f4d395aebb3f8a2db8e622e1dfa69384fb617ca74a5edcbb4af173",
+  "body_sha256": "30aa4bed32fd8459ca4baaf3208adb92fab5e6dc186747000dfd383bf50b308d",
   "components": {
+    "server-src": {
+      "name": "PostgreSQL server source",
+      "basis": "REL_19_0",
+      "sources": {
+        "s0bd3d96cbb02": "https://github.com/postgres/postgres/blob/REL_19_0/src/backend/libpq/hba.c#L2452-L2540",
+        "sb8f04022626a": "https://github.com/postgres/postgres/blob/REL_19_0/src/backend/libpq/hba.c#L1693-L1759",
+        "s00322aa8e14d": "https://github.com/postgres/postgres/blob/REL_19_0/src/backend/postmaster/postmaster.c#L2036-L2040",
+        "s925f79b2ccd7": "https://github.com/postgres/postgres/blob/REL_19_0/src/backend/postmaster/postmaster.c#L1340-L1351",
+        "sa7c71e11dcc7": "https://github.com/postgres/postgres/blob/REL_19_0/src/backend/libpq/be-secure-openssl.c#L1966-L2121",
+        "s728799a71505": "https://github.com/postgres/postgres/blob/REL_19_0/src/backend/libpq/be-secure-openssl.c#L1909-L1952",
+        "sfb3c2723cd9b": "https://github.com/postgres/postgres/blob/REL_19_0/src/interfaces/libpq/fe-secure-openssl.c#L1105-L1120",
+        "sf4b4d27f8209": "https://github.com/postgres/postgres/blob/REL_19_0/src/backend/libpq/auth.c#L405-L411"
+      }
+    },
     "init": {
       "name": "PostgreSQL initdb source",
-      "basis": "REL_17_11",
+      "basis": "REL_19_0",
       "sources": {
-        "sd22c3409ddcd": "https://github.com/postgres/postgres/blob/REL_17_11/src/backend/libpq/pg_hba.conf.sample#L113-L117",
-        "s311f8c9d4751": "https://github.com/postgres/postgres/blob/REL_17_11/src/bin/initdb/initdb.c#L2550-L2557",
-        "s7d7180e2b81f": "https://github.com/postgres/postgres/blob/REL_17_11/src/bin/initdb/initdb.c#L3434-L3435"
+        "sae3ec383c093": "https://github.com/postgres/postgres/blob/REL_18_6/src/bin/initdb/initdb.c",
+        "s8145cee7f4af": "https://github.com/postgres/postgres/blob/REL_16_16/src/bin/initdb/initdb.c",
+        "sbf2f4f700990": "https://github.com/postgres/postgres/blob/REL_16_15/src/bin/initdb/initdb.c",
+        "sea9cc2d30958": "https://github.com/postgres/postgres/blob/REL_15_20/src/bin/initdb/initdb.c",
+        "s6ccb981965c0": "https://github.com/postgres/postgres/blob/REL_15_19/src/bin/initdb/initdb.c",
+        "sc48c08890f9d": "https://github.com/postgres/postgres/blob/REL_14_24/src/bin/initdb/initdb.c",
+        "s62f3708b75f9": "https://github.com/postgres/postgres/blob/REL_18_7/src/bin/initdb/initdb.c",
+        "sa04cd6cb99e1": "https://github.com/postgres/postgres/blob/REL_19_0/src/backend/libpq/pg_hba.conf.sample#L113-L117",
+        "s4221233d7c23": "https://github.com/postgres/postgres/blob/REL_19_0/src/bin/initdb/initdb.c#L2574-L2581",
+        "se00af4a26dac": "https://github.com/postgres/postgres/blob/REL_19_0/src/bin/initdb/initdb.c#L3461-L3462"
+      }
+    },
+    "init-prev": {
+      "name": "PostgreSQL initdb source",
+      "basis": "REL_17_12",
+      "sources": {
+        "s4d0740e7a574": "https://github.com/postgres/postgres/blob/REL_17_12/src/backend/libpq/pg_hba.conf.sample#L113-L117",
+        "s64426597081f": "https://github.com/postgres/postgres/blob/REL_17_12/src/bin/initdb/initdb.c#L2550-L2557",
+        "s27ff78cc93bd": "https://github.com/postgres/postgres/blob/REL_17_12/src/bin/initdb/initdb.c#L3434-L3435"
       }
     },
     "libpq": {
       "name": "PostgreSQL libpq source",
-      "basis": "REL_17_11",
+      "basis": "REL_19_0",
       "sources": {
-        "s381bb4f3f77f": "https://raw.githubusercontent.com/postgres/postgres/REL_17_11/src/interfaces/libpq/fe-auth.c"
+        "s3b87ab1c24ea": "https://raw.githubusercontent.com/postgres/postgres/REL_18_7/src/interfaces/libpq/fe-auth.c",
+        "sbb70805a417e": "https://raw.githubusercontent.com/postgres/postgres/REL_19_0/src/interfaces/libpq/fe-auth.c"
+      }
+    },
+    "libpq-prev": {
+      "name": "PostgreSQL libpq source",
+      "basis": "REL_17_12",
+      "sources": {
+        "sc951f08ff741": "https://raw.githubusercontent.com/postgres/postgres/REL_17_12/src/interfaces/libpq/fe-auth.c"
       }
     },
     "pg12": {
@@ -871,6 +950,32 @@ Claims (full source mapping in the JSON block below):
         "se36ec635e2a4": "https://www.postgresql.org/docs/18/release-18.html"
       }
     },
+    "pg19": {
+      "name": "PostgreSQL SNI, MD5 warning and RADIUS removal",
+      "basis": "19",
+      "sources": {
+        "s73cfcf3e1d1a": "https://www.postgresql.org/docs/release/19.0/",
+        "s106731083b23": "https://www.postgresql.org/docs/19/auth-radius.html",
+        "s42d480d8acb7": "https://www.postgresql.org/docs/19/ssl-tcp.html",
+        "s8e9b8e10c68c": "https://www.postgresql.org/docs/19/runtime-config-connection.html"
+      }
+    },
+    "radius": {
+      "name": "PostgreSQL RADIUS method",
+      "basis": "17",
+      "sources": {
+        "s9d6c8e1349e3": "https://www.postgresql.org/docs/17/auth-radius.html"
+      }
+    },
+    "security": {
+      "name": "PostgreSQL security tables",
+      "basis": "checked 2026-12-26",
+      "sources": {
+        "s5058ba6d8e17": "https://www.postgresql.org/support/security/17/",
+        "s7a7396c2ba3c": "https://www.postgresql.org/support/security/18/",
+        "se0dd477244f4": "https://www.postgresql.org/support/security/19/"
+      }
+    },
     "docs": {
       "name": "PostgreSQL documentation",
       "basis": "unknown",
@@ -881,7 +986,6 @@ Claims (full source mapping in the JSON block below):
         "s6d49df9638da": "https://www.postgresql.org/docs/current/functions-admin.html",
         "sbb484e8233fe": "https://www.postgresql.org/docs/current/auth-pg-hba-conf.html",
         "sf8b93623c032": "https://www.postgresql.org/docs/current/app-psql.html",
-        "s213c900cae6f": "https://www.postgresql.org/docs/current/auth-radius.html",
         "s74d80ffaaf96": "https://www.postgresql.org/docs/current/sql-createrole.html",
         "sc9e1e81c4eb9": "https://www.postgresql.org/docs/current/sql-alterrole.html",
         "sf897d9524ed3": "https://www.postgresql.org/docs/current/role-membership.html",
@@ -912,20 +1016,21 @@ Claims (full source mapping in the JSON block below):
     },
     "docker": {
       "name": "PostgreSQL image source",
-      "basis": "d588a44673ea9d123c1acb1a6924de10a27fc315",
+      "basis": "5f4fd2610c1a678ef1bc7ec2962e39f32d895387",
       "sources": {
-        "sd5180dc544b5": "https://github.com/docker-library/postgres/blob/d588a44673ea9d123c1acb1a6924de10a27fc315/19/bookworm/Dockerfile#L183-L184",
-        "s2e6f9a2e2499": "https://github.com/docker-library/postgres/blob/d588a44673ea9d123c1acb1a6924de10a27fc315/19/bookworm/docker-entrypoint.sh#L105-L138",
-        "s595428f208ab": "https://github.com/docker-library/postgres/blob/d588a44673ea9d123c1acb1a6924de10a27fc315/19/bookworm/docker-entrypoint.sh#L268-L286",
-        "sb9987ddb368d": "https://github.com/docker-library/postgres/blob/d588a44673ea9d123c1acb1a6924de10a27fc315/19/bookworm/docker-entrypoint.sh#L235",
-        "sea8869c4fd61": "https://github.com/docker-library/postgres/blob/d588a44673ea9d123c1acb1a6924de10a27fc315/19/bookworm/docker-entrypoint.sh#L347-L355",
-        "s651e63340b47": "https://github.com/docker-library/postgres/blob/d588a44673ea9d123c1acb1a6924de10a27fc315/19/bookworm/docker-entrypoint.sh#L92"
+        "sb38170eedf39": "https://github.com/docker-library/postgres/blob/5f4fd2610c1a678ef1bc7ec2962e39f32d895387/19/bookworm/Dockerfile#L193-L194",
+        "s7acf3a9bd70f": "https://github.com/docker-library/postgres/blob/5f4fd2610c1a678ef1bc7ec2962e39f32d895387/19/bookworm/docker-entrypoint.sh#L105-L138",
+        "safbe6ab60d23": "https://github.com/docker-library/postgres/blob/5f4fd2610c1a678ef1bc7ec2962e39f32d895387/19/bookworm/docker-entrypoint.sh#L268-L286",
+        "sb853eedb0077": "https://github.com/docker-library/postgres/blob/5f4fd2610c1a678ef1bc7ec2962e39f32d895387/19/bookworm/docker-entrypoint.sh#L235",
+        "s3110fc877221": "https://github.com/docker-library/postgres/blob/5f4fd2610c1a678ef1bc7ec2962e39f32d895387/19/bookworm/docker-entrypoint.sh#L352-L360",
+        "s9a2f8de9c9e8": "https://github.com/docker-library/postgres/blob/5f4fd2610c1a678ef1bc7ec2962e39f32d895387/19/bookworm/docker-entrypoint.sh#L92"
       }
     },
     "audit": {
       "name": "pgAudit source",
       "basis": "dedd42ec3fe880bf581dd578c0df87ed4ad246cd",
       "sources": {
+        "s8674d259622b": "https://github.com/pgaudit/pgaudit/releases/tag/19.0",
         "s1825bbe4f88c": "https://github.com/pgaudit/pgaudit/blob/dedd42ec3fe880bf581dd578c0df87ed4ad246cd/README.md"
       }
     }
@@ -933,19 +1038,21 @@ Claims (full source mapping in the JSON block below):
   "claims": {
     "bind": {"text": "Keep listen_addresses local; widening requires a restart and listener inspection.", "components": ["docs"], "sources": ["docs:s4feea1443725"], "status": "REASONED"},
     "server-tls": {"text": "Guide advice: enable TLS with certificate/key files and a postgres-owned key at mode 600.", "components": ["docs"], "sources": ["docs:s8215c4f0b29d", "docs:s4feea1443725"], "status": "REASONED"},
+    "server-sni": {"text": "PostgreSQL 19 ssl_sni is off by default; with hosts-file entries, unmatched names need a * entry, IP clients /no_sni/ or *, and each entry its client CA for clientcert. Guide advice: apply the same certificate and key care to each entry.", "components": ["pg19", "server-src"], "sources": ["pg19:s42d480d8acb7", "pg19:s8e9b8e10c68c", "server-src:sa7c71e11dcc7", "server-src:s728799a71505", "server-src:sfb3c2723cd9b", "server-src:sf4b4d27f8209"], "status": "REASONED"},
+    "fixed-releases": {"text": "The project's security tables give 18.7 and 17.12, 18.6 and 17.11, or 18.4 and 17.10 as the fixed releases for the listed issues; a new major release has every prior security fix, and PostgreSQL 14 is unsupported. Guide advice: run the latest minor release.", "components": ["security"], "sources": ["security:s5058ba6d8e17", "security:s7a7396c2ba3c", "security:se0dd477244f4"], "status": "REASONED"},
     "tls-minimum": {"text": "ssl_min_protocol_version sets TLSv1.2; this setting requires PostgreSQL 12+.", "components": ["pg12", "docs"], "sources": ["pg12:s260cb0b13223", "docs:s4feea1443725"], "status": "REASONED"},
     "scram-default": {"text": "password_encryption is scram-sha-256 by default from PostgreSQL 14.", "components": ["pg14", "docs"], "sources": ["pg14:s624abdbb3a62", "docs:s7a7f6fb3b9ef"], "status": "REASONED"},
     "reload": {"text": "pg_reload_conf signals reload, not certificate acceptance; invalid TLS replacements can retain old settings; passphrase reload has extra requirements.", "components": ["docs"], "sources": ["docs:s8215c4f0b29d", "docs:s4feea1443725", "docs:s6d49df9638da"], "status": "REASONED"},
-    "image-bind": {"text": "Pinned Debian/Alpine images for 14 through 19 initialize from listen_addresses='*'. Guide advice: restrict published ports.", "components": ["docker"], "sources": ["docker:sd5180dc544b5"], "status": "REASONED"},
-    "image-init-auth": {"text": "Pinned initdb defaults to trust for sockets and loopback unless auth arguments override it; recorded tags cover 14.24 through 19 beta 4.", "components": ["init", "docker"], "sources": ["init:sd22c3409ddcd", "init:s311f8c9d4751", "init:s7d7180e2b81f", "docker:s2e6f9a2e2499"], "status": "REASONED"},
-    "image-host-auth": {"text": "The entrypoint appends host all all all using POSTGRES_HOST_AUTH_METHOD, defaulting to password_encryption; earlier matching rules win.", "components": ["docker", "docs"], "sources": ["docker:s595428f208ab", "docs:sbb484e8233fe"], "status": "REASONED"},
-    "image-password": {"text": "New-directory initialization requires POSTGRES_PASSWORD or its file unless host auth is trust; never select trust for reachable clients.", "components": ["docker"], "sources": ["docker:sb9987ddb368d", "docker:sea8869c4fd61", "docker:s651e63340b47"], "status": "REASONED"},
+    "image-bind": {"text": "Pinned Debian/Alpine images for 15 through 19 initialize from listen_addresses='*'. Guide advice: restrict published ports.", "components": ["docker"], "sources": ["docker:sb38170eedf39"], "status": "REASONED"},
+    "image-init-auth": {"text": "Pinned initdb defaults to trust for sockets and loopback unless auth arguments override it; read at tags from 14.24 through 19.0, 15.20, 16.16 and 18.7 included.", "components": ["init", "init-prev", "docker"], "sources": ["init:sa04cd6cb99e1", "init:s4221233d7c23", "init:se00af4a26dac", "init-prev:s4d0740e7a574", "init-prev:s64426597081f", "init-prev:s27ff78cc93bd", "docker:s9a2f8de9c9e8", "init:s62f3708b75f9", "init:sc48c08890f9d", "init:s6ccb981965c0", "init:sea9cc2d30958", "init:sbf2f4f700990", "init:s8145cee7f4af", "init:sae3ec383c093"], "status": "REASONED"},
+    "image-host-auth": {"text": "The entrypoint appends host all all all using POSTGRES_HOST_AUTH_METHOD, defaulting to password_encryption; earlier matching rules win.", "components": ["docker", "docs"], "sources": ["docker:safbe6ab60d23", "docs:sbb484e8233fe"], "status": "REASONED"},
+    "image-password": {"text": "New-directory initialization requires POSTGRES_PASSWORD or its file unless host auth is trust; never select trust for reachable clients.", "components": ["docker"], "sources": ["docker:sb853eedb0077", "docker:s3110fc877221", "docker:s7acf3a9bd70f"], "status": "REASONED"},
     "hba": {"text": "host permits plaintext and TLS; hostssl plus SCRAM restricts remote access. Local peer is separate; first-match HBA has no fallback after authentication failure.", "components": ["docs"], "sources": ["docs:sbb484e8233fe"], "status": "REASONED"},
     "hba-reload": {"text": "Unix HBA edits require reload; Windows applies edits to subsequent connections without that same requirement.", "components": ["docs"], "sources": ["docs:sbb484e8233fe"], "status": "REASONED"},
     "password-migration": {"text": "Changing encryption does not convert stored verifiers. Guide advice: use prompted psql password reset. An md5 rule can negotiate SCRAM.", "components": ["docs"], "sources": ["docs:s7a7f6fb3b9ef", "docs:sf8b93623c032"], "status": "REASONED"},
-    "md5-deprecation": {"text": "PostgreSQL 18 deprecates MD5 password support.", "components": ["pg18"], "sources": ["pg18:se36ec635e2a4"], "status": "REASONED"},
+    "md5-deprecation": {"text": "PostgreSQL 18 deprecates MD5 password support; PostgreSQL 19 also warns after a successful login with an MD5 password unless md5_password_warnings is off.", "components": ["pg18", "pg19"], "sources": ["pg18:se36ec635e2a4", "pg19:s73cfcf3e1d1a", "pg19:s8e9b8e10c68c"], "status": "REASONED"},
     "clientcert": {"text": "PostgreSQL 12+ clientcert=verify-full adds CA-validated client identity to SCRAM, matching username/mapping, normally by Common Name.", "components": ["pg12", "docs"], "sources": ["pg12:s260cb0b13223", "docs:sbb484e8233fe"], "status": "REASONED"},
-    "mfa": {"text": "Machine certificates do not establish human MFA; RADIUS is an alternative HBA method, not an added SCRAM factor or general interactive MFA flow.", "components": ["docs"], "sources": ["docs:s213c900cae6f", "docs:sbb484e8233fe"], "status": "REASONED"},
+    "mfa": {"text": "Machine certificates do not establish human MFA; RADIUS, an alternative HBA method through PostgreSQL 18 and removed in 19, is not an added SCRAM factor or general interactive MFA flow. Guide advice: replace radius rules now, and before 19, where one refuses the whole HBA file.", "components": ["pg19", "radius", "docs", "server-src"], "sources": ["docs:sbb484e8233fe", "radius:s9d6c8e1349e3", "pg19:s73cfcf3e1d1a", "pg19:s106731083b23", "server-src:s0bd3d96cbb02", "server-src:sb8f04022626a", "server-src:s00322aa8e14d", "server-src:s925f79b2ccd7"], "status": "REASONED"},
     "runtime": {"text": "Guide advice: separate NOLOGIN owner/runtime roles; remove superuser, database/role creation, replication and RLS bypass from app; review inherited grants.", "components": ["docs"], "sources": ["docs:s74d80ffaaf96", "docs:sc9e1e81c4eb9", "docs:sf897d9524ed3"], "status": "REASONED"},
     "ownership": {"text": "NOLOGIN does not prevent membership access. Guide advice: keep app outside owner roles and transfer existing objects separately from database ownership.", "components": ["docs"], "sources": ["docs:s6c7856c30ba2", "docs:s4ded00efc4e2", "docs:s20f27b82b893", "docs:s230b60e145cf"], "status": "REASONED"},
     "grants": {"text": "Guide advice: grant runtime schema, table and sequence access only inside its boundary. Owner-specific default grants affect future objects, not existing ones.", "components": ["docs"], "sources": ["docs:sb2d96220e6f0", "docs:s65aff299a5a6", "docs:s04e81888353f"], "status": "REASONED"},
@@ -958,10 +1065,10 @@ Claims (full source mapping in the JSON block below):
     "client-tls": {"text": "libpq verify-full checks hostname and CA; require does not check hostname, even when a root CA makes it validate the chain.", "components": ["docs"], "sources": ["docs:sb30fe96b6195"], "status": "REASONED"},
     "gss": {"text": "Set gssencmode=disable when requiring TLS verification; working GSSAPI encryption otherwise can take precedence; other drivers need equivalent settings.", "components": ["docs"], "sources": ["docs:sd389a3478bc7"], "status": "REASONED"},
     "logging": {"text": "Collect connection/disconnection and DDL logs; logging_collector requires restart, log_file_mode is Unix-only, and broader statement logging risks sensitive values.", "components": ["docs"], "sources": ["docs:sf1b3da55ebd5"], "status": "REASONED"},
-    "logging-version": {"text": "PostgreSQL 18 log_connections accepts a list; on retains receipt, authentication and authorization logging, not every new option.", "components": ["pg18", "docs"], "sources": ["pg18:se36ec635e2a4", "docs:sf1b3da55ebd5"], "status": "REASONED"},
-    "pgaudit": {"text": "pgAudit 18.x targets PostgreSQL 18; match server major, preserve preloads, restart, create extension before pgaudit.log and reconnect; installation is not audit delivery.", "components": ["audit", "docs"], "sources": ["audit:s1825bbe4f88c", "docs:s8df2d48dbc2d", "docs:s1844713022bf"], "status": "REASONED"},
+    "logging-version": {"text": "PostgreSQL 18 and 19 log_connections accepts a list; on retains receipt, authentication and authorization logging, not every new option.", "components": ["pg18", "docs"], "sources": ["pg18:se36ec635e2a4", "docs:sf1b3da55ebd5"], "status": "REASONED"},
+    "pgaudit": {"text": "pgAudit 18.x targets PostgreSQL 18 and pgAudit 19.0 supports 19; match server major, preserve preloads, restart, create extension before pgaudit.log and reconnect; installation is not audit delivery.", "components": ["docs", "audit"], "sources": ["audit:s1825bbe4f88c", "docs:s8df2d48dbc2d", "docs:s1844713022bf", "audit:s8674d259622b"], "status": "REASONED"},
     "verify-password": {"text": "Wrong prompted password succeeds under trust but must fail under password authentication while the correct-password TLS control succeeds.", "components": ["docs"], "sources": ["docs:sbb484e8233fe", "docs:s7a7f6fb3b9ef", "docs:sf8b93623c032"], "status": "REASONED", "verify": [1]},
-    "verify-scram": {"text": "libpq 16+ require_auth=scram-sha-256 rejects a non-SCRAM exchange; success proves negotiation, not removal of all md5 rules. At REL_17_11 the refusal reads authentication method requirement \"scram-sha-256\" failed, then a reason; the block reports it as a finding.", "components": ["pg16", "docs", "libpq"], "sources": ["pg16:s2bdad423cced", "docs:sd389a3478bc7", "libpq:s381bb4f3f77f"], "status": "REASONED", "verify": [1]},
+    "verify-scram": {"text": "libpq 16+ require_auth=scram-sha-256 rejects a non-SCRAM exchange; success proves negotiation, not removal of all md5 rules. At REL_17_12, REL_18_7 and REL_19_0 the refusal reads authentication method requirement \"scram-sha-256\" failed, then a reason, which at REL_18_7 and REL_19_0 can name another SASL mechanism; the block reports it as a finding.", "components": ["libpq", "libpq-prev", "pg16", "docs"], "sources": ["pg16:s2bdad423cced", "docs:sd389a3478bc7", "libpq:sbb70805a417e", "libpq-prev:sc951f08ff741", "libpq:s3b87ab1c24ea"], "status": "REASONED", "verify": [1]},
     "verify-plaintext": {"text": "Plaintext succeeds under a permitting host rule; fixed HBA refuses no-encryption access while the same TLS login succeeds.", "components": ["docs"], "sources": ["docs:sbb484e8233fe", "docs:sd389a3478bc7"], "status": "REASONED", "verify": [1]},
     "verify-identity": {"text": "A trusted wrong-host certificate can pass require but must fail verify-full; restore the matching certificate as the positive control.", "components": ["docs"], "sources": ["docs:sb30fe96b6195"], "status": "REASONED", "verify": [1]},
     "verify-clientcert": {"text": "Compare matching and mismatched trusted client identities: verify-ca accepts both, verify-full rejects the mismatch while correct identity/password succeeds.", "components": ["docs"], "sources": ["docs:sbb484e8233fe", "docs:sb30fe96b6195"], "status": "REASONED", "verify": [1]},

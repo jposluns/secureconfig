@@ -5,6 +5,9 @@
 # of bundling, and the cost is that the bundle freezes at the version it records. This script is
 # the other half: run it when you DO have network, on whatever schedule suits you.
 #
+# It takes no argument but --help (or -h), which prints the usage and changes nothing. Any other
+# argument is refused with status 2 before anything is read or fetched.
+#
 # It works in both installs. In a plugin install, where ../../plugin.json exists, it reads the
 # installed version from plugin.json, refuses unless SKILL.md's metadata.version records the same
 # version, and re-pins both. In a skill-only install (the skill folder alone, as a chat upload
@@ -35,6 +38,32 @@
 # the guides already match SKILL.md, from a hand edit of either file, so it cannot know which
 # version, if either, the installed guides match.
 set -euo pipefail
+
+# Every argument is checked before --help is answered, so a mistyped one is refused wherever it
+# stands. The refused argument is not shown, since it may carry a terminal escape.
+help=''
+for arg in "$@"; do
+  case $arg in
+    -h | --help) help=1 ;;
+    *)
+      echo "update-guides.sh: unknown argument; it takes none but --help. Nothing was fetched or changed" >&2
+      exit 2 ;;
+  esac
+done
+if [ -n "$help" ]; then
+  echo "Usage: update-guides.sh [--help]
+
+Replace the installed guides with those of the latest published release. With no argument it asks
+GitHub for that release, which needs the network. If the release is newer than the installed
+version, it checks every guide against the release's digests, replaces the installed guides and
+records the new version. Otherwise it changes nothing.
+
+  -h, --help  print this text; nothing is fetched or changed
+
+Exit status: 0 when the guides were updated or there was nothing to do, 2 for an unknown argument,
+and any status but 0 when the update was refused or failed."
+  exit 0
+fi
 
 REPO="https://raw.githubusercontent.com/jposluns/secureconfig"
 API="https://api.github.com/repos/jposluns/secureconfig/releases/latest"
@@ -89,7 +118,7 @@ tag_re='^v[0123456789]+(\.[0123456789]+){2}$'
 # with only that line's value changed and only if it still holds the expected version, into a file
 # the script has just created beside it with mktemp, which the script renames over SKILL.md once
 # the guides are replaced. Any failure there is a one-line refusal. check-updates.py holds the same
-# grammar, character for character, and tools/test_check_updates.py runs both over the same cases.
+# grammar, character for character, and a test runs both over the same cases.
 # shellcheck disable=SC2016  # the single quotes hold Python source, which bash must not expand
 skill_tool='
 import os, re, stat, sys

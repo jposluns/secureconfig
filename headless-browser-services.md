@@ -18,9 +18,9 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Chromium 154.0.8037.57, browserless (open source) 2.56.7, browserless Playwright file-protocol fix 2.51.0, Playwright source v1.58.2, and curl documentation curl-8_14_1; 2 further sources are pinned to a commit and 6 carry no recorded version. Metadata reviewed 2026-10-05; documentation checked October 2026. The guide records 32 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against Chromium 154.0.8037.57, browserless (open source) 2.66.1, browserless Playwright file-protocol fix 2.51.0, Playwright source v1.58.2, and curl documentation curl-8_14_1; 2 further sources are pinned to a commit and 6 carry no recorded version. Metadata reviewed 2026-12-19; documentation checked October 2026. The guide records 33 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
-A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach Maintainer Prime as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
+A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the lead maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
 Agent and scraping stacks run these to drive a real browser, and that is exactly the exposure: whoever
 reaches the endpoint gets JavaScript execution inside the pages the browser opens, the profile's cookie
@@ -120,24 +120,42 @@ the credentials in transit.
 
 ## browserless
 
-Open-source browserless `2.56.7` listens on port `3000` and reads `TOKEN` as
+Open-source browserless `2.66.1` listens on port `3000` and reads `TOKEN` as
 `process.env.TOKEN || null`: an unset or empty value becomes `null`, with no generated token.
 Its default is unauthenticated endpoints, including routes that run caller-supplied browser code.
 The current Docker configuration reference agrees; the older quickstart's generated-token claim
 does not match this release. The current reference documents the same default for Enterprise,
 but its private image was not inspected or run here, so equivalence is not source-verified.
+With `TOKEN` unset, the open-source token service at `2.66.1` [authorizes every route](https://github.com/browserless/browserless/blob/v2.66.1/src/token.ts#L40-L107), so neither the signed page URL rule nor the `2.66.0` change to the function page's connect credential adds a token requirement; do not rely on either.
 Always set a long, randomized `TOKEN` (never a vendor sample, never committed), and publish the port to
 loopback (`-p 127.0.0.1:3000:3000`) or keep it on an internal container network with no host mapping. `TOKEN` reaches the server through its environment, which keeps it out of the server's argv (a value typed on a launcher's command line, such as after `-e TOKEN=`, is in that launcher's argv instead) but not out of reach: it is readable through `/proc/<pid>/environ` by the same account and root for as long as the server, or any process that inherited it, runs.
-The token is presented in the connection URL, so proxy and access logs become credential stores; front
+The port `3000` above is the `PORT` default in the pinned `2.66.1` source, and the server listens on `HOST`, whose source default is `localhost`, so a source build started without `HOST` set answers on loopback only.
+Publishing cannot reach container loopback, so a container that answers on a published `3000` is bound wider than that default; the published image's `HOST` value was not inspected here, so the loopback publish above, not `HOST`, is what keeps the port private.
+A set `TOKEN` does not cover every route: at `2.66.1`, a route that does not require authentication skips the `TOKEN` check for HTTP and WebSocket requests alike.
+From reading every route file at `2.66.1`: the static file route sets `auth = false`, the Chrome and Edge `/devtools/page/*` WebSocket routes use their own policy, and every other route file requires authentication.
+That policy lets a tokenless client join an existing page, or create one with an unexpired page URL that `/json/new` signed.
+A route that an SDK project adds [requires authentication by default](https://github.com/browserless/browserless/blob/v2.66.1/src/types.ts#L115-L125), and `auth = false` makes such a route public.
+A policy that returns `false` lets only that request through without a token; with `strictAuthPolicy`, a token is always needed, and a `false` result gives `403`.
+`STRICT_TOKEN_USE=true` overrides the route's own `auth` setting.
+Set `STRICT_TOKEN_USE=true`, added in `2.57.0`, to require the token on every route, those page routes included, except static files, which stay public; the vendor's stated reason is that they grant no browser access, and that the debugger and DevTools frontend load their sub-resources without a token.
+The static file route also [serves without a token](https://github.com/browserless/browserless/blob/v2.66.1/src/routes/management/http/static.get.ts#L158-L182) an SDK project's static directory, and discloses the server's working-directory path at `/.well-known/appspecific/com.chrome.devtools.json`.
+The token is usually presented as `?token=` in the connection URL, so proxy and access logs become credential stores; front
 the service with TLS so it is unreadable in transit, and handle the token as [secrets.md](secrets.md)
 describes.
+At `2.66.1` the server moves `?token=` into the header that `TOKEN_HEADER` names, `authorization` by default, and a header the client already sent wins over `?token=`.
+
+CORS is off by default at `2.66.1`: the source enables it only when `CORS` or `ENABLE_CORS` is set.
+Once enabled, the source defaults `CORS_ALLOW_ORIGIN` to `*` and `CORS_ALLOW_CREDENTIALS` to `true`, and the server copies a request `Origin` that matches the allowed pattern into its response with those headers.
+The pattern matcher is not in the pinned files, so whether `*` matches every origin was not established here; do not rely on it either way.
+Leave CORS off unless a browser application must call browserless directly.
+If one must, set `CORS_ALLOW_ORIGIN` to that application's exact origin and `CORS_ALLOW_CREDENTIALS=false`, and keep `TOKEN` set, because CORS controls only which pages may read responses, not who may connect.
 
 Require browserless **2.51.0 or later containing
 [fix a18a1231ead2ecc4114347d5d1fafd69bffeb735](https://github.com/browserless/browserless/commit/a18a1231ead2ecc4114347d5d1fafd69bffeb735)**,
 and keep `ALLOW_FILE_PROTOCOL=false`. Earlier builds can allow authenticated Playwright WebSocket
 clients to read container files despite that setting (CVE-2026-92811). The
-[v2.51.0 changelog](https://raw.githubusercontent.com/browserless/browserless/v2.51.0/CHANGELOG.md)
-records the fix; the [CVE record](https://raw.githubusercontent.com/CVEProject/cvelistV5/b0b0976792a7c9d6d66ee553050c21cb088a0659/cves/2026/92xxx/CVE-2026-92811.json)
+[v2.66.1 changelog](https://github.com/browserless/browserless/blob/v2.66.1/CHANGELOG.md#L1173-L1177)
+records the fix under v2.51.0; the [CVE record](https://raw.githubusercontent.com/CVEProject/cvelistV5/b0b0976792a7c9d6d66ee553050c21cb088a0659/cves/2026/92xxx/CVE-2026-92811.json)
 lists a conflicting affected range of 1.44.0 through 2.56.7 inclusive, so run the file-protocol check
 below rather than rely on the version alone. browserless terminates no TLS of its own, so the
 fronting layer is where HTTPS lives.
@@ -172,7 +190,7 @@ unpublished wherever these run.
 
 ## Verify
 
-REASONED: following block; this introduction and the listener inventory below for every DevTools, Grid, browserless, VNC and Playwright port it names, per the guide's cited Selenium Grid getting started, Selenium Docker images env vars, browserless Docker configuration and Chromium 154.0.8037.57 browser and headless-shell loopback factory entries. No isolated network namespace was available for a live listener, so no exposed or fixed service ran. During marking review (October 2026) both Verify blocks passed bash -n under bash 5.3.9, and the inventory's command, run without sudo on the review host as ss -tlnp (iproute2 6.19.0), showed none of these ports listening, with an empty process column, so it tested no target. The bash -n and ss runs recorded here covered both blocks in earlier forms: the inventory then ran ss at top level with no status of its own, and the guarded probe block's guard refusals left the subshell with status 0. The inventory's current form and the guarded probe block's previous form, which had no `curl` guard, passed bash -n and ShellCheck 0.11.0 in the repository's gate suite. The guarded probe block's current form adds a `command -v curl` guard, which refuses with status 2 and no curl call when curl is not installed; this guide records no run of the `curl`-guarded form. Stub runs of the current inventory with no network, in a clean shell and under an inherited `set -e`, `readonly` and `declare -i`, exited 0 when the stub ss listed only loopback listeners, 1 when it listed a named port on a wildcard address, 3 when it failed and 2 when ss was missing. Exposed, a listed port shows a wildcard or public bind; fixed, loopback or an internal address only. The inventory block exits 1 when a port it names is bound to a wildcard address, 3 when ss fails, 2 when ss is not installed, so nothing is listed, and otherwise 0, leaving every other address for you to judge. Every live check below is **REASONED**, not demonstrated: the authoring host forbids opening listeners
+REASONED: following block; this introduction and the listener inventory below for every DevTools, Grid, browserless, VNC and Playwright port it names, per the guide's cited Selenium Grid getting started, Selenium Docker images env vars, browserless Docker configuration and Chromium 154.0.8037.57 browser and headless-shell loopback factory entries. No isolated network namespace was available for a live listener, so no exposed or fixed service ran. During marking review (October 2026) both Verify blocks passed bash -n under bash 5.3.9, and the inventory's command, run without sudo on the review host as ss -tlnp (iproute2 6.19.0), showed none of these ports listening, with an empty process column, so it tested no target. The bash -n and ss runs recorded here covered both blocks in earlier forms: the inventory then ran ss at top level with no status of its own, and the guarded probe block's guard refusals left the subshell with status 0. The inventory's current form and the guarded probe block's previous form, which had no `curl` guard, passed bash -n and ShellCheck 0.11.0 in the project's gate suite. The guarded probe block's current form adds a `command -v curl` guard, which refuses with status 2 and no curl call when curl is not installed; this guide records no run of the `curl`-guarded form. Stub runs of the current inventory with no network, in a clean shell and under an inherited `set -e`, `readonly` and `declare -i`, exited 0 when the stub ss listed only loopback listeners, 1 when it listed a named port on a wildcard address, 3 when it failed and 2 when ss was missing. Exposed, a listed port shows a wildcard or public bind; fixed, loopback or an internal address only. The inventory block exits 1 when a port it names is bound to a wildcard address, 3 when ss fails, 2 when ss is not installed, so nothing is listed, and otherwise 0, leaving every other address for you to judge. Every live check below is **REASONED**, not demonstrated: the authoring host forbids opening listeners
 without an isolated network namespace, and has none. No exposed or fixed service was run.
 Each names its expected exposed and fixed result so
 it discriminates when run against a live instance, based on the cited vendor documentation and pinned sources. Run each
@@ -213,7 +231,7 @@ Exposed, a forwarder supplies a reachable non-loopback listener; fixed, no unaut
 path remains while the local browser endpoint still answers. The pinned socket factories and HTTP
 handler below establish these expected results.
 
-REASONED: the guard and substitution instructions for the DevTools, Grid, browserless and Playwright probes, per the guide's cited curl diagnostic variables entry (pinned tag curl-8_14_1) and Chromium 154.0.8037.57 host check entry. During marking review (October 2026) the guarded block ran in bash 5.3.9 with a stub curl and no network: unchanged, it printed its substitute-your-own-address refusal; without its set -- line, the paste-the-whole-block refusal; with two values, the exactly-1-value refusal. The guarded block's marking-review testing (October 2026, bash 5.3.9, stub curl, no network) also showed that, with 203.0.113.10 substituted, the stub received http://203.0.113.10:9222/json/version, and the 4444/status and 3000/pressure edits reached the stub as written. The stub runs recorded here covered the guarded block in an earlier form, which took one value, ended with curl's own status and whose guard refusals left the subshell with status 0; none was re-run on the previous form, which had no `curl` guard and passed bash -n and ShellCheck 0.11.0 in the repository's gate suite. The current form adds a `command -v curl` guard, which refuses with status 2 and no curl call when curl is not installed; this guide records no run of the `curl`-guarded form. No endpoint was probed, so the exposed and fixed results below remain unobserved. For the DevTools, Grid, browserless and Playwright ports, guard the address in the block below so it
+REASONED: the guard and substitution instructions for the DevTools, Grid, browserless and Playwright probes, per the guide's cited curl diagnostic variables entry (pinned tag curl-8_14_1) and Chromium 154.0.8037.57 host check entry. During marking review (October 2026) the guarded block ran in bash 5.3.9 with a stub curl and no network: unchanged, it printed its substitute-your-own-address refusal; without its set -- line, the paste-the-whole-block refusal; with two values, the exactly-1-value refusal. The guarded block's marking-review testing (October 2026, bash 5.3.9, stub curl, no network) also showed that, with 203.0.113.10 substituted, the stub received http://203.0.113.10:9222/json/version, and the 4444/status and 3000/pressure edits reached the stub as written. The stub runs recorded here covered the guarded block in an earlier form, which took one value, ended with curl's own status and whose guard refusals left the subshell with status 0; none was re-run on the previous form, which had no `curl` guard and passed bash -n and ShellCheck 0.11.0 in the project's gate suite. The current form adds a `command -v curl` guard, which refuses with status 2 and no curl call when curl is not installed; this guide records no run of the `curl`-guarded form. No endpoint was probed, so the exposed and fixed results below remain unobserved. For the DevTools, Grid, browserless and Playwright ports, guard the address in the block below so it
 forces a real substitution, and read the write-out. Replace `9222` in the curl URL with the actual
 externally forwarded port if different. Substitute `external` as the block's second value for the
 probe from another host. For the local positive control, run the same guarded block inside the
@@ -261,7 +279,7 @@ REASONED: following block; external discovery/authentication probes and local po
 )
 ```
 
-REASONED: preceding block; the external DevTools, Selenium Grid Router and Node, browserless and Playwright probes and their local positive controls, per the guide's cited Chromium 154.0.8037.57 host check, JSON discovery, approval-mode 404 and browser WebSocket URL entry, Selenium Grid CLI options, browserless 2.56.7 TOKEN initialization and HTTP and WebSocket authentication rejection entries. The same REASONED marking also rests on the guide's cited browserless 2.56.7 open-source GET /pressure route and its 200 load JSON response entry, browserless /pressure API page entry (cited for the request and response example only), Playwright Docker entry and Playwright BrowserType.launchServer and connect entry. The REASONED marking further rests on the guide's cited Playwright run-server default path, generated launchServer path and GET /json discovery (pinned tag v1.58.2) entry, and curl diagnostic variables added in 7.75.0 and configuration input from stdin (pinned tag curl-8_14_1) entry. No container runtime or isolated network namespace was available, so no service ran. During marking review (October 2026) the guard branches ran with a stub curl as recorded above, and the token configuration pattern, run as an author-built block following this paragraph's instructions (the guide prints no such block) with a stub curl and a dummy token holding a double quote and a backslash, kept the token out of argv and sent the escaped url line on stdin. The guard-branch stub runs covered the guarded block in an earlier form, which took one value, ended with curl's own status and whose guard refusals left the subshell with status 0; none was re-run on the previous form, which had no `curl` guard and passed bash -n and ShellCheck 0.11.0 in the repository's gate suite. The current form adds a `command -v curl` guard, which refuses with status 2 and no curl call when curl is not installed; this guide records no run of the `curl`-guarded form. The expected exposed and fixed results are those stated here. **REASONED command-line DevTools port probe:** exposed through an unauthenticated forwarder, it returns
+REASONED: preceding block; the external DevTools, Selenium Grid Router and Node, browserless and Playwright probes and their local positive controls, per the guide's cited Chromium 154.0.8037.57 host check, JSON discovery, approval-mode 404 and browser WebSocket URL entry, Selenium Grid CLI options, browserless 2.66.1 TOKEN initialization and HTTP and WebSocket authentication rejection entries. The same REASONED marking also rests on the guide's cited browserless 2.66.1 open-source GET /pressure route and its 200 load JSON response entry, browserless /pressure API page entry (cited for the request and response example only), Playwright Docker entry and Playwright BrowserType.launchServer and connect entry. The REASONED marking further rests on the guide's cited Playwright run-server default path, generated launchServer path and GET /json discovery (pinned tag v1.58.2) entry, and curl diagnostic variables added in 7.75.0 and configuration input from stdin (pinned tag curl-8_14_1) entry. No container runtime or isolated network namespace was available, so no service ran. During marking review (October 2026) the guard branches ran with a stub curl as recorded above, and the token configuration pattern, run as an author-built block following this paragraph's instructions (the guide prints no such block) with a stub curl and a dummy token holding a double quote and a backslash, kept the token out of argv and sent the escaped url line on stdin. The guard-branch stub runs covered the guarded block in an earlier form, which took one value, ended with curl's own status and whose guard refusals left the subshell with status 0; none was re-run on the previous form, which had no `curl` guard and passed bash -n and ShellCheck 0.11.0 in the project's gate suite. The current form adds a `command -v curl` guard, which refuses with status 2 and no curl call when curl is not installed; this guide records no run of the `curl`-guarded form. The expected exposed and fixed results are those stated here. **REASONED command-line DevTools port probe:** exposed through an unauthenticated forwarder, it returns
 a `200` JSON body containing `webSocketDebuggerUrl`. Fixed, the external request cannot reach that
 endpoint while the local positive control still returns it. A `404` from approval mode is not a pass.
 A connection refused or a timeout that happened during the connect is consistent with
@@ -274,15 +292,16 @@ connect; and 0 for curl exit 7, which it reports as consistent with isolation bu
 `control`, it exits 0 for a `2xx` answer and 3 otherwise. To check the other services, change the
 URL in the block's `curl` line, leaving the guard lines intact, to each port in turn:
 `http://$1:4444/status` for a Selenium Grid Router, Hub or Standalone, `http://$1:5555/status`
-for a Node, `http://$1:3000/pressure` for open-source browserless `2.56.7`. The Selenium Grid
+for a Node, `http://$1:3000/pressure` for open-source browserless `2.66.1`. The Selenium Grid
 `4444/status` result reads as follows: a `200` JSON `ready` and node inventory is exposure; the
 `-i` prints the headers, so a `401` with `WWW-Authenticate: Basic` means the Router auth is on but
-the port is still reachable, which is not the fixed state. The open-source browserless `2.56.7`
+the port is still reachable, which is not the fixed state. The open-source browserless `2.66.1`
 `3000/pressure` instruction is: with `TOKEN` unset or empty, expect `200` with load JSON; with a
 nonempty `TOKEN`, expect `401` for both the tokenless request and a deliberately wrong `?token=`
 value, then confirm the correct token returns the load JSON.
-These are REASONED expectations from the cited browserless 2.56.7 TOKEN initialization and HTTP
-and WebSocket authentication rejection entries and, for the load JSON, the pinned v2.56.7
+If a proxy in front of browserless sets its own `Authorization` header, that header wins over `?token=` at `2.66.1`, so the correct-token control can also return `401`.
+These are REASONED expectations from the cited browserless 2.66.1 TOKEN initialization and HTTP
+and WebSocket authentication rejection entries and, for the load JSON, the pinned v2.66.1
 open-source GET /pressure route entry, not live observations; this authoring environment has no
 container runtime and cannot
 fetch runtime dependencies. A `401` establishes authentication, not network isolation: the fixed
@@ -302,18 +321,18 @@ For the Playwright server on the port you configured
 answer means the port is reachable and is already the finding. The distinguishing behaviour for
 each is in the cited vendor pages.
 
-REASONED: browserless Playwright WebSocket file-protocol enforcement on every enabled route, per the guide's cited browserless 2.51.0 Playwright WebSocket route table, browserless 2.51.0 Playwright WebSocket enforcement and blocked-URL policy close, and Browserless ALLOW_FILE_PROTOCOL configuration and false default entries. It needs a running browserless 2.51.0 container and a compatible Playwright client; the authoring environment has no container runtime, no Playwright or browserless package and no network to fetch them, and the check has no shell block, so nothing here ran locally. Exposed, page.evaluate returns the canary contents; fixed, the navigation is refused with a blocked-URL policy close. **REASONED browserless file-protocol check:** no live instance was tested: the authoring host forbids
+REASONED: browserless Playwright WebSocket file-protocol enforcement on every enabled route, per the guide's cited browserless 2.66.1 Playwright WebSocket route table, browserless 2.66.1 Playwright WebSocket enforcement and blocked-URL policy close, and Browserless ALLOW_FILE_PROTOCOL configuration and false default entries. It needs a running browserless container at 2.51.0 or later and a compatible Playwright client; the authoring environment has no container runtime, no Playwright or browserless package and no network to fetch them, and the check has no shell block, so nothing here ran locally. Exposed, page.evaluate returns the canary contents; fixed, the navigation is refused with a blocked-URL policy close. **REASONED browserless file-protocol check:** no live instance was tested: the authoring host forbids
 opening listeners without an isolated network namespace, and has none. With
 `ALLOW_FILE_PROTOCOL=false`, use a valid token and a compatible Playwright client on each enabled
-Playwright WebSocket route. The v2.51.0
-[route table](https://github.com/browserless/browserless/blob/v2.51.0/src/http.ts#L91-L103) defines
+Playwright WebSocket route. The v2.66.1
+[route table](https://github.com/browserless/browserless/blob/v2.66.1/src/http.ts#L103-L117) defines
 `/chromium/playwright`, `/chrome/playwright`, `/edge/playwright`, `/firefox/playwright` and
 `/webkit/playwright`, plus the `/playwright/chromium`, `/playwright/chrome`, `/playwright/firefox` and
 `/playwright/webkit` aliases; test every one that is enabled. First confirm ordinary HTTP navigation
 succeeds. Then call `page.goto('file:///tmp/secureconfig-canary.txt')` against a harmless canary with
 known contents already confirmed readable by the browser process inside the container. On an exposed
 build, expect `page.evaluate(() => document.body.innerText)` to return the canary contents. The
-[fixed implementation](https://raw.githubusercontent.com/browserless/browserless/v2.51.0/src/browsers/browsers.playwright.ts)
+[fixed implementation](https://raw.githubusercontent.com/browserless/browserless/v2.66.1/src/browsers/browsers.playwright.ts)
 refuses the navigation and closes the session with a blocked-URL policy reason. Confirm that reason;
 missing files, authentication failures, connection failures, and timeouts are inconclusive. Passing
 `/pressure` or a CDP-only check does not establish Playwright enforcement.
@@ -340,20 +359,34 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Selenium Docker images env vars (SE_START_VNC, SE_VNC_PASSWORD, SE_BIND_HOST, SE_ROUTER_USERNAME): https://github.com/SeleniumHQ/docker-selenium/blob/aafe4d6136f3bb5afcd9b7cb691c624516d06e1b/ENV_VARIABLES.md
 - browserless Docker configuration (TOKEN, ALLOW_FILE_PROTOCOL, port 3000): https://docs.browserless.io/enterprise/docker/config
 - CVE-2026-92811 record (affected range 1.44.0 through 2.56.7 inclusive; conflicts with the vendor fix record): https://raw.githubusercontent.com/CVEProject/cvelistV5/b0b0976792a7c9d6d66ee553050c21cb088a0659/cves/2026/92xxx/CVE-2026-92811.json
-- browserless 2.51.0 Playwright WebSocket route table: https://github.com/browserless/browserless/blob/v2.51.0/src/http.ts#L91-L103
-- browserless 2.51.0 changelog (Playwright WebSocket file-protocol fix): https://raw.githubusercontent.com/browserless/browserless/v2.51.0/CHANGELOG.md
+- browserless 2.66.1 Playwright WebSocket route table: https://github.com/browserless/browserless/blob/v2.66.1/src/http.ts#L103-L117
+- browserless changelog entry for 2.51.0 (Playwright WebSocket file-protocol fix; read at v2.66.1, checked December 2026): https://github.com/browserless/browserless/blob/v2.66.1/CHANGELOG.md#L1173-L1177
 - browserless 2.51.0 pinned Playwright file-protocol fix a18a1231ead2ecc4114347d5d1fafd69bffeb735 (PR #5407): https://github.com/browserless/browserless/commit/a18a1231ead2ecc4114347d5d1fafd69bffeb735
-- browserless 2.51.0 Playwright WebSocket enforcement and blocked-URL policy close: https://raw.githubusercontent.com/browserless/browserless/v2.51.0/src/browsers/browsers.playwright.ts
-- browserless 2.56.7 TOKEN initialization: https://github.com/browserless/browserless/blob/v2.56.7/src/config.ts#L250
-- browserless 2.56.7 HTTP and WebSocket authentication rejection: https://github.com/browserless/browserless/blob/v2.56.7/src/server.ts#L103-L117
-- browserless 2.56.7 HTTP route authentication dispatch: https://github.com/browserless/browserless/blob/v2.56.7/src/server.ts#L264-L271
-- browserless 2.56.7 WebSocket route authentication dispatch: https://github.com/browserless/browserless/blob/v2.56.7/src/server.ts#L445-L454
-- browserless 2.56.7 open-source GET /pressure route and its 200 load JSON response (text/plain Accept returns 200 or 503 text instead): https://raw.githubusercontent.com/browserless/browserless/v2.56.7/src/routes/management/http/pressure.get.ts
+- browserless 2.66.1 Playwright WebSocket enforcement and blocked-URL policy close: https://raw.githubusercontent.com/browserless/browserless/v2.66.1/src/browsers/browsers.playwright.ts
+- browserless 2.66.1 TOKEN initialization: https://github.com/browserless/browserless/blob/v2.66.1/src/config.ts#L249
+- browserless 2.66.1 HTTP and WebSocket authentication rejection: https://github.com/browserless/browserless/blob/v2.66.1/src/server.ts#L146-L162
+- browserless 2.66.1 HTTP route authentication dispatch: https://github.com/browserless/browserless/blob/v2.66.1/src/server.ts#L350-L353
+- browserless 2.66.1 WebSocket route authentication dispatch: https://github.com/browserless/browserless/blob/v2.66.1/src/server.ts#L536-L539
+- browserless 2.66.1 route authorization, where a route that does not require authentication skips the TOKEN check unless STRICT_TOKEN_USE is set: https://github.com/browserless/browserless/blob/v2.66.1/src/server.ts#L603-L641
+- browserless 2.66.1 STRICT_TOKEN_USE, which requires TOKEN on every route except static files: https://github.com/browserless/browserless/blob/v2.66.1/src/config.ts#L345-L351
+- browserless STRICT_TOKEN_USE added in release 2.57.0, still present at 2.66.1: https://github.com/browserless/browserless/releases/tag/v2.57.0
+- browserless 2.66.1 token rules that authorize every route when TOKEN is unset and exempt only static files from STRICT_TOKEN_USE (checked December 2026): https://github.com/browserless/browserless/blob/v2.66.1/src/token.ts#L40-L107
+- browserless 2.66.1 static file route with `auth = false` (checked December 2026): https://github.com/browserless/browserless/blob/v2.66.1/src/routes/management/http/static.get.ts#L116-L119
+- browserless 2.66.1 route `auth` default of true and what false or a policy means (checked December 2026): https://github.com/browserless/browserless/blob/v2.66.1/src/types.ts#L115-L125
+- browserless 2.66.1 static file route serving an SDK static directory and disclosing the working-directory path (checked December 2026): https://github.com/browserless/browserless/blob/v2.66.1/src/routes/management/http/static.get.ts#L158-L182
+- browserless 2.66.1 Chrome and Edge page WebSocket route policy for joining and creating pages (checked December 2026): https://github.com/browserless/browserless/blob/v2.66.1/src/routes/chrome/ws/page.ts#L15, https://github.com/browserless/browserless/blob/v2.66.1/src/routes/edge/ws/page.ts#L15 and https://github.com/browserless/browserless/blob/v2.66.1/src/shared/page.ws.ts#L23-L38
+- browserless 2.66.1 TOKEN_HEADER, which names the header that carries the token (authorization by default) and receives ?token=: https://github.com/browserless/browserless/blob/v2.66.1/src/config.ts#L362-L370
+- browserless 2.66.1 precedence of a header the client already sent over ?token=: https://github.com/browserless/browserless/blob/v2.66.1/src/server.ts#L130-L144
+- browserless 2.66.1 HOST default localhost and PORT default 3000: https://github.com/browserless/browserless/blob/v2.66.1/src/config.ts#L220-L224
+- browserless 2.66.1 server listen on the configured HOST and PORT: https://github.com/browserless/browserless/blob/v2.66.1/src/server.ts#L179-L191
+- browserless 2.66.1 CORS off by default, with origin `*` and credentials `true` once enabled: https://github.com/browserless/browserless/blob/v2.66.1/src/config.ts#L276-L287
+- browserless 2.66.1 CORS handling, which copies a matching request Origin into the response headers: https://github.com/browserless/browserless/blob/v2.66.1/src/server.ts#L282-L303
+- browserless 2.66.1 open-source GET /pressure route and its 200 load JSON response (text/plain Accept returns 200 or 503 text instead): https://raw.githubusercontent.com/browserless/browserless/v2.66.1/src/routes/management/http/pressure.get.ts
 - browserless open-source Docker default and management endpoints (rolling documentation, checked November 2026): https://docs.browserless.io/enterprise/open-source
 - browserless /pressure API page, written for Enterprise plans (Private Deployment and Enterprise Docker) and cited for the request and response example only (rolling documentation, checked November 2026): https://docs.browserless.io/enterprise/utility-functions/pressure
 - Playwright BrowserType.launchServer and connect: https://playwright.dev/docs/api/class-browsertype
 - Playwright Docker (run-server remote connection): https://playwright.dev/docs/docker
-- Browserless ALLOW_FILE_PROTOCOL configuration and false default (pinned tag v2.51.0; version basis 2.51.0): https://raw.githubusercontent.com/browserless/browserless/v2.51.0/src/config.ts
+- Browserless ALLOW_FILE_PROTOCOL configuration and false default (pinned tag v2.66.1; version basis 2.66.1): https://raw.githubusercontent.com/browserless/browserless/v2.66.1/src/config.ts
 - Playwright run-server default path, generated launchServer path and GET /json discovery (pinned tag v1.58.2). Playwright sources (pinned tag v1.58.2): https://github.com/microsoft/playwright/blob/v1.58.2/packages/playwright-core/src/cli/program.ts#L292-L307, https://raw.githubusercontent.com/microsoft/playwright/v1.58.2/packages/playwright-core/src/browserServerImpl.ts, https://raw.githubusercontent.com/microsoft/playwright/v1.58.2/packages/playwright-core/src/remote/playwrightServer.ts
 - curl diagnostic variables added in 7.75.0 and configuration input from stdin (pinned tag curl-8_14_1): https://github.com/curl/curl/blob/curl-8_14_1/docs/cmdline-opts/write-out.md#L75-L79, https://raw.githubusercontent.com/curl/curl/curl-8_14_1/docs/cmdline-opts/config.md
 
@@ -372,7 +405,7 @@ DEMONSTRATED refers to historical evidence in this guide; REASONED records sourc
 Components (recorded basis):
 
 - chromium: Chromium (154.0.8037.57)
-- browserless-token-default: browserless (open source) (2.56.7)
+- browserless-token-default: browserless (open source) (2.66.1)
 - browserless-file-fix: browserless Playwright file-protocol fix (2.51.0)
 - playwright-source: Playwright source (v1.58.2)
 - cdp: Chrome DevTools Protocol (unknown)
@@ -404,10 +437,11 @@ Claims (full source mapping in the JSON block below):
 - grid-bus (REASONED; selenium): Router Basic auth does not protect the bus; registration-secret validates event messages without encrypting transport, so isolate every participant.
 - grid-vnc (REASONED; selenium-docker): Docker enables VNC by default on 5900 and noVNC on 7900. Guide advice: replace the example secret password or disable VNC, and avoid passwordless mode.
 - grid-tls (REASONED; selenium): Native https-certificate/https-private-key or a TLS proxy protects Router Basic credentials; TLS is not on by default.
-- browserless-auth (REASONED; browserless-token-default, browserless-docs): Open-source 2.56.7 reads an unset or empty TOKEN as null; no token is generated and endpoints are unauthenticated by default.
-- browserless-bind (REASONED; browserless): browserless uses 3000; publish 127.0.0.1:3000:3000 or keep an internal network with no host mapping.
-- browserless-token (REASONED; browserless): Use a randomized TOKEN, protect token-bearing connection URLs and logs, and terminate TLS at the fronting layer.
-- browserless-file (REASONED; browserless, browserless-file-fix): Require browserless 2.51.0 or later containing the pinned Playwright fix, keep ALLOW_FILE_PROTOCOL=false, and run the file-protocol check.
+- browserless-auth (REASONED; browserless-token-default, browserless-docs): Open-source 2.66.1 reads an unset or empty TOKEN as null; no token is generated and endpoints are unauthenticated by default.
+- browserless-bind (REASONED; browserless, browserless-token-default): browserless uses 3000; the 2.66.1 source listens on HOST, default localhost, but the image value is not inspected. Publish 127.0.0.1:3000:3000 or keep an internal network with no host mapping.
+- browserless-token (REASONED; browserless, browserless-token-default): Use a randomized TOKEN and STRICT_TOKEN_USE, since routes that need no authentication skip TOKEN; protect token-bearing URLs and logs, and terminate TLS at the front. In 2.66.1 a set TOKEN leaves static files, joins of an existing Chrome or Edge page and page creation with a URL that /json/new signed open; STRICT_TOKEN_USE closes all but static files.
+- browserless-cors (REASONED; browserless-token-default): Open-source 2.66.1 leaves CORS off by default; once enabled, origin defaults to * and credentials to true. Guide advice: keep it off, or set an exact CORS_ALLOW_ORIGIN and CORS_ALLOW_CREDENTIALS=false.
+- browserless-file (REASONED; browserless, browserless-file-fix, browserless-token-default): Require browserless 2.51.0 or later containing the pinned Playwright fix, keep ALLOW_FILE_PROTOCOL=false, and run the file-protocol check.
 - playwright-auth (REASONED; playwright): Playwright server has no password/user model; reachable endpoints grant OS-user control, so bind 127.0.0.1 and protect endpoint URLs.
 - playwright-discovery (REASONED; playwright, playwright-source): Guide records run-server path / and launchServer random paths discoverable through GET /json; a secret path is not an access boundary.
 - playwright-tls (REASONED; playwright): Authenticate WebSocket upgrades and discovery at a wss proxy; connect accepts custom headers and the server supplies no native TLS.
@@ -415,17 +449,17 @@ Claims (full source mapping in the JSON block below):
 - verify-listeners (REASONED; chromium, selenium, selenium-docker, browserless, playwright): Inventory every listener, including distributed Grid and configured Playwright ports, and require intended loopback/private addresses.
 - verify-cdp (REASONED; chromium, curl-docs): External command-line CDP returns 200 with webSocketDebuggerUrl when forwarded; fixed isolation retains a working local control. Approval-mode 404 is inconclusive.
 - verify-grid (REASONED; selenium, curl-docs): Grid /status returns ready/node JSON when exposed; Router 401 with Basic challenge shows auth but still proves reachability. Guide advice: probe Nodes separately.
-- verify-browserless (REASONED; browserless-token-default, browserless-docs, curl-docs): For open-source 2.56.7, expect /pressure load JSON without a configured TOKEN; with a nonempty TOKEN, expect 401 for missing/wrong tokens and JSON for a correct-token control.
+- verify-browserless (REASONED; browserless-token-default, browserless-docs, curl-docs): For open-source 2.66.1, expect /pressure load JSON without a configured TOKEN; with a nonempty TOKEN, expect 401 for missing/wrong tokens and JSON for a correct-token control.
 - verify-playwright (REASONED; playwright, playwright-source): Any HTTP answer proves Playwright reachability; launchServer uses an ephemeral port unless set, while run-server takes --port.
 - browserless-file-cve (REASONED; browserless-file-fix, cve-record-source): CVE-2026-92811 describes authenticated Playwright file reads despite ALLOW_FILE_PROTOCOL=false; its affected range 1.44.0 through 2.56.7 conflicts with the vendor 2.51.0 fix.
-- verify-browserless-file (REASONED; browserless-file-fix, cve-record-source): With a valid token on every enabled Playwright WebSocket route, confirm HTTP navigation first, then attempt a readable container canary: exposed returns contents; fixed refuses with a blocked-URL policy reason.
+- verify-browserless-file (REASONED; browserless-token-default, cve-record-source): With a valid token on every enabled Playwright WebSocket route, confirm HTTP navigation first, then attempt a readable container canary: exposed returns contents; fixed refuses with a blocked-URL policy reason.
 
 ````json
 {
   "schema": 1,
-  "checked": "2026-10-05",
+  "checked": "2026-12-19",
   "documentation_checked": "2026-10",
-  "body_sha256": "c46a6f5e83b66f23c9e86aa59c64073fd81b73065731b4b643fb0fa4ba886c85",
+  "body_sha256": "f3bb83f84b8d032547ec021068fcd7d5c47c9e3628ed3cfb495840746933fd18",
   "components": {
     "chromium": {
       "name": "Chromium",
@@ -446,24 +480,40 @@ Claims (full source mapping in the JSON block below):
     },
     "browserless-token-default": {
       "name": "browserless (open source)",
-      "basis": "2.56.7",
+      "basis": "2.66.1",
       "sources": {
-        "s87c144d59098": "https://github.com/browserless/browserless/blob/v2.56.7/src/config.ts#L250",
-        "sdf3b808e8920": "https://github.com/browserless/browserless/blob/v2.56.7/src/server.ts#L103-L117",
-        "se8b696d56eda": "https://github.com/browserless/browserless/blob/v2.56.7/src/server.ts#L264-L271",
-        "sc7973e3e21df": "https://github.com/browserless/browserless/blob/v2.56.7/src/server.ts#L445-L454",
-        "s6dc19b41bd0b": "https://raw.githubusercontent.com/browserless/browserless/v2.56.7/src/routes/management/http/pressure.get.ts"
+        "sb22f8925e4ed": "https://github.com/browserless/browserless/blob/v2.66.1/src/config.ts#L249",
+        "sa1a2aed1fca1": "https://github.com/browserless/browserless/blob/v2.66.1/src/server.ts#L146-L162",
+        "s841550bee695": "https://github.com/browserless/browserless/blob/v2.66.1/src/server.ts#L350-L353",
+        "s8ef962778288": "https://github.com/browserless/browserless/blob/v2.66.1/src/server.ts#L536-L539",
+        "sb6f1bfa6324c": "https://github.com/browserless/browserless/blob/v2.66.1/src/server.ts#L603-L641",
+        "s05910d84ea9b": "https://github.com/browserless/browserless/blob/v2.66.1/src/config.ts#L345-L351",
+        "sdec555a9b321": "https://github.com/browserless/browserless/releases/tag/v2.57.0",
+        "s135e7acbf59b": "https://github.com/browserless/browserless/blob/v2.66.1/src/config.ts#L362-L370",
+        "s026900099279": "https://github.com/browserless/browserless/blob/v2.66.1/src/server.ts#L130-L144",
+        "s2beb154034f1": "https://github.com/browserless/browserless/blob/v2.66.1/src/config.ts#L220-L224",
+        "s475233f1875f": "https://github.com/browserless/browserless/blob/v2.66.1/src/server.ts#L179-L191",
+        "sb18bad6778ce": "https://github.com/browserless/browserless/blob/v2.66.1/src/config.ts#L276-L287",
+        "s951456c5ecdb": "https://github.com/browserless/browserless/blob/v2.66.1/src/server.ts#L282-L303",
+        "s521110e97e23": "https://github.com/browserless/browserless/blob/v2.66.1/src/token.ts#L40-L107",
+        "s3e7edb7be021": "https://github.com/browserless/browserless/blob/v2.66.1/src/routes/management/http/static.get.ts#L116-L119",
+        "s1f03fd115c99": "https://github.com/browserless/browserless/blob/v2.66.1/src/types.ts#L115-L125",
+        "sb0894ec8612d": "https://github.com/browserless/browserless/blob/v2.66.1/src/routes/management/http/static.get.ts#L158-L182",
+        "sba0b219dcb10": "https://github.com/browserless/browserless/blob/v2.66.1/src/routes/chrome/ws/page.ts#L15",
+        "s8bf39cb49952": "https://github.com/browserless/browserless/blob/v2.66.1/src/routes/edge/ws/page.ts#L15",
+        "s65af430221ea": "https://github.com/browserless/browserless/blob/v2.66.1/src/shared/page.ws.ts#L23-L38",
+        "sde5b9051a32e": "https://raw.githubusercontent.com/browserless/browserless/v2.66.1/src/routes/management/http/pressure.get.ts",
+        "s71725eb9c82a": "https://raw.githubusercontent.com/browserless/browserless/v2.66.1/src/browsers/browsers.playwright.ts",
+        "s90d7fda8c627": "https://github.com/browserless/browserless/blob/v2.66.1/src/http.ts#L103-L117",
+        "s428c471acb7d": "https://raw.githubusercontent.com/browserless/browserless/v2.66.1/src/config.ts"
       }
     },
     "browserless-file-fix": {
       "name": "browserless Playwright file-protocol fix",
       "basis": "2.51.0",
       "sources": {
-        "s94f1d485c2b7": "https://raw.githubusercontent.com/browserless/browserless/v2.51.0/CHANGELOG.md",
-        "s90a20f6566c9": "https://github.com/browserless/browserless/commit/a18a1231ead2ecc4114347d5d1fafd69bffeb735",
-        "sf2642da1de49": "https://raw.githubusercontent.com/browserless/browserless/v2.51.0/src/browsers/browsers.playwright.ts",
-        "s7ee912fa0a9a": "https://github.com/browserless/browserless/blob/v2.51.0/src/http.ts#L91-L103",
-        "sa985cbba01ad": "https://raw.githubusercontent.com/browserless/browserless/v2.51.0/src/config.ts"
+        "s8374bd5855a6": "https://github.com/browserless/browserless/blob/v2.66.1/CHANGELOG.md#L1173-L1177",
+        "s90a20f6566c9": "https://github.com/browserless/browserless/commit/a18a1231ead2ecc4114347d5d1fafd69bffeb735"
       }
     },
     "playwright-source": {
@@ -561,10 +611,11 @@ Claims (full source mapping in the JSON block below):
     "grid-bus": {"text": "Router Basic auth does not protect the bus; registration-secret validates event messages without encrypting transport, so isolate every participant.", "components": ["selenium"], "sources": ["selenium:sb304923778ab", "selenium:s0a0129b8dd37"], "status": "REASONED"},
     "grid-vnc": {"text": "Docker enables VNC by default on 5900 and noVNC on 7900. Guide advice: replace the example secret password or disable VNC, and avoid passwordless mode.", "components": ["selenium-docker"], "sources": ["selenium-docker:s992336986b07"], "status": "REASONED"},
     "grid-tls": {"text": "Native https-certificate/https-private-key or a TLS proxy protects Router Basic credentials; TLS is not on by default.", "components": ["selenium"], "sources": ["selenium:sb304923778ab"], "status": "REASONED"},
-    "browserless-auth": {"text": "Open-source 2.56.7 reads an unset or empty TOKEN as null; no token is generated and endpoints are unauthenticated by default.", "components": ["browserless-token-default", "browserless-docs"], "sources": ["browserless-token-default:s87c144d59098", "browserless-docs:sa189d41ee219"], "status": "REASONED"},
-    "browserless-bind": {"text": "browserless uses 3000; publish 127.0.0.1:3000:3000 or keep an internal network with no host mapping.", "components": ["browserless"], "sources": ["browserless:sc0a7a8f6c093"], "status": "REASONED"},
-    "browserless-token": {"text": "Use a randomized TOKEN, protect token-bearing connection URLs and logs, and terminate TLS at the fronting layer.", "components": ["browserless"], "sources": ["browserless:sc0a7a8f6c093"], "status": "REASONED"},
-    "browserless-file": {"text": "Require browserless 2.51.0 or later containing the pinned Playwright fix, keep ALLOW_FILE_PROTOCOL=false, and run the file-protocol check.", "components": ["browserless", "browserless-file-fix"], "sources": ["browserless:sc0a7a8f6c093", "browserless-file-fix:s94f1d485c2b7", "browserless-file-fix:s90a20f6566c9", "browserless-file-fix:sa985cbba01ad"], "status": "REASONED"},
+    "browserless-auth": {"text": "Open-source 2.66.1 reads an unset or empty TOKEN as null; no token is generated and endpoints are unauthenticated by default.", "components": ["browserless-token-default", "browserless-docs"], "sources": ["browserless-token-default:sb22f8925e4ed", "browserless-token-default:s521110e97e23", "browserless-docs:sa189d41ee219"], "status": "REASONED"},
+    "browserless-bind": {"text": "browserless uses 3000; the 2.66.1 source listens on HOST, default localhost, but the image value is not inspected. Publish 127.0.0.1:3000:3000 or keep an internal network with no host mapping.", "components": ["browserless", "browserless-token-default"], "sources": ["browserless:sc0a7a8f6c093", "browserless-token-default:s2beb154034f1", "browserless-token-default:s475233f1875f"], "status": "REASONED"},
+    "browserless-token": {"text": "Use a randomized TOKEN and STRICT_TOKEN_USE, since routes that need no authentication skip TOKEN; protect token-bearing URLs and logs, and terminate TLS at the front. In 2.66.1 a set TOKEN leaves static files, joins of an existing Chrome or Edge page and page creation with a URL that /json/new signed open; STRICT_TOKEN_USE closes all but static files.", "components": ["browserless", "browserless-token-default"], "sources": ["browserless:sc0a7a8f6c093", "browserless-token-default:s841550bee695", "browserless-token-default:s8ef962778288", "browserless-token-default:sb6f1bfa6324c", "browserless-token-default:s05910d84ea9b", "browserless-token-default:sdec555a9b321", "browserless-token-default:s135e7acbf59b", "browserless-token-default:s026900099279", "browserless-token-default:s521110e97e23", "browserless-token-default:s3e7edb7be021", "browserless-token-default:sba0b219dcb10", "browserless-token-default:s8bf39cb49952", "browserless-token-default:s65af430221ea"], "status": "REASONED"},
+    "browserless-cors": {"text": "Open-source 2.66.1 leaves CORS off by default; once enabled, origin defaults to * and credentials to true. Guide advice: keep it off, or set an exact CORS_ALLOW_ORIGIN and CORS_ALLOW_CREDENTIALS=false.", "components": ["browserless-token-default"], "sources": ["browserless-token-default:sb18bad6778ce", "browserless-token-default:s951456c5ecdb"], "status": "REASONED"},
+    "browserless-file": {"text": "Require browserless 2.51.0 or later containing the pinned Playwright fix, keep ALLOW_FILE_PROTOCOL=false, and run the file-protocol check.", "components": ["browserless", "browserless-file-fix", "browserless-token-default"], "sources": ["browserless:sc0a7a8f6c093", "browserless-file-fix:s8374bd5855a6", "browserless-file-fix:s90a20f6566c9", "browserless-token-default:s428c471acb7d"], "status": "REASONED"},
     "playwright-auth": {"text": "Playwright server has no password/user model; reachable endpoints grant OS-user control, so bind 127.0.0.1 and protect endpoint URLs.", "components": ["playwright"], "sources": ["playwright:sc13c2e85f08c", "playwright:s94dfef953286"], "status": "REASONED"},
     "playwright-discovery": {"text": "Guide records run-server path / and launchServer random paths discoverable through GET /json; a secret path is not an access boundary.", "components": ["playwright", "playwright-source"], "sources": ["playwright:sc13c2e85f08c", "playwright:s94dfef953286", "playwright-source:scb030dc29caf", "playwright-source:sbbcd84289455", "playwright-source:s5a6acbd08927"], "status": "REASONED"},
     "playwright-tls": {"text": "Authenticate WebSocket upgrades and discovery at a wss proxy; connect accepts custom headers and the server supplies no native TLS.", "components": ["playwright"], "sources": ["playwright:sc13c2e85f08c", "playwright:s94dfef953286"], "status": "REASONED"},
@@ -572,10 +623,10 @@ Claims (full source mapping in the JSON block below):
     "verify-listeners": {"text": "Inventory every listener, including distributed Grid and configured Playwright ports, and require intended loopback/private addresses.", "components": ["chromium", "selenium", "selenium-docker", "browserless", "playwright"], "sources": ["chromium:s087ba883abe3", "chromium:s6e1b34a120d1", "selenium:sb304923778ab", "selenium:s0a0129b8dd37", "selenium-docker:s992336986b07", "browserless:sc0a7a8f6c093", "playwright:sc13c2e85f08c"], "status": "REASONED", "verify": [1]},
     "verify-cdp": {"text": "External command-line CDP returns 200 with webSocketDebuggerUrl when forwarded; fixed isolation retains a working local control. Approval-mode 404 is inconclusive.", "components": ["chromium", "curl-docs"], "sources": ["chromium:s804c1266fb81", "chromium:s66b210123ff8", "curl-docs:s5e1383feef7d"], "status": "REASONED", "verify": [2]},
     "verify-grid": {"text": "Grid /status returns ready/node JSON when exposed; Router 401 with Basic challenge shows auth but still proves reachability. Guide advice: probe Nodes separately.", "components": ["selenium", "curl-docs"], "sources": ["selenium:sb304923778ab", "selenium:s0a0129b8dd37", "curl-docs:s5e1383feef7d"], "status": "REASONED", "verify": [2]},
-    "verify-browserless": {"text": "For open-source 2.56.7, expect /pressure load JSON without a configured TOKEN; with a nonempty TOKEN, expect 401 for missing/wrong tokens and JSON for a correct-token control.", "components": ["browserless-token-default", "browserless-docs", "curl-docs"], "sources": ["browserless-token-default:s87c144d59098", "browserless-token-default:sdf3b808e8920", "browserless-token-default:se8b696d56eda", "browserless-token-default:sc7973e3e21df", "browserless-token-default:s6dc19b41bd0b", "browserless-docs:sa189d41ee219", "browserless-docs:sf1ec52c41f54", "curl-docs:s5e1383feef7d", "curl-docs:s82a34ee18632"], "status": "REASONED", "verify": [2]},
+    "verify-browserless": {"text": "For open-source 2.66.1, expect /pressure load JSON without a configured TOKEN; with a nonempty TOKEN, expect 401 for missing/wrong tokens and JSON for a correct-token control.", "components": ["browserless-token-default", "browserless-docs", "curl-docs"], "sources": ["browserless-token-default:sb22f8925e4ed", "browserless-token-default:sa1a2aed1fca1", "browserless-token-default:s841550bee695", "browserless-token-default:s8ef962778288", "browserless-token-default:sde5b9051a32e", "browserless-token-default:s026900099279", "browserless-docs:sa189d41ee219", "browserless-docs:sf1ec52c41f54", "curl-docs:s5e1383feef7d", "curl-docs:s82a34ee18632"], "status": "REASONED", "verify": [2]},
     "verify-playwright": {"text": "Any HTTP answer proves Playwright reachability; launchServer uses an ephemeral port unless set, while run-server takes --port.", "components": ["playwright", "playwright-source"], "sources": ["playwright:sc13c2e85f08c", "playwright:s94dfef953286", "playwright-source:scb030dc29caf", "playwright-source:sbbcd84289455", "playwright-source:s5a6acbd08927"], "status": "REASONED", "verify": [2]},
-    "browserless-file-cve": {"text": "CVE-2026-92811 describes authenticated Playwright file reads despite ALLOW_FILE_PROTOCOL=false; its affected range 1.44.0 through 2.56.7 conflicts with the vendor 2.51.0 fix.", "components": ["browserless-file-fix", "cve-record-source"], "sources": ["cve-record-source:sba82c9b5f230", "browserless-file-fix:s94f1d485c2b7", "browserless-file-fix:s90a20f6566c9"], "status": "REASONED"},
-    "verify-browserless-file": {"text": "With a valid token on every enabled Playwright WebSocket route, confirm HTTP navigation first, then attempt a readable container canary: exposed returns contents; fixed refuses with a blocked-URL policy reason.", "components": ["browserless-file-fix", "cve-record-source"], "sources": ["cve-record-source:sba82c9b5f230", "browserless-file-fix:sf2642da1de49", "browserless-file-fix:s7ee912fa0a9a", "browserless-file-fix:sa985cbba01ad"], "status": "REASONED"}
+    "browserless-file-cve": {"text": "CVE-2026-92811 describes authenticated Playwright file reads despite ALLOW_FILE_PROTOCOL=false; its affected range 1.44.0 through 2.56.7 conflicts with the vendor 2.51.0 fix.", "components": ["browserless-file-fix", "cve-record-source"], "sources": ["cve-record-source:sba82c9b5f230", "browserless-file-fix:s8374bd5855a6", "browserless-file-fix:s90a20f6566c9"], "status": "REASONED"},
+    "verify-browserless-file": {"text": "With a valid token on every enabled Playwright WebSocket route, confirm HTTP navigation first, then attempt a readable container canary: exposed returns contents; fixed refuses with a blocked-URL policy reason.", "components": ["browserless-token-default", "cve-record-source"], "sources": ["cve-record-source:sba82c9b5f230", "browserless-token-default:s71725eb9c82a", "browserless-token-default:s90d7fda8c627", "browserless-token-default:s428c471acb7d"], "status": "REASONED"}
   }
 }
 ````

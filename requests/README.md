@@ -18,6 +18,8 @@ control patterns in [controls-reference.md](../controls-reference.md) for the de
    the vendor documentation you supply, the faster the guide can be written and verified.
 3. Open a pull request adding that one file. One application per file, one file per pull request.
 
+[CONTRIBUTING.md](../CONTRIBUTING.md) says what happens to a pull request.
+
 ## What happens next
 
 A maintainer reviews the request and writes a guide when able, verifying every fact against the

@@ -1,12 +1,25 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "secureconfig",
-  "version": "1.1.11",
+  "version": "1.1.12",
   "description": "Vendor-sourced guides for setting the services, tools and platforms AI-assisted projects run to the most appropriate secure settings, including but not limited to network exposure, TLS, logins and MFA, secrets, limits, audit logging and outbound controls, each line traced to a vendor page.",
   "author": { "name": "Jeff Posluns", "url": "https://secureconfig.ai" },
   "homepage": "https://secureconfig.ai",
   "repository": "https://github.com/jposluns/secureconfig",
   "license": "Apache-2.0",
-  "icon": "./assets/secureconfig.png",
-  "keywords": ["tls", "https", "authentication", "mfa", "secrets", "deployment", "exposure", "security"]
+  "keywords": ["tls", "https", "authentication", "mfa", "secrets", "deployment", "exposure", "security"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "secureconfig",
+        "shortDescription": "Vendor-sourced guides for setting the services, tools and platforms AI-assisted projects run to the most appropriate secure settings, including but not limited to network exposure, TLS, logins and MFA, secrets, limits, audit logging and outbound controls, each line traced to a vendor page.",
+        "longDescription": "Vendor-sourced guides for setting the services, tools and platforms AI-assisted projects run to the most appropriate secure settings, including but not limited to network exposure, TLS, logins and MFA, secrets, limits, audit logging and outbound controls, each line traced to a vendor page.",
+        "developerName": "Jeff Posluns",
+        "category": "Other",
+        "websiteUrl": "https://secureconfig.ai",
+        "composerIcon": "./assets/secureconfig.png",
+        "logo": "./assets/secureconfig.png"
+      }
+    }
+  }
 }

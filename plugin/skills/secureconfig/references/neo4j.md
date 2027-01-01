@@ -18,9 +18,11 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Neo4j Enterprise 5.26, Packaged Neo4j 5, Neo4j password setting minimum 5.3, Neo4j LOAD minimum 5.13, Neo4j CIDR LOAD minimum 5.16, Cypher Shell history minimum 2025.08, Cypher Shell timeout minimum 2025.12, and Neo4j server timeout exception 4.2 through 5.2, plus 7 more recorded bases; 1 further source is pinned to a commit and 5 carry no recorded version. Metadata reviewed 2026-09-26; documentation checked September 2026. The guide records 76 claims: 1 demonstrated by a check that ran; 75 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
+Written against Neo4j Enterprise 5.26, Packaged Neo4j 5, Neo4j password setting minimum 5.3, Neo4j LOAD minimum 5.13, Neo4j CIDR LOAD minimum 5.16, Cypher Shell timeout minimum 2025.12, Neo4j server timeout exception 4.2 through 5.2, and Neo4j 5 error-obfuscation fix 5.26.21, plus 6 more recorded bases; 1 further source is pinned to a commit and 5 carry no recorded version. Metadata reviewed 2026-09-26; documentation checked September 2026. The guide records 76 claims: 1 demonstrated by a check that ran; 75 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
 
-A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach Maintainer Prime as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
+A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the lead maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
+
+The dates above are the guide's own; passages marked October, November or December 2026 were checked then.
 
 A packaged Neo4j 5 listens on `localhost` only by default and ships with authentication on, but with the well-known `neo4j`/`neo4j` credential, Bolt TLS at `DISABLED`, and plaintext HTTP enabled instead of HTTPS. Setting `server.default_listen_address=0.0.0.0` on such an install to "make it reachable" therefore exposes a database with a guessable password over plaintext. These defaults remain documented at the time of writing. The official Docker image is the exception: its entrypoint sets `server.default_listen_address=0.0.0.0` by default, so publishing a container port exposes the listener immediately, subject to the host's port binding and firewall. Do not assume the packaged loopback boundary protects a published container port. Docker's `NEO4J_AUTH=neo4j/REPLACE_WITH_LONG_RANDOM_VALUE` initializes authentication for a NEW database; it does not rotate an existing database's password. Supply credentials through the execution environment or secret-management mechanism, never as literal command-line arguments, and never use `NEO4J_AUTH=none`, which disables authentication. See [network connectors](https://neo4j.com/docs/operations-manual/5/configuration/connectors/), [Docker authentication](https://neo4j.com/docs/operations-manual/current/docker/introduction/), [Docker configuration](https://neo4j.com/docs/operations-manual/current/docker/configuration/), and the [official Neo4j 5 entrypoint](https://raw.githubusercontent.com/neo4j/docker-neo4j/5359427c4f51d0d51cce5b048757a2c21e6f377e/docker-image-src/5/coredb/docker-entrypoint.sh).
 
@@ -222,13 +224,13 @@ When changing literal obfuscation dynamically, clear cached queries as an admini
 CALL db.clearQueryCaches();
 ```
 
-On versions supporting error obfuscation, also set:
+Update to the latest Neo4j release, then also set:
 
 ```ini
 db.logs.query.obfuscate_errors=true
 ```
 
-The Neo4j 5 configuration reference marks `db.logs.query.obfuscate_errors` as introduced in **5.26.21**; the current-series reference marks it as introduced in **2026.01.3**. It is therefore available in Neo4j 5.26.21 and later 5.26 patches, as well as current releases that include it. Check the exact installed version before adding the setting; do not add it to an older release that lacks it. Literal obfuscation alone does not sanitize error details. See the [Neo4j 5 setting](https://neo4j.com/docs/operations-manual/5/configuration/configuration-settings/#config_db.logs.query.obfuscate_errors) and the [current-series setting](https://neo4j.com/docs/operations-manual/current/configuration/configuration-settings/#config_db.logs.query.obfuscate_errors).
+Query errors can carry literal values into `query.log` even when literals are obfuscated: Neo4j's advisory [GHSA-4j3g-rwwq-4p54](https://github.com/advisories/GHSA-4j3g-rwwq-4p54) (CVE-2026-1622) records that `obfuscate_literals` did not redact error information, a fixed flaw that let a user with access to the log files read it. Update to the latest release of your line, 5.26.35 (LTS) or 2026.11.0 when checked in December 2026, and set the value above; 2026.11.0 also has the fix for [CVE-2026-1337](https://neo4j.com/security/cve-2026-1337/), where unicode in the query log could run script in a tool that reads the log as HTML, and the advisory names no fixed 5.26 release, so on that line open the log only as plain text. Literal obfuscation alone does not sanitize error details. See the [Neo4j 5 setting](https://neo4j.com/docs/operations-manual/5/configuration/configuration-settings/#config_db.logs.query.obfuscate_errors) and the [current-series setting](https://neo4j.com/docs/operations-manual/current/configuration/configuration-settings/#config_db.logs.query.obfuscate_errors).
 
 Obfuscation does not hide every identifier or query detail. Treat the logs as sensitive.
 
@@ -547,7 +549,7 @@ The expected distinctions follow [connector TLS behavior](https://neo4j.com/docs
 
 ### Interactive application and administrative checks (REASONED: Cypher Shell and the configured deployment are unavailable; session expectations follow the cited documentation)
 
-**Requires Cypher Shell and the configured deployment, unavailable here.** This session prompts for the application password. `--history disable` requires Cypher Shell 2025.08 or later; earlier shells documenting this option use `--history in-memory` to avoid persistent history.
+**Requires Cypher Shell and the configured deployment, unavailable here.** This session prompts for the application password, and `--history in-memory` keeps its history out of files.
 
 ```bash
 (
@@ -567,7 +569,7 @@ The expected distinctions follow [connector TLS behavior](https://neo4j.com/docs
       ;;
   esac
   unset NEO4J_PASSWORD || { echo "cannot clear NEO4J_PASSWORD"; exit 2; }
-  if cypher-shell -a "bolt+s://$1:7687" -u catalog_app -d neo4j --history disable; then
+  if cypher-shell -a "bolt+s://$1:7687" -u catalog_app -d neo4j --history in-memory; then
     set -- 0
   else
     echo "cypher-shell exit $?: the session failed or ended with an error, so later denials cannot be read against a working control; inconclusive"; set -- 3
@@ -686,7 +688,7 @@ Compare a disposable logging configuration that records parameter values and uno
 
 **REASONED outcome:** both queries return the expected values. Before the policy, the canaries are visible in the query log; afterward, the corresponding query events remain present but literal and parameter values are absent. Missing log events do not demonstrate obfuscation. See [query and security logging](https://neo4j.com/docs/operations-manual/current/monitoring/logging/) and [Cypher Shell parameters](https://neo4j.com/docs/operations-manual/current/cypher-shell/).
 
-On versions supporting error obfuscation, test it separately with:
+After that update, test error obfuscation separately with:
 
 ```cypher
 RETURN date('SECURECONFIG_ERROR_CANARY');
@@ -888,6 +890,10 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Ports: https://neo4j.com/docs/operations-manual/current/configuration/ports/
 - Set an initial password: https://neo4j.com/docs/operations-manual/current/configuration/set-initial-password/
 - Exact configuration settings, defaults, editions, and error-obfuscation version (current-series error obfuscation since 2026.01.3): https://neo4j.com/docs/operations-manual/current/configuration/configuration-settings/
+- Neo4j advisory GHSA-4j3g-rwwq-4p54 (CVE-2026-1622), error information not redacted by literal obfuscation; affects releases before 5.26.21 and 2026.01.3, fixed in them (checked December 2026): https://github.com/advisories/GHSA-4j3g-rwwq-4p54
+- Neo4j advisory for CVE-2026-1337, unicode escaping in the query log, versions prior to 2026.01 (checked December 2026): https://neo4j.com/security/cve-2026-1337/
+- Neo4j database release notes, latest releases 5.26.35 and 2026.11.0 when checked in December 2026: https://neo4j.com/release-notes/database/
+- Neo4j 5 Cypher Shell options, `--history` takes a file path or `in-memory` (checked December 2026): https://neo4j.com/docs/operations-manual/5/tools/cypher-shell/
 - Neo4j 5.26 (LTS), as of 2026-09-26, Enterprise cluster and monitoring ports: https://neo4j.com/docs/operations-manual/5/configuration/ports/#_cluster
 - Neo4j 5.26 (LTS) cluster deployment and discovery-version conditions (discovery v2 deployment from 5.23): https://neo4j.com/docs/operations-manual/5/clustering/setup/deploy/#cluster-example-configure-a-three-primary-cluster
 - OpenSSL 3 TLS probe options: https://docs.openssl.org/3.0/man1/openssl-s_client/
@@ -911,7 +917,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Procedure and user-defined function execution privileges: https://neo4j.com/docs/operations-manual/current/authentication-authorization/dbms-administration/dbms-execute-privileges/
 - LOAD privileges (rolling documentation, checked September 2026): https://neo4j.com/docs/operations-manual/current/authentication-authorization/load-privileges/
 - LOAD privilege introduction versions (LOAD ON ALL DATA since 5.13; CIDR privileges since 5.16): https://neo4j.com/docs/cypher-manual/5/deprecations-additions-removals-compatibility/
-- Cypher Shell prompts, environment credentials, history, parameters, and timeouts (history disable since 2025.08; transaction-timeout since 2025.12): https://neo4j.com/docs/operations-manual/current/cypher-shell/
+- Cypher Shell prompts, environment credentials, history, parameters, and timeouts (transaction-timeout since 2025.12): https://neo4j.com/docs/operations-manual/current/cypher-shell/
 - Docker introduction and initial authentication: https://neo4j.com/docs/operations-manual/current/docker/introduction/
 - Docker configuration and container listen addresses: https://neo4j.com/docs/operations-manual/current/docker/configuration/
 - Official Neo4j 5 Docker entrypoint and default listen address: https://raw.githubusercontent.com/neo4j/docker-neo4j/5359427c4f51d0d51cce5b048757a2c21e6f377e/docker-image-src/5/coredb/docker-entrypoint.sh
@@ -962,11 +968,10 @@ Components (recorded basis):
 - password-min: Neo4j password setting minimum (5.3)
 - load-min: Neo4j LOAD minimum (5.13)
 - cidr-min: Neo4j CIDR LOAD minimum (5.16)
-- shell-history: Cypher Shell history minimum (2025.08)
 - shell-timeout: Cypher Shell timeout minimum (2025.12)
 - driver-history: Neo4j server timeout exception (4.2 through 5.2)
-- errors5: Neo4j 5 error-obfuscation minimum (5.26.21)
-- errors-current: Neo4j current error-obfuscation minimum (2026.01.3)
+- errors5: Neo4j 5 error-obfuscation fix (5.26.21)
+- errors-current: Neo4j current error-obfuscation fix (2026.01.3)
 - http-deprecated: Neo4j HTTP API deprecation (5.26)
 - query-min: Neo4j Query API minimum (5.19)
 - query-default: Neo4j Query API default minimum (5.25)
@@ -1031,7 +1036,7 @@ Claims (full source mapping in the JSON block below):
 - security-log (REASONED; docs): Enterprise security.log with authentication records logins, administration and authorization failures. Guide advice: retain successful logins with log_successful_authentication=true.
 - query-log (REASONED; docs): Enterprise query logging VERBOSE is the documented current default and records starts/finishes; protect logs and review server-logs.xml rotation.
 - query-secrets (REASONED; docs): Disable parameter and early raw logging and enable literal obfuscation; clearQueryCaches makes dynamic literal changes affect cached queries.
-- error-obfuscation (REASONED; errors5, errors-current): obfuscate_errors arrived in 5.26.21 and current-series 2026.01.3. Guide advice: do not add it on older versions, and treat obfuscated logs as sensitive.
+- error-obfuscation (REASONED; errors5, errors-current): A fixed flaw (CVE-2026-1622) left error information unredacted despite literal obfuscation. Guide advice: update to the latest release of your line, set obfuscate_errors, and treat obfuscated logs as sensitive.
 - http-log (REASONED; docs): Community optional HTTP request logging applies only with HTTP/HTTPS and does not supply equivalent Bolt, query or security auditing.
 - local-guards (DEMONSTRATED; docs): Historical guard-only checks rejected placeholders and malformed marker/count inputs in six guarded blocks; no Neo4j service behavior was demonstrated. Those checks covered an earlier form of the guarded blocks, whose refusals exited with status 1; the current form is covered by gate-suite bash -n and ShellCheck passes and drafting stub runs.
 - tls-schemes (REASONED; docs): neo4j+s and bolt+s verify certificates; +ssc skips verification. Cypher Shell trust configuration is independent of OpenSSL/curl CA options.
@@ -1042,7 +1047,7 @@ Claims (full source mapping in the JSON block below):
 - verify-bolt (REASONED; docs): Verified handshake and authenticated TLS query must succeed; plaintext must fail at transport under REQUIRED, not merely at authentication.
 - verify-http-off (REASONED; docs): An exposed 7474 endpoint answers HTTP; fixed HTTP is absent, with target/path confirmation and working TLS controls needed to interpret connection failures.
 - verify-password (REASONED; docs): Default password acceptance before rotation must become authentication refusal while the replacement succeeds; account for lockout and inspect prompted-secret argv.
-- verify-session (REASONED; docs, shell-history): The guarded session prompts for the application password; history disable needs Cypher Shell 2025.08+, while earlier documented shells use in-memory.
+- verify-session (REASONED; docs): The guarded session prompts for the application password and keeps history in memory, as the 5.26 shell documents.
 - verify-query-control (REASONED; docs): RETURN 1 must succeed before interpreting later denials; administrative work uses system and fixture queries use neo4j.
 - verify-graph (REASONED; docs): Known fixtures distinguish broad access from sku/name-only reads: hidden property null, unrelated-node count zero and write refusal, with administrator fixture controls.
 - verify-procedure (REASONED; docs): An available db.labels call must succeed before the isolated EXECUTE PROCEDURES denial and fail authorization afterward while RETURN 1 succeeds.
@@ -1063,7 +1068,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "35c44916c38978208779a42d4cbca6970e44d17abc31135923dd173ae2a74f4b",
+  "body_sha256": "ee549e3c97329d9d26d602e49c8d49a58539b5746df1718279db1f21d1366600",
   "components": {
     "cluster": {
       "name": "Neo4j Enterprise",
@@ -1103,13 +1108,6 @@ Claims (full source mapping in the JSON block below):
         "se48a10ba1e9a": "https://neo4j.com/docs/cypher-manual/5/deprecations-additions-removals-compatibility/"
       }
     },
-    "shell-history": {
-      "name": "Cypher Shell history minimum",
-      "basis": "2025.08",
-      "sources": {
-        "s27aabf32542c": "https://neo4j.com/docs/operations-manual/current/cypher-shell/"
-      }
-    },
     "shell-timeout": {
       "name": "Cypher Shell timeout minimum",
       "basis": "2025.12",
@@ -1125,14 +1123,14 @@ Claims (full source mapping in the JSON block below):
       }
     },
     "errors5": {
-      "name": "Neo4j 5 error-obfuscation minimum",
+      "name": "Neo4j 5 error-obfuscation fix",
       "basis": "5.26.21",
       "sources": {
         "s213150a93a9b": "https://neo4j.com/docs/operations-manual/5/configuration/configuration-settings/"
       }
     },
     "errors-current": {
-      "name": "Neo4j current error-obfuscation minimum",
+      "name": "Neo4j current error-obfuscation fix",
       "basis": "2026.01.3",
       "sources": {
         "sf356a53bcdde": "https://neo4j.com/docs/operations-manual/current/configuration/configuration-settings/"
@@ -1186,6 +1184,7 @@ Claims (full source mapping in the JSON block below):
         "s216b761855ea": "https://neo4j.com/docs/operations-manual/current/authentication-authorization/dbms-administration/dbms-execute-privileges/",
         "sd1cbea2cf003": "https://neo4j.com/docs/operations-manual/current/authentication-authorization/load-privileges/",
         "s27aabf32542c": "https://neo4j.com/docs/operations-manual/current/cypher-shell/",
+        "s200cedac25ea": "https://neo4j.com/docs/operations-manual/5/tools/cypher-shell/",
         "sa88393321e84": "https://neo4j.com/docs/operations-manual/current/docker/introduction/",
         "s189dd64eedf0": "https://neo4j.com/docs/operations-manual/current/docker/configuration/",
         "s87f690765c5e": "https://neo4j.com/docs/operations-manual/current/authentication-authorization/sso-integration/",
@@ -1309,7 +1308,7 @@ Claims (full source mapping in the JSON block below):
     "security-log": {"text": "Enterprise security.log with authentication records logins, administration and authorization failures. Guide advice: retain successful logins with log_successful_authentication=true.", "components": ["docs"], "sources": ["docs:s849558d7ac94"], "status": "REASONED"},
     "query-log": {"text": "Enterprise query logging VERBOSE is the documented current default and records starts/finishes; protect logs and review server-logs.xml rotation.", "components": ["docs"], "sources": ["docs:s849558d7ac94"], "status": "REASONED"},
     "query-secrets": {"text": "Disable parameter and early raw logging and enable literal obfuscation; clearQueryCaches makes dynamic literal changes affect cached queries.", "components": ["docs"], "sources": ["docs:s849558d7ac94", "docs:s9f0fd7367ed5"], "status": "REASONED"},
-    "error-obfuscation": {"text": "obfuscate_errors arrived in 5.26.21 and current-series 2026.01.3. Guide advice: do not add it on older versions, and treat obfuscated logs as sensitive.", "components": ["errors5", "errors-current"], "sources": ["errors5:s213150a93a9b", "errors-current:sf356a53bcdde"], "status": "REASONED"},
+    "error-obfuscation": {"text": "A fixed flaw (CVE-2026-1622) left error information unredacted despite literal obfuscation. Guide advice: update to the latest release of your line, set obfuscate_errors, and treat obfuscated logs as sensitive.", "components": ["errors5", "errors-current"], "sources": ["errors5:s213150a93a9b", "errors-current:sf356a53bcdde"], "status": "REASONED"},
     "http-log": {"text": "Community optional HTTP request logging applies only with HTTP/HTTPS and does not supply equivalent Bolt, query or security auditing.", "components": ["docs"], "sources": ["docs:s849558d7ac94"], "status": "REASONED"},
     "local-guards": {"text": "Historical guard-only checks rejected placeholders and malformed marker/count inputs in six guarded blocks; no Neo4j service behavior was demonstrated. Those checks covered an earlier form of the guarded blocks, whose refusals exited with status 1; the current form is covered by gate-suite bash -n and ShellCheck passes and drafting stub runs.", "components": ["docs"], "sources": ["docs:s27aabf32542c"], "status": "DEMONSTRATED", "evidence": "Guard-only checks exercised placeholder and malformed marker/count rejection in all six guarded blocks."},
     "tls-schemes": {"text": "neo4j+s and bolt+s verify certificates; +ssc skips verification. Cypher Shell trust configuration is independent of OpenSSL/curl CA options.", "components": ["docs"], "sources": ["docs:s9114febb4116", "docs:s27aabf32542c"], "status": "REASONED"},
@@ -1320,7 +1319,7 @@ Claims (full source mapping in the JSON block below):
     "verify-bolt": {"text": "Verified handshake and authenticated TLS query must succeed; plaintext must fail at transport under REQUIRED, not merely at authentication.", "components": ["docs"], "sources": ["docs:s45afc735a153", "docs:s9114febb4116"], "status": "REASONED", "verify": [3]},
     "verify-http-off": {"text": "An exposed 7474 endpoint answers HTTP; fixed HTTP is absent, with target/path confirmation and working TLS controls needed to interpret connection failures.", "components": ["docs"], "sources": ["docs:s45afc735a153", "docs:s6e25ca2b57e6"], "status": "REASONED", "verify": [3]},
     "verify-password": {"text": "Default password acceptance before rotation must become authentication refusal while the replacement succeeds; account for lockout and inspect prompted-secret argv.", "components": ["docs"], "sources": ["docs:s08d51abe6a73", "docs:sa684352a8ce2", "docs:s27aabf32542c"], "status": "REASONED", "verify": [3]},
-    "verify-session": {"text": "The guarded session prompts for the application password; history disable needs Cypher Shell 2025.08+, while earlier documented shells use in-memory.", "components": ["docs", "shell-history"], "sources": ["docs:s27aabf32542c", "shell-history:s27aabf32542c"], "status": "REASONED", "verify": [4]},
+    "verify-session": {"text": "The guarded session prompts for the application password and keeps history in memory, as the 5.26 shell documents.", "components": ["docs"], "sources": ["docs:s27aabf32542c", "docs:s200cedac25ea"], "status": "REASONED", "verify": [4]},
     "verify-query-control": {"text": "RETURN 1 must succeed before interpreting later denials; administrative work uses system and fixture queries use neo4j.", "components": ["docs"], "sources": ["docs:s27aabf32542c"], "status": "REASONED"},
     "verify-graph": {"text": "Known fixtures distinguish broad access from sku/name-only reads: hidden property null, unrelated-node count zero and write refusal, with administrator fixture controls.", "components": ["docs"], "sources": ["docs:s349a76dad225", "docs:s49e57b8da0e8", "docs:s41d90cbaf5bd", "docs:s45b3067e825e"], "status": "REASONED"},
     "verify-procedure": {"text": "An available db.labels call must succeed before the isolated EXECUTE PROCEDURES denial and fail authorization afterward while RETURN 1 succeeds.", "components": ["docs"], "sources": ["docs:s216b761855ea", "docs:s9f0fd7367ed5"], "status": "REASONED"},
