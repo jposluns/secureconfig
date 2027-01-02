@@ -91,7 +91,10 @@ not known. Once FAB uses a backend other than database login, on any FAB provide
 disable every local user given a nonempty password, such as the account the development Compose file creates.
 This excludes users FAB 3.9.0 registers from LDAP or OAuth: it stores a hash of an empty password for them,
 which the token endpoint never accepts because it refuses an empty password, and disabling them would also
-block their identity provider login. Keep
+block their identity provider login. If you set up FAB with an earlier form of this guide, on a provider older than
+3.12.0 and with a login other than the database one, look now for local users that were given a nonempty password, and
+delete or disable them as above, but first make sure that an administrator can still sign in through the identity
+provider, with an account that is not one of these: that form did not name this way past it. Keep
 `[core] simple_auth_manager_all_admins` unset or `False`, since setting it disables login and treats every
 visitor as an admin, and with FAB leave `[fab] auth_role_public` and legacy `AUTH_ROLE_PUBLIC` in `webserver_config.py` unset.
 A configured public role can make the FAB logged-in check pass for an anonymous visitor and can supply that
@@ -929,7 +932,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-12-19",
   "documentation_checked": "2026-10",
-  "body_sha256": "bf1edf07933eef9e0dae543dbf40625e5b42671a58b1f8abe96c98e4801de402",
+  "body_sha256": "dc20773642c4d67d5717efdb68c97cea4d1d3586617802376e0164c28def3ffc",
   "components": {
     "prefect": {
       "name": "Prefect Basic Auth minimum",

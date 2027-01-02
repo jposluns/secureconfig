@@ -92,6 +92,10 @@ it. Nothing here is product-specific; every example is a pattern, not a flag.
   Where the stack offers it, confirm that TLS and SSH key exchange use a hybrid post-quantum
   group (recommended) or a pure ML-KEM one (an approved option), with no home-made combiner
   and no classical-only list pinned; [post-quantum.md](post-quantum.md) gives the checks.
+  Before 23 February 2027, confirm that no CA certificate in a public chain has a P-256 key
+  ([who must act, and the check](free-certificates.md#p-256-ca-keys-check-your-chain-before-23-february-2027)).
+  If you follow NIST standards, confirm that no new key uses P-256 or Ed25519
+  ([which to replace first](post-quantum.md#8-signatures-and-certificates-replace-p-256-and-ed25519-first)).
 
 ## 7. File and path access
 

@@ -18,11 +18,13 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Let's Encrypt documentation (no recorded version), Certbot reconfigure minimum 2.3.0, acme.sh 3.1.7, Certbot user guide and source v5.12.1, Certbot Cloudflare DNS plugin v5.12.1, Caddy automatic HTTPS v2.11.9, certmagic ACME implementation v0.25.6, and Traefik ACME documentation v3.5, plus 7 more recorded bases; 2 further sources carry no recorded version. Metadata reviewed 2026-12-19; documentation checked September 2026. The guide records 39 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against Let's Encrypt documentation (no recorded version), Certbot reconfigure minimum 2.3.0, acme.sh 3.1.8, Certbot user guide and source v5.12.1, Certbot Cloudflare DNS plugin v5.12.1, Caddy automatic HTTPS v2.11.9, and certmagic ACME implementation v0.25.6, plus 12 more recorded bases; 1 further source is pinned to a commit and 2 carry no recorded version. Metadata reviewed 2027-01-01; documentation checked September 2026. The guide records 46 claims: 1 demonstrated by a check that ran; 45 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the lead maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
 Publicly trusted certificates are free through ACME certificate authorities such as Let's Encrypt and ZeroSSL. Browsers and libraries accept them without any client-side configuration, which is why this guide assesses them as the correct choice for every service with a public DNS name. Use [self-signed.md](self-signed.md) only when no public domain exists; a host that cannot accept inbound connections can still get a publicly trusted certificate through the DNS-01 challenge (below), or serve behind [cloudflare.md](cloudflare.md).
+
+**With a certificate from Let's Encrypt you need to do nothing about P-256 CA keys. With any other public certificate, check its chain now, before 23 February 2027.** Windows and then the browsers stop trusting public CAs with P-256 keys, and Google Trust Services revokes its own: see [P-256 CA keys](#p-256-ca-keys-check-your-chain-before-23-february-2027).
 
 ## Prerequisites
 
@@ -83,7 +85,9 @@ Certificates land in stable paths that server configuration should reference dir
 
 This guide advises keeping the private key on the server: do not copy it into a repository, image or ticket, and give read access only to the account that runs the server or the deploy hook. Certbot v5.12.1 creates the `live`, `archive` and `renewal` directories with mode `0700` when they do not exist, and writes each new private key under `archive` with mode `0600`, linked from `live` ([Certbot v5.12.1 storage.py](https://github.com/certbot/certbot/blob/v5.12.1/certbot/src/certbot/_internal/storage.py#L1035-L1076)). Its user guide says private keys for new certificates default to `0600` as of Certbot 0.29.0 and that changes to the key's group mode or group owner are kept on renewal; for a server that drops root before reading the key, it gives `chgrp` and `chmod 0640` ([Certbot v5.12.1 user guide](https://github.com/certbot/certbot/blob/v5.12.1/certbot/docs/using.rst#L1040-L1063)).
 
-As of Certbot 5.11.0, new certificates default to ECDSA P-384 (`secp384r1`) private keys, Certbot says that for most users renewals also switch to P-384, and existing RSA certificates keep renewing with RSA ([Certbot v5.12.1 key types](https://github.com/certbot/certbot/blob/v5.12.1/certbot/docs/using.rst#L511-L518)). The v5.12.1 CLI help gives `secp384r1` as the `--elliptic-curve` default ([Certbot v5.12.1 CLI help](https://github.com/certbot/certbot/blob/v5.12.1/certbot/docs/cli-help.txt#L221-L222)), and Certbot documents `--elliptic-curve secp256r1` for anyone who must keep P-256 ([Certbot v5.12.1 P-256 option](https://github.com/certbot/certbot/blob/v5.12.1/certbot/docs/using.rst#L516-L517)). The cited Certbot documentation does not say which users fall outside "most users". This guide read the following in the v5.12.1 source and did not run it: Certbot saves an option to the renewal configuration only when the user set it ([Certbot v5.12.1 saved options](https://github.com/certbot/certbot/blob/v5.12.1/certbot/src/certbot/_internal/storage.py#L301-L305)), lists `elliptic_curve` among the options restored on renewal ([Certbot v5.12.1 restored options](https://github.com/certbot/certbot/blob/v5.12.1/certbot/src/certbot/_internal/renewal.py#L54-L54)), and restores a stored value unless the command line sets it ([Certbot v5.12.1 restore step](https://github.com/certbot/certbot/blob/v5.12.1/certbot/src/certbot/_internal/renewal.py#L244-L247)). So a lineage whose renewal configuration stores `elliptic_curve`, such as `secp256r1`, likely keeps that curve on renewal (this guide's reading). Since Certbot 5.12.0, `certbot certificates` shows each certificate's key strength, so check it after the next renewal ([Certbot v5.12.1 change log, 5.12.0 entry](https://github.com/certbot/certbot/blob/v5.12.1/certbot/CHANGELOG.md#L18-L18)). A P-256 certificate first issued with `--reuse-key` keeps reusing that key on `certbot renew`, which Certbot calls insecure; migrate each such certificate once with `sudo certbot renew --force-renewal --reuse-key --new-key --elliptic-curve secp384r1 --cert-name NAME` ([Certbot v5.12.1 reuse-key warning](https://github.com/certbot/certbot/blob/v5.12.1/certbot/docs/using.rst#L520-L529)). Forcing renewal may run into rate limits, and `certbot certonly` generally does not keep a key's settings such as `reuse_key`, so repeat them on its command line ([Certbot v5.12.1 change log, 5.11.0 entry](https://github.com/certbot/certbot/blob/v5.12.1/certbot/CHANGELOG.md#L39-L50)).
+As of Certbot 5.11.0, new certificates default to ECDSA P-384 (`secp384r1`) private keys, Certbot says that for most users renewals also switch to P-384, and existing RSA certificates keep renewing with RSA ([Certbot v5.12.1 key types](https://github.com/certbot/certbot/blob/v5.12.1/certbot/docs/using.rst#L511-L518)). The v5.12.1 CLI help gives `secp384r1` as the `--elliptic-curve` default ([Certbot v5.12.1 CLI help](https://github.com/certbot/certbot/blob/v5.12.1/certbot/docs/cli-help.txt#L221-L222)), and Certbot documents `--elliptic-curve secp256r1` for anyone who must keep P-256 ([Certbot v5.12.1 P-256 option](https://github.com/certbot/certbot/blob/v5.12.1/certbot/docs/using.rst#L516-L517)). Keep P-256 only for a client that cannot use P-384: NIST has deprecated it and disallows new signatures with it after 31 December 2027 ([NIST timelines](https://csrc.nist.gov/projects/crypto-transitions/timelines)). The cited Certbot documentation does not say which users fall outside "most users". This guide read the following in the v5.12.1 source and did not run it: Certbot saves an option to the renewal configuration only when the user set it ([Certbot v5.12.1 saved options](https://github.com/certbot/certbot/blob/v5.12.1/certbot/src/certbot/_internal/storage.py#L301-L305)), apart from a few values such as `server` and `key_type`, which it always saves ([Certbot v5.12.1 saved values](https://github.com/certbot/certbot/blob/v5.12.1/certbot/src/certbot/_internal/storage.py#L298-L315)). It lists `elliptic_curve` among the options restored on renewal ([Certbot v5.12.1 restored options](https://github.com/certbot/certbot/blob/v5.12.1/certbot/src/certbot/_internal/renewal.py#L54-L54)), and restores a stored value unless the command line sets it ([Certbot v5.12.1 restore step](https://github.com/certbot/certbot/blob/v5.12.1/certbot/src/certbot/_internal/renewal.py#L244-L247)). So a lineage whose renewal configuration stores `elliptic_curve`, such as `secp256r1`, likely keeps that curve on renewal (this guide's reading). Since Certbot 5.12.0, `certbot certificates` shows each certificate's key strength, so check it after the next renewal ([Certbot v5.12.1 change log, 5.12.0 entry](https://github.com/certbot/certbot/blob/v5.12.1/certbot/CHANGELOG.md#L18-L18)). In Apache built with OpenSSL 3.5.0 or later, the options file that Certbot 5.12.0 installs allows ML-KEM hybrid handshakes ([Certbot v5.12.1 change log, Apache options file](https://github.com/certbot/certbot/blob/v5.12.1/certbot/CHANGELOG.md#L23-L23)).
+
+**If you used `--reuse-key`, act yourself: a renewal keeps your old P-256 key.** Certbot calls that insecure. First look for what depends on the old key, such as a DNS record or an app that pins it, and plan its change: that can be why the option was set. The way back is the old numbered files in `/etc/letsencrypt/archive/NAME/`, as in [What to do](#p-256-ca-keys-check-your-chain-before-23-february-2027) below. Then, for each such certificate, run once `sudo certbot renew --force-renewal --reuse-key --new-key --elliptic-curve secp384r1 --cert-name NAME` ([Certbot v5.12.1 reuse-key warning](https://github.com/certbot/certbot/blob/v5.12.1/certbot/docs/using.rst#L520-L529)). Forcing renewal may run into rate limits. `certbot certonly` generally does not keep settings such as `reuse_key`, so repeat them on its command line ([Certbot v5.12.1 change log, 5.11.0 entry](https://github.com/certbot/certbot/blob/v5.12.1/certbot/CHANGELOG.md#L39-L50)).
 
 ## Renewal
 
@@ -98,7 +102,7 @@ By default, this dry run uses Let's Encrypt staging ([Certbot v5.12.1 dry-run no
 
 Install the reload hook durably: pass `--deploy-hook "systemctl reload nginx"` on the initial `certonly`/`run` (Certbot saves it to the renewal config only when a certificate is actually obtained or renewed). Alternatively, drop an executable script into `/etc/letsencrypt/renewal-hooks/deploy/` (when directory hooks are enabled, it runs after successful renewal and, since Certbot 5.3.0, after a new certificate from `certonly` or `run` ([Certbot v5.12.1 change log](https://github.com/certbot/certbot/blob/v5.12.1/certbot/CHANGELOG.md#L137-L137), [Certbot v5.12.1 deploy hook code](https://github.com/certbot/certbot/blob/v5.12.1/certbot/src/certbot/_internal/hooks.py#L220-L223))), or add it later with `certbot reconfigure` (Certbot 2.3.0 and later) ([Certbot v5.12.1 deploy hooks](https://github.com/certbot/certbot/blob/v5.12.1/certbot/docs/using.rst#L718-L749)). In v5.12.1, `reconfigure` saves options after a successful test renewal, using staging for the default Let's Encrypt server ([Certbot user guide](https://github.com/certbot/certbot/blob/v5.12.1/certbot/docs/using.rst#L903-L912)). When changing the deploy hook, add `--run-deploy-hooks` to test it ([CLI help](https://github.com/certbot/certbot/blob/v5.12.1/certbot/docs/cli-help.txt#L254-L264)). In Certbot v5.12.1, a bare `certbot renew --deploy-hook ...` skips renewal when no certificate is due and does not save that hook to a renewal configuration; use one of the durable methods above. Certbot 4.0.0 replaced the fixed 30-day threshold with a lifetime-based default ([Certbot v5.12.1 renew selection](https://github.com/certbot/certbot/blob/v5.12.1/certbot/docs/using.rst#L686-L699)). In v5.12.1, the fallback is one-third of the lifetime remaining, or one-half for certificates valid for less than 10 days ([Certbot v5.12.1 renewal default](https://github.com/certbot/certbot/blob/v5.12.1/certbot/src/certbot/_internal/renewal.py#L415-L433)). Certbot uses the fallback only when neither a CA-suggested ACME Renewal Information (ARI) time nor `renew_before_expiry` is available. Either can make the certificate due, and a revocation check can also trigger renewal ([Certbot v5.12.1 renewal decision](https://github.com/certbot/certbot/blob/v5.12.1/certbot/src/certbot/_internal/renewal.py#L435-L491)). This guide assesses a certificate that issues once and then expires in production as the most common ACME failure, so monitor the served certificate's expiry and alert on renewal failure rather than relying on CA reminder emails; the dry run belongs in your deployment checklist.
 
-Lifetimes are getting shorter. Per Let's Encrypt as of September 2026: 6-day short-lived certificates are available now to every subscriber; the default `classic` profile moves to 64-day certificates on 2027-02-10 and to 45-day certificates on 2028-02-16; and industry rules cap publicly trusted certificates at 47 days from 2029-03-15. This guide assesses that any renewal step involving a person will fail at those lifetimes and that the automation above is the only viable path. Let's Encrypt also switched off its OCSP service on 2025-08-06 and publishes revocation only through CRLs, so do not add OCSP stapling directives for Let's Encrypt certificates.
+Lifetimes are getting shorter. Per Let's Encrypt as of September 2026: 6-day short-lived certificates are available now to every subscriber; the default `classic` profile moves to 64-day certificates on 2027-02-10 and to 45-day certificates on 2028-02-16. Industry rules cap the life of a new public certificate at 200 days now, at 100 days from 2027-03-15 and at 47 days from 2029-03-15 ([Baseline Requirements 2.3.2, section 6.3.2](https://cabforum.org/working-groups/server/baseline-requirements/requirements/)). This guide assesses that any renewal step involving a person will fail at those lifetimes and that the automation above is the only viable path. Let's Encrypt also switched off its OCSP service on 2025-08-06 and publishes revocation only through CRLs, so do not add OCSP stapling directives for Let's Encrypt certificates.
 
 ## Rate limits
 
@@ -108,10 +112,41 @@ Let's Encrypt enforces per-domain issuance limits. Test against the staging envi
 
 A CAA DNS record restricts which certificate authorities may issue for your domain, limiting mis-issuance. Set it to the CA you use, for example `example.com. CAA 0 issue "letsencrypt.org"` for Let's Encrypt. Certificate-transparency monitoring detects mis-issuance after the fact; CAA constrains it beforehand, so treat the two as complementary, not as alternatives. A CA checks the closest CAA record set: it looks up the requested name, following any alias (CNAME), and climbs one label at a time toward, but not including, the DNS root until it finds a set, so a set on your registered domain also covers its subdomains unless a subdomain has its own. Properties tagged `issuewild`, when present, control wildcard issuance. The second block under Verify finds that set for your host name with `dig`.
 
+## P-256 CA keys: check your chain before 23 February 2027
+
+**Who needs to do nothing.** You, if your certificate comes from Let's Encrypt: its roots and intermediates have P-384 or RSA keys ([Let's Encrypt chains](https://letsencrypt.org/certificates/), [key sizes](https://letsencrypt.org/2026/12/03/crypto-algorithms.html)).
+
+**Who must act.**
+
+- **Your certificate comes from Google Trust Services, from WE1, WE2, WE3, WE4 or WE5: renew it now.** The issuer line of the certificate names the CA.
+- **A host or CDN manages your certificate:** ask that service, or wait for it. Cloudflare says that it finishes by 15 January 2027 ([Cloudflare](https://blog.cloudflare.com/pq-your-domain/)).
+- **Any other public CA:** check your chain now. This guide did not read the CA key types of ZeroSSL, which acme.sh uses by default.
+
+**What happens, and when.**
+
+- On or before 15 March 2027, "in the near future": Google Trust Services revokes WE1 to WE5, which have P-256 keys, and asks you to replace their certificates as soon as possible ([revocation](https://developers.google.com/public-key-infrastructure/updates/december2026-ecdsa-intermediate-revocation), [last day](https://developers.google.com/public-key-infrastructure/updates/december2026-issuing-ca-defaults)). So do not wait for 23 February. Since 18 December 2026 its new ECDSA chains come from WE6, which has a P-384 key. RSA stays its default, so you get WE6 only with `?chain_attributes=ecc` on the ACME directory URL; the RSA chain has no P-256 CA either ([chains](https://developers.google.com/public-key-infrastructure/updates/december2026-default-chains)).
+- 23 February 2027: Windows removes ECDSA P-256 root certificates ([Microsoft](https://github.com/TrustedRootProgram/Program-Requirements/blob/b0096788702a93d7061eb491d5eeb9c7cfa1b07d/Announcements.md)).
+- 15 March 2027: Edge stops trusting a site certificate that chains to any CA with a P-256 key ([Edge](https://blogs.windows.com/msedgedev/2026/12/04/post-quantum-certificate-changes-coming-to-microsoft-edge/)).
+- 15 March 2027: Chrome 164 and later block a chain with a P-256 key in any CA certificate, root or subordinate ([Chrome](https://groups.google.com/a/ccadb.org/g/public/c/E4M_IG6VT_o/m/F3coxh88BgAJ)).
+- 15 March 2027: Apple blocks the CA certificates in its program that have a P-256 key ([Apple](https://github.com/apple/apple-root-program/pull/3)).
+
+**What these dates leave alone.** A P-256 key in your own certificate does not trigger the Chrome or Apple block, but Chrome and Edge both ask site owners to move it off P-256. A private CA that you trust locally is not part of Chrome's change ([Google](https://blog.google/security/keeping-https-connections-safe-in-chrome/)); for that case see [self-signed.md](self-signed.md).
+
+**What to do.**
+
+1. Run the block in [CA key types in the chain](#ca-key-types-in-the-chain) for each public host name.
+2. On a finding, ask your CA or hosting provider for a certificate with no P-256 key in any CA above it, or issue one from Let's Encrypt as above. Give its own key the type P-384. If it comes from Google Trust Services, first take a fixed issuer such as WE1 out of your ACME settings ([chains](https://developers.google.com/public-key-infrastructure/updates/december2026-default-chains)).
+3. Know the way back before you change anything: keep the old certificate and key files; to go back, point the server at them and reload. That way back ends with the dates above. Certbot keeps them for you: each renewal writes new numbered files in `/etc/letsencrypt/archive/NAME/`, for example `fullchain4.pem` and `privkey4.pem`, and points `live` at the newest ([Certbot v5.12.1 numbered files](https://github.com/certbot/certbot/blob/v5.12.1/certbot/src/certbot/_internal/storage.py#L1178-L1220), [Certbot v5.12.1 user guide](https://github.com/certbot/certbot/blob/v5.12.1/certbot/docs/using.rst#L1020-L1025)). To go back, point the server at the files there with the number before. Point it at `live` again as soon as the fault is mended. Otherwise it serves no later renewal, and its certificate expires one day (this guide's reading).
+4. Get the new certificate. With Certbot, `sudo certbot renew --force-renewal --cert-name NAME` renews before the certificate is due (not run). Without Certbot, install the new files beside the old ones and point the server at them. Reload, and run the block again.
+5. Do the same wherever else this certificate is used, also where no person looks: a mail server, a load balancer, or a job that copies the files to another machine.
+6. Delete old files only after the new certificate has passed everywhere. With Certbot, leave its `archive` folder alone.
+
+P-384 and RSA are a step, not post-quantum: [post-quantum.md section 8](post-quantum.md#8-signatures-and-certificates-replace-p-256-and-ed25519-first) says what comes next.
+
 ## Alternatives
 
-- **ZeroSSL**: free certificates over ACME. ZeroSSL's ACME documentation says its ACME service needs External Account Binding (EAB) credentials, created in the ZeroSSL dashboard or through its API, and that they are not stored in your account, are reusable, and all remain functional when you generate more ([ZeroSSL ACME documentation](https://zerossl.com/documentation/acme/)). Its API returns them as `eab_kid` and `eab_hmac_key` ([ZeroSSL EAB credentials API](https://zerossl.com/documentation/acme/generate-eab-credentials/)). This guide treats both values as secrets: keep them out of shell history, repositories and tickets, and store them where only the account that registers can read them. ZeroSSL's ACME page says each click on "Generate" creates a new set of EAB credentials and that "all of them will remain functional"; the three cited pages describe no way to disable a set (this guide's reading), so treat a leaked set as still usable (this guide's reading). acme.sh 3.1.7 lists ZeroSSL as its default CA ([acme.sh 3.1.7 README](https://github.com/acmesh-official/acme.sh/blob/3.1.7/README.md#L149-L153)). When you register with `--eab-kid` and `--eab-hmac-key`, it saves the values as `CA_EAB_KEY_ID` and `CA_EAB_HMAC_KEY` in its CA configuration file, which it creates with mode `600` ([acme.sh 3.1.7](https://github.com/acmesh-official/acme.sh/blob/3.1.7/acme.sh#L4542-L4612)).
-- **acme.sh**: a dependency-light shell ACME client supporting many DNS providers, useful where certbot is unavailable ([acme.sh 3.1.7 README](https://github.com/acmesh-official/acme.sh/blob/3.1.7/README.md#L405-L411)). Install from the repository release rather than piping a downloaded script straight into a shell. This guide gives no acme.sh walk-through, because it has no verified acme.sh command for issuance, renewal or DNS credentials: follow the project's documentation for release 3.1.7, or use Certbot, Caddy or Traefik as this guide covers them.
+- **ZeroSSL**: free certificates over ACME. ZeroSSL's ACME documentation says its ACME service needs External Account Binding (EAB) credentials, created in the ZeroSSL dashboard or through its API, and that they are not stored in your account, are reusable, and all remain functional when you generate more ([ZeroSSL ACME documentation](https://zerossl.com/documentation/acme/)). Its API returns them as `eab_kid` and `eab_hmac_key` ([ZeroSSL EAB credentials API](https://zerossl.com/documentation/acme/generate-eab-credentials/)). This guide treats both values as secrets: keep them out of shell history, repositories and tickets, and store them where only the account that registers can read them. ZeroSSL's ACME page says each click on "Generate" creates a new set of EAB credentials and that "all of them will remain functional"; the three cited pages describe no way to disable a set (this guide's reading), so treat a leaked set as still usable (this guide's reading). acme.sh 3.1.8 lists ZeroSSL as its default CA ([acme.sh 3.1.8 README](https://github.com/acmesh-official/acme.sh/blob/3.1.8/README.md#L149-L153)). When you register with `--eab-kid` and `--eab-hmac-key`, it saves the values as `CA_EAB_KEY_ID` and `CA_EAB_HMAC_KEY` in its CA configuration file, which it creates with mode `600` ([acme.sh 3.1.8](https://github.com/acmesh-official/acme.sh/blob/3.1.8/acme.sh#L4614-L4684)).
+- **acme.sh**: a dependency-light shell ACME client supporting many DNS providers, useful where certbot is unavailable ([acme.sh 3.1.8 README](https://github.com/acmesh-official/acme.sh/blob/3.1.8/README.md#L405-L411)). Install from the repository release rather than piping a downloaded script straight into a shell. Use 3.1.8 or later: it makes P-384 keys by default, refuses a new P-256 key unless you add `--force`, and moves a P-256 certificate to P-384 at renewal ([acme.sh 3.1.8 key lengths](https://github.com/acmesh-official/acme.sh/blob/3.1.8/README.md#L501-L506)). It keeps P-256 where you issued with `--force` or signed from your own CSR, so change those yourself. This guide gives no acme.sh walk-through, because it has no verified acme.sh command for issuance, renewal or DNS credentials: follow the project's documentation for release 3.1.8, or use Certbot, Caddy or Traefik as this guide covers them.
 - **Caddy and Traefik**: obtain and renew certificates themselves with no external client; see [caddy.md](caddy.md) and [traefik.md](traefik.md). This guide assesses it as the lowest-effort correct option for new deployments.
 - **Cloudflare origin certificates**: at the time of writing, Cloudflare's Origin CA page (checked October 2026, cited in Sources) lists them as available on its Free plan, and plan features can change, so confirm there before relying on it; Cloudflare's page refers to long-lived origin CA certificates and says the validity period is chosen at creation. Cloudflare says they only encrypt traffic between Cloudflare and the origin server, not traffic from client browsers to the origin, and that visitors may see untrusted certificate errors if Cloudflare is paused or proxying is disabled; use them only for origins that receive traffic only through Cloudflare-proxied records; see [cloudflare.md](cloudflare.md).
 
@@ -329,6 +364,77 @@ REASONED: what was run on the three blocks above, and on what. The first block's
 
 REASONED: The next sentences record the second block, the CAA check, which was the final block of this section when they were written. The final block, before its PASS message was reworded to name an `issue` property with no parameters, passed `bash -n` and ShellCheck 0.11.0. On 2026-11-12, that same form ran with real `dig` 9.20.24 through the host's systemd-resolved resolver against public domains: two Let's Encrypt sets, a CNAME whose target has CAA lines and one that falls back to its parent, another CA only, no CAA set at two names, NXDOMAIN and SERVFAIL. The no-reply case did not use that resolver: it ran the real `dig` through a wrapper that added `+time=1 +tries=1` and sent the query to a closed port on 127.0.0.1. Each exited with its expected status, as did the reserved-name refusal. A fake `dig` supplied the iodef-only and issuewild-only cases, an `issuewild "letsencrypt.org; %%%"`-only set, which exited 1 with a FINDING and a wildcard line that names letsencrypt.org and says its parameters are not checked, two iodef-only sets at a child name under a parent whose set authorizes Let's Encrypt, one whose owner name starts with a raw `;` and one whose owner name starts with an escaped `\;`, each of which exited 1 with a FINDING, three replies without the `ra` flag (one holding only a CNAME) and one with `ra` and `ad`, `issue`, `issuewild` and `iodef` tags in upper and mixed case, spaces and parameters around the CA name, a CA name in mixed case, an `issue ";"` beside `issuewild`, `iodef` with an unknown tag and a critical unknown tag beside a Let's Encrypt `issue`, and, for exit 3, an `issue` value holding `\009` and one holding `\"`, a `TYPE257` generic line, in `IN` and in `CLASS1` form, at a child name under a parent whose set authorizes Let's Encrypt, and an RRSIG line beside a Let's Encrypt `issue`; for exit 0 with NOT LET'S ENCRYPT, `issue "letsencrypt.org; %%%"` in two reply forms, parameters that end in `;`, whose tag starts with a hyphen or whose value holds a space or a non-ASCII character, and a word after the CA name; for exit 0 with PASS, that malformed value beside a well-formed Let's Encrypt `issue`, well-formed parameters, among them an `accounturi=` parameter, punctuation-only parameters, nothing after the `;`, a DNAME and CNAME before the target's set, and a CNAME to a set with an upper-case tag; and, for exit 3, replies with no flags line, an empty flags line, two reply headers, an upper-case `RA` and a lower-case status. Each exited with its expected status and result.
 
+### CA key types in the chain
+
+DEMONSTRATED: following block; the check for the P-256 CA keys section above, for a public certificate only. It prints the key type of each certificate that your server sends, and the key type of the CA that signed it. That covers a root the server does not send, because public CAs must sign with SHA-256 on a P-256 key and with SHA-384 on a P-384 key ([Baseline Requirements 2.3.2, section 7.1.3.2.2](https://cabforum.org/working-groups/server/baseline-requirements/requirements/)). `-showcerts` lists what the server sent, in its order, and is not a verified chain ([OpenSSL 4.1.1 s_client manual](https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man1/openssl-s_client.pod.in#L459-L463)), so a browser may build another path (this guide's reasoning). Exposed: a CA certificate has a P-256 key, or a P-256 key signed one of the certificates; it prints FINDING and exits 1. Fixed: every CA key is P-384, P-521 or RSA; it prints PASS and exits 0. A P-256 key in your own certificate gives a NOTE, not a finding. It exits 3 when no certificate arrived, when this computer did not verify the chain and the name, or when a key or signature has a form it does not read; it exits 2 when a guard refuses. Behind a CDN it shows the CDN's certificate, and on a name with several addresses it reads one of them (this guide's reasoning). On 1 January 2027 it ran for real with OpenSSL 3.5.5: a public site under a CA with a P-256 key gave 1, four sites without such a CA gave 0, and an expired, a self-signed and a wrong-name site gave 3. Other cases ran on the same day only with a stub `openssl` that printed made-up text: a P-256 intermediate, a P-256 signature on the last certificate and a P-256 root gave 1, P-384 and RSA chains gave 0, with a NOTE for a P-256 site key, and no certificate, an unread key or a failed verification gave 3.
+
+```bash
+(                                       # the whole block in one subshell, so one exit status covers it
+  trap - DEBUG RETURN ERR               # assumes a clean shell (CONTRIBUTING rule 7)
+  set +x +a +e                          # no tracing, no allexport, errexit off, so each result is classified below instead of ending the block
+  set -- PASTE_WHOLE_BLOCK 'REPLACE_WITH_YOUR_HOSTNAME'   # your public host name, not example.com, with no scheme, user name, port, path, query, fragment, percent sign or trailing dot: replace inside the quotes, keeping them
+  [ "${1-}" = PASTE_WHOLE_BLOCK ] || { echo "paste the whole block, including its set -- line; not probing"; exit 2; }
+  shift
+  [ "$#" -eq 1 ] || { echo "the set -- line needs exactly 1 value; not probing"; exit 2; }
+  case "$(LC_ALL=C; case "$1" in *[![:print:][:cntrl:]]*) printf n ;; *) test "$LC_ALL" = C && printf a ;; esac)" in   # in the C locale every byte above 127 is outside these two classes, whatever your locale
+    a) ;;
+    n) echo "the host name holds a non-ASCII character: give its ASCII (punycode, xn--) form; not probing"; exit 2 ;;
+    *) echo "could not switch to the C locale; not probing"; exit 2 ;;
+  esac
+  case "$1" in
+    ""|*REPLACE_WITH_*) echo "substitute your public host name inside the quotes on the set -- line above; not probing"; exit 2 ;;
+    *[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-]*|.*|*.|*..*|-*|*.-*) echo "use letters, digits, dots and hyphens only (the xn-- form for other letters), with no empty label and no label that starts with a hyphen; not probing"; exit 2 ;;
+  esac
+  shopt -s nocasematch || { echo "this block needs bash; run it in bash; not probing"; exit 2; }   # host names ignore letter case
+  case "$1" in
+    example.com|example.net|example.org|*.example.com|*.example.net|*.example.org) echo "example.com, example.net, example.org and their subdomains are not your deployment: substitute your own host name on the set -- line above; not probing"; exit 2 ;;
+  esac
+  shopt -u nocasematch                  # every match below compares letter case exactly again
+  command -v openssl >/dev/null 2>&1 || { echo "openssl is not on PATH; not probing"; exit 2; }
+  { unset -n n c t k s r rest && unset -v n c t k s r rest; } 2>/dev/null || { echo "a name this block uses (n c t k s r rest) is readonly in this shell: run the block in a fresh bash; not probing"; exit 2; }
+  set -- "$1" 0                         # the 2nd value is the block's status so far: 1 (finding) outranks 3 (inconclusive), which outranks 0
+  n=0
+  rest="$(if openssl s_client -connect "$1:443" -servername "$1" -showcerts \
+    -verify_hostname "$1" -verify_return_error </dev/null 2>/dev/null; then printf '\n0'; else printf '\n%s' "$?"; fi)"   # every certificate the server sends, in its order, then s_client's own status
+  r="${rest##*$'\n'}"
+  rest="${rest%$'\n'*}"
+  while :; do
+    case "$rest" in *'-----BEGIN CERTIFICATE-----'*'-----END CERTIFICATE-----'*) ;; *) break ;; esac
+    c="-----BEGIN CERTIFICATE-----${rest#*'-----BEGIN CERTIFICATE-----'}"
+    rest="${c#*'-----END CERTIFICATE-----'}"
+    c="${c%%'-----END CERTIFICATE-----'*}-----END CERTIFICATE-----"
+    n=$((n + 1))
+    t="$(printf '%s\n' "$c" | openssl x509 -noout -subject -issuer -text 2>/dev/null)"
+    case "$t" in                        # the certificate's own key
+      *'ASN1 OID: prime256v1'*) k=P-256 ;;
+      *'ASN1 OID: secp384r1'*) k=P-384 ;;
+      *'ASN1 OID: secp521r1'*) k=P-521 ;;
+      *'Public Key Algorithm: rsaEncryption'*) k=RSA ;;
+      *) k=unread ;;
+    esac
+    case "$t" in                        # the issuer's key, from the signature: public CAs sign with SHA-256 on P-256, SHA-384 on P-384 and SHA-512 on P-521
+      *'Signature Algorithm: ecdsa-with-SHA256'*) s=P-256 ;;
+      *'Signature Algorithm: ecdsa-with-SHA384'*) s=P-384 ;;
+      *'Signature Algorithm: ecdsa-with-SHA512'*) s=P-521 ;;
+      *'Signature Algorithm: '*WithRSAEncryption*|*'Signature Algorithm: rsassaPss'*) s=RSA ;;
+      *) s=unread ;;
+    esac
+    printf '%s\n' "-- certificate $n: its key is $k, its issuer's key is $s" "${t%%$'\n'*}"
+    case "$k $s" in *unread*) echo "certificate $n has a key or signature in a form this block does not read; inconclusive"; [ "$2" = 1 ] || set -- "$1" 3 ;; esac
+    [ "$s" = P-256 ] && { echo "FINDING: certificate $n is signed by a CA with a P-256 key"; set -- "$1" 1; }
+    case "$k $t" in
+      'P-256 '*CA:TRUE*) echo "FINDING: certificate $n is a CA certificate with a P-256 key"; set -- "$1" 1 ;;
+      'P-256 '*) echo "NOTE: certificate $n is not a CA certificate; its P-256 key does not trigger the 2027 blocks, but move it to P-384" ;;
+    esac
+  done
+  [ "$r" = 0 ] || { echo "s_client exit $r: the connection failed, or this computer did not verify the chain and the name, so certificates may be missing above; inconclusive unless there is a FINDING"; [ "$2" = 1 ] || set -- "$1" 3; }
+  [ "$n" -gt 0 ] || { echo "no certificate arrived from $1:443, so nothing was checked; inconclusive"; set -- "$1" 3; }
+  [ "$2" = 0 ] && echo "PASS: $n certificates read, and no CA key among them or above them is P-256"
+  echo "block exit $2"
+  exit "$2"
+)
+```
+
 ## Sources (checked September 2026)
 
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
@@ -340,12 +446,12 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Certbot DNS plugins (rolling documentation, checked September 2026): https://eff-certbot.readthedocs.io/en/stable/using.html#dns-plugins
 - ZeroSSL ACME documentation, EAB credentials required, not stored in the account and reusable (rolling documentation, checked November 2026): https://zerossl.com/documentation/acme/
 - ZeroSSL EAB credentials API, `eab_kid` and `eab_hmac_key` fields (rolling documentation, checked November 2026): https://zerossl.com/documentation/acme/generate-eab-credentials/
-- acme.sh 3.1.7 README, ZeroSSL as the default CA (checked November 2026): https://github.com/acmesh-official/acme.sh/blob/3.1.7/README.md#L149-L153
-- acme.sh 3.1.7 README, DNS provider API support (checked November 2026): https://github.com/acmesh-official/acme.sh/blob/3.1.7/README.md#L405-L411
-- acme.sh 3.1.7 account registration saves EAB credentials to the CA configuration (checked November 2026): https://github.com/acmesh-official/acme.sh/blob/3.1.7/acme.sh#L4542-L4612
-- acme.sh 3.1.7 `_savecaconf` writes to the CA configuration file (checked November 2026): https://github.com/acmesh-official/acme.sh/blob/3.1.7/acme.sh#L3139-L3141
-- acme.sh 3.1.7 `_save_conf` writes through `_setopt` (checked November 2026): https://github.com/acmesh-official/acme.sh/blob/3.1.7/acme.sh#L2963-L2985
-- acme.sh 3.1.7 `_setopt` creates a missing configuration file with mode 600 (checked November 2026): https://github.com/acmesh-official/acme.sh/blob/3.1.7/acme.sh#L2900-L2914
+- acme.sh 3.1.8 README, ZeroSSL as the default CA (checked January 2027): https://github.com/acmesh-official/acme.sh/blob/3.1.8/README.md#L149-L153
+- acme.sh 3.1.8 README, DNS provider API support (checked January 2027): https://github.com/acmesh-official/acme.sh/blob/3.1.8/README.md#L405-L411
+- acme.sh 3.1.8 account registration saves EAB credentials to the CA configuration (checked January 2027): https://github.com/acmesh-official/acme.sh/blob/3.1.8/acme.sh#L4614-L4684
+- acme.sh 3.1.8 `_savecaconf` writes to the CA configuration file (checked January 2027): https://github.com/acmesh-official/acme.sh/blob/3.1.8/acme.sh#L3170-L3172
+- acme.sh 3.1.8 `_save_conf` writes through `_setopt` (checked January 2027): https://github.com/acmesh-official/acme.sh/blob/3.1.8/acme.sh#L2994-L3016
+- acme.sh 3.1.8 `_setopt` creates a missing configuration file with mode 600 (checked January 2027): https://github.com/acmesh-official/acme.sh/blob/3.1.8/acme.sh#L2931-L2945
 - Let's Encrypt staging environment, roots not in trust stores (rolling documentation, checked November 2026): https://letsencrypt.org/docs/staging-environment/
 - Let's Encrypt certificate lifetimes (rolling documentation, checked September 2026): https://letsencrypt.org/docs/cert-lifetimes/
 - Let's Encrypt lifetime reduction schedule (announcement dated 2025-12-02, checked September 2026): https://letsencrypt.org/2025/12/02/from-90-to-45
@@ -394,6 +500,8 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - curl curl-8_23_0 `--show-error` with `--silent` (checked December 2026): https://github.com/curl/curl/blob/curl-8_23_0/docs/cmdline-opts/show-error.md#L19-L19
 - curl curl-8_23_0 obsolete errors 50 and 51 (checked December 2026): https://github.com/curl/curl/blob/curl-8_23_0/docs/libcurl/libcurl-errors.md#L280-L282
 - curl curl-8_23_0 `--fail`; HTTP status is not a failure by default (checked December 2026): https://github.com/curl/curl/blob/curl-8_23_0/docs/cmdline-opts/fail.md#L21-L29
+- Certbot v5.12.1 numbered files of each renewal in the archive folder (checked January 2027): https://github.com/certbot/certbot/blob/v5.12.1/certbot/src/certbot/_internal/storage.py#L1178-L1220
+- Certbot v5.12.1 `live` folder updated at renewal (checked January 2027): https://github.com/certbot/certbot/blob/v5.12.1/certbot/docs/using.rst#L1020-L1025
 - Certbot v5.12.1 scheduled renewal guidance (checked December 2026): https://github.com/certbot/certbot/blob/v5.12.1/certbot/docs/using.rst#L957-L974
 - Certbot v5.12.1 renew selection (checked December 2026): https://github.com/certbot/certbot/blob/v5.12.1/certbot/docs/using.rst#L686-L699
 - Certbot v5.12.1 renewal option persistence (checked December 2026): https://github.com/certbot/certbot/blob/v5.12.1/certbot/docs/using.rst#L775-L781
@@ -436,9 +544,25 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Certbot v5.12.1 `elliptic_curve` among the options restored on renewal (checked December 2026): https://github.com/certbot/certbot/blob/v5.12.1/certbot/src/certbot/_internal/renewal.py#L54-L54
 - Certbot v5.12.1 stored renewal values restored unless set on the command line (checked December 2026): https://github.com/certbot/certbot/blob/v5.12.1/certbot/src/certbot/_internal/renewal.py#L244-L247
 - Certbot v5.12.1 change log, key strength in `certbot certificates` as of 5.12.0 (checked December 2026): https://github.com/certbot/certbot/blob/v5.12.1/certbot/CHANGELOG.md#L18-L18
+- Certbot v5.12.1 change log, ML-KEM hybrids in the Apache options file as of 5.12.0 (checked January 2027): https://github.com/certbot/certbot/blob/v5.12.1/certbot/CHANGELOG.md#L23-L23
 - GNU coreutils `stat`: `%a`, `%U`, `%n` and `-L` (rolling documentation, checked November 2026): https://www.gnu.org/software/coreutils/manual/html_node/stat-invocation.html
 - sudo SUDO_1_9_16p2 sudoers manual, secure_path (checked October 2026): https://github.com/sudo-project/sudo/blob/SUDO_1_9_16p2/docs/sudoers.man.in#L5650-L5655
 - Cloudflare Origin CA (rolling documentation, checked October 2026): https://developers.cloudflare.com/ssl/origin-configuration/origin-ca/
+- NIST transition timelines, page updated 30 December 2026, statuses of P-256, Ed25519, P-384, RSA and ML-DSA (checked January 2027): https://csrc.nist.gov/projects/crypto-transitions/timelines
+- Microsoft Trusted Root Program, removal of P-256 roots, announcement of 4 December 2026, at commit b0096788702a93d7061eb491d5eeb9c7cfa1b07d (checked January 2027): https://github.com/TrustedRootProgram/Program-Requirements/blob/b0096788702a93d7061eb491d5eeb9c7cfa1b07d/Announcements.md
+- Google Trust Services, revocation of its P-256 intermediates, notice of 4 December 2026 (checked January 2027): https://developers.google.com/public-key-infrastructure/updates/december2026-ecdsa-intermediate-revocation
+- Google Trust Services, last day of that revocation, 15 March 2027 (checked January 2027): https://developers.google.com/public-key-infrastructure/updates/december2026-issuing-ca-defaults
+- Google Trust Services, WE1 to WE5 (P-256) and WE6 (P-384), notice updated 18 December 2026 (checked January 2027): https://developers.google.com/public-key-infrastructure/updates/december2026-default-chains
+- Cloudflare, new chains for the certificates it manages by 15 January 2027 (checked January 2027): https://blog.cloudflare.com/pq-your-domain/
+- Microsoft Edge, end of trust in chains with a P-256 CA key, post of 4 December 2026 (checked January 2027): https://blogs.windows.com/msedgedev/2026/12/04/post-quantum-certificate-changes-coming-to-microsoft-edge/
+- Chrome Root Program, block of chains with a P-256 CA key, notice of 3 December 2026 (checked January 2027): https://groups.google.com/a/ccadb.org/g/public/c/E4M_IG6VT_o/m/F3coxh88BgAJ
+- Google, private PKIs not part of Chrome's change, post updated 11 December 2026 (checked January 2027): https://blog.google/security/keeping-https-connections-safe-in-chrome/
+- Apple Root Program policy 2.1, section 1.7.1, P-256 CA keys, in force 10 December 2026 (checked January 2027): https://github.com/apple/apple-root-program/pull/3
+- Let's Encrypt roots and intermediates with their key types (page updated 2026-11-11, checked January 2027): https://letsencrypt.org/certificates/
+- Let's Encrypt key sizes and recommendations (announcement dated 2026-12-03, checked January 2027): https://letsencrypt.org/2026/12/03/crypto-algorithms.html
+- CA/Browser Forum TLS Baseline Requirements 2.3.2, sections 6.3.2 (validity periods) and 7.1.3.2.2 (ECDSA signatures) (checked January 2027): https://cabforum.org/working-groups/server/baseline-requirements/requirements/
+- OpenSSL 4.1.1 `s_client` `-showcerts` (checked January 2027): https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man1/openssl-s_client.pod.in#L459-L463
+- acme.sh 3.1.8 README, key lengths, P-384 default and P-256 refusal (checked January 2027): https://github.com/acmesh-official/acme.sh/blob/3.1.8/README.md#L501-L506
 
 
 <!-- version-basis:start -->
@@ -458,7 +582,7 @@ Components (recorded basis):
 - zerossl: ZeroSSL (unknown)
 - certbot: Certbot documentation (unknown)
 - reconfigure: Certbot reconfigure minimum (2.3.0)
-- acme: acme.sh (3.1.7)
+- acme: acme.sh (3.1.8)
 - certbot-v230: Certbot user guide and source (v5.12.1)
 - certbot-dns-cloudflare-v230: Certbot Cloudflare DNS plugin (v5.12.1)
 - caddy: Caddy automatic HTTPS (v2.11.9)
@@ -471,6 +595,11 @@ Components (recorded basis):
 - coreutils-stat: GNU coreutils stat manual (checked November 2026)
 - bind-dig: BIND dig manual and source (v9.20.31)
 - rfc8659: CAA specification (RFC 8659)
+- nist: NIST transition timelines (30 December 2026)
+- ca-key-notices: Cloudflare, browser and Apple notices on P-256 CA keys (checked January 2027)
+- baseline-requirements: CA/Browser Forum TLS Baseline Requirements (2.3.2)
+- microsoft-roots: Microsoft Trusted Root Program announcements (b0096788702a93d7061eb491d5eeb9c7cfa1b07d)
+- google-trust: Google Trust Services notices on P-256 intermediates (checked January 2027)
 
 Claims (full source mapping in the JSON block below):
 
@@ -490,14 +619,14 @@ Claims (full source mapping in the JSON block below):
 - expiry-monitoring (REASONED; le, certbot): Monitor the served certificate's expiry and renewal failures instead of relying on CA reminder emails; include a dry run in the deployment checklist. This guide assesses that any renewal step involving a person will fail at those scheduled shorter certificate lifetimes and that unattended automation is the only viable path.
 - default-lifetime (REASONED; le): At the guide's September 2026 documentation check, Let's Encrypt's default certificate lifetime is 90 days.
 - short-lifetime (REASONED; le): Optional 6-day short-lived certificates are available to every subscriber as of the guide's September 2026 check.
-- lifetime-schedule (REASONED; le): The classic profile moves to 64 days on 2027-02-10 and 45 days on 2028-02-16; industry rules cap publicly trusted certificates at 47 days from 2029-03-15.
+- lifetime-schedule (REASONED; le, baseline-requirements): The classic profile moves to 64 days on 2027-02-10 and 45 days on 2028-02-16; industry rules cap new public certificates at 200 days now, 100 days from 2027-03-15 and 47 days from 2029-03-15.
 - revocation (REASONED; le): Let's Encrypt ended OCSP on 2025-08-06 and publishes revocation through CRLs only. Guide advice: do not add OCSP stapling directives for its certificates.
 - staging (REASONED; le, certbot): Let's Encrypt limits per-domain issuance. Guide advice: test with certbot --staging or --test-cert before real issuance.
 - caa (REASONED; le, rfc8659): CAA restricts issuing CAs, using issue letsencrypt.org for Let's Encrypt; certificate-transparency monitoring detects mis-issuance afterwards and complements CAA. A CA uses the closest CAA set, following aliases and climbing from the requested name toward the root, so a registered-domain set covers subdomains without their own; issuewild, when present, controls wildcard issuance.
 - zerossl-eab (REASONED; zerossl): ZeroSSL offers free ACME certificates; its ACME service needs EAB credentials, eab_kid and eab_hmac_key, from the dashboard or its API, which ZeroSSL says are not stored in the account, are reusable and all stay functional; this guide treats them as secrets kept out of shell history and repositories.
-- acme-default (REASONED; acme): acme.sh 3.1.7 lists ZeroSSL as its default CA.
+- acme-default (REASONED; acme): acme.sh 3.1.8 lists ZeroSSL as its default CA.
 - acme-install (REASONED; acme): acme.sh is a shell ACME client supporting many DNS providers; the guide recommends installation from a repository release instead of piping a download into a shell, and gives no acme.sh walk-through because it has no verified acme.sh command.
-- acme-eab-storage (REASONED; acme): acme.sh 3.1.7 saves EAB credentials given at registration as CA_EAB_KEY_ID and CA_EAB_HMAC_KEY in its CA configuration file, which it creates with mode 600 when the file does not exist.
+- acme-eab-storage (REASONED; acme): acme.sh 3.1.8 saves EAB credentials given at registration as CA_EAB_KEY_ID and CA_EAB_HMAC_KEY in its CA configuration file, which it creates with mode 600 when the file does not exist.
 - server-automation (REASONED; le, caddy, traefik): This guide advises Caddy or Traefik for built-in issuance and renewal without an external client; it assesses them as the lowest-effort correct option for new deployments.
 - origin-certificates (REASONED; le, cloudflare-origin-ca): At the guide's October 2026 check, Cloudflare listed Origin CA certificates on its Free plan, which can change; it says they only encrypt traffic between Cloudflare and the origin, and that visitors may see untrusted certificate errors when Cloudflare is paused or proxying is disabled. This guide restricts their use to origins that receive traffic only through Cloudflare-proxied records.
 - verify-inventory (REASONED; certbot): certbot certificates lists issued certificates and their expiry dates.
@@ -508,18 +637,25 @@ Claims (full source mapping in the JSON block below):
 - dns-automation (REASONED; certbot, certbot-v230): For automated DNS-01 issuance and renewal, this guide advises using a provider DNS plugin and least-privilege API credentials; Certbot also documents manual TXT entry and authentication hooks that automate the challenge.
 - dns-manual (REASONED; certbot, certbot-v230): certbot certonly --manual --preferred-challenges dns permits hand-created TXT records; the Certbot v5.12.1 guide says certificates created with --manual do not support automatic renewal without a --manual-auth-hook that automates the challenge.
 - key-default (REASONED; certbot-v230): As of Certbot 5.11.0, new certificates default to ECDSA P-384 keys; Certbot says that for most users renewals also switch, RSA keeps RSA, a --reuse-key P-256 key is reused until migrated once with renew --force-renewal --reuse-key --new-key --elliptic-curve secp384r1, and certonly generally does not keep such settings. Read in source, not run: a stored elliptic_curve likely persists.
+- renewal-archive (REASONED; certbot-v230): Certbot v5.12.1 writes each renewal as new numbered files in the archive folder and points live at the newest, so the older numbered files are the way back after a renewal. Guide advice: point the server at live again once the fault is mended, or it serves no later renewal. Read in source and manual, not run.
 - private-key-at-rest (REASONED; certbot-v230): This guide advises keeping the private key on the server, readable only by the account that runs the server or deploy hook; Certbot v5.12.1 creates the live, archive and renewal directories with mode 0700, writes each new private key with mode 0600, and keeps a changed key group mode or group owner on renewal.
 - verify-outcomes (REASONED; certbot-v230, curl-source, openssl-cli, openssl-source): Run Verify block 1 on the Certbot host. Fixed: the certificate is listed, curl and s_client exit 0, and the issuer is a public CA with notAfter in the future. Exposed: curl exit 60 (CURLE_PEER_FAILED_VERIFICATION) or s_client verify error 9, 10, 18-21 or 62, such as X509_V_ERR_CERT_HAS_EXPIRED; it exits 1 for these, 3 for curl 51 or any other failure, 2 for a refused guard.
 - verify-classification (REASONED; curl-source, openssl-source): Verify block 1 exits 1 when curl exits 60, which the OpenSSL backend returns for an untrusted chain, expiry or name mismatch, or when s_client fails with verify error 9, 10, 18, 19, 20, 21 or 62; 2 for a refused guard; 3 for any other failure, curl 51 included; 0 only when certbot, curl, s_client and x509 all exit 0, judged against the host trust store, which does not prove a public CA.
 - verify-credential-mode (REASONED; certbot-dns-cloudflare-v230, certbot-v230, coreutils-stat): Verify block 3 runs sudo stat -L -c %a %U %n on /root/.secrets and cloudflare.ini on the Certbot host: exit 1 for a group or other bit or a non-root owner (the group and directory rules are this guide's, stricter than Certbot's other-users warning), 0 when clean, 3 when stat fails or prints an unread form, 2 when a name it uses is readonly.
 - verify-demonstration (REASONED; le): Verify block 1 was not demonstrated: it needs a public host name with a publicly issued certificate; a Let's Encrypt staging certificate, whose roots are not in browser or client trust stores, gives a reader the exposed state.
+- ca-key-dates (REASONED; microsoft-roots, ca-key-notices): Windows removes ECDSA P-256 roots on 2027-02-23. From 2027-03-15 Edge, Chrome 164 and Apple refuse public chains with a P-256 CA key. A P-256 key in the site certificate does not trigger the Chrome or Apple block, and Chrome's change leaves locally trusted private CAs alone. Guide advice: replace an affected certificate before 2027-02-23.
+- ca-key-lets-encrypt (REASONED; le): Let's Encrypt's roots and intermediates have P-384 or RSA keys, so the 2027 dates for P-256 CA keys do not concern its chains.
+- p256-option (REASONED; nist): NIST lists P-256 as deprecated now and disallows new signatures with it after 2027-12-31. Guide advice: use Certbot's secp256r1 option only for a client that cannot use P-384.
+- acme-key-length (REASONED; acme): acme.sh 3.1.8 defaults to ec-384, refuses a new ec-256 key without --force, and moves an ec-256 certificate to ec-384 at renewal unless it was issued with --force or signed from the user's own CSR.
+- verify-ca-keys (DEMONSTRATED; baseline-requirements, openssl-source, ca-key-notices): Verify block 4 reads each certificate that s_client -showcerts lists: exit 1 when a CA certificate has a P-256 key or a certificate carries ecdsa-with-SHA256, which public CAs make only with a P-256 key; 0 when every CA key is P-384, P-521 or RSA; 3 when the chain did not verify or a form is unread; 2 for a refused guard.
+- google-trust-revocation (REASONED; google-trust, ca-key-notices): Google Trust Services revokes its P-256 intermediates WE1 to WE5 in the near future, on or before 2027-03-15, and asks subscribers to replace their certificates as soon as possible. Its default chain is RSA; WE6 (P-384) needs chain_attributes=ecc. Guide advice: renew now; if a service manages the certificate, ask or wait for it. Cloudflare says it finishes by 2027-01-15.
 
 ````json
 {
   "schema": 1,
-  "checked": "2026-12-19",
+  "checked": "2027-01-01",
   "documentation_checked": "2026-09",
-  "body_sha256": "13d16e630858ed845238fa809a165f285d117447899e0ef257cf0f79ad2ed7bf",
+  "body_sha256": "72f8786cde62208dbcc178a9ddd2c5bc664724d9da4639eaf4f4d69dab4fdf6c",
   "components": {
     "le": {
       "name": "Let's Encrypt documentation",
@@ -530,7 +666,9 @@ Claims (full source mapping in the JSON block below):
         "s4406ef210fff": "https://letsencrypt.org/2025/12/02/from-90-to-45",
         "s21efa5995c48": "https://letsencrypt.org/2025/08/06/ocsp-service-has-reached-end-of-life",
         "saf908bcd2143": "https://letsencrypt.org/docs/caa/",
-        "s82d02dd253fe": "https://letsencrypt.org/docs/staging-environment/"
+        "s82d02dd253fe": "https://letsencrypt.org/docs/staging-environment/",
+        "sddb622173ca8": "https://letsencrypt.org/certificates/",
+        "s3967f7d052c2": "https://letsencrypt.org/2026/12/03/crypto-algorithms.html"
       }
     },
     "zerossl": {
@@ -560,20 +698,23 @@ Claims (full source mapping in the JSON block below):
     },
     "acme": {
       "name": "acme.sh",
-      "basis": "3.1.7",
+      "basis": "3.1.8",
       "sources": {
-        "s30c55ec3e30b": "https://github.com/acmesh-official/acme.sh/blob/3.1.7/README.md#L149-L153",
-        "s1a766f6ce9c9": "https://github.com/acmesh-official/acme.sh/blob/3.1.7/README.md#L405-L411",
-        "sef7cd897299d": "https://github.com/acmesh-official/acme.sh/blob/3.1.7/acme.sh#L4542-L4612",
-        "s9e548be3349d": "https://github.com/acmesh-official/acme.sh/blob/3.1.7/acme.sh#L3139-L3141",
-        "s792201671284": "https://github.com/acmesh-official/acme.sh/blob/3.1.7/acme.sh#L2963-L2985",
-        "s40949c7c89ce": "https://github.com/acmesh-official/acme.sh/blob/3.1.7/acme.sh#L2900-L2914"
+        "s9449c52da3d0": "https://github.com/acmesh-official/acme.sh/blob/3.1.8/README.md#L149-L153",
+        "s358634af7cc6": "https://github.com/acmesh-official/acme.sh/blob/3.1.8/README.md#L405-L411",
+        "s95ab23766a16": "https://github.com/acmesh-official/acme.sh/blob/3.1.8/acme.sh#L4614-L4684",
+        "sf886604ec0b2": "https://github.com/acmesh-official/acme.sh/blob/3.1.8/acme.sh#L3170-L3172",
+        "s0af8360ab288": "https://github.com/acmesh-official/acme.sh/blob/3.1.8/acme.sh#L2994-L3016",
+        "sb38144b6d08e": "https://github.com/acmesh-official/acme.sh/blob/3.1.8/acme.sh#L2931-L2945",
+        "s202537693c3a": "https://github.com/acmesh-official/acme.sh/blob/3.1.8/README.md#L501-L506"
       }
     },
     "certbot-v230": {
       "name": "Certbot user guide and source",
       "basis": "v5.12.1",
       "sources": {
+        "s016a483c6197": "https://github.com/certbot/certbot/blob/v5.12.1/certbot/src/certbot/_internal/storage.py#L1178-L1220",
+        "s079ac8427b63": "https://github.com/certbot/certbot/blob/v5.12.1/certbot/docs/using.rst#L1020-L1025",
         "sd1a017529e3e": "https://github.com/certbot/certbot/blob/v5.12.1/certbot/docs/using.rst#L957-L974",
         "sb20b6b7d2f2d": "https://github.com/certbot/certbot/blob/v5.12.1/certbot/docs/using.rst#L686-L699",
         "s391d356a6dfb": "https://github.com/certbot/certbot/blob/v5.12.1/certbot/docs/using.rst#L775-L781",
@@ -612,7 +753,8 @@ Claims (full source mapping in the JSON block below):
         "s024b6e481908": "https://github.com/certbot/certbot/blob/v5.12.1/certbot/src/certbot/_internal/storage.py#L301-L305",
         "s06e06f593110": "https://github.com/certbot/certbot/blob/v5.12.1/certbot/src/certbot/_internal/renewal.py#L54-L54",
         "s5dabf16ef58c": "https://github.com/certbot/certbot/blob/v5.12.1/certbot/src/certbot/_internal/renewal.py#L244-L247",
-        "s5cd3fe13b015": "https://github.com/certbot/certbot/blob/v5.12.1/certbot/CHANGELOG.md#L18-L18"
+        "s5cd3fe13b015": "https://github.com/certbot/certbot/blob/v5.12.1/certbot/CHANGELOG.md#L18-L18",
+        "sa454da0436bd": "https://github.com/certbot/certbot/blob/v5.12.1/certbot/CHANGELOG.md#L23-L23"
       }
     },
     "certbot-dns-cloudflare-v230": {
@@ -691,7 +833,8 @@ Claims (full source mapping in the JSON block below):
       "sources": {
         "sbf335c2f04ec": "https://github.com/openssl/openssl/blob/openssl-4.1.1/apps/s_client.c#L1037-L1037",
         "sfe9f6b0435a8": "https://github.com/openssl/openssl/blob/openssl-4.1.1/apps/lib/s_cb.c#L68-L70",
-        "s15a08465b689": "https://github.com/openssl/openssl/blob/openssl-4.1.1/include/openssl/x509_vfy.h.in#L224-L283"
+        "s15a08465b689": "https://github.com/openssl/openssl/blob/openssl-4.1.1/include/openssl/x509_vfy.h.in#L224-L283",
+        "s2bed2014b14b": "https://github.com/openssl/openssl/blob/openssl-4.1.1/doc/man1/openssl-s_client.pod.in#L459-L463"
       }
     },
     "coreutils-stat": {
@@ -727,6 +870,47 @@ Claims (full source mapping in the JSON block below):
         "s547d1c56334d": "https://www.rfc-editor.org/rfc/rfc8659#section-4.2",
         "s27775a13cb28": "https://www.rfc-editor.org/rfc/rfc8659#section-4.3"
       }
+    },
+    "nist": {
+      "name": "NIST transition timelines",
+      "basis": "30 December 2026",
+      "sources": {
+        "s5c28117d1be6": "https://csrc.nist.gov/projects/crypto-transitions/timelines"
+      }
+    },
+    "ca-key-notices": {
+      "name": "Cloudflare, browser and Apple notices on P-256 CA keys",
+      "basis": "checked January 2027",
+      "sources": {
+        "s136ecec649a4": "https://blog.cloudflare.com/pq-your-domain/",
+        "s485876c8b45d": "https://blogs.windows.com/msedgedev/2026/12/04/post-quantum-certificate-changes-coming-to-microsoft-edge/",
+        "s0f287aaba03d": "https://groups.google.com/a/ccadb.org/g/public/c/E4M_IG6VT_o/m/F3coxh88BgAJ",
+        "se5f2440055ec": "https://blog.google/security/keeping-https-connections-safe-in-chrome/",
+        "s95781ece9d03": "https://github.com/apple/apple-root-program/pull/3"
+      }
+    },
+    "baseline-requirements": {
+      "name": "CA/Browser Forum TLS Baseline Requirements",
+      "basis": "2.3.2",
+      "sources": {
+        "sa9898dbbd2a7": "https://cabforum.org/working-groups/server/baseline-requirements/requirements/"
+      }
+    },
+    "microsoft-roots": {
+      "name": "Microsoft Trusted Root Program announcements",
+      "basis": "b0096788702a93d7061eb491d5eeb9c7cfa1b07d",
+      "sources": {
+        "sf8c6fb335a9c": "https://github.com/TrustedRootProgram/Program-Requirements/blob/b0096788702a93d7061eb491d5eeb9c7cfa1b07d/Announcements.md"
+      }
+    },
+    "google-trust": {
+      "name": "Google Trust Services notices on P-256 intermediates",
+      "basis": "checked January 2027",
+      "sources": {
+        "sb4e3a8be76a9": "https://developers.google.com/public-key-infrastructure/updates/december2026-ecdsa-intermediate-revocation",
+        "s359087197f0a": "https://developers.google.com/public-key-infrastructure/updates/december2026-issuing-ca-defaults",
+        "s024f4a2dec20": "https://developers.google.com/public-key-infrastructure/updates/december2026-default-chains"
+      }
     }
   },
   "claims": {
@@ -746,14 +930,14 @@ Claims (full source mapping in the JSON block below):
     "expiry-monitoring": {"text": "Monitor the served certificate's expiry and renewal failures instead of relying on CA reminder emails; include a dry run in the deployment checklist. This guide assesses that any renewal step involving a person will fail at those scheduled shorter certificate lifetimes and that unattended automation is the only viable path.", "components": ["le", "certbot"], "sources": ["le:s4406ef210fff", "certbot:s44faaf4eb7d7"], "status": "REASONED"},
     "default-lifetime": {"text": "At the guide's September 2026 documentation check, Let's Encrypt's default certificate lifetime is 90 days.", "components": ["le"], "sources": ["le:s01388c85c5d6"], "status": "REASONED"},
     "short-lifetime": {"text": "Optional 6-day short-lived certificates are available to every subscriber as of the guide's September 2026 check.", "components": ["le"], "sources": ["le:s01388c85c5d6"], "status": "REASONED"},
-    "lifetime-schedule": {"text": "The classic profile moves to 64 days on 2027-02-10 and 45 days on 2028-02-16; industry rules cap publicly trusted certificates at 47 days from 2029-03-15.", "components": ["le"], "sources": ["le:s01388c85c5d6", "le:s4406ef210fff"], "status": "REASONED"},
+    "lifetime-schedule": {"text": "The classic profile moves to 64 days on 2027-02-10 and 45 days on 2028-02-16; industry rules cap new public certificates at 200 days now, 100 days from 2027-03-15 and 47 days from 2029-03-15.", "components": ["le", "baseline-requirements"], "sources": ["le:s01388c85c5d6", "le:s4406ef210fff", "baseline-requirements:sa9898dbbd2a7"], "status": "REASONED"},
     "revocation": {"text": "Let's Encrypt ended OCSP on 2025-08-06 and publishes revocation through CRLs only. Guide advice: do not add OCSP stapling directives for its certificates.", "components": ["le"], "sources": ["le:s21efa5995c48"], "status": "REASONED"},
     "staging": {"text": "Let's Encrypt limits per-domain issuance. Guide advice: test with certbot --staging or --test-cert before real issuance.", "components": ["le", "certbot"], "sources": ["le:s9ff2d787c618", "certbot:s44faaf4eb7d7"], "status": "REASONED"},
     "caa": {"text": "CAA restricts issuing CAs, using issue letsencrypt.org for Let's Encrypt; certificate-transparency monitoring detects mis-issuance afterwards and complements CAA. A CA uses the closest CAA set, following aliases and climbing from the requested name toward the root, so a registered-domain set covers subdomains without their own; issuewild, when present, controls wildcard issuance.", "components": ["le", "rfc8659"], "sources": ["le:saf908bcd2143", "le:s9ff2d787c618", "rfc8659:s8aedfb08aff2"], "status": "REASONED"},
     "zerossl-eab": {"text": "ZeroSSL offers free ACME certificates; its ACME service needs EAB credentials, eab_kid and eab_hmac_key, from the dashboard or its API, which ZeroSSL says are not stored in the account, are reusable and all stay functional; this guide treats them as secrets kept out of shell history and repositories.", "components": ["zerossl"], "sources": ["zerossl:s0504194a1b2c", "zerossl:s7a78f859618d"], "status": "REASONED"},
-    "acme-default": {"text": "acme.sh 3.1.7 lists ZeroSSL as its default CA.", "components": ["acme"], "sources": ["acme:s30c55ec3e30b"], "status": "REASONED"},
-    "acme-install": {"text": "acme.sh is a shell ACME client supporting many DNS providers; the guide recommends installation from a repository release instead of piping a download into a shell, and gives no acme.sh walk-through because it has no verified acme.sh command.", "components": ["acme"], "sources": ["acme:s1a766f6ce9c9"], "status": "REASONED"},
-    "acme-eab-storage": {"text": "acme.sh 3.1.7 saves EAB credentials given at registration as CA_EAB_KEY_ID and CA_EAB_HMAC_KEY in its CA configuration file, which it creates with mode 600 when the file does not exist.", "components": ["acme"], "sources": ["acme:sef7cd897299d", "acme:s9e548be3349d", "acme:s792201671284", "acme:s40949c7c89ce"], "status": "REASONED"},
+    "acme-default": {"text": "acme.sh 3.1.8 lists ZeroSSL as its default CA.", "components": ["acme"], "sources": ["acme:s9449c52da3d0"], "status": "REASONED"},
+    "acme-install": {"text": "acme.sh is a shell ACME client supporting many DNS providers; the guide recommends installation from a repository release instead of piping a download into a shell, and gives no acme.sh walk-through because it has no verified acme.sh command.", "components": ["acme"], "sources": ["acme:s358634af7cc6"], "status": "REASONED"},
+    "acme-eab-storage": {"text": "acme.sh 3.1.8 saves EAB credentials given at registration as CA_EAB_KEY_ID and CA_EAB_HMAC_KEY in its CA configuration file, which it creates with mode 600 when the file does not exist.", "components": ["acme"], "sources": ["acme:s95ab23766a16", "acme:sf886604ec0b2", "acme:s0af8360ab288", "acme:sb38144b6d08e"], "status": "REASONED"},
     "server-automation": {"text": "This guide advises Caddy or Traefik for built-in issuance and renewal without an external client; it assesses them as the lowest-effort correct option for new deployments.", "components": ["le", "caddy", "traefik"], "sources": ["le:s9ff2d787c618", "caddy:s91380a4cf03d", "traefik:s418a6b1ad09b"], "status": "REASONED"},
     "origin-certificates": {"text": "At the guide's October 2026 check, Cloudflare listed Origin CA certificates on its Free plan, which can change; it says they only encrypt traffic between Cloudflare and the origin, and that visitors may see untrusted certificate errors when Cloudflare is paused or proxying is disabled. This guide restricts their use to origins that receive traffic only through Cloudflare-proxied records.", "components": ["le", "cloudflare-origin-ca"], "sources": ["le:s9ff2d787c618", "cloudflare-origin-ca:s1e15de5c9f36"], "status": "REASONED"},
     "verify-inventory": {"text": "certbot certificates lists issued certificates and their expiry dates.", "components": ["certbot"], "sources": ["certbot:s44faaf4eb7d7"], "status": "REASONED", "verify": [1]},
@@ -763,12 +947,19 @@ Claims (full source mapping in the JSON block below):
     "authentication": {"text": "A certificate alone is insufficient protection; continue with server controls and authentication. Guide advice: check advisories for your exact OpenSSL release and see post-quantum.md for recommended, not required, hybrid key exchange.", "components": ["le"], "sources": ["le:s9ff2d787c618"], "status": "REASONED"},
     "dns-automation": {"text": "For automated DNS-01 issuance and renewal, this guide advises using a provider DNS plugin and least-privilege API credentials; Certbot also documents manual TXT entry and authentication hooks that automate the challenge.", "components": ["certbot", "certbot-v230"], "sources": ["certbot:s875be163b4c1", "certbot:s7b60a00cadf3", "certbot-v230:s2ee190c110cf", "certbot-v230:sfb88045ea1fc", "certbot-v230:s6d20602de35b"], "status": "REASONED"},
     "dns-manual": {"text": "certbot certonly --manual --preferred-challenges dns permits hand-created TXT records; the Certbot v5.12.1 guide says certificates created with --manual do not support automatic renewal without a --manual-auth-hook that automates the challenge.", "components": ["certbot", "certbot-v230"], "sources": ["certbot:s7b60a00cadf3", "certbot-v230:sfb88045ea1fc"], "status": "REASONED"},
-    "key-default": {"text": "As of Certbot 5.11.0, new certificates default to ECDSA P-384 keys; Certbot says that for most users renewals also switch, RSA keeps RSA, a --reuse-key P-256 key is reused until migrated once with renew --force-renewal --reuse-key --new-key --elliptic-curve secp384r1, and certonly generally does not keep such settings. Read in source, not run: a stored elliptic_curve likely persists.", "components": ["certbot-v230"], "sources": ["certbot-v230:s9e38f851522a", "certbot-v230:sac43a27f9826", "certbot-v230:sac8de11c5632", "certbot-v230:s5a2608799250", "certbot-v230:sd39883e225ec", "certbot-v230:s024b6e481908", "certbot-v230:s06e06f593110", "certbot-v230:s5dabf16ef58c", "certbot-v230:s5cd3fe13b015"], "status": "REASONED"},
+    "key-default": {"text": "As of Certbot 5.11.0, new certificates default to ECDSA P-384 keys; Certbot says that for most users renewals also switch, RSA keeps RSA, a --reuse-key P-256 key is reused until migrated once with renew --force-renewal --reuse-key --new-key --elliptic-curve secp384r1, and certonly generally does not keep such settings. Read in source, not run: a stored elliptic_curve likely persists.", "components": ["certbot-v230"], "sources": ["certbot-v230:s9e38f851522a", "certbot-v230:sac43a27f9826", "certbot-v230:sac8de11c5632", "certbot-v230:s5a2608799250", "certbot-v230:sd39883e225ec", "certbot-v230:s024b6e481908", "certbot-v230:s06e06f593110", "certbot-v230:s5dabf16ef58c", "certbot-v230:s5cd3fe13b015", "certbot-v230:sa454da0436bd"], "status": "REASONED"},
+    "renewal-archive": {"text": "Certbot v5.12.1 writes each renewal as new numbered files in the archive folder and points live at the newest, so the older numbered files are the way back after a renewal. Guide advice: point the server at live again once the fault is mended, or it serves no later renewal. Read in source and manual, not run.", "components": ["certbot-v230"], "sources": ["certbot-v230:s016a483c6197", "certbot-v230:s079ac8427b63"], "status": "REASONED"},
     "private-key-at-rest": {"text": "This guide advises keeping the private key on the server, readable only by the account that runs the server or deploy hook; Certbot v5.12.1 creates the live, archive and renewal directories with mode 0700, writes each new private key with mode 0600, and keeps a changed key group mode or group owner on renewal.", "components": ["certbot-v230"], "sources": ["certbot-v230:sf7a6efb78de1", "certbot-v230:s2a8de4e38812", "certbot-v230:s452958e48a9d", "certbot-v230:sc77f76539afc"], "status": "REASONED"},
     "verify-outcomes": {"text": "Run Verify block 1 on the Certbot host. Fixed: the certificate is listed, curl and s_client exit 0, and the issuer is a public CA with notAfter in the future. Exposed: curl exit 60 (CURLE_PEER_FAILED_VERIFICATION) or s_client verify error 9, 10, 18-21 or 62, such as X509_V_ERR_CERT_HAS_EXPIRED; it exits 1 for these, 3 for curl 51 or any other failure, 2 for a refused guard.", "components": ["certbot-v230", "curl-source", "openssl-cli", "openssl-source"], "sources": ["certbot-v230:se5507eb559d8", "curl-source:s904bd9ee9168", "curl-source:s6d3af6715790", "openssl-cli:sdcb818bfd322", "openssl-cli:s614edfca91aa", "openssl-cli:s53805b660a6e", "openssl-source:s15a08465b689"], "status": "REASONED", "verify": [1]},
     "verify-classification": {"text": "Verify block 1 exits 1 when curl exits 60, which the OpenSSL backend returns for an untrusted chain, expiry or name mismatch, or when s_client fails with verify error 9, 10, 18, 19, 20, 21 or 62; 2 for a refused guard; 3 for any other failure, curl 51 included; 0 only when certbot, curl, s_client and x509 all exit 0, judged against the host trust store, which does not prove a public CA.", "components": ["curl-source", "openssl-source"], "sources": ["curl-source:s904bd9ee9168", "curl-source:s163d49582e10", "curl-source:sb68971781bc9", "curl-source:se2fc942f4e47", "curl-source:sc5dabc326058", "curl-source:s6c917240df15", "curl-source:se3dc8f0e6132", "openssl-source:sbf335c2f04ec", "openssl-source:sfe9f6b0435a8", "openssl-source:s15a08465b689"], "status": "REASONED", "verify": [1]},
     "verify-credential-mode": {"text": "Verify block 3 runs sudo stat -L -c %a %U %n on /root/.secrets and cloudflare.ini on the Certbot host: exit 1 for a group or other bit or a non-root owner (the group and directory rules are this guide's, stricter than Certbot's other-users warning), 0 when clean, 3 when stat fails or prints an unread form, 2 when a name it uses is readonly.", "components": ["certbot-dns-cloudflare-v230", "certbot-v230", "coreutils-stat"], "sources": ["certbot-dns-cloudflare-v230:s503c0706592a", "certbot-v230:s1cb786507980", "certbot-v230:s3136196af777", "certbot-v230:sc77f76539afc", "coreutils-stat:s49db2bb3c454"], "status": "REASONED", "verify": [3]},
-    "verify-demonstration": {"text": "Verify block 1 was not demonstrated: it needs a public host name with a publicly issued certificate; a Let's Encrypt staging certificate, whose roots are not in browser or client trust stores, gives a reader the exposed state.", "components": ["le"], "sources": ["le:s82d02dd253fe"], "status": "REASONED", "verify": [1]}
+    "verify-demonstration": {"text": "Verify block 1 was not demonstrated: it needs a public host name with a publicly issued certificate; a Let's Encrypt staging certificate, whose roots are not in browser or client trust stores, gives a reader the exposed state.", "components": ["le"], "sources": ["le:s82d02dd253fe"], "status": "REASONED", "verify": [1]},
+    "ca-key-dates": {"text": "Windows removes ECDSA P-256 roots on 2027-02-23. From 2027-03-15 Edge, Chrome 164 and Apple refuse public chains with a P-256 CA key. A P-256 key in the site certificate does not trigger the Chrome or Apple block, and Chrome's change leaves locally trusted private CAs alone. Guide advice: replace an affected certificate before 2027-02-23.", "components": ["microsoft-roots", "ca-key-notices"], "sources": ["microsoft-roots:sf8c6fb335a9c", "ca-key-notices:s485876c8b45d", "ca-key-notices:s0f287aaba03d", "ca-key-notices:se5f2440055ec", "ca-key-notices:s95781ece9d03"], "status": "REASONED"},
+    "ca-key-lets-encrypt": {"text": "Let's Encrypt's roots and intermediates have P-384 or RSA keys, so the 2027 dates for P-256 CA keys do not concern its chains.", "components": ["le"], "sources": ["le:sddb622173ca8", "le:s3967f7d052c2"], "status": "REASONED"},
+    "p256-option": {"text": "NIST lists P-256 as deprecated now and disallows new signatures with it after 2027-12-31. Guide advice: use Certbot's secp256r1 option only for a client that cannot use P-384.", "components": ["nist"], "sources": ["nist:s5c28117d1be6"], "status": "REASONED"},
+    "acme-key-length": {"text": "acme.sh 3.1.8 defaults to ec-384, refuses a new ec-256 key without --force, and moves an ec-256 certificate to ec-384 at renewal unless it was issued with --force or signed from the user's own CSR.", "components": ["acme"], "sources": ["acme:s202537693c3a"], "status": "REASONED"},
+    "verify-ca-keys": {"text": "Verify block 4 reads each certificate that s_client -showcerts lists: exit 1 when a CA certificate has a P-256 key or a certificate carries ecdsa-with-SHA256, which public CAs make only with a P-256 key; 0 when every CA key is P-384, P-521 or RSA; 3 when the chain did not verify or a form is unread; 2 for a refused guard.", "components": ["baseline-requirements", "openssl-source", "ca-key-notices"], "sources": ["baseline-requirements:sa9898dbbd2a7", "openssl-source:s2bed2014b14b", "ca-key-notices:s0f287aaba03d"], "status": "DEMONSTRATED", "evidence": "On 1 January 2027 it ran for real with OpenSSL 3.5.5: a public site under a CA with a P-256 key gave 1, four sites without such a CA gave 0, and an expired, a self-signed and a wrong-name site gave 3.", "verify": [4]},
+    "google-trust-revocation": {"text": "Google Trust Services revokes its P-256 intermediates WE1 to WE5 in the near future, on or before 2027-03-15, and asks subscribers to replace their certificates as soon as possible. Its default chain is RSA; WE6 (P-384) needs chain_attributes=ecc. Guide advice: renew now; if a service manages the certificate, ask or wait for it. Cloudflare says it finishes by 2027-01-15.", "components": ["google-trust", "ca-key-notices"], "sources": ["google-trust:sb4e3a8be76a9", "google-trust:s359087197f0a", "google-trust:s024f4a2dec20", "ca-key-notices:s136ecec649a4"], "status": "REASONED"}
   }
 }
 ````

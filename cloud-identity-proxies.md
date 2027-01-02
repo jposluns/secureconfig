@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against AWS ALB (no recorded version), Vercel production-protection announcement 2026-09-09, and curl minimum write-out version 7.75.0; 5 further sources carry no recorded version. Metadata reviewed 2026-10-05; documentation checked September 2026. The guide records 51 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against AWS ALB (no recorded version), Vercel production-protection announcement 2026-09-09, and curl minimum write-out version 7.75.0; 6 further sources carry no recorded version. Metadata reviewed 2026-10-05; documentation checked September 2026. The guide records 52 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the lead maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -52,6 +52,8 @@ The load balancer forwards the user claims to targets in `x-amzn-oidc-data`, a J
 IAP protects App Engine, Cloud Run, Compute Engine, GKE, and on-premises applications served through a supported backend; it does not support backend buckets, so Cloud Storage served directly through a backend bucket is not IAP-gated (Cloud Storage served through an IAP-protected Cloud Run backend is). With Google Accounts or an external IdP through Workforce Identity Federation, a user reaches the app only if they hold the **IAP-secured Web App User** IAM role on the resource. With customer identities through Identity Platform, IAM does not govern access at all: the app must authorize on the claims in the verified IAP assertion, because the IAM role is not enforced in that mode.
 
 IAP adds `x-goog-iap-jwt-assertion`, an ES256 JWT. Verify the signature against the keys at `https://www.gstatic.com/iap/verify/public_key-jwk`, check `iss` is `https://cloud.google.com/iap`, and check `aud` matches your resource. The resource's `aud` value is `/projects/PROJECT_NUMBER/global/backendServices/SERVICE_ID` for a backend service, `/projects/PROJECT_NUMBER/locations/REGION/services/SERVICE_NAME` for Cloud Run, `/projects/PROJECT_NUMBER/apps/PROJECT_ID` for App Engine. The unsigned `x-goog-authenticated-user-email` and `x-goog-authenticated-user-id` headers can be forged by anyone who bypasses IAP; Google's docs describe the JWT as the secure alternative.
+
+ES256 signs with a P-256 key, and for both tokens the vendor chooses it, not you: keep checking ES256, and change your check only when AWS or Google announces another algorithm ([dates for P-256](post-quantum.md#8-signatures-and-certificates-replace-p-256-and-ed25519-first)).
 
 Bypass is the main risk. Google's docs say to verify whether backend resources can be reached directly when IAP is enabled on a load balancer, and that IAP on a load balancer secures only traffic through that load balancer, not traffic that reaches a Cloud Run service through its `run.app` URL. Either enable IAP directly on the Cloud Run service (the documented recommendation, no load balancer needed), or disable the default URL or restrict ingress so only the load balancer reaches it. For Compute Engine and GKE, firewall rules must block traffic that does not come through the load balancer.
 
@@ -240,6 +242,8 @@ REASONED: following block; the cited ALB, IAP and Azure authentication/header do
 
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
 
+In January 2027 only the NIST page below was read for this guide. The other items keep their earlier dates.
+
 - AWS, Authenticate users using an Application Load Balancer: https://docs.aws.amazon.com/elasticloadbalancing/latest/application/listener-authenticate-users.html
 - Google Cloud IAP overview: https://docs.cloud.google.com/iap/docs/concepts-overview
 - Google Cloud IAP, securing your app with signed headers: https://docs.cloud.google.com/iap/docs/signed-headers-howto
@@ -260,6 +264,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Vercel Password Protection (pricing): https://vercel.com/docs/deployment-protection/methods-to-protect-deployments/password-protection
 - curl manual (the `exitcode` and `errormsg` write-out variables, both added in curl 7.75.0): https://curl.se/docs/manpage.html
 - Vercel production protection on every plan (announcement dated 2026-09-09, checked October 2026): https://vercel.com/changelog/protect-production-deployments-for-free-on-every-plan
+- NIST transition timelines, updated 30 December 2026, for P-256, which ES256 uses (checked January 2027): https://csrc.nist.gov/projects/crypto-transitions/timelines
 
 
 <!-- version-basis:start -->
@@ -283,6 +288,7 @@ Components (recorded basis):
 - vercel-announcement: Vercel production-protection announcement (2026-09-09)
 - cf: Cloudflare Access (unknown)
 - curl: curl minimum write-out version (7.75.0)
+- nist-dates: NIST transition timelines (unknown)
 
 Claims (full source mapping in the JSON block below):
 
@@ -305,6 +311,7 @@ Claims (full source mapping in the JSON block below):
 - iap-jwt (REASONED; iap): Google's IAP documentation says you must use signed headers (App Engine standard apps may use the Users API instead), documents ES256 signing and requires issuer https://cloud.google.com/iap and the resource audience. Guide advice: verify ES256 x-goog-iap-jwt-assertion with Google's IAP JWKs, issuer https://cloud.google.com/iap and the resource audience.
 - iap-audience (REASONED; iap): IAP audience paths differ for backendServices, regional Cloud Run services and App Engine apps.
 - iap-unsigned (REASONED; iap): Unsigned authenticated-user-email/id headers are forgeable when IAP is bypassed. Google's IAP documentation says you must use signed headers, with the Users API as an alternative for App Engine standard apps. Guide advice: use the JWT.
+- es256-vendor (REASONED; aws, iap, nist-dates): AWS and Google sign these tokens with ES256, which uses P-256, a curve that NIST deprecates. Guide advice: the vendor chooses the algorithm, so keep checking ES256 and change the check only when the vendor announces another one.
 - iap-run (REASONED; iap): Load-balancer IAP does not protect run.app. Google's IAP documentation advises: enable IAP on Cloud Run or disable the default URL/restrict ingress.
 - iap-firewall (REASONED; iap): Compute Engine and GKE firewalls must block access that bypasses the load balancer.
 - azure-providers (REASONED; azure): Easy Auth fronts the app without code changes; documented providers include Entra, Facebook, Google, X, GitHub, Apple preview and custom OIDC.
@@ -343,7 +350,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-05",
   "documentation_checked": "2026-09",
-  "body_sha256": "2b96f2c437f16a2da543504680339a24dd43111de6228792c4ac43057701eecd",
+  "body_sha256": "54cca5052c9e0cd4904a4b8082c935098513bf393840012bd22a0374282feaec",
   "components": {
     "aws": {
       "name": "AWS ALB",
@@ -412,6 +419,13 @@ Claims (full source mapping in the JSON block below):
       "sources": {
         "s2b2686afaf41": "https://curl.se/docs/manpage.html"
       }
+    },
+    "nist-dates": {
+      "name": "NIST transition timelines",
+      "basis": "unknown",
+      "sources": {
+        "s5c28117d1be6": "https://csrc.nist.gov/projects/crypto-transitions/timelines"
+      }
     }
   },
   "claims": {
@@ -434,6 +448,7 @@ Claims (full source mapping in the JSON block below):
     "iap-jwt": {"text": "Google's IAP documentation says you must use signed headers (App Engine standard apps may use the Users API instead), documents ES256 signing and requires issuer https://cloud.google.com/iap and the resource audience. Guide advice: verify ES256 x-goog-iap-jwt-assertion with Google's IAP JWKs, issuer https://cloud.google.com/iap and the resource audience.", "components": ["iap"], "sources": ["iap:s4aebf47a7647"], "status": "REASONED"},
     "iap-audience": {"text": "IAP audience paths differ for backendServices, regional Cloud Run services and App Engine apps.", "components": ["iap"], "sources": ["iap:s4aebf47a7647", "iap:s4033073bd65d"], "status": "REASONED"},
     "iap-unsigned": {"text": "Unsigned authenticated-user-email/id headers are forgeable when IAP is bypassed. Google's IAP documentation says you must use signed headers, with the Users API as an alternative for App Engine standard apps. Guide advice: use the JWT.", "components": ["iap"], "sources": ["iap:s4aebf47a7647"], "status": "REASONED"},
+    "es256-vendor": {"text": "AWS and Google sign these tokens with ES256, which uses P-256, a curve that NIST deprecates. Guide advice: the vendor chooses the algorithm, so keep checking ES256 and change the check only when the vendor announces another one.", "components": ["aws", "iap", "nist-dates"], "sources": ["aws:sb1894f4f0139", "iap:s4aebf47a7647", "nist-dates:s5c28117d1be6"], "status": "REASONED"},
     "iap-run": {"text": "Load-balancer IAP does not protect run.app. Google's IAP documentation advises: enable IAP on Cloud Run or disable the default URL/restrict ingress.", "components": ["iap"], "sources": ["iap:s4033073bd65d"], "status": "REASONED"},
     "iap-firewall": {"text": "Compute Engine and GKE firewalls must block access that bypasses the load balancer.", "components": ["iap"], "sources": ["iap:s241e0f3cc6a3"], "status": "REASONED"},
     "azure-providers": {"text": "Easy Auth fronts the app without code changes; documented providers include Entra, Facebook, Google, X, GitHub, Apple preview and custom OIDC.", "components": ["azure"], "sources": ["azure:s5c4dc1862d97"], "status": "REASONED"},

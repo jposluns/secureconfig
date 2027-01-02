@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Traefik v3 documentation v3.8, Traefik ACME storage source v3.8.3, Traefik BasicAuth source v3.8.3, Apache httpd htpasswd source 2.4.69, curl write-out minimum 7.75.0, Traefik go.mod v3.8.3, and Go crypto/tls source go1.27.4; 2 further sources are pinned to a commit and 5 carry no recorded version. Metadata reviewed 2026-12-19; documentation checked September 2026. The guide records 33 claims: 1 demonstrated by a check that ran; 32 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
+Written against Traefik v3 documentation v3.8, Traefik ACME storage source v3.8.3, Traefik BasicAuth source v3.8.3, Apache httpd htpasswd source 2.4.69, curl write-out minimum 7.75.0, Traefik go.mod v3.8.3, Go crypto/tls source go1.27.5, and Traefik TLS options and access log manual v3.8.3; 2 further sources are pinned to a commit and 5 carry no recorded version. Metadata reviewed 2027-01-01; documentation checked September 2026. The guide records 33 claims: 1 demonstrated by a check that ran; 32 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the lead maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -76,7 +76,11 @@ tls:
       minVersion: VersionTLS12
 ```
 
-Post-quantum key exchange: Traefik v3.8.3's `go.mod` declares `go 1.27.0` ([go.mod](https://github.com/traefik/traefik/blob/v3.8.3/go.mod#L3)) and `toolchain go1.27.5` ([toolchain](https://github.com/traefik/traefik/blob/v3.8.3/go.mod#L5)), and Go's `crypto/tls` default at go1.27.4 includes hybrid ML-KEM key exchanges, from Go 1.24 and 1.26, when `CurvePreferences` is empty ([CurvePreferences](https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L807-L821)). As this guide's reading, the `toolchain` line names the Go toolchain the module suggests for its builds, while a build can use another Go release that meets `go 1.27.0`, so neither line shows which Go release built your binary. Neither line shows whether Traefik leaves that list empty either, so confirm both and keep `tlsmlkem=0` and `tlssecpmlkem=0` out of its `GODEBUG` environment. This guide has not confirmed that its go1.27.4 reading holds at go1.27.5, whose `crypto/tls` source differs. [post-quantum.md](post-quantum.md) says more about the Go defaults and these two settings; the Traefik release it names can be older than v3.8.3.
+Post-quantum key exchange: Traefik v3.8.3's `go.mod` declares `go 1.27.0` ([go.mod](https://github.com/traefik/traefik/blob/v3.8.3/go.mod#L3)) and `toolchain go1.27.5` ([toolchain](https://github.com/traefik/traefik/blob/v3.8.3/go.mod#L5)), and Go's `crypto/tls` default at go1.27.5 includes hybrid ML-KEM key exchanges, from Go 1.24 and 1.26, when `CurvePreferences` is empty ([CurvePreferences](https://github.com/golang/go/blob/go1.27.5/src/crypto/tls/common.go#L807-L828)). As this guide's reading, the `toolchain` line names the Go toolchain the module suggests for its builds, while a build can use another Go release that meets `go 1.27.0`, so neither line shows which Go release built your binary. Confirm that release, and keep `tlsmlkem=0` and `tlssecpmlkem=0` out of its `GODEBUG` environment. [post-quantum.md](post-quantum.md) says more about the Go defaults and these two settings.
+
+Leave `curvePreferences` unset: Traefik then uses the Go defaults with their three hybrids, while a list replaces those defaults, and Go ignores the order of the list ([TLS options](https://github.com/traefik/traefik/blob/v3.8.3/docs/content/reference/routing-configuration/http/tls/tls-options.md#L218-L229)). Traefik logs a warning for every TLS option that also allows other key exchanges, the default one included, so that warning alone is not a fault. If you must set a list, name `X25519MLKEM768`, `SecP256r1MLKEM768` and `SecP384r1MLKEM1024`, then `CurveP384` and `X25519`, and add `CurveP256` only for an old client. To undo, remove the list. Nobody has run such a list for this guide. Traefik v3.8.3 can write the key exchange of each request to its access log in the field `TLSCurve` ([access log fields](https://github.com/traefik/traefik/blob/v3.8.3/docs/content/reference/install-configuration/observability/logs-and-accesslogs.md#L397)).
+
+Certificate chain: if browsers use this site and its certificate does not come from Let's Encrypt, check now, and before 23 February 2027, that no CA certificate in its chain has a P-256 key: [who must act, and the check](free-certificates.md#p-256-ca-keys-check-your-chain-before-23-february-2027). Traefik's ACME key type sets only the key of your own certificate; the CA chooses the chain.
 
 ## 2. Route a service with TLS (Docker labels)
 
@@ -436,7 +440,9 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - OWASP Password Storage Cheat Sheet at 72865b1e3b5754246a101778dc00b37f9c233373, legacy bcrypt work factor (checked October 2026): https://github.com/OWASP/CheatSheetSeries/blob/72865b1e3b5754246a101778dc00b37f9c233373/cheatsheets/Password_Storage_Cheat_Sheet.md#L13
 - Cloudflare Access MFA documentation at c896795b8e8bab68d05ae78d64c9cbcda1fdb104, application or policy MFA (checked October 2026): https://github.com/cloudflare/cloudflare-docs/blob/c896795b8e8bab68d05ae78d64c9cbcda1fdb104/src/content/docs/cloudflare-one/access-controls/policies/mfa-requirements.mdx#L35-L81
 - sudo SUDO_1_9_16p2 sudoers manual, secure_path (checked October 2026): https://github.com/sudo-project/sudo/blob/SUDO_1_9_16p2/docs/sudoers.man.in#L5650-L5655
-- Traefik go.mod go and toolchain directives, at v3.8.3, and Go crypto/tls CurvePreferences, at go1.27.4 (checked December 2026): https://github.com/traefik/traefik/blob/v3.8.3/go.mod#L3 ; https://github.com/traefik/traefik/blob/v3.8.3/go.mod#L5 ; https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L807-L821
+- Traefik go.mod go and toolchain directives, at v3.8.3, and Go crypto/tls CurvePreferences, at go1.27.5 (checked January 2027): https://github.com/traefik/traefik/blob/v3.8.3/go.mod#L3 ; https://github.com/traefik/traefik/blob/v3.8.3/go.mod#L5 ; https://github.com/golang/go/blob/go1.27.5/src/crypto/tls/common.go#L807-L828
+- Traefik TLS options manual, post-quantum key exchange, at v3.8.3 (checked January 2027): https://github.com/traefik/traefik/blob/v3.8.3/docs/content/reference/routing-configuration/http/tls/tls-options.md#L218-L229
+- Traefik access log fields, TLSCurve, at v3.8.3 (checked January 2027): https://github.com/traefik/traefik/blob/v3.8.3/docs/content/reference/install-configuration/observability/logs-and-accesslogs.md#L397
 
 
 <!-- version-basis:start -->
@@ -465,7 +471,8 @@ Components (recorded basis):
 - curl: curl write-out minimum (7.75.0)
 - owasp-source: OWASP Password Storage Cheat Sheet (72865b1e3b5754246a101778dc00b37f9c233373)
 - traefik-gomod: Traefik go.mod (v3.8.3)
-- go-tls: Go crypto/tls source (go1.27.4)
+- go-tls: Go crypto/tls source (go1.27.5)
+- traefik-tls-options: Traefik TLS options and access log manual (v3.8.3)
 
 Claims (full source mapping in the JSON block below):
 
@@ -501,14 +508,14 @@ Claims (full source mapping in the JSON block below):
 - canary-route (REASONED; docker, traefik-docs): On a disposable deployment, unlabelled traefik/whoami has one HTTP port; use its generated Host rule and plain HTTP even on :443 because the generated router requests no TLS.
 - verify-canary (REASONED; docker, curl): Calibrate exposedByDefault true with 200 and the canary Hostname body; false should give 404. Missing discovery/provider also gives 404, unreachable backend 502/504.
 - verify-app-control (REASONED; docker, traefik-docs, curl): In the same run, the app must return 401 or known authenticated 200 while the canary gives 404; app 401 proves routing, not proxy-auth attachment. Keep TLS verification.
-- pqc-kex (REASONED; traefik-gomod, go-tls): Traefik v3.8.3 go.mod declares go 1.27.0 and toolchain go1.27.5, a suggested toolchain that does not show what built a binary. Go crypto/tls at go1.27.4, not confirmed at go1.27.5, includes hybrid ML-KEM key exchanges in the default used when CurvePreferences is empty; confirm the build toolchain and empty list, keep tlsmlkem=0 and tlssecpmlkem=0 unset, and confirm the negotiated group.
+- pqc-kex (REASONED; traefik-gomod, go-tls, traefik-tls-options): Traefik v3.8.3 go.mod declares go 1.27.0 and suggests toolchain go1.27.5, which does not show what built a binary. Its manual says it uses the Go defaults, with three ML-KEM hybrids at go1.27.5, while curvePreferences is unset, and that a list replaces them. Keep tlsmlkem=0 and tlssecpmlkem=0 unset and confirm the negotiated group.
 
 ````json
 {
   "schema": 1,
-  "checked": "2026-12-19",
+  "checked": "2027-01-01",
   "documentation_checked": "2026-09",
-  "body_sha256": "2b9e79b9a49488daa5d44495a7efff36a4a1ee58bfd3b08ee8900e33144f24d3",
+  "body_sha256": "c02845998891b15167f6e3c640d1d11530570dee9844c6d28dc410d248339154",
   "components": {
     "traefik-v3": {
       "name": "Traefik v3 documentation",
@@ -625,9 +632,17 @@ Claims (full source mapping in the JSON block below):
     },
     "go-tls": {
       "name": "Go crypto/tls source",
-      "basis": "go1.27.4",
+      "basis": "go1.27.5",
       "sources": {
-        "s4518c479eb2c": "https://github.com/golang/go/blob/go1.27.4/src/crypto/tls/common.go#L807-L821"
+        "s7772f561ce7c": "https://github.com/golang/go/blob/go1.27.5/src/crypto/tls/common.go#L807-L828"
+      }
+    },
+    "traefik-tls-options": {
+      "name": "Traefik TLS options and access log manual",
+      "basis": "v3.8.3",
+      "sources": {
+        "s4606d260ee3d": "https://github.com/traefik/traefik/blob/v3.8.3/docs/content/reference/routing-configuration/http/tls/tls-options.md#L218-L229",
+        "s5c2fdc02d77d": "https://github.com/traefik/traefik/blob/v3.8.3/docs/content/reference/install-configuration/observability/logs-and-accesslogs.md#L397"
       }
     }
   },
@@ -664,7 +679,7 @@ Claims (full source mapping in the JSON block below):
     "canary-route": {"text": "On a disposable deployment, unlabelled traefik/whoami has one HTTP port; use its generated Host rule and plain HTTP even on :443 because the generated router requests no TLS.", "components": ["docker", "traefik-docs"], "sources": ["docker:se23fe4fe79fa", "traefik-docs:scbc0f2135c78"], "status": "REASONED", "verify": [2]},
     "verify-canary": {"text": "Calibrate exposedByDefault true with 200 and the canary Hostname body; false should give 404. Missing discovery/provider also gives 404, unreachable backend 502/504.", "components": ["docker", "curl"], "sources": ["docker:se23fe4fe79fa", "curl:s2b2686afaf41"], "status": "REASONED", "verify": [2]},
     "verify-app-control": {"text": "In the same run, the app must return 401 or known authenticated 200 while the canary gives 404; app 401 proves routing, not proxy-auth attachment. Keep TLS verification.", "components": ["docker", "traefik-docs", "curl"], "sources": ["docker:se23fe4fe79fa", "traefik-docs:scbc0f2135c78", "curl:s2b2686afaf41"], "status": "REASONED", "verify": [3]},
-    "pqc-kex": {"text": "Traefik v3.8.3 go.mod declares go 1.27.0 and toolchain go1.27.5, a suggested toolchain that does not show what built a binary. Go crypto/tls at go1.27.4, not confirmed at go1.27.5, includes hybrid ML-KEM key exchanges in the default used when CurvePreferences is empty; confirm the build toolchain and empty list, keep tlsmlkem=0 and tlssecpmlkem=0 unset, and confirm the negotiated group.", "components": ["traefik-gomod", "go-tls"], "sources": ["traefik-gomod:s63fbe9d2413c", "traefik-gomod:s164749312721", "go-tls:s4518c479eb2c"], "status": "REASONED"}
+    "pqc-kex": {"text": "Traefik v3.8.3 go.mod declares go 1.27.0 and suggests toolchain go1.27.5, which does not show what built a binary. Its manual says it uses the Go defaults, with three ML-KEM hybrids at go1.27.5, while curvePreferences is unset, and that a list replaces them. Keep tlsmlkem=0 and tlssecpmlkem=0 unset and confirm the negotiated group.", "components": ["traefik-gomod", "go-tls", "traefik-tls-options"], "sources": ["traefik-gomod:s63fbe9d2413c", "traefik-gomod:s164749312721", "go-tls:s7772f561ce7c", "traefik-tls-options:s4606d260ee3d", "traefik-tls-options:s5c2fdc02d77d"], "status": "REASONED"}
   }
 }
 ````

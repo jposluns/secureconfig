@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against InfluxDB OSS 2.x and 1.x, VictoriaMetrics single-node v1.158.0, VictoriaMetrics cluster v1.158.0-cluster, VictoriaMetrics shipped Compose image v1.157.0, and QuestDB Enterprise qualification 4.0.0; 2 further sources are pinned to a commit and 2 carry no recorded version. Metadata reviewed 2026-12-19; documentation checked September 2026. The guide records 47 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against InfluxDB OSS 2.x and 1.x, VictoriaMetrics single-node v1.158.0, VictoriaMetrics cluster v1.158.0-cluster, VictoriaMetrics shipped Compose image v1.157.0, QuestDB Enterprise qualification 4.0.0, and QuestDB server source 10.4.0; 2 further sources are pinned to a commit and 3 carry no recorded version. Metadata reviewed 2026-12-19; documentation checked September 2026. The guide records 49 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the lead maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -121,7 +121,29 @@ pg.password=REPLACE_WITH_A_SECRET
 line.tcp.auth.db.path=conf/auth.txt
 ```
 
-`line.tcp.auth.db.path` points at a file of P-256 public keys. The [minimal health server](https://questdb.com/docs/configuration/http-min-server/) on `9003` requires authentication when the HTTP server does by default (`http.health.check.authentication.required=true`); setting this option to `false` independently permits unauthenticated health checks. The open-source build has no native TLS, so terminate it at a reverse proxy; QuestDB Enterprise instead uses role-based access control (since Enterprise 4.0.0 it refuses to start if the `http.user` and `http.password` keys are set) and its own `tls.enabled` settings.
+`line.tcp.auth.db.path` points at a file of P-256 public keys, and this guide's source names no other key type for it. If you follow NIST standards, [replace this login](#replace-the-p-256-login-of-port-9009) by 31 December 2027. Never only remove the setting: without it, port `9009` accepts writes from anyone. The [minimal health server](https://questdb.com/docs/configuration/http-min-server/) on `9003` requires authentication when the HTTP server does by default (`http.health.check.authentication.required=true`); setting this option to `false` independently permits unauthenticated health checks. The open-source build has no native TLS, so terminate it at a reverse proxy; QuestDB Enterprise instead uses role-based access control (since Enterprise 4.0.0 it refuses to start if the `http.user` and `http.password` keys are set) and its own `tls.enabled` settings.
+
+### Replace the P-256 login of port 9009
+
+This is for readers who follow NIST standards ([dates](post-quantum.md#8-signatures-and-certificates-replace-p-256-and-ed25519-first)). The order matters: the port is open to anyone whenever the listener runs without the key setting. If nothing uses QuestDB yet, do steps 6 to 8 first, then steps 2, 4 and 5. If port 9009 is off already, compare your setup with steps 2 to 4 and 6. Nobody has run these steps for this guide.
+
+**The way back for port 9009, at every step:** put `line.tcp.auth.db.path` and the key file back first, then set `line.tcp.enabled=true` where step 6 turned it off, then restart QuestDB. Never turn the listener on before the key setting is back.
+
+**With QuestDB Enterprise, leave out steps 2 to 4:** it does not start with `http.user` and `http.password`. First check in QuestDB's manual which ports `tls.enabled` changes, and prepare the clients that connect without TLS. Then set `line.http.enabled=true`, which is off there by default, and its own `tls.enabled`, and restart it. After that, give each sender its own account, which may only write (this guide's advice).
+
+1. Copy `server.conf` and the key file to a place that only the administrator can read.
+2. **Open-source build only:** prepare two ways in through your TLS proxy to port `9000`. It takes the line protocol over HTTP by default ([ILP over HTTP](https://questdb.com/docs/connect/compatibility/ilp/overview/), [settings](https://questdb.com/docs/configuration/ingestion/)). Its login, `http.user` and `http.password`, also opens the console, the REST API and SQL ([REST API](https://questdb.com/docs/connect/compatibility/rest-api/)), so only the administrator and the proxy may know it. This guide's advice for the proxy:
+   - **For the senders:** one login for each. Allow only the exact paths `/write` and `/api/v2/write`, and `/ping` for a health check ([defaults in 10.4.0](https://github.com/questdb/questdb/blob/10.4.0/core/src/main/java/io/questdb/PropServerConfiguration.java#L1415-L1416)). Remove the cookie `qdb_session` from requests and answers, because a request with it runs as the user who opened the session.
+   - **For the administrator:** another name or port, with one login for the administrator and one for each script. Refuse the senders' logins there.
+   - On both, let the proxy check its own login first. Only then may it put QuestDB's login, once there is one, in its place.
+3. **Open-source build only:** if no login is set yet, and your release has the setting `http.allowed.hosts`, first add the proxy's host names to it and restart QuestDB, because it can refuse other names with `403` ([REST API](https://questdb.com/docs/connect/compatibility/rest-api/)). Then move everything that uses port `9000` today to the proxy, each with its own login: scripts and health checks to the administrator's way in, senders to theirs. See that each one works. If something fails, use its old address again until you have corrected the proxy.
+4. **Open-source build only:** set `http.user` and `http.password`, if they are not set, and give them to the proxy. In the same restart set `http.health.check.authentication.required=false`, so that health checks on port `9003` need no login, and take the login out of those checks only. Let only the proxy reach port `9000`, and only your monitoring host port `9003`. If something fails now, correct the proxy and leave the login on.
+5. Move every sender of port `9009` to its `https://` address with its own login, and see that its rows arrive. Think of applications, collection agents, devices and scheduled jobs.
+   - `sudo ss -tn '( sport = :9009 )'` shows who is connected now; a job that runs once a month shows only then. With a container, run `ss` inside its network (this guide's reading).
+   - Open-source build: see that the proxy refuses `/exec?query=SELECT+1` with a sender's login, on both ways in. If a client fails because of a refused path, set `protocol_version` in that client instead of opening the path (this guide's reading).
+6. Set `line.tcp.enabled=false` in `server.conf`. If the environment variable `QDB_LINE_TCP_ENABLED` exists, change it there, because it wins ([environment variables](https://questdb.com/docs/configuration/overview/)). Open-source build: if anyone else ever knew `http.password`, give QuestDB and the proxy a new one now. Then restart QuestDB.
+7. See that `sudo ss -tln '( sport = :9009 )'` lists no listener, and that every sender, script and health check still works.
+8. Only then remove `line.tcp.auth.db.path` and the key file. Keep `line.tcp.enabled=false`, because the default is `true`.
 
 ## The pattern, any of these
 
@@ -275,6 +297,8 @@ REASONED: the VictoriaMetrics v1.158.0 single-node endpoint-key and Basic-auth c
 
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
 
+In January 2027 only the NIST page and the QuestDB pages and source file marked with that month were read for this guide. The other items keep their earlier dates.
+
 - InfluxDB 2.x setup API (`GET /api/v2/setup`, the `allowed` field, `POST` onboarding): https://docs.influxdata.com/influxdb/v2/api/setup/
 - InfluxDB 2.x configuration options (`http-bind-address`, `tls-cert`, `tls-key`, `INFLUXD_CONFIG_PATH`): https://docs.influxdata.com/influxdb/v2/reference/config-options/
 - InfluxDB 1.x configuration (`[http] auth-enabled` default `false`, `bind-address` `:8086`, backup RPC `127.0.0.1:8088`): https://docs.influxdata.com/influxdb/v1/administration/config/
@@ -300,11 +324,16 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - vmauth authorization proxy: https://docs.victoriametrics.com/victoriametrics/vmauth/
 - QuestDB HTTP server (Enterprise 4.0.0 qualification recorded above; `9000`, `http.user` / `http.password` unset by default): https://questdb.com/docs/configuration/http-server/
 - QuestDB PostgreSQL wire protocol (`8812`, default `admin` / `quest`): https://questdb.com/docs/configuration/postgres-wire-protocol/
-- QuestDB ingestion / line protocol (`9009`, `line.tcp.auth.db.path` default none): https://questdb.com/docs/configuration/ingestion/
+- QuestDB ingestion / line protocol (`9009`, `line.tcp.auth.db.path` default none, `line.tcp.enabled` default `true` and read at start, `line.http.enabled`; checked January 2027): https://questdb.com/docs/configuration/ingestion/
+- QuestDB configuration, environment variables win over `server.conf` (checked January 2027): https://questdb.com/docs/configuration/overview/
+- QuestDB line protocol overview, HTTP with a user name and password, TCP with a P-256 key, `protocol_version` (checked January 2027): https://questdb.com/docs/connect/compatibility/ilp/overview/
+- QuestDB REST API, `http.user` and `http.password` as its login in the open-source build, and the session cookie `qdb_session` (checked January 2027): https://questdb.com/docs/connect/compatibility/rest-api/
+- QuestDB 10.4.0 server settings, `/write`, `/api/v2/write` and `/ping` as default paths of the line protocol (checked January 2027): https://github.com/questdb/questdb/blob/10.4.0/core/src/main/java/io/questdb/PropServerConfiguration.java#L1415-L1416
 
 - QuestDB minimal HTTP server (`9003`, `http.health.check.authentication.required` defaults to `true`; `false` permits unauthenticated health checks): https://questdb.com/docs/configuration/http-min-server/
 - QuestDB TLS encryption (Enterprise only; `tls.enabled`): https://questdb.com/docs/configuration/tls/
 - sudo SUDO_1_9_16p2 sudoers manual, secure_path (checked October 2026): https://github.com/sudo-project/sudo/blob/SUDO_1_9_16p2/docs/sudoers.man.in#L5650-L5655
+- NIST transition timelines, updated 30 December 2026, for P-256 (checked January 2027): https://csrc.nist.gov/projects/crypto-transitions/timelines
 
 
 <!-- version-basis:start -->
@@ -330,6 +359,8 @@ Components (recorded basis):
 - proxy: VictoriaMetrics security/vmauth documentation (unknown)
 - single-commit: VictoriaMetrics single-node source commit (3fec2f72414d00d1acda807c8818d7af90cc966d)
 - quest: QuestDB documentation (unknown)
+- quest-source: QuestDB server source (10.4.0)
+- nist-dates: NIST transition timelines (unknown)
 
 Claims (full source mapping in the JSON block below):
 
@@ -362,6 +393,8 @@ Claims (full source mapping in the JSON block below):
 - quest-http (REASONED; quest): 9000 HTTP/console/SQL defaults unauthenticated; set http.user/password in server.conf. 9003 health requires auth when HTTP does by default; http.health.check.authentication.required=false disables that health check requirement.
 - quest-pg (REASONED; quest): 8812 PostgreSQL wire defaults admin/quest. Guide advice: replace pg.user/password and protect its separate listener.
 - quest-ilp (REASONED; quest): 9009 TCP writes default unauthenticated; line.tcp.auth.db.path selects P-256 public-key file.
+- quest-ilp-nist (REASONED; quest, nist-dates): QuestDB's line.tcp.auth.db.path takes P-256 public keys, which NIST disallows for new signatures after 31 December 2027; without it port 9009 takes writes from anyone. Guide advice, if you follow NIST standards: move all senders to ILP over HTTP behind TLS, each with its own login, test, set line.tcp.enabled=false and restart, and only then remove the key setting. Not run.
+- quest-ilp-proxy (REASONED; quest, quest-source): In the open-source build http.user and http.password also open the console, REST and SQL. QuestDB 10.4.0 takes the line protocol on /write and /api/v2/write by default, and /ping for health. Guide advice: at the proxy, limit each sender's own login to these paths; give the administrator and each script logins on a separate way in, without senders; keep the cookie qdb_session from senders. Not run.
 - quest-tls (REASONED; quest, enterprise): OSS requires proxy TLS; Enterprise uses RBAC/tls.enabled and rejects HTTP credential keys since stated Enterprise 4.0.0.
 - verify-inventory (REASONED; influx1, single, cluster, quest): Guide advice: inventory TCP/UDP and every enabled listener; local binds do not prove external isolation.
 - verify-rpc (REASONED; cluster, rpc, proxy): Actual storage IPs must refuse outside TCP while permitted hosts connect; protocol is not HTTP and failure alone proves no isolation.
@@ -386,7 +419,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-12-19",
   "documentation_checked": "2026-09",
-  "body_sha256": "ca9a8e29af48173bbdc8239d07a1fccc2f8e714e698c555050aa39f64f4b2f37",
+  "body_sha256": "ece25d77bb382682c39bbca917a0b9c710e2481b1260093c35735e4ca3cc80dd",
   "components": {
     "influx2": {
       "name": "InfluxDB OSS",
@@ -508,11 +541,28 @@ Claims (full source mapping in the JSON block below):
       "name": "QuestDB documentation",
       "basis": "unknown",
       "sources": {
+        "sd1ece980b30a": "https://questdb.com/docs/connect/compatibility/ilp/overview/",
+        "sa5c0d4375828": "https://questdb.com/docs/connect/compatibility/rest-api/",
+        "s16737d47bb2f": "https://questdb.com/docs/configuration/overview/",
         "s3a0487771c1a": "https://questdb.com/docs/configuration/http-server/",
         "s9c38998f3725": "https://questdb.com/docs/configuration/postgres-wire-protocol/",
         "se0fda155b33d": "https://questdb.com/docs/configuration/ingestion/",
         "s19f43451ff2b": "https://questdb.com/docs/configuration/http-min-server/",
         "s7ca922a2e0f5": "https://questdb.com/docs/configuration/tls/"
+      }
+    },
+    "quest-source": {
+      "name": "QuestDB server source",
+      "basis": "10.4.0",
+      "sources": {
+        "s1c04e3fc34d7": "https://github.com/questdb/questdb/blob/10.4.0/core/src/main/java/io/questdb/PropServerConfiguration.java#L1415-L1416"
+      }
+    },
+    "nist-dates": {
+      "name": "NIST transition timelines",
+      "basis": "unknown",
+      "sources": {
+        "s5c28117d1be6": "https://csrc.nist.gov/projects/crypto-transitions/timelines"
       }
     }
   },
@@ -546,6 +596,8 @@ Claims (full source mapping in the JSON block below):
     "quest-http": {"text": "9000 HTTP/console/SQL defaults unauthenticated; set http.user/password in server.conf. 9003 health requires auth when HTTP does by default; http.health.check.authentication.required=false disables that health check requirement.", "components": ["quest"], "sources": ["quest:s3a0487771c1a", "quest:s19f43451ff2b"], "status": "REASONED"},
     "quest-pg": {"text": "8812 PostgreSQL wire defaults admin/quest. Guide advice: replace pg.user/password and protect its separate listener.", "components": ["quest"], "sources": ["quest:s9c38998f3725"], "status": "REASONED"},
     "quest-ilp": {"text": "9009 TCP writes default unauthenticated; line.tcp.auth.db.path selects P-256 public-key file.", "components": ["quest"], "sources": ["quest:se0fda155b33d"], "status": "REASONED"},
+    "quest-ilp-nist": {"text": "QuestDB's line.tcp.auth.db.path takes P-256 public keys, which NIST disallows for new signatures after 31 December 2027; without it port 9009 takes writes from anyone. Guide advice, if you follow NIST standards: move all senders to ILP over HTTP behind TLS, each with its own login, test, set line.tcp.enabled=false and restart, and only then remove the key setting. Not run.", "components": ["quest", "nist-dates"], "sources": ["quest:se0fda155b33d", "nist-dates:s5c28117d1be6", "quest:s16737d47bb2f", "quest:sd1ece980b30a"], "status": "REASONED"},
+    "quest-ilp-proxy": {"text": "In the open-source build http.user and http.password also open the console, REST and SQL. QuestDB 10.4.0 takes the line protocol on /write and /api/v2/write by default, and /ping for health. Guide advice: at the proxy, limit each sender's own login to these paths; give the administrator and each script logins on a separate way in, without senders; keep the cookie qdb_session from senders. Not run.", "components": ["quest", "quest-source"], "sources": ["quest:sa5c0d4375828", "quest:s3a0487771c1a", "quest-source:s1c04e3fc34d7"], "status": "REASONED"},
     "quest-tls": {"text": "OSS requires proxy TLS; Enterprise uses RBAC/tls.enabled and rejects HTTP credential keys since stated Enterprise 4.0.0.", "components": ["quest", "enterprise"], "sources": ["quest:s3a0487771c1a", "enterprise:s3a0487771c1a", "quest:s7ca922a2e0f5"], "status": "REASONED"},
     "verify-inventory": {"text": "Guide advice: inventory TCP/UDP and every enabled listener; local binds do not prove external isolation.", "components": ["influx1", "single", "cluster", "quest"], "sources": ["influx1:s5b36c54676cf", "single:s8dde9c6239bf", "cluster:se13a61ae6d3e", "quest:s3a0487771c1a", "quest:s9c38998f3725", "quest:se0fda155b33d"], "status": "REASONED", "verify": [1]},
     "verify-rpc": {"text": "Actual storage IPs must refuse outside TCP while permitted hosts connect; protocol is not HTTP and failure alone proves no isolation.", "components": ["cluster", "rpc", "proxy"], "sources": ["cluster:se13a61ae6d3e", "cluster:s32ab6ba1c3c4", "rpc:sca91785d878c", "proxy:s185272dd320f"], "status": "REASONED", "verify": [2]},
