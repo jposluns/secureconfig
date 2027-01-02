@@ -63,6 +63,8 @@ Debian apache2 2.4.69-1 installs `a2enmod`, links `a2ensite` to it, and ships th
 
 On Apache 2.4.8 and later, `SSLCertificateFile` may contain the certificate plus its chain (certbot's `fullchain.pem`), and `SSLCertificateChainFile` is deprecated. For cipher suites beyond the protocol floor, generate a current list with the [Mozilla SSL Configuration Generator](https://ssl-config.mozilla.org/) rather than copying one from an old tutorial.
 
+Certificate chain: if browsers use this site and its certificate does not come from Let's Encrypt, check now, and before 23 February 2027, that no CA certificate in its chain has a P-256 key: [who must act, and the check](free-certificates.md#p-256-ca-keys-check-your-chain-before-23-february-2027).
+
 ## 3. Redirect HTTP to HTTPS
 
 ```apache
@@ -292,6 +294,8 @@ choose does not serve the protected `DocumentRoot`.
 
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
 
+In January 2027 only the paragraph on the certificate chain was added to this guide, and no source below was read again.
+
 - Apache SSL/TLS how-to: https://httpd.apache.org/docs/2.4/ssl/ssl_howto.html
 - Apache authentication how-to: https://httpd.apache.org/docs/2.4/howto/auth.html
 - Apache name-based virtual hosts, for which vhost answers an unmatched Host header: https://httpd.apache.org/docs/2.4/vhosts/name-based.html
@@ -379,7 +383,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-18",
   "documentation_checked": "2026-09",
-  "body_sha256": "d76eb5da09d47a2d59ec060c9cb70804af94a6b48762b1f80ce6953ed65a80fc",
+  "body_sha256": "8d1fd1ca0c33ba3e3c4911e956c710ef7c66eded8f9eaa39dd0b5cabf33d1379",
   "components": {
     "apache": {
       "name": "Apache HTTP Server",

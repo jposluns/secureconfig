@@ -2,6 +2,22 @@
 
 Each secureconfig release, newest first, with the guides it added, changed or removed, or their number when there are many. A version listed with a guide is one its sources were read at. It does not show that the software was run or that any installation was updated. A guide listed with a newer version can hold other changes too, and can still cover the older one. A number of guides says nothing about the size of their changes. Each date is the date that the release states, in UTC. It can differ from the day of publication. This file starts at 1.1.0, which is compared with 1.0.1422.
 
+## 1.1.13 (2027-01-02)
+
+Act now if your certificate is from Google Trust Services (WE1-WE5), before 23 Feb 2027 if from any CA but Let's Encrypt, or if you used Certbot's --reuse-key: `free-certificates.md`. Act if you run nginx (`nginx.md`), HAProxy 3.5 (`haproxy.md`), Vault (`vault.md`) or Tailnet Lock (`tailscale.md`), or used our Airflow FAB setup (`workflow-orchestrators.md`) or MLflow password block (`mlflow.md`).
+
+Guides whose sources were read at newer versions:
+
+- `caddy.md`: Go 1.27.4 to 1.27.5
+- `free-certificates.md`: acme.sh 3.1.7 to 3.1.8
+- `go.md`: Go 1.27.4 to 1.27.5
+- `haproxy.md`: HAProxy 3.5.0 to 3.5.2
+- `nginx.md`: nginx 1.31.10 to 1.31.11
+- `post-quantum.md`: Go 1.27.4 to 1.27.5; Traefik 3.8.0 to 3.8.3; nginx 1.31.10 to 1.31.11; HAProxy 3.5.0 to 3.5.2
+- `traefik.md`: Go 1.27.4 to 1.27.5
+
+Other changes in 17 guides: `apache.md`, `cloud-identity-proxies.md`, `cloudflare.md`, `docker.md`, `firebase-supabase.md`, `gitlab.md`, `host.md`, `machine-auth.md`, `mlflow.md`, `open-webui.md`, `python.md`, `self-signed.md`, `tailscale.md`, `time-series-metrics-stores.md`, `vault.md`, `wireguard.md`, `workflow-orchestrators.md`.
+
 ## 1.1.12 (2027-01-01)
 
 Act if others could reach your OpenHands, LobeChat or AnythingLLM, even with a login: close it as `chat-uis.md` says. Do not remove it. Act if you run Budibase (`low-code-builders.md`), SGLang (`model-servers.md`) or OpenSSH before 8.2 (`host.md`), or used our Supabase view or profiles SQL, Firestore rule (`firebase-supabase.md`), Open WebUI setup (`open-webui.md`) or Laravel block (`php.md`).

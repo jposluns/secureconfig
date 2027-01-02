@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Tailscale client v1.106.3 and curl option documentation 7.75.0; 1 further source is pinned to a commit and 2 carry no recorded version. Metadata reviewed 2026-12-03; documentation checked September 2026. The guide records 24 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against Tailscale client v1.106.3 and v1.106.8 and curl option documentation 7.75.0; 1 further source is pinned to a commit and 2 carry no recorded version. Metadata reviewed 2026-12-03; documentation checked September 2026. The guide records 26 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the lead maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -59,14 +59,25 @@ Serve for anything private (most things). Funnel or [cloudflare.md](cloudflare.m
 
 ## 4. Post-quantum key exchange between nodes
 
-Tailscale's v1.106.3 changelog says "WireGuard handshakes between supported peers include ML-KEM-768 (Noise IKhfs), protecting against store now, decrypt later post-quantum attacks." The wireguard-go fork that v1.106.3 builds with names that hybrid handshake `Noise_IKhfs+psk2_25519+MLKEM768_ChaChaPoly_BLAKE2s`, next to the classical `Noise_IKpsk2_25519_ChaChaPoly_BLAKE2s`. Hybrid key exchange is recommended here, not required; the guide infers that it protects only traffic keyed by a hybrid handshake, not traffic recorded earlier under a classical one.
+Tailscale's v1.106.3 changelog says "WireGuard handshakes between peers on Tailscale v1.106 or later include ML-KEM-768 (Noise IKhfs), protecting against store now, decrypt later post-quantum attacks." The wireguard-go fork that v1.106.3 builds with names that hybrid handshake `Noise_IKhfs+psk2_25519+MLKEM768_ChaChaPoly_BLAKE2s`, next to the classical `Noise_IKpsk2_25519_ChaChaPoly_BLAKE2s`. Hybrid key exchange is recommended here, not required; the guide infers that it protects only traffic keyed by a hybrid handshake, not traffic recorded earlier under a classical one.
 
 - For each peer, Tailscale v1.106.3 selects hybrid mode when the peer reports capability 152 or higher and lacks the control plane's temporary `disable-hybrid-handshakes` attribute. The client selects classical mode for a peer below 152. The fork rejects handshake messages that disagree with its configured mode for that peer.
 - In v1.106.3, neither `tailscale up` nor `tailscale set` has a flag for hybrid handshakes. On wireguard-go's verbose `Sending handshake initiation` and `Received handshake response` lines, `(hybrid)` marks a hybrid message and `(hybrid, retry)` marks a hybrid retry. Those two lines have no suffix for classical messages. A `Sending handshake initiation` line records only an attempt. A `Received handshake response` line shows the response mode and is logged before session keys are derived; the fork logs `Failed to derive keypair` only if that derivation fails, so the Verify block below accepts a response line as that peer's result only when no failure line follows it. A classical negotiated result is the exposed state.
 - The changelog describes post-quantum protection for the peer-to-peer WireGuard key exchange.
-- Tailscale's Post-quantum cryptography concepts page (last validated May 2, 2025) predates this change and still says Tailscale cannot use ML-KEM in WireGuard directly. For Tailscale v1.106.3, use the changelog and source cited here.
+- Tailscale's post-quantum page (last validated 3 December 2026) says what is still classical: the connection to the coordination server, the Ed25519 signatures of Tailnet Lock, and the P-256 key of a `tailscale cert` certificate. What that means for a certificate's own key is in [post-quantum.md, section 8](post-quantum.md#8-signatures-and-certificates-replace-p-256-and-ed25519-first).
 
-Update Tailscale to the latest stable release for your platform; when checked in December 2026 that was v1.106.6 for Linux and Windows and v1.106.7 for macOS and Android. Check Tailscale's security bulletins for the exact version you deploy. TS-2026-019 is a fixed flaw in the dedicated Kubernetes API server proxy: a process running locally on the proxy pod or host, with no Tailscale or Kubernetes credentials, could make requests to the Kubernetes API server as any tailnet node visible to the proxy, including a node with full cluster administrator access. If you run that proxy, pin `tailscale/k8s-proxy` to v1.106.6, the newest version tag when checked in December 2026, or a later stable `v1.x.y` tag, not an `unstable-` tag; the `latest` and `stable` tags still pointed at v1.104.7, which lacks the fix. Set the image in the ProxyClass field `spec.statefulSet.pod.tailscaleContainer.image`, because the proxy Pods run `tailscale/k8s-proxy:latest` when that field is unset. For post-quantum guidance across tools, see [post-quantum.md](post-quantum.md).
+**Check each peer from v1.106.4 on.** Use a service on the peer first, so that a session exists. Then run:
+
+```bash
+tailscale status --verbose   # reads only; not run here: no tailnet is available. The output names your devices and their addresses
+```
+
+- `hybrid-pq` in a peer's line means that its latest session used ML-KEM-768.
+- No label is not a pass: at v1.106.8 a classical session has none, and neither has a peer without a session.
+- `tailscale status --json` tells these apart. `LastProtocol` (from v1.106.5), or else `Protocol`, is `wg-v1-ts-pqh-v1` for a hybrid session and `wg-v1` for a classical one. It is absent when there was no session.
+- If a peer shows `wg-v1`, update the older of the two devices to v1.106 or later. The log check at the end of section 5 is for v1.106.3, which has no label.
+
+Update Tailscale to the latest stable release for your platform; when checked in December 2026 that was v1.106.6 for Linux and Windows and v1.106.7 for macOS and Android. If you use Tailnet Lock, run v1.106.5 or later: before it, a node could route traffic as a connector without enforcing the lock's signing checks. A v1.106.8 tag exists, but this guide has found no changelog entry for it. Check Tailscale's security bulletins for the exact version you deploy. TS-2026-019 is a fixed flaw in the dedicated Kubernetes API server proxy: a process running locally on the proxy pod or host, with no Tailscale or Kubernetes credentials, could make requests to the Kubernetes API server as any tailnet node visible to the proxy, including a node with full cluster administrator access. If you run that proxy, pin `tailscale/k8s-proxy` to v1.106.6, the newest version tag when checked in December 2026, or a later stable `v1.x.y` tag, not an `unstable-` tag; the `latest` and `stable` tags still pointed at v1.104.7, which lacks the fix. Set the image in the ProxyClass field `spec.statefulSet.pod.tailscaleContainer.image`, because the proxy Pods run `tailscale/k8s-proxy:latest` when that field is unset. For post-quantum guidance across tools, see [post-quantum.md](post-quantum.md).
 
 ## 5. Verify
 
@@ -187,13 +198,15 @@ REASONED: following block; per-peer handshake mode from the initiating node's ve
 
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
 
+In January 2027 only Tailscale's changelog, its post-quantum page and the v1.106.8 source lines below were read for this guide. The other items keep their earlier dates.
+
 - Tailscale serve (CLI syntax changed in v1.52; rechecked for v1.106.3, checked December 2026): https://tailscale.com/docs/reference/tailscale-cli/serve
 - Tailscale v1.106.3 `serve` flags `--bg` and `--accept-app-caps` (pinned tag v1.106.3, checked December 2026): https://github.com/tailscale/tailscale/blob/v1.106.3/cmd/tailscale/cli/serve_v2.go#L241-L246
 - Tailscale funnel (checked December 2026): https://tailscale.com/docs/features/tailscale-funnel
 - Tailscale ACL policy examples, for the default allow-all policy (`action` accept, `src` `*`, `dst` `*:*`) and scoping access from a source to a destination (checked December 2026): https://tailscale.com/docs/reference/examples/acls
 - Tailscale serve identity headers, that binding the backend to localhost limits tampering to other services on the Serve device (it does not authenticate the caller), that tagged-device traffic gets none, that Serve can forward granted app capabilities (v1.92 or later), and TLS certificates for the tailnet DNS name (checked December 2026): https://tailscale.com/docs/features/tailscale-serve
 - Tailscale policy-file `tests`, that a policy file whose assertions fail is rejected, and the same page's statements that access rules deny access by default, that accept is the only possible ACL action and that each grant has an implied accept action (checked December 2026): https://tailscale.com/docs/reference/syntax/policy-file#tests
-- Tailscale changelog, the v1.106.3 entry on ML-KEM-768 in WireGuard handshakes and the TS-2026-019 fix (checked December 2026): https://tailscale.com/changelog
+- Tailscale changelog, the v1.106.3 entry on ML-KEM-768 in WireGuard handshakes and the TS-2026-019 fix, the `hybrid-pq` label of v1.106.4, and `LastProtocol` and the Tailnet Lock fix of v1.106.5 (checked January 2027): https://tailscale.com/changelog
 - Tailscale v1.106.3 capability version 152, hybrid post-quantum handshakes (pinned tag v1.106.3, checked December 2026): https://github.com/tailscale/tailscale/blob/v1.106.3/tailcfg/tailcfg.go#L203-L204
 - Tailscale v1.106.3 temporary `disable-hybrid-handshakes` attribute (pinned tag v1.106.3, checked December 2026): https://github.com/tailscale/tailscale/blob/v1.106.3/tailcfg/nodecap/nodecap.go#L94-L101
 - Tailscale v1.106.3 per-peer hybrid handshake check (pinned tag v1.106.3, checked December 2026): https://github.com/tailscale/tailscale/blob/v1.106.3/ipn/ipnlocal/node_backend.go#L299-L301
@@ -208,7 +221,11 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Tailscale wireguard-go a8c4fbf26d6c rejects handshake initiations with the wrong mode (pinned commit a8c4fbf26d6c, checked December 2026): https://github.com/tailscale/wireguard-go/blob/a8c4fbf26d6c/device/noise-protocol.go#L534-L538
 - Tailscale wireguard-go a8c4fbf26d6c rejects handshake responses with the wrong mode (pinned commit a8c4fbf26d6c, checked December 2026): https://github.com/tailscale/wireguard-go/blob/a8c4fbf26d6c/device/noise-protocol.go#L742-L749
 - Tailscale wireguard-go a8c4fbf26d6c takes the session keypair's hybrid mode from the handshake that produced it (pinned commit a8c4fbf26d6c, checked December 2026): https://github.com/tailscale/wireguard-go/blob/a8c4fbf26d6c/device/noise-protocol.go#L888-L910
-- Tailscale post-quantum cryptography concepts page, last validated May 2, 2025, which predates the v1.106.3 change (checked December 2026): https://tailscale.com/docs/concepts/post-quantum-cryptography
+- Tailscale post-quantum cryptography page, last validated 3 December 2026, on what is still classical (checked January 2027): https://tailscale.com/docs/concepts/post-quantum-cryptography
+- Tailscale v1.106.8 `status` labels, `hybrid-pq` for the hybrid session and none for the classical one (pinned tag v1.106.8, checked January 2027): https://github.com/tailscale/tailscale/blob/v1.106.8/cmd/tailscale/cli/status.go#L79-L93
+- Tailscale v1.106.8 `status --verbose` prints the label in a peer's line (pinned tag v1.106.8, checked January 2027): https://github.com/tailscale/tailscale/blob/v1.106.8/cmd/tailscale/cli/status.go#L196-L214
+- Tailscale v1.106.8 names of the two session protocols (pinned tag v1.106.8, checked January 2027): https://github.com/tailscale/tailscale/blob/v1.106.8/ipn/ipnstate/ipnstate.go#L233-L240
+- Tailscale v1.106.8 `Protocol` and `LastProtocol`, empty without a session (pinned tag v1.106.8, checked January 2027): https://github.com/tailscale/tailscale/blob/v1.106.8/ipn/ipnstate/ipnstate.go#L294-L304
 - Tailscale security bulletins, TS-2026-019, its impact, the affected versions 1.96.0 through 1.106.2 and the ProxyClass image field (checked December 2026): https://tailscale.com/security-bulletins
 - Docker Hub tags `latest` and `stable` of `tailscale/k8s-proxy`, both at digest `sha256:bb86ef8c98ea071612926f766c6f461f3ac22788a3d862397012f423a581bcb8` when checked in December 2026: https://hub.docker.com/v2/repositories/tailscale/k8s-proxy/tags/latest ; https://hub.docker.com/v2/repositories/tailscale/k8s-proxy/tags/stable
 - Docker Hub tag `v1.104.7` of `tailscale/k8s-proxy`, the same digest as `latest` and `stable`, pushed 12 November 2026 (checked December 2026): https://hub.docker.com/v2/repositories/tailscale/k8s-proxy/tags/v1.104.7
@@ -240,6 +257,7 @@ DEMONSTRATED refers to historical evidence in this guide; REASONED records sourc
 Components (recorded basis):
 
 - cli: Tailscale client (v1.106.3)
+- cli-status: Tailscale client (v1.106.8)
 - wg: Tailscale wireguard-go fork (a8c4fbf26d6c)
 - ts: Tailscale documentation (unknown)
 - ss: ss (unknown)
@@ -265,11 +283,13 @@ Claims (full source mapping in the JSON block below):
 - verify-allowed (REASONED; ts, curl): Serve status and an allowed-device request check the intended path; success occurs under both allow-all and scoped policy. The guide infers that a 5xx answer means the app behind Serve is down, misrouted or failing, so it is inconclusive.
 - verify-policy (REASONED; ts): Policy tests must accept the intended identity and deny an excluded one; failed assertions reject the policy file.
 - verify-public (REASONED; ts): From a non-tailnet network Serve is unreachable and Funnel reachable; the funneled app must authenticate every request.
-- pq-handshake (REASONED; cli, wg, ts): In v1.106.3, WireGuard handshakes between supported peers include ML-KEM-768, the hybrid Noise IKhfs construction of Tailscale's wireguard-go fork.
+- pq-handshake (REASONED; cli, wg, ts): In v1.106.3, WireGuard handshakes between peers on v1.106 or later include ML-KEM-768, the hybrid Noise IKhfs construction of Tailscale's wireguard-go fork.
 - pq-conditions (REASONED; cli, wg): Tailscale v1.106.3 selects hybrid mode per peer at capability 152 or higher unless the peer has the temporary disable-hybrid-handshakes attribute. Below 152 it selects classical mode. The fork rejects a handshake that differs from its configured mode for that peer.
 - pq-no-setting (REASONED; cli, wg): In v1.106.3, neither tailscale up nor tailscale set exposes a hybrid flag. The verbose initiation and response logs mark hybrid messages with (hybrid) or (hybrid, retry). A response line precedes key derivation. If no Failed to derive keypair line follows, a peer is fixed when its latest response and any later initiation are hybrid, exposed when the last of these is unsuffixed; else unverified.
 - pq-scope (REASONED; ts): The v1.106.3 changelog describes post-quantum protection for the peer-to-peer WireGuard key exchange; the guide infers it covers only traffic keyed by a hybrid handshake.
-- pq-docs-stale (REASONED; ts): Tailscale's Post-quantum cryptography concepts page, last validated May 2, 2025, predates the v1.106.3 change and still says Tailscale cannot use ML-KEM in WireGuard directly.
+- pq-status-check (REASONED; ts, cli-status): From v1.106.4, tailscale status --verbose shows hybrid-pq for a peer whose session used ML-KEM-768. A classical session and a missing one have no label; --json tells them apart: LastProtocol (v1.106.5) or Protocol is wg-v1-ts-pqh-v1 or wg-v1, or absent without a session. Not run here.
+- lock-fix (REASONED; ts): Tailscale v1.106.5 fixes a node that could route traffic as a connector without enforcing Tailnet Lock signing checks. Guide advice: with Tailnet Lock, run v1.106.5 or later.
+- pq-still-classical (REASONED; ts): Tailscale's post-quantum page, last validated 3 December 2026, says that the connection to the coordination server, the Ed25519 signatures of Tailnet Lock and the P-256 keys of tailscale cert certificates are not post-quantum.
 - update-version (REASONED; ts): Guide advice: update Tailscale to the latest release and check the security bulletins for your exact version. TS-2026-019, now fixed, let a local process on the API server proxy pod or host act as any tailnet node. Guide advice: pin tailscale/k8s-proxy to v1.106.6, the newest version tag in December 2026, or a later v1.x.y tag, never unstable-; latest and stable pointed at v1.104.7, unfixed.
 
 ````json
@@ -277,7 +297,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-12-03",
   "documentation_checked": "2026-09",
-  "body_sha256": "7ba165b13016e9d436caf6384e1cda93f026c50d4afd04e7d7fab19ef41c1151",
+  "body_sha256": "3fb0ea5fe53901912f12326e6d6ada40c4aa196691096eb720b17a8716df6c7e",
   "components": {
     "cli": {
       "name": "Tailscale client",
@@ -291,6 +311,16 @@ Claims (full source mapping in the JSON block below):
         "s44c74d9d07ab": "https://github.com/tailscale/tailscale/blob/v1.106.3/go.mod#L128",
         "s3ccaad73cc4e": "https://github.com/tailscale/tailscale/blob/v1.106.3/cmd/tailscale/cli/up.go",
         "s588bf2b07ebf": "https://github.com/tailscale/tailscale/blob/v1.106.3/cmd/tailscale/cli/set.go"
+      }
+    },
+    "cli-status": {
+      "name": "Tailscale client",
+      "basis": "v1.106.8",
+      "sources": {
+        "s77d5a06919a4": "https://github.com/tailscale/tailscale/blob/v1.106.8/cmd/tailscale/cli/status.go#L79-L93",
+        "s6c2be450ebb6": "https://github.com/tailscale/tailscale/blob/v1.106.8/cmd/tailscale/cli/status.go#L196-L214",
+        "sadab44eed980": "https://github.com/tailscale/tailscale/blob/v1.106.8/ipn/ipnstate/ipnstate.go#L233-L240",
+        "s007d7bf6d7f3": "https://github.com/tailscale/tailscale/blob/v1.106.8/ipn/ipnstate/ipnstate.go#L294-L304"
       }
     },
     "wg": {
@@ -366,11 +396,13 @@ Claims (full source mapping in the JSON block below):
     "verify-allowed": {"text": "Serve status and an allowed-device request check the intended path; success occurs under both allow-all and scoped policy. The guide infers that a 5xx answer means the app behind Serve is down, misrouted or failing, so it is inconclusive.", "components": ["ts", "curl"], "sources": ["ts:s5b9a9b15ae80", "ts:s42e5680f0b20", "curl:sc6f836c27ed8", "curl:see8bc6e3acb6", "curl:sc40def70fe17", "curl:sb0b300176c5d", "curl:s72e21eeff9a4", "curl:s3b94eb9a9c12"], "status": "REASONED", "verify": [3]},
     "verify-policy": {"text": "Policy tests must accept the intended identity and deny an excluded one; failed assertions reject the policy file.", "components": ["ts"], "sources": ["ts:se137a82d9873"], "status": "REASONED"},
     "verify-public": {"text": "From a non-tailnet network Serve is unreachable and Funnel reachable; the funneled app must authenticate every request.", "components": ["ts"], "sources": ["ts:s5b9a9b15ae80", "ts:s43c0c1d7112d"], "status": "REASONED"},
-    "pq-handshake": {"text": "In v1.106.3, WireGuard handshakes between supported peers include ML-KEM-768, the hybrid Noise IKhfs construction of Tailscale's wireguard-go fork.", "components": ["cli", "wg", "ts"], "sources": ["cli:s44c74d9d07ab", "wg:sbaef1d2c3847", "ts:s238ac79c0fea"], "status": "REASONED"},
+    "pq-handshake": {"text": "In v1.106.3, WireGuard handshakes between peers on v1.106 or later include ML-KEM-768, the hybrid Noise IKhfs construction of Tailscale's wireguard-go fork.", "components": ["cli", "wg", "ts"], "sources": ["cli:s44c74d9d07ab", "wg:sbaef1d2c3847", "ts:s238ac79c0fea"], "status": "REASONED"},
     "pq-conditions": {"text": "Tailscale v1.106.3 selects hybrid mode per peer at capability 152 or higher unless the peer has the temporary disable-hybrid-handshakes attribute. Below 152 it selects classical mode. The fork rejects a handshake that differs from its configured mode for that peer.", "components": ["cli", "wg"], "sources": ["cli:s7b2026a1f333", "cli:scddb85b57bf1", "cli:s4b2255baac40", "wg:s129a125d0903", "wg:s324f929abde3"], "status": "REASONED"},
     "pq-no-setting": {"text": "In v1.106.3, neither tailscale up nor tailscale set exposes a hybrid flag. The verbose initiation and response logs mark hybrid messages with (hybrid) or (hybrid, retry). A response line precedes key derivation. If no Failed to derive keypair line follows, a peer is fixed when its latest response and any later initiation are hybrid, exposed when the last of these is unsuffixed; else unverified.", "components": ["cli", "wg"], "sources": ["cli:s3ccaad73cc4e", "cli:s588bf2b07ebf", "cli:s4b2255baac40", "wg:s5b4fa040144b", "wg:s35c964213a51", "wg:scaee048f845d", "wg:s14485004a7db", "wg:s129a125d0903", "wg:s324f929abde3", "wg:scd7f8852d803"], "status": "REASONED", "verify": [4]},
     "pq-scope": {"text": "The v1.106.3 changelog describes post-quantum protection for the peer-to-peer WireGuard key exchange; the guide infers it covers only traffic keyed by a hybrid handshake.", "components": ["ts"], "sources": ["ts:s238ac79c0fea"], "status": "REASONED"},
-    "pq-docs-stale": {"text": "Tailscale's Post-quantum cryptography concepts page, last validated May 2, 2025, predates the v1.106.3 change and still says Tailscale cannot use ML-KEM in WireGuard directly.", "components": ["ts"], "sources": ["ts:sa91711b35db7", "ts:s238ac79c0fea"], "status": "REASONED"},
+    "pq-status-check": {"text": "From v1.106.4, tailscale status --verbose shows hybrid-pq for a peer whose session used ML-KEM-768. A classical session and a missing one have no label; --json tells them apart: LastProtocol (v1.106.5) or Protocol is wg-v1-ts-pqh-v1 or wg-v1, or absent without a session. Not run here.", "components": ["ts", "cli-status"], "sources": ["ts:s238ac79c0fea", "cli-status:s77d5a06919a4", "cli-status:s6c2be450ebb6", "cli-status:sadab44eed980", "cli-status:s007d7bf6d7f3"], "status": "REASONED"},
+    "lock-fix": {"text": "Tailscale v1.106.5 fixes a node that could route traffic as a connector without enforcing Tailnet Lock signing checks. Guide advice: with Tailnet Lock, run v1.106.5 or later.", "components": ["ts"], "sources": ["ts:s238ac79c0fea"], "status": "REASONED"},
+    "pq-still-classical": {"text": "Tailscale's post-quantum page, last validated 3 December 2026, says that the connection to the coordination server, the Ed25519 signatures of Tailnet Lock and the P-256 keys of tailscale cert certificates are not post-quantum.", "components": ["ts"], "sources": ["ts:sa91711b35db7"], "status": "REASONED"},
     "update-version": {"text": "Guide advice: update Tailscale to the latest release and check the security bulletins for your exact version. TS-2026-019, now fixed, let a local process on the API server proxy pod or host act as any tailnet node. Guide advice: pin tailscale/k8s-proxy to v1.106.6, the newest version tag in December 2026, or a later v1.x.y tag, never unstable-; latest and stable pointed at v1.104.7, unfixed.", "components": ["ts"], "sources": ["ts:s8be69ef1ae05", "ts:s238ac79c0fea", "ts:s139752d15c88", "ts:sb784599fd96e", "ts:sf4e5bf0d3b45", "ts:sa1d092d5083c"], "status": "REASONED"}
   }
 }

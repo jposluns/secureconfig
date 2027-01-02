@@ -28,7 +28,7 @@ Open WebUI has account-based authentication built in; the risks are open signup 
 
 At the time of writing, the pinned source identifies release **v0.11.3** at commit `0a7c15832fb30b1903753e83f81dc7d27e5b0944`. The environment reference is rolling documentation: when checked in December 2026 it covered "the terminals and tool servers (OpenAPI and MCP) users add through Tether". The v0.13.5 changelog introduces Tether in its 0.13.1 entry ("Introducing Tether"), and its [v0.13.4 entry](https://github.com/open-webui/open-webui/blob/v0.13.5/CHANGELOG.md#L158) says "OpenAPI and MCP tool servers and Open Terminal servers that you add in the Tether app now show up". This guide therefore does not tie that reference to the pinned release or to any one release. The controls below were checked against that commit and the linked vendor documentation in September 2026. Introduction versions are unverified unless stated. See the [release version](https://raw.githubusercontent.com/open-webui/open-webui/0a7c15832fb30b1903753e83f81dc7d27e5b0944/package.json) and [environment reference](https://docs.openwebui.com/reference/env-configuration/).
 
-**Did you use a settings block from release 1.1.4 or earlier of this guide?** If `docker run --env-file` or systemd `EnvironmentFile=` loaded it, check now: with `--env-file` the login was off, and an administrator `admin@localhost` with the password `admin` could be left behind. Docker Compose as run stripped the comments. See [how to check and repair](#if-you-used-an-earlier-settings-block-of-this-guide).
+**Did you use a settings block from release 1.1.4 or earlier of this guide?** If `docker run --env-file` or systemd `EnvironmentFile=` loaded it, check now: with `--env-file` the login was off, and an administrator `admin@localhost` with the password `admin` could be left behind. Docker Compose as run stripped the comments. See [how to check and repair](#if-you-used-an-earlier-settings-block-of-this-guide). **Whatever release you used, a later one too,** read the newer points in [section 2](#2-bind-privately-and-add-tls-in-front): stored settings, Tether and `CORS_ALLOW_ORIGIN`.
 
 ## 1. Control who can register
 
@@ -1007,7 +1007,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-27",
   "documentation_checked": "2026-09",
-  "body_sha256": "b0eaf955169cbc6fe17976bbc986ef0184370973a8418ab178f5e77837f7b1f7",
+  "body_sha256": "e119adf75379c655793d5cb793406e5f6d4141760abc8a3a9103c5c9e0fbc701",
   "components": {
     "webui": {
       "name": "Open WebUI",

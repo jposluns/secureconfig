@@ -80,7 +80,7 @@ admin_username = admin
 admin_password = REPLACE_WITH_LONG_RANDOM_VALUE
 ```
 
-`database_uri` defaults to a SQLite file `basic_auth.db` in the working directory; MLflow recommends a central database for multi-node deployments. The same file can name an `authorization_function` (`module:function`) for a custom scheme, but the shipped one is basic auth. Because admin changes its own password here, MLflow v3.18.2 requires a `current_password` that matches in the request body and refuses a new password equal to it; at v3.18.2 it also refuses a new password shorter than 12 characters. To rotate the admin password on a running server:
+`database_uri` defaults to a SQLite file `basic_auth.db` in the working directory; MLflow recommends a central database for multi-node deployments. The same file can name an `authorization_function` (`module:function`) for a custom scheme, but the shipped one is basic auth. Because admin changes its own password here, MLflow v3.18.2 requires a `current_password` that matches in the request body and refuses a new password equal to it; at v3.18.2 it also refuses a new password shorter than 12 characters. If you used an earlier form of the block below, run this one now with the old password as the current one: the earlier form sent no `current_password`, so v3.18.2 refuses it and the old password stays valid. If the old password is refused, an older release may have taken the change: try the newer one as the current one, with another new one. To rotate the admin password on a running server:
 
 ```bash
 (
@@ -427,7 +427,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-12-19",
   "documentation_checked": "2026-09",
-  "body_sha256": "4ecde5584f6cd1c835a095a15d319f179833ab35a45addaa91b46159b7d07b1d",
+  "body_sha256": "525f571a144609f0aae3d42905e02a16d976f8a711c8a0ef33f0aa6df759e87b",
   "components": {
     "source": {
       "name": "MLflow pinned source",

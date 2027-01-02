@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against Vault loopback run 2.1.1, Vault handler source v2.2.1, Vault forwarding source v2.2.1, Vault client and refusal source v2.2.1, Vault dev server run v2.2.1, Vault JWT audience minimum 1.17, Vault historical wrapping qualification 0.8, and curl minimum write-out version 7.75.0; 1 further source carries no recorded version. Metadata reviewed 2026-09-26; documentation checked September 2026. The guide records 38 claims: 17 demonstrated by a check that ran; 21 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
+Written against Vault loopback run 2.1.1, Vault handler source v2.2.1, Vault forwarding source v2.2.1, Vault client and refusal source v2.2.1, Vault dev server run v2.2.1, Vault change log and access rules v2.2.3, Vault JWT audience minimum 1.17, and Vault historical wrapping qualification 0.8, plus 1 more recorded basis; 3 further sources carry no recorded version. Metadata reviewed 2026-09-26; documentation checked September 2026. The guide records 41 claims: 17 demonstrated by a check that ran; 24 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the lead maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -231,6 +231,47 @@ KV v2 policies use the API's `data/` path. This example grants neither writes no
 Give applications no `root` policy or `sudo` capability, and review every policy attached through
 tokens and identities; one narrow policy does not cancel broader grants elsewhere. This Community
 example is specifically for KV v2; do not copy its path unchanged for KV v1.
+
+Run Vault 2.2.2 or later, but **first look for capitals in your policies**, as the steps below say. On the
+1.21 and 1.19 Enterprise branches, run 1.21.14 or 1.19.25 or later. The
+[change log](https://raw.githubusercontent.com/hashicorp/vault/v2.2.3/CHANGELOG.md) shows no such entry for
+1.20 Enterprise, so leave that branch (this guide's advice). Before these fixes, a `deny` on
+`secret/data/example` let `secret/data/EXAMPLE` through if a wider rule allowed it. Do not build on `deny`
+alone: grant only the paths that are needed. The newest release found is 2.2.3; that log has
+no entry for it.
+
+**Why capitals matter.** Newer releases compare some names in lower case only. A rule that writes such a name
+with capitals no longer matches: an allow rule stops working, and a deny rule "will fail open (become
+allow-all)" until you rewrite it. The change log names these cases; do not take them for a complete list:
+
+- from 2.1.2 and 2.2.0, and Enterprise 1.21.12, 1.20.17 and 1.19.23: roles of AppRole, AWS, Azure, GCP,
+  Kubernetes, SCEP and TPM, GitHub team and user mappings, `userpass` users, certificates, CRLs and policies;
+- from 2.2.0: groups and entities of identity (that such a rule stops matching is this guide's reading).
+
+If you already run one of these releases, do steps 1 to 3 and 5 at once, then update if the `deny` fix is
+missing. If no policy has a capital or an identity template (`{{...}}`) in a path, only back up and update. Nobody
+has run these steps for this guide.
+
+1. Back up Vault's storage and keep a copy of every policy, in every namespace. Until the update, the way back
+   is to write that copy again.
+2. For every rule with a capital letter in its path, add the same rule in lower case, such as
+   `auth/approle/role/myrole` beside `auth/approle/role/MyRole`. Do it also in the files that write your policies.
+   Leave out KV paths and the paths of external plugins. Keep the old rule, because the old release needs it.
+   Take care in these cases (this guide's reading):
+   - If any policy of the same token has a rule for the lower-case path, decide which you mean: a `deny` wins.
+   - If something else has the lower-case name, leave the new rule out, because it would count for that one.
+   - Keep capitals in the name of a mount or a namespace: Vault lowers only the name behind it. With Enterprise, let Sentinel
+     EGP paths, and rules that compare `request.path`, accept both forms.
+   - In a rule with an identity template, the name filled in can have capitals: test such a rule in step 5.
+     If it fails, write a rule with the lower-case name instead of the template.
+3. Test an administrator login whose own rules you did not change: log in, read a policy and write it back.
+4. Update every Vault node.
+5. With a token under each changed deny rule, read a path that must be refused, in both forms, and see
+   `permission denied`. Then test the login and one read of each job.
+6. If a job is refused, log in as that administrator and correct its policy. If Vault does not start, keep the
+   backup and read its log. This guide has not checked a return to an older release.
+7. Remove the old forms only when every node runs the new release and the tests have passed.
+
 See [KV v2 API paths](https://developer.hashicorp.com/vault/api-docs/secret/kv/kv-v2),
 [ACL policy semantics](https://developer.hashicorp.com/vault/docs/concepts/policies), and
 [policy write](https://developer.hashicorp.com/vault/docs/commands/policy/write).
@@ -390,7 +431,11 @@ Deployments using other storage backends should not generalize the Raft recommen
 HashiCorp discourages disabling `mlock` outside Integrated Storage.
 See [memory-locking configuration](https://developer.hashicorp.com/vault/docs/configuration#disable_mlock).
 
-Post-quantum keys, information only: inventory the RSA and ECC keys that Vault holds or issues, with each key's algorithm, size and owner and the setting that fixes its algorithm. [post-quantum.md](post-quantum.md) explains why this guide asks only for an inventory now and links the grc roadmap as the timeline source, and no Vault setting here changes because of it.
+**Signing keys: replace P-256 and Ed25519 first.** List each RSA and elliptic-curve key that Vault holds or issues, with its type, its owner and the setting that fixes the type. If you follow NIST standards, replace P-256 and Ed25519 signing keys by 31 December 2027; otherwise do it at the next rotation. [post-quantum.md, section 8](post-quantum.md#8-signatures-and-certificates-replace-p-256-and-ed25519-first) has the dates and the order.
+
+- **Transit:** `ecdsa-p384` is the step that every edition has. It is not post-quantum. `ml-dsa` and `hybrid` are, and need Vault Enterprise.
+- **PKI:** ML-DSA keys are new in Vault 2.2.0. Use them in a private CA once every client can check them.
+- **Order:** make the new key beside the old one, and let every verifier accept both, services and jobs included. Then sign with the new one. To go back, sign with the old one again, so keep it until nothing that it signed is still checked. Enterprise 2.2.0 and later can also change the type when it rotates a Transit key.
 
 ## Verify
 
@@ -1515,6 +1560,8 @@ See [production firewall guidance](https://developer.hashicorp.com/vault/docs/co
 
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
 
+In January 2027 only the change log and the access rules at v2.2.3, the Transit page and the NIST page below were read for this guide. The other items keep their earlier dates.
+
 - Vault dev server (in-memory, insecure, not for production): https://developer.hashicorp.com/vault/docs/concepts/dev-server
 - Vault TCP listener (address defaults, tls_disable, cluster_address): https://developer.hashicorp.com/vault/docs/configuration/listener/tcp
 - Vault Integrated Storage (Raft) backend (path, node_id, cluster_addr): https://developer.hashicorp.com/vault/docs/configuration/storage/raft
@@ -1575,6 +1622,10 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Vault access check of the minimum and maximum wrapping TTL (pinned v2.2.1; checked December 2026): https://raw.githubusercontent.com/hashicorp/vault/v2.2.1/vault/acl.go
 - Vault request handling: `permission denied`, `invalid token`, sealed and standby errors (pinned v2.2.1; checked December 2026): https://raw.githubusercontent.com/hashicorp/vault/v2.2.1/vault/request_handling.go
 - Vault mapping of errors to HTTP status codes (pinned v2.2.1; checked December 2026): https://raw.githubusercontent.com/hashicorp/vault/v2.2.1/sdk/logical/response_util.go
+- Vault change log: the deny rules fix of 2.2.2, 1.21.14 and 1.19.25, names compared in lower case from 2.1.2, and ML-DSA keys in PKI from 2.2.0 (pinned v2.2.3; checked January 2027): https://raw.githubusercontent.com/hashicorp/vault/v2.2.3/CHANGELOG.md
+- Vault access rules, a deny rule also matched in lower case (pinned v2.2.3; checked January 2027): https://raw.githubusercontent.com/hashicorp/vault/v2.2.3/vault/acl.go
+- Vault Transit key types, and which need Enterprise (checked January 2027): https://developer.hashicorp.com/vault/docs/secrets/transit
+- NIST transition timelines, updated 30 December 2026, for P-256 and Ed25519 (checked January 2027): https://csrc.nist.gov/projects/crypto-transitions/timelines
 - sudo SUDO_1_9_16p2 sudoers manual, secure_path (checked October 2026): https://github.com/sudo-project/sudo/blob/SUDO_1_9_16p2/docs/sudoers.man.in#L5650-L5655
 
 
@@ -1596,10 +1647,13 @@ Components (recorded basis):
 - forward: Vault forwarding source (v2.2.1)
 - refusal: Vault client and refusal source (v2.2.1)
 - dev-run: Vault dev server run (v2.2.1)
+- release-223: Vault change log and access rules (v2.2.3)
 - jwt-min: Vault JWT audience minimum (1.17)
 - wrap-history: Vault historical wrapping qualification (0.8)
 - docs: Vault documentation (unknown)
 - curl: curl minimum write-out version (7.75.0)
+- transit: Vault Transit documentation (unknown)
+- nist-dates: NIST transition timelines (unknown)
 
 Claims (full source mapping in the JSON block below):
 
@@ -1613,6 +1667,9 @@ Claims (full source mapping in the JSON block below):
 - root (REASONED; docs): Bootstrap root has unlimited access and no expiry; retire after testing another auth method, remove helper copy, regenerate only by quorum.
 - cli (REASONED; docs): Credential prompts, token environment/helper selection and protected stdin/files avoid credential arguments.
 - policy (REASONED; docs): Deny-by-default non-root policies, additive grants, KV v2 data path, no writes/listing/sudo, bounded TTL and service-token tradeoffs.
+- deny-case (REASONED; release-223): Vault 2.2.2, and Enterprise 1.21.14 and 1.19.25, fixed explicit deny rules that did not cover their path in another letter case; the change log shows no such entry for 1.20 Enterprise. Guide advice: look for capitals in policies first, then run one of these or later, and grant only the paths that are needed instead of building on deny alone.
+- policy-capitals (REASONED; release-223): From Vault 2.1.2, and Enterprise 1.21.12, 1.20.17 and 1.19.23, a rule with capitals in a role, user, policy or similar name no longer matches, and such a deny rule fails open; 2.2.0 adds identity groups and entities. These are examples. Guide advice: outside KV and external plugins, add a lower-case form to every rule with capitals, test an administrator login, update, then test. Not run.
+- signing-keys (REASONED; nist-dates, transit, release-223): NIST deprecates P-256 and Ed25519 now and disallows new signatures with them after 31 December 2027. Transit has ecdsa-p384 in every edition, and ml-dsa and hybrid in Enterprise; PKI has ML-DSA keys from 2.2.0. Guide advice: replace P-256 and Ed25519 signing keys first, the new key beside the old one.
 - role (DEMONSTRATED; docs, run): Every displayed AppRole role parameter is returned by role inspection; example budgets are not defaults. The recorded live loopback runs used an earlier form of the block, whose guard refusals exited with status 1; the current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs, which do not establish live Vault behavior.
 - delivery (REASONED; docs): Delivery policy requires wrapping TTL 1s to 60s; protect transfer and lookup JSON, check path/time/original TTL before unwrap.
 - identity (REASONED; docs, jwt-min): Existing workload identity is preferred; Kubernetes names/namespaces and JWT identity/audience binding apply, including the stated 1.17 qualification.
@@ -1647,7 +1704,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-09-26",
   "documentation_checked": "2026-09",
-  "body_sha256": "d1b4a49a7b776359ff48f89053a96080ee34e111ee041d88923f127e6846d132",
+  "body_sha256": "f4b0b9f8598daae156729b954efcd319c1568f9e3a02809dbb14d4eafa2d05df",
   "components": {
     "run": {
       "name": "Vault loopback run",
@@ -1687,6 +1744,14 @@ Claims (full source mapping in the JSON block below):
       "basis": "v2.2.1",
       "sources": {
         "sd3d9c40691ed": "https://raw.githubusercontent.com/hashicorp/vault/v2.2.1/command/client/write.go"
+      }
+    },
+    "release-223": {
+      "name": "Vault change log and access rules",
+      "basis": "v2.2.3",
+      "sources": {
+        "s59fbdfccb802": "https://raw.githubusercontent.com/hashicorp/vault/v2.2.3/CHANGELOG.md",
+        "s4d4ffcebdcd2": "https://raw.githubusercontent.com/hashicorp/vault/v2.2.3/vault/acl.go"
       }
     },
     "jwt-min": {
@@ -1764,6 +1829,20 @@ Claims (full source mapping in the JSON block below):
       "sources": {
         "s2b2686afaf41": "https://curl.se/docs/manpage.html"
       }
+    },
+    "transit": {
+      "name": "Vault Transit documentation",
+      "basis": "unknown",
+      "sources": {
+        "s8a22998d671f": "https://developer.hashicorp.com/vault/docs/secrets/transit"
+      }
+    },
+    "nist-dates": {
+      "name": "NIST transition timelines",
+      "basis": "unknown",
+      "sources": {
+        "s5c28117d1be6": "https://csrc.nist.gov/projects/crypto-transitions/timelines"
+      }
     }
   },
   "claims": {
@@ -1777,6 +1856,9 @@ Claims (full source mapping in the JSON block below):
     "root": {"text": "Bootstrap root has unlimited access and no expiry; retire after testing another auth method, remove helper copy, regenerate only by quorum.", "components": ["docs"], "sources": ["docs:s449e83b31426", "docs:s923f5369652b", "docs:s426748068836"], "status": "REASONED"},
     "cli": {"text": "Credential prompts, token environment/helper selection and protected stdin/files avoid credential arguments.", "components": ["docs"], "sources": ["docs:s6a0b17f5713a", "docs:sab78482b691b", "docs:s0f2cf5468884", "docs:s17fb33326e35", "docs:sd1209454cb98"], "status": "REASONED"},
     "policy": {"text": "Deny-by-default non-root policies, additive grants, KV v2 data path, no writes/listing/sudo, bounded TTL and service-token tradeoffs.", "components": ["docs"], "sources": ["docs:sfbfbd7179dca", "docs:s449e83b31426", "docs:s607f5b7aafbc", "docs:sf7640abb07c2", "docs:s745b51dd1719"], "status": "REASONED"},
+    "deny-case": {"text": "Vault 2.2.2, and Enterprise 1.21.14 and 1.19.25, fixed explicit deny rules that did not cover their path in another letter case; the change log shows no such entry for 1.20 Enterprise. Guide advice: look for capitals in policies first, then run one of these or later, and grant only the paths that are needed instead of building on deny alone.", "components": ["release-223"], "sources": ["release-223:s59fbdfccb802", "release-223:s4d4ffcebdcd2"], "status": "REASONED"},
+    "policy-capitals": {"text": "From Vault 2.1.2, and Enterprise 1.21.12, 1.20.17 and 1.19.23, a rule with capitals in a role, user, policy or similar name no longer matches, and such a deny rule fails open; 2.2.0 adds identity groups and entities. These are examples. Guide advice: outside KV and external plugins, add a lower-case form to every rule with capitals, test an administrator login, update, then test. Not run.", "components": ["release-223"], "sources": ["release-223:s59fbdfccb802"], "status": "REASONED"},
+    "signing-keys": {"text": "NIST deprecates P-256 and Ed25519 now and disallows new signatures with them after 31 December 2027. Transit has ecdsa-p384 in every edition, and ml-dsa and hybrid in Enterprise; PKI has ML-DSA keys from 2.2.0. Guide advice: replace P-256 and Ed25519 signing keys first, the new key beside the old one.", "components": ["nist-dates", "transit", "release-223"], "sources": ["nist-dates:s5c28117d1be6", "transit:s8a22998d671f", "release-223:s59fbdfccb802"], "status": "REASONED"},
     "role": {"text": "Every displayed AppRole role parameter is returned by role inspection; example budgets are not defaults. The recorded live loopback runs used an earlier form of the block, whose guard refusals exited with status 1; the current form is covered by the gate suite's bash -n and ShellCheck 0.11.0 passes and by stub runs, which do not establish live Vault behavior.", "components": ["docs", "run"], "sources": ["docs:s553adec7c375", "run:sd936be5e4c41"], "status": "DEMONSTRATED", "evidence": "The role read returned every section 7 value, with durations in seconds.", "verify": [1]},
     "delivery": {"text": "Delivery policy requires wrapping TTL 1s to 60s; protect transfer and lookup JSON, check path/time/original TTL before unwrap.", "components": ["docs"], "sources": ["docs:sfbfbd7179dca", "docs:sa79f2fd07092", "docs:sca6c552728d7", "docs:s17fb33326e35", "docs:sd1209454cb98"], "status": "REASONED"},
     "identity": {"text": "Existing workload identity is preferred; Kubernetes names/namespaces and JWT identity/audience binding apply, including the stated 1.17 qualification.", "components": ["docs", "jwt-min"], "sources": ["docs:s3cf51daf4c81", "docs:scfa855ec9d87", "docs:sf213104862ac", "jwt-min:sf213104862ac"], "status": "REASONED"},

@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against OpenSSL documentation (rolling) (no recorded version), Requests TLS documentation v2.32.3, Git ignore documentation v2.43.0, curl command documentation curl-8_12_1, Node.js extra CA certificates v22.19.0, and Service identity RFC 9525, plus 5 more recorded bases; 9 further sources are pinned to a commit and 3 carry no recorded version. Metadata reviewed 2026-10-21; documentation checked September 2026. The guide records 27 claims: 1 demonstrated by a check that ran; 26 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
+Written against OpenSSL documentation (rolling) (no recorded version), Requests TLS documentation v2.32.3, Git ignore documentation v2.43.0, curl command documentation curl-8_12_1, Node.js extra CA certificates v22.19.0, and Service identity RFC 9525, plus 9 more recorded bases; 9 further sources are pinned to a commit and 3 carry no recorded version. Metadata reviewed 2027-01-01; documentation checked September 2026. The guide records 31 claims: 2 demonstrated by a check that ran; 29 reasoned from cited sources and any earlier-form run (not a live demonstration of the shipped form).
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the lead maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -38,15 +38,17 @@ openssl req -x509 -newkey rsa:4096 -sha256 -days 365 -noenc \
   -addext "subjectAltName=DNS:app.internal,DNS:localhost,IP:127.0.0.1,IP:203.0.113.10"
 ```
 
-ECDSA (smaller and faster; generate the key first, then the certificate):
+ECDSA on P-384 (a smaller key than RSA 4096; generate the key first, then the certificate):
 
 ```bash
-openssl ecparam -name prime256v1 -genkey -noout -out server.key
-openssl req -x509 -key server.key -sha256 -days 365 -out server.crt \
+openssl ecparam -name secp384r1 -genkey -noout -out server.key
+openssl req -x509 -key server.key -sha384 -days 365 -out server.crt \
   -subj "/CN=app.internal" \
   -addext "basicConstraints=critical,CA:FALSE" \
   -addext "subjectAltName=DNS:app.internal,IP:203.0.113.10"
 ```
+
+Do not make a new P-256 or Ed25519 key. NIST lists both as deprecated now and disallowed for new signatures after 31 December 2027, and RSA and P-384 as deprecated after 31 December 2028 ([NIST timelines](https://csrc.nist.gov/projects/crypto-transitions/timelines)). These are dates for use under NIST standards, not proof that a key is unsafe today. P-384 and RSA are a step, not post-quantum: see [post-quantum.md section 8](post-quantum.md#8-signatures-and-certificates-replace-p-256-and-ed25519-first). Earlier forms of this guide made a P-256 key here. The P-384 commands ran for this guide on 1 January 2027 with OpenSSL 3.5.5.
 
 Rules that make the certificate actually work:
 
@@ -112,6 +114,19 @@ export NODE_EXTRA_CA_CERTS=/path/to/server.crt     # Node.js
 
 Do not ship `curl -k`, `verify=False`, `rejectUnauthorized: false`, or `NODE_TLS_REJECT_UNAUTHORIZED=0` in committed code. For curl and Requests, `-k` and `verify=False` disable certificate verification (see their existing Sources entries). Node.js v24.22.0 documents `NODE_TLS_REJECT_UNAUTHORIZED=0` as an environment variable disabling certificate validation for TLS connections in the Node.js process and strongly discourages its use. In `tls.connect`, `rejectUnauthorized: false` disables verification of the server certificate against supplied CAs for that client connection. In `tls.createServer`, it disables rejection of connections unauthorized by supplied CAs; the option only has an effect when `requestCert` is `true`. These Node.js passages establish the documented settings and their scope, not their use in a particular deployment. This guide's assessment is that these bypasses accept attacker-controlled certificates as readily as your own and reliably survive into production.
 
+### Replace an existing P-256 certificate
+
+**Who and by when.** If you follow NIST standards, replace it by 31 December 2027. Otherwise make the next certificate with P-384; with this guide's `-days 365` that is within a year. The dates of Windows and the browsers in early 2027 are about public CAs: Chrome says that it will not block P-256 CAs in private PKIs that you trust locally ([Google](https://blog.google/security/keeping-https-connections-safe-in-chrome/)). Microsoft's post on Edge does not mention private CAs ([Edge](https://blogs.windows.com/msedgedev/2026/12/04/post-quantum-certificate-changes-coming-to-microsoft-edge/)), so if you run a private CA with a P-256 key for Edge users, replace it before 15 March 2027.
+
+1. Check first: the last block under [Verify](#5-verify) prints the key type of `server.crt`.
+2. Make the new pair beside the old one: run the P-384 commands of section 1 with the names `server-p384.key` and `server-p384.crt` and the same `subjectAltName` list. Protect the new key as in section 2.
+3. Add the new certificate to every client as in section 4, also to services, containers and scheduled jobs. In a system trust store, give it its own file name, such as `app-internal-p384.crt`, and leave the old one in place. A client that takes one file, as with `--cacert`, `REQUESTS_CA_BUNDLE` or `NODE_EXTRA_CA_CERTS`, needs both certificates in that file: make it with `cat server.crt server-p384.crt > app-internal-both.crt`, then point the setting at it.
+4. Know the way back before you switch: point the service at the old pair and reload. The clients still trust it, because step 3 left the old certificate with them.
+5. Point the service at the new pair, reload it, and run the Verify checks with the new file name. Test each client, one with a single file included.
+6. Only when every client connects to the new certificate, take the old one out of each trust store and each joined file, and destroy the old key.
+
+For your own CA the order is the same, also for the clients that take one file: add the new P-384 CA beside the old one, issue new certificates from it, and remove the old CA last. Where every client and server supports it, a private CA can use ML-DSA instead: OpenSSL 3.5.0 or later can make the keys, and NIST recommends ML-DSA-65 as the default ([Cloudflare's example](https://developers.cloudflare.com/ssl/post-quantum-cryptography/pqc-to-origin/), [NIST timelines](https://csrc.nist.gov/projects/crypto-transitions/timelines), [RFC 9881](https://www.rfc-editor.org/rfc/rfc9881.txt)). Of all these steps, only the P-384 commands of section 1 and the key type check ran for this guide.
+
 ## 5. Verify
 
 DEMONSTRATED: following block; local certificate-output inspection only. On 2026-10-05 in private /dev/shm scratch, OpenSSL 3.5.5 ran the printed x509 command on three disposable one-day RSA certificates. Missing-SAN and CA:TRUE fixtures each exited 0 but lacked the required SAN or leaf constraint; the fixed fixture also exited 0 and printed DNS:app.internal, IP Address:127.0.0.1 and critical CA:FALSE. Subject and validity dates printed for all three. The recorded x509 runs used an earlier form of the block, the bare x509 command at top level, whose status was x509's own; none was re-run on the current form, which exits 1 when the output lacks a subjectAltName or CA:FALSE, 3 when x509 fails, and 0 otherwise.
@@ -144,6 +159,20 @@ REASONED: following block; live TLS identity, failure handling and installed cli
   else
     echo "s_client exit $?: a name or chain verification failure (read the verify error above) or a connection failure; inconclusive"; exit 3
   fi
+)
+```
+
+DEMONSTRATED: following block; the key type of `server.crt`, for the rule on P-256 keys in section 1. Run it in the folder that holds the file; for another name, change it in the block. Exposed: a P-256 key; it prints FINDING and exits 1. Fixed: a P-384 key, or an RSA key of 3072 or 4096 bits; it exits 0. It exits 3 when it cannot read the file or the key has another type or size, such as ML-DSA or RSA 2048, so judge that yourself. On 1 January 2027 it ran for real with OpenSSL 3.5.5: a certificate with a P-384 key gave 0, and one with a P-256 key gave 1. Three cases ran only with a stub `openssl` that printed made-up text: RSA 4096 gave 0, and RSA 2048 and an unreadable file gave 3.
+
+```bash
+(                                       # a subshell, so the exits below end only the subshell, not your shell
+  set -- "$(openssl x509 -in server.crt -noout -text 2>/dev/null)"
+  case "$1" in
+    *'ASN1 OID: prime256v1'*) echo "FINDING: server.crt has a P-256 key; replace it as section 4 describes"; exit 1 ;;
+    *'ASN1 OID: secp384r1'*) echo "pass: server.crt has a P-384 key"; exit 0 ;;
+    *'Public-Key: (3072 bit'*|*'Public-Key: (4096 bit'*) echo "pass: server.crt has an RSA key of 3072 or 4096 bits"; exit 0 ;;
+    *) echo "server.crt could not be read, or its key has another type or size; inconclusive"; exit 3 ;;
+  esac
 )
 ```
 
@@ -198,6 +227,11 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - Red Hat product life-cycle API response for Red Hat Enterprise Linux, cited as the API response and not as the rendered errata page (checked November 2026). Sources for this item: https://access.redhat.com/product-life-cycles/api/v1/products?name=Red%20Hat%20Enterprise%20Linux. Read 2026-11-04: each phase's name, start date and end date for versions 10, 9 and 8. The response carries no date or version of its own.
 - mirrors.kernel.org Fedora releases index (checked November 2026). Sources for this item: https://mirrors.kernel.org/fedora/releases/. Read 2026-11-04: lists `45/`, dated 03-Nov-2026 11:31 in the index. A directory index shows which trees exist, not which releases are supported.
 - mirrors.kernel.org Fedora development index (checked November 2026). Sources for this item: https://mirrors.kernel.org/fedora/development/. Read 2026-11-04: lists `45/`, dated 30-Oct-2026 10:02 in the index, beside `rawhide/`. A directory index shows which trees exist, not which releases are supported.
+- NIST transition timelines, page updated 30 December 2026, statuses of P-256, Ed25519, P-384, RSA and ML-DSA (checked January 2027): https://csrc.nist.gov/projects/crypto-transitions/timelines
+- Google, private PKIs not part of Chrome's change on P-256 CA keys, post updated 11 December 2026 (checked January 2027): https://blog.google/security/keeping-https-connections-safe-in-chrome/
+- Microsoft Edge, end of trust in P-256 CA keys, post of 4 December 2026 (checked January 2027): https://blogs.windows.com/msedgedev/2026/12/04/post-quantum-certificate-changes-coming-to-microsoft-edge/
+- Cloudflare, commands for a private ML-DSA CA and leaf with OpenSSL 3.5.0 or later (page updated 2026-12-17, checked January 2027): https://developers.cloudflare.com/ssl/post-quantum-cryptography/pqc-to-origin/
+- RFC 9881, ML-DSA keys and signatures in X.509 certificates (checked January 2027): https://www.rfc-editor.org/rfc/rfc9881.txt
 
 
 <!-- version-basis:start -->
@@ -242,12 +276,16 @@ Components (recorded basis):
 - fedora-45: Fedora 45 ca-certificates (branch) (3e42eeb6c71e1dd7c126a90a4811ccbe5f79fed7)
 - rhel-lifecycle: Red Hat product life-cycle API response (RHEL) (unknown)
 - fedora-mirror-index: mirrors.kernel.org Fedora directory indexes (unknown)
+- nist: NIST transition timelines (30 December 2026)
+- browser-notices: Google and Microsoft Edge posts on P-256 CA keys (checked January 2027)
+- cf-mldsa: Cloudflare ML-DSA certificate example (checked January 2027)
+- rfc9881: ML-DSA in X.509 (RFC 9881)
 
 Claims (full source mapping in the JSON block below):
 
 - trust-scope (REASONED; openssl, mkcert): Self-signed TLS encrypts transit but needs explicit client trust and triggers browser warnings; the guide prefers publicly trusted certificates for browser users and external parties.
 - rsa-certificate (REASONED; openssl): OpenSSL 3.0 or later generates an RSA 4096-bit self-signed certificate with SHA-256, 365-day validity, an unencrypted key and the shown subject and extensions.
-- ec-certificate (REASONED; openssl): Guide advice: generate a prime256v1 EC key first, then a SHA-256 self-signed certificate with 365-day validity and the shown subject and extensions. The guide describes ECDSA as smaller and faster.
+- ec-certificate (REASONED; openssl): Guide advice: generate a secp384r1 (P-384) EC key first, then a SHA-384 self-signed certificate with 365-day validity and the shown subject and extensions. These commands ran on 2027-01-01 with OpenSSL 3.5.5.
 - san (REASONED; openssl, rfc9525): SAN must cover every client DNS name and IP (this guide's requirement, based on RFC 9525's matching rules); replace the documentation IP or omit IP entries for name-only access. RFC 9525 requires each DNS label to match except under its wildcard rule; an IP-ID reference identifier MUST exactly match an iPAddress subjectAltName entry. It forbids the subject Common Name as a service identifier.
 - san-mismatch (REASONED; rfc9525): When no presented identifier matches, RFC 9525 says an automated client SHOULD terminate; a configured exception MUST NOT disable this control by default. A human-facing client SHOULD warn and terminate but MAY offer advanced users an override. RFC 9525's ad hoc pinning provision says such pinning SHOULD NOT restrict future connections to only the pinned certificate.
 - leaf-constraint (REASONED; openssl): Guide advice: set basicConstraints=critical,CA:FALSE. The stated stock req -x509 configuration otherwise marks a trusted certificate CA:TRUE, allowing its unencrypted server key to sign for any name.
@@ -272,13 +310,17 @@ Claims (full source mapping in the JSON block below):
 - verify-identity (REASONED; openssl): Guide advice: use -verify_ip for IP identities. -verify_hostname can fall back to CN without a DNS SAN, even with an IP SAN, so CN-only or IP-only certificates can pass hostname checks.
 - verify-store (REASONED; openssl, mkcert, curl-source): Explicit -CAfile proves certificate and name, not the system-store installation; test each normally configured client separately, expecting plain curl without --cacert to fail before trust installation and succeed after.
 - trust-limits (REASONED; openssl, mkcert): Self-signed certificates have no revocation or third-party accountability and need manual trust distribution. Guide advice: move beyond them as the audience grows and retain authentication.
+- p256-replace (REASONED; nist): NIST lists P-256 and Ed25519 as deprecated now and disallowed for new signatures after 2027-12-31, and RSA and P-384 as deprecated after 2028-12-31. Guide advice: make no new P-256 key; replace an old certificate by 2027-12-31 if you follow NIST standards, else at the next issue.
+- p256-private-ca (REASONED; browser-notices): Chrome's 2027 change leaves P-256 CAs in locally trusted private PKIs alone; the Edge post does not mention private CAs. Guide advice: replace a private P-256 CA that serves Edge users before 2027-03-15, old and new side by side.
+- private-mldsa (REASONED; cf-mldsa, nist, rfc9881): Where every client and server supports it, a private CA can use ML-DSA; OpenSSL 3.5.0 or later can make the keys, and NIST recommends ML-DSA-65 as the default.
+- verify-key-type (DEMONSTRATED; openssl, nist): Verify block 3 reads openssl x509 -text for server.crt: exit 1 for a P-256 key, 0 for P-384 or RSA of 3072 or 4096 bits, 3 for anything else.
 
 ````json
 {
   "schema": 1,
-  "checked": "2026-10-21",
+  "checked": "2027-01-01",
   "documentation_checked": "2026-09",
-  "body_sha256": "ebe41e431873b870a570ef54a77227e23e869c40b3470df5c81effad621890b5",
+  "body_sha256": "ed103173502f257efae586ea3ddc61224642af3cbbf050e2f81729f9a6ec572b",
   "components": {
     "openssl": {
       "name": "OpenSSL documentation (rolling)",
@@ -496,12 +538,41 @@ Claims (full source mapping in the JSON block below):
         "s3898fc8d477b": "https://mirrors.kernel.org/fedora/releases/",
         "s2c0d4f8934f4": "https://mirrors.kernel.org/fedora/development/"
       }
+    },
+    "nist": {
+      "name": "NIST transition timelines",
+      "basis": "30 December 2026",
+      "sources": {
+        "s5c28117d1be6": "https://csrc.nist.gov/projects/crypto-transitions/timelines"
+      }
+    },
+    "browser-notices": {
+      "name": "Google and Microsoft Edge posts on P-256 CA keys",
+      "basis": "checked January 2027",
+      "sources": {
+        "se5f2440055ec": "https://blog.google/security/keeping-https-connections-safe-in-chrome/",
+        "s485876c8b45d": "https://blogs.windows.com/msedgedev/2026/12/04/post-quantum-certificate-changes-coming-to-microsoft-edge/"
+      }
+    },
+    "cf-mldsa": {
+      "name": "Cloudflare ML-DSA certificate example",
+      "basis": "checked January 2027",
+      "sources": {
+        "s129d294735bf": "https://developers.cloudflare.com/ssl/post-quantum-cryptography/pqc-to-origin/"
+      }
+    },
+    "rfc9881": {
+      "name": "ML-DSA in X.509",
+      "basis": "RFC 9881",
+      "sources": {
+        "sbe3a2e567a3b": "https://www.rfc-editor.org/rfc/rfc9881.txt"
+      }
     }
   },
   "claims": {
     "trust-scope": {"text": "Self-signed TLS encrypts transit but needs explicit client trust and triggers browser warnings; the guide prefers publicly trusted certificates for browser users and external parties.", "components": ["openssl", "mkcert"], "sources": ["openssl:s211b1e6e4aa4", "mkcert:s41ae17dba4ce"], "status": "REASONED"},
     "rsa-certificate": {"text": "OpenSSL 3.0 or later generates an RSA 4096-bit self-signed certificate with SHA-256, 365-day validity, an unencrypted key and the shown subject and extensions.", "components": ["openssl"], "sources": ["openssl:s211b1e6e4aa4"], "status": "REASONED"},
-    "ec-certificate": {"text": "Guide advice: generate a prime256v1 EC key first, then a SHA-256 self-signed certificate with 365-day validity and the shown subject and extensions. The guide describes ECDSA as smaller and faster.", "components": ["openssl"], "sources": ["openssl:s211b1e6e4aa4"], "status": "REASONED"},
+    "ec-certificate": {"text": "Guide advice: generate a secp384r1 (P-384) EC key first, then a SHA-384 self-signed certificate with 365-day validity and the shown subject and extensions. These commands ran on 2027-01-01 with OpenSSL 3.5.5.", "components": ["openssl"], "sources": ["openssl:s211b1e6e4aa4"], "status": "REASONED"},
     "san": {"text": "SAN must cover every client DNS name and IP (this guide's requirement, based on RFC 9525's matching rules); replace the documentation IP or omit IP entries for name-only access. RFC 9525 requires each DNS label to match except under its wildcard rule; an IP-ID reference identifier MUST exactly match an iPAddress subjectAltName entry. It forbids the subject Common Name as a service identifier.", "components": ["openssl", "rfc9525"], "sources": ["openssl:se5d70578564e", "rfc9525:s8dcb5fcc7802", "rfc9525:s4afb46847ce6", "rfc9525:s31c00ddbdfa5", "rfc9525:s416ff7327342"], "status": "REASONED"},
     "san-mismatch": {"text": "When no presented identifier matches, RFC 9525 says an automated client SHOULD terminate; a configured exception MUST NOT disable this control by default. A human-facing client SHOULD warn and terminate but MAY offer advanced users an override. RFC 9525's ad hoc pinning provision says such pinning SHOULD NOT restrict future connections to only the pinned certificate.", "components": ["rfc9525"], "sources": ["rfc9525:s8bb6a7aa9400"], "status": "REASONED"},
     "leaf-constraint": {"text": "Guide advice: set basicConstraints=critical,CA:FALSE. The stated stock req -x509 configuration otherwise marks a trusted certificate CA:TRUE, allowing its unencrypted server key to sign for any name.", "components": ["openssl"], "sources": ["openssl:s211b1e6e4aa4"], "status": "REASONED"},
@@ -525,7 +596,11 @@ Claims (full source mapping in the JSON block below):
     "verify-failures": {"text": "Without -verify_hostname the name is ignored; without -verify_return_error a verification failure can still complete the handshake and exit 0. Both flags make name or trust failures exit nonzero; wrong name reports code 62.", "components": ["openssl"], "sources": ["openssl:s581d7ad32359", "openssl:se5d70578564e"], "status": "REASONED", "verify": [2]},
     "verify-identity": {"text": "Guide advice: use -verify_ip for IP identities. -verify_hostname can fall back to CN without a DNS SAN, even with an IP SAN, so CN-only or IP-only certificates can pass hostname checks.", "components": ["openssl"], "sources": ["openssl:se5d70578564e"], "status": "REASONED", "verify": [2]},
     "verify-store": {"text": "Explicit -CAfile proves certificate and name, not the system-store installation; test each normally configured client separately, expecting plain curl without --cacert to fail before trust installation and succeed after.", "components": ["openssl", "mkcert", "curl-source"], "sources": ["openssl:s581d7ad32359", "mkcert:s41ae17dba4ce", "curl-source:s19ed21fc98f8", "curl-source:s60820cd231e1"], "status": "REASONED", "verify": [2]},
-    "trust-limits": {"text": "Self-signed certificates have no revocation or third-party accountability and need manual trust distribution. Guide advice: move beyond them as the audience grows and retain authentication.", "components": ["openssl", "mkcert"], "sources": ["openssl:s211b1e6e4aa4", "mkcert:s41ae17dba4ce"], "status": "REASONED"}
+    "trust-limits": {"text": "Self-signed certificates have no revocation or third-party accountability and need manual trust distribution. Guide advice: move beyond them as the audience grows and retain authentication.", "components": ["openssl", "mkcert"], "sources": ["openssl:s211b1e6e4aa4", "mkcert:s41ae17dba4ce"], "status": "REASONED"},
+    "p256-replace": {"text": "NIST lists P-256 and Ed25519 as deprecated now and disallowed for new signatures after 2027-12-31, and RSA and P-384 as deprecated after 2028-12-31. Guide advice: make no new P-256 key; replace an old certificate by 2027-12-31 if you follow NIST standards, else at the next issue.", "components": ["nist"], "sources": ["nist:s5c28117d1be6"], "status": "REASONED"},
+    "p256-private-ca": {"text": "Chrome's 2027 change leaves P-256 CAs in locally trusted private PKIs alone; the Edge post does not mention private CAs. Guide advice: replace a private P-256 CA that serves Edge users before 2027-03-15, old and new side by side.", "components": ["browser-notices"], "sources": ["browser-notices:se5f2440055ec", "browser-notices:s485876c8b45d"], "status": "REASONED"},
+    "private-mldsa": {"text": "Where every client and server supports it, a private CA can use ML-DSA; OpenSSL 3.5.0 or later can make the keys, and NIST recommends ML-DSA-65 as the default.", "components": ["cf-mldsa", "nist", "rfc9881"], "sources": ["cf-mldsa:s129d294735bf", "nist:s5c28117d1be6", "rfc9881:sbe3a2e567a3b"], "status": "REASONED"},
+    "verify-key-type": {"text": "Verify block 3 reads openssl x509 -text for server.crt: exit 1 for a P-256 key, 0 for P-384 or RSA of 3072 or 4096 bits, 3 for anything else.", "components": ["openssl", "nist"], "sources": ["openssl:s211b1e6e4aa4", "nist:s5c28117d1be6"], "status": "DEMONSTRATED", "evidence": "On 1 January 2027 it ran for real with OpenSSL 3.5.5: a certificate with a P-384 key gave 0, and one with a P-256 key gave 1.", "verify": [3]}
   }
 }
 ````

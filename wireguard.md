@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against wireguard-tools source and manuals v1.0.20260223 and Linux WireGuard handshake source v7.3.7; 2 further sources carry no recorded version. Metadata reviewed 2026-12-03; documentation checked December 2026. The guide records 11 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against wireguard-tools source and manuals v1.0.20260223 and Linux WireGuard handshake source v7.3.7; 3 further sources carry no recorded version. Metadata reviewed 2026-12-03; documentation checked December 2026. The guide records 12 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the lead maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -73,7 +73,7 @@ wg(8) describes the `PresharedKey` field as "Optional, and may be omitted", and 
 
 Run the block as root in `/etc/wireguard` on the peer that generates the key. If it fails because `peer-a.psk` already exists, `set -C` left that file unchanged: keep it if a peer uses it, or choose a new file name. If `wg genpsk` or `test -s` failed, delete the new `peer-a.psk` and generate it again. wg(8) says that when an empty file is given to `preshared-key`, "the key is removed from the device", which leaves that peer on the classical Curve25519 exchange alone.
 
-Use one preshared key per pair of peers: both ends of a pair set the same value on their entry for each other, and no other pair shares it (this guide's advice). In the cited kernel handshake, each side mixes its own stored preshared key and the response is then decrypted with the result, so the two values must match for a handshake to complete (this guide's reading).
+Use one preshared key per pair of peers: both ends of a pair set the same value on their entry for each other, and no other pair shares it (this guide's advice). In the cited kernel handshake, each side mixes its own stored preshared key and the response is then decrypted with the result, so the two values must match for a handshake to complete (this guide's reading). So the tunnel stops while only one end has the key. Before you start, keep a way in to both ends that does not use this tunnel, and plan the change for peers that no person watches, such as a server or a router. To go back, give `/dev/null` as the file for `preshared-key` on both ends, which is the empty file described above, and take the key out of the configuration file (not run).
 
 Verify that the public key belongs to the intended peer. The wg(8) manual says the public key is "usually transmitted out of band". Provision the preshared key offline, or through a separate authenticated, confidential channel whose own key exchange is post-quantum: hybrid (recommended) or pure ML-KEM, as [post-quantum.md](post-quantum.md) describes. A preshared key sent over a channel that negotiated only a classical key exchange is exposed, because a recording of that channel can later reveal it (this guide's reading of the list post's "secure offline means" below).
 
@@ -89,7 +89,7 @@ If you fill the preshared key slot from a post-quantum key exchange, use an esta
 
 The Linux kernel's WireGuard handshake, in `drivers/net/wireguard/noise.c` at v7.3.7, "implements Noise_IKpsk2", under the protocol name `Noise_IKpsk2_25519_ChaChaPoly_BLAKE2s`. Its Diffie-Hellman steps use Curve25519, and the preshared key enters at one point: the `psk` step of the responder's message, where `mix_psk` mixes it into the chaining key after the `ee` and `se` exchanges (lines 706 to 708 when the responder builds that message, 777 to 778 when the initiator consumes it). The WireGuard protocol page lists "Curve25519 for ECDH" among its primitives and describes the preshared key as "mixed into the public key cryptography". As this guide reads those sources, the preshared key is added to the Curve25519 exchange and does not change or replace it.
 
-The protocol specifies an all-zero 32-byte value when preshared-key mode is unused. The documented WireGuard v1 handshake and the cited Linux v7.3.7 implementation use Curve25519 with an optional symmetric preshared key. They have no built-in hybrid ML-KEM handshake. An external post-quantum exchange can supply the preshared key described above. As this guide reads the known-limitations page and the list post above, the preshared key is the post-quantum protection WireGuard offers today.
+The protocol specifies an all-zero 32-byte value when preshared-key mode is unused. The documented WireGuard v1 handshake and the cited Linux v7.3.7 implementation use Curve25519 with an optional symmetric preshared key. They have no built-in hybrid ML-KEM handshake. An external post-quantum exchange can supply the preshared key described above. As this guide reads the known-limitations page and the list post above, the preshared key is the post-quantum protection WireGuard offers today. **If you follow NIST standards, WireGuard has no exemption.** NIST's page of 30 December 2026 does not name Curve25519, but its rule covers elliptic curves under 384 bits, which are deprecated now and disallowed after 31 December 2027, and Curve25519 is such a curve. Ask whoever checks your compliance whether you may use WireGuard, also with a preshared key. **Everyone else:** add the preshared key; no date applies ([dates for other keys](post-quantum.md#8-signatures-and-certificates-replace-p-256-and-ed25519-first)).
 
 ## Verify
 
@@ -203,6 +203,8 @@ REASONED: following block; the listening port, from wg(8)'s `show <interface> li
 
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
 
+In January 2027 only the NIST page below was read for this guide. The other items keep their earlier dates.
+
 - wg(8) manual, commands: `show` with `preshared-keys`, `allowed-ips` and `listen-port` (lines 39 to 52), `showconf` (54 to 56), `wg set` key files and the optional preshared key (58 to 78), and `genkey`, `genpsk` and `pubkey` with `umask 077` (109 to 126) (pinned tag v1.0.20260223): https://git.zx2c4.com/wireguard-tools/plain/src/man/wg.8?h=v1.0.20260223
 - wg(8) manual, configuration and environment: `PrivateKey`, `ListenPort`, `PublicKey`, `PresharedKey` and `AllowedIPs` (lines 137 to 163) and `WG_COLOR_MODE` and `WG_HIDE_KEYS` (237 to 241) (pinned tag v1.0.20260223): https://git.zx2c4.com/wireguard-tools/plain/src/man/wg.8?h=v1.0.20260223
 - wireguard-tools `genkey.c`: the world-accessible-file warning, printed before the key is written (lines 86 to 97) (pinned tag v1.0.20260223): https://git.zx2c4.com/wireguard-tools/plain/src/genkey.c?h=v1.0.20260223
@@ -216,6 +218,7 @@ The month in this heading is the month of the whole-guide documentation pass, an
 - WireGuard mailing list post "Post Quantum WireGuard, WireGuard v2, ongoing AI discoveries, and so forth" (archived list post): https://lists.zx2c4.com/pipermail/wireguard/2026-December/009817.html
 - WireGuard protocol page: Curve25519 under "Primitives", and the optional preshared key, an all-zero value when not in use, under "Key Exchange and Data Packets": https://www.wireguard.com/protocol/
 - WireGuard quick start: key generation under `umask 077` with direct redirection, and `wg pubkey` reading the private key on standard input, under "Key Generation": https://www.wireguard.com/quickstart/
+- NIST transition timelines, updated 30 December 2026: the rule for curves under 384 bits, with P-256 and Ed25519 as examples; Curve25519 is not named (checked January 2027): https://csrc.nist.gov/projects/crypto-transitions/timelines
 - WireGuard known limitations: "Post-Quantum Secrecy": https://www.wireguard.com/known-limitations/
 
 
@@ -236,6 +239,7 @@ Components (recorded basis):
 - linux-wg: Linux WireGuard handshake source (v7.3.7)
 - wg-list: WireGuard mailing list post (unknown)
 - wg-site: WireGuard project website (unknown)
+- nist-dates: NIST transition timelines (unknown)
 
 Claims (full source mapping in the JSON block below):
 
@@ -250,13 +254,14 @@ Claims (full source mapping in the JSON block below):
 - list-post (REASONED; wg-list): The cited WireGuard list post says a key pre-shared over a secure offline means leaves a 256-bit ChaCha20 key to break, describes filling the preshared key slot from post-quantum exchanges run through an established tunnel, and says a WireGuard v2 is being investigated.
 - site-pq (REASONED; wg-site): The WireGuard known-limitations page says WireGuard is not post-quantum secure by default, that the preshared key adds a layer of post-quantum secrecy, and that a post-quantum handshake run on top of WireGuard can fill the preshared key slot.
 - psk-handshake (REASONED; linux-wg, wg-site, wg-list): Linux v7.3.7 implements Noise_IKpsk2_25519_ChaChaPoly_BLAKE2s; mix_psk runs after the ee and se Curve25519 steps, and a peer without a preshared key mixes zeros, so its key exchange is classical. The cited source has no hybrid ML-KEM handshake.
+- nist-curve25519 (REASONED; nist-dates): NIST's page of 30 December 2026 deprecates elliptic curves under 384 bits now and disallows them after 31 December 2027. It does not name Curve25519, which is under 384 bits, so this is no exemption. Guide advice: who follows NIST standards asks whoever checks their compliance; everyone else adds the preshared key, with no date.
 
 ````json
 {
   "schema": 1,
   "checked": "2026-12-03",
   "documentation_checked": "2026-12",
-  "body_sha256": "57514bb8b07c4992f3519c401758c42e10b58539d912cc61c2faf2eceec5924b",
+  "body_sha256": "2a83402799c52c75002f742d5a9a724aacd98188da871825235ee9b85e097518",
   "components": {
     "wg-tools": {
       "name": "wireguard-tools source and manuals",
@@ -293,6 +298,13 @@ Claims (full source mapping in the JSON block below):
         "sd41c4b487466": "https://www.wireguard.com/quickstart/",
         "s7e9cb8c6adc4": "https://www.wireguard.com/known-limitations/"
       }
+    },
+    "nist-dates": {
+      "name": "NIST transition timelines",
+      "basis": "unknown",
+      "sources": {
+        "s5c28117d1be6": "https://csrc.nist.gov/projects/crypto-transitions/timelines"
+      }
     }
   },
   "claims": {
@@ -306,7 +318,8 @@ Claims (full source mapping in the JSON block below):
     "showconf-secret": {"text": "wg showconf prints PrivateKey and each peer's PresharedKey, and WG_HIDE_KEYS covers pretty-printed show only. Guide advice: treat showconf output as secret.", "components": ["wg-tools"], "sources": ["wg-tools:s0fd8cf9f08cf", "wg-tools:s10ebc2b36fba"], "status": "REASONED"},
     "list-post": {"text": "The cited WireGuard list post says a key pre-shared over a secure offline means leaves a 256-bit ChaCha20 key to break, describes filling the preshared key slot from post-quantum exchanges run through an established tunnel, and says a WireGuard v2 is being investigated.", "components": ["wg-list"], "sources": ["wg-list:se7398d2446d8"], "status": "REASONED"},
     "site-pq": {"text": "The WireGuard known-limitations page says WireGuard is not post-quantum secure by default, that the preshared key adds a layer of post-quantum secrecy, and that a post-quantum handshake run on top of WireGuard can fill the preshared key slot.", "components": ["wg-site"], "sources": ["wg-site:s7e9cb8c6adc4"], "status": "REASONED"},
-    "psk-handshake": {"text": "Linux v7.3.7 implements Noise_IKpsk2_25519_ChaChaPoly_BLAKE2s; mix_psk runs after the ee and se Curve25519 steps, and a peer without a preshared key mixes zeros, so its key exchange is classical. The cited source has no hybrid ML-KEM handshake.", "components": ["linux-wg", "wg-site", "wg-list"], "sources": ["linux-wg:se3db465ab7b5", "wg-site:s421e40653af4", "wg-site:s7e9cb8c6adc4", "wg-list:se7398d2446d8"], "status": "REASONED"}
+    "psk-handshake": {"text": "Linux v7.3.7 implements Noise_IKpsk2_25519_ChaChaPoly_BLAKE2s; mix_psk runs after the ee and se Curve25519 steps, and a peer without a preshared key mixes zeros, so its key exchange is classical. The cited source has no hybrid ML-KEM handshake.", "components": ["linux-wg", "wg-site", "wg-list"], "sources": ["linux-wg:se3db465ab7b5", "wg-site:s421e40653af4", "wg-site:s7e9cb8c6adc4", "wg-list:se7398d2446d8"], "status": "REASONED"},
+    "nist-curve25519": {"text": "NIST's page of 30 December 2026 deprecates elliptic curves under 384 bits now and disallows them after 31 December 2027. It does not name Curve25519, which is under 384 bits, so this is no exemption. Guide advice: who follows NIST standards asks whoever checks their compliance; everyone else adds the preshared key, with no date.", "components": ["nist-dates"], "sources": ["nist-dates:s5c28117d1be6"], "status": "REASONED"}
   }
 }
 ````

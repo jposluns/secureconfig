@@ -24,6 +24,8 @@ A newer release of any of this software can make version-specific details here o
 
 The dates above are the guide's own; passages marked October or December 2026 were checked then.
 
+**If you used an earlier form of our Firestore rule for `users`, our SQL for `public.profiles` or our view step,** see what to change now: [Firestore rules](#1-set-ownership-rules-in-all-three-products), [profiles](#1-restrict-the-data-api-grants-and-rows), [views](#3-check-views-and-privileged-functions).
+
 These platforms handle TLS for you on their hosted endpoints; the exposure works differently.
 Client SDKs talk to the backend using keys that ship in your frontend code and are **public by
 design**: the Firebase API key and Supabase publishable or legacy `anon` key. Client data access
@@ -933,6 +935,8 @@ On PostgreSQL 15 and later, make every API-exposed view apply the caller's polic
 running app this cuts callers off at once**: a caller without a grant on the tables below the view
 loses the view, and other callers lose the rows that their policies hide. A grant or a policy that you
 add for the view also opens the table itself through the API. A column grant does not narrow a grant on the whole table. So first take `select` on the table away from `public` and from the role, then grant columns, in one transaction. That revoke also ends column grants already given to them, so name in the `grant` the columns that all views of that role use on the table. Skip this block for a role that has `select` on the table on purpose, as `authenticated` has after step 1. Otherwise name also each column that the app reads from the table itself. A second run of a block of step 1 ends them too, so run this again after it. Save first what is there with the saving query of step 1:
+
+If you granted `select` on the whole table to `anon` or `public` for an earlier form of this step, run this block now. Put your own table, columns and role in place of `public.profiles`, `user_id` and `anon` first. Leave `authenticated` its right on the whole table only if the table's policies show it nothing but its own rows.
 
 ```sql
 begin;
@@ -2061,7 +2065,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-10-19",
   "documentation_checked": "2026-09",
-  "body_sha256": "ee89bb1659137e39b90171d7895c0d3134ffb747abb73fec68cd9e5a91243bf1",
+  "body_sha256": "e8bc462084c2c7f6a4f758dc364937582ed0f9f153a797ff9c1b432e654a4669",
   "components": {
     "firebase": {
       "name": "Firebase documentation",

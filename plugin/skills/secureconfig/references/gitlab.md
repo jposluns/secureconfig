@@ -18,7 +18,7 @@ Verify steps where you can. List separately every item you could not
 verify instead of reporting it as passed.
 ```
 
-Written against GitLab v19.5.3, Omnibus GitLab 19.5.3+ce.0, and Omnibus GitLab EE 19.5.3+ee.0; 1 further source carries no recorded version. Metadata reviewed 2026-11-10; documentation checked November 2026. The guide records 60 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
+Written against GitLab v19.5.3, Omnibus GitLab 19.5.3+ce.0, and Omnibus GitLab EE 19.5.3+ee.0; 2 further sources carry no recorded version. Metadata reviewed 2026-11-10; documentation checked November 2026. The guide records 61 claims, all reasoned from cited sources and any earlier-form run, not a live demonstration of the shipped form.
 
 A newer release of any of this software can make version-specific details here outdated. To prioritize an update, open a GitHub issue, send a pull request, add a request under [requests/](requests/README.md), or reach the lead maintainer as [CONTRIBUTING.md](CONTRIBUTING.md) describes. The machine-readable version basis and claim list are in [the section for AI assistants](#about-the-ai-assistant-section-below) at the end of this guide.
 
@@ -76,7 +76,16 @@ CE can defer authentication to an external provider: LDAP, instance-wide SAML, a
 
 ## 9. Scope tokens and SSH keys, and require expiry
 
-GitLab issues many non-interactive credentials: personal, project and group access tokens, deploy tokens, deploy keys, impersonation tokens and the per-job CI token. Each is a machine credential that bypasses 2FA ([machine-auth.md](machine-auth.md)), so scope every one to least privilege, prefer a project or group access token over a personal one, and rotate them. Personal access tokens require an expiry by default: `require_personal_access_token_expiry` defaults to true; keep it. SSH key policy is open by default: the per-type key restrictions (`rsa_key_restriction` and the dsa, ecdsa and ed25519 equivalents) default to 0, which means any size is allowed and no type is forbidden, because `default_min_key_size` returns 0 outside FIPS mode. Set minimum key sizes, forbid weak types, and require key expiry. [PAT expiry and key restrictions](https://gitlab.com/gitlab-org/gitlab/-/blob/v19.5.3-ee/app/models/application_setting_implementation.rb) (`require_personal_access_token_expiry` true line 372, `rsa_key_restriction` line 210, dsa/ecdsa/ed25519 lines 94-98, `default_min_key_size` line 425), [token security](https://docs.gitlab.com/security/tokens/), [personal access tokens](https://docs.gitlab.com/user/profile/personal_access_tokens/).
+GitLab issues many non-interactive credentials: personal, project and group access tokens, deploy tokens, deploy keys, impersonation tokens and the per-job CI token. Each is a machine credential that bypasses 2FA ([machine-auth.md](machine-auth.md)), so scope every one to least privilege, prefer a project or group access token over a personal one, and rotate them. Personal access tokens require an expiry by default: `require_personal_access_token_expiry` defaults to true; keep it. SSH key policy is open by default, except for DSA: GitLab's documentation says that DSA keys are forbidden and every other type is allowed ([default settings](https://docs.gitlab.com/security/ssh_keys_restrictions/)). For RSA, ECDSA and ED25519, the restriction (`rsa_key_restriction` and its equivalents) defaults to 0, which means any size is allowed, because `default_min_key_size` returns 0 outside FIPS mode. The application source cited below gives 0 for DSA too, so look at the DSA value of your own server. Set minimum key sizes, forbid weak types, and require key expiry. If you follow NIST standards, [change these settings](#forbid-p-256-and-ed25519-ssh-keys) by 31 December 2027. [PAT expiry and key restrictions](https://gitlab.com/gitlab-org/gitlab/-/blob/v19.5.3-ee/app/models/application_setting_implementation.rb) (`require_personal_access_token_expiry` true line 372, `rsa_key_restriction` line 210, dsa/ecdsa/ed25519 lines 94-98, `default_min_key_size` line 425), [token security](https://docs.gitlab.com/security/tokens/), [personal access tokens](https://docs.gitlab.com/user/profile/personal_access_tokens/).
+
+### Forbid P-256 and Ed25519 SSH keys
+
+This is for readers who follow NIST standards ([why, and which key](host.md#ssh-keys-which-type-to-make-and-how-to-change-one)). As soon as you save a restriction, GitLab also refuses existing keys that do not meet it, deploy keys included: it disables them and does not remove them ([SSH key restrictions](https://docs.gitlab.com/security/ssh_keys_restrictions/)). That page does not name deploy keys. GitLab's access check refuses a user key or a deploy key that is not valid ([access check](https://gitlab.com/gitlab-org/gitlab/-/blob/v19.5.3-ee/lib/gitlab/git_access.rb), lines 206-214), and that a restriction makes a deploy key invalid is this guide's reading. Nobody has run these steps for this guide.
+
+1. Write down the present values under Admin, Settings, General, Visibility and access controls. **The way back** is to set them again; the old keys then work again, because GitLab kept them (this guide's reading).
+2. Have a new ECDSA key of 384 bits added beside each old key and tested with a pull: by every user, for every machine user (an account that a job or bot uses), and in every project for each deploy key. Give a new deploy key write access only where the old one had it.
+3. Set the minimum for ECDSA to 384 bits and forbid ED25519. Hardware keys have their own settings, `ECDSA_SK` and `ED25519_SK`: forbid these two as well only when their owners have another key.
+4. See that a pull with a new user key, a machine user's key and a deploy key works, and that an old key is refused. Look at the next run of each job. If one fails, go back and change its key first.
 
 ## 10. Keep visibility private and tighten who can create namespaces
 
@@ -400,6 +409,8 @@ REASONED: No GitLab instance runs in the authoring environment; this block check
 
 The month in this heading is the month of the whole-guide documentation pass, and an item that carries its own later "checked" month was rechecked individually after that pass, so the later month applies to that item only.
 
+In January 2027 only the NIST page, the page on SSH key restrictions and the access check below were read for this guide. The other items keep their earlier dates.
+
 Repository sources are the GitLab monorepo at tag `v19.5.3-ee` (commit `b9b17a44ffb72a85fca47c5416a40a643c42996f`) and omnibus-gitlab at tag `19.5.3+ce.0` (commit `dbd814101106e4b386c68ca0761603e4ad693a11`); line numbers in the prose above are at those tags. GitLab CE is the FOSS-licensed subset of the `gitlab-org/gitlab` monorepo, and every file cited here is in that core subset, not the `ee/` tree; the clean FOSS mirror `gitlabhq/gitlabhq` lags the `-ee` tag, so the citations use `gitlab-org/gitlab` at `v19.5.3-ee`. Documentation pages under `https://docs.gitlab.com/` are the rolling, reader-facing administrator docs for the same product.
 
 - GitLab root-account production seed, forced random password and console output (v19.5.3-ee): https://gitlab.com/gitlab-org/gitlab/-/blob/v19.5.3-ee/db/fixtures/production/003_admin.rb
@@ -454,6 +465,9 @@ Repository sources are the GitLab monorepo at tag `v19.5.3-ee` (commit `b9b17a44
 - GitLab upgrading (rolling documentation, checked November 2026): https://docs.gitlab.com/update/
 - GitLab Omnibus SMTP settings (rolling documentation, checked November 2026): https://docs.gitlab.com/omnibus/settings/smtp/
 - GitLab incoming email (rolling documentation, checked November 2026): https://docs.gitlab.com/administration/incoming_email/
+- GitLab SSH key restrictions, which disable existing keys and do not remove them, and the default for each key type (rolling documentation, checked January 2027): https://docs.gitlab.com/security/ssh_keys_restrictions/
+- GitLab v19.5.3 access check, which refuses an invalid user key or deploy key (checked January 2027): https://gitlab.com/gitlab-org/gitlab/-/blob/v19.5.3-ee/lib/gitlab/git_access.rb
+- NIST transition timelines, updated 30 December 2026, for P-256 and Ed25519 (checked January 2027): https://csrc.nist.gov/projects/crypto-transitions/timelines
 
 <!-- version-basis:start -->
 ## About the AI assistant section below
@@ -472,6 +486,7 @@ Components (recorded basis):
 - gitlab-omnibus: Omnibus GitLab (19.5.3+ce.0)
 - gitlab-omnibus-ee: Omnibus GitLab EE (19.5.3+ee.0)
 - gitlab-docs: GitLab documentation (rolling) (unknown)
+- nist-dates: NIST transition timelines (unknown)
 
 Claims (full source mapping in the JSON block below):
 
@@ -497,7 +512,8 @@ Claims (full source mapping in the JSON block below):
 - session-controls (REASONED; gitlab): Sessions are long by default: session_expire_delay is 10080 minutes (7 days) and unauthenticated sessions last 2 hours; notify_on_unknown_sign_in defaults true. The failed-login unlock period and unique_ips_limit controls ship disabled; enable them to slow credential stuffing.
 - token-taxonomy (REASONED; gitlab-docs): GitLab issues many non-interactive credentials: personal, project and group access tokens, deploy tokens, deploy keys, impersonation and CI job tokens. Each bypasses 2FA. GitLab's token documentation advises using the most limited scope possible when creating a scoped token. Guide advice: scope every one to least privilege, prefer a project or group token over a personal one, and rotate them.
 - pat-expiry (REASONED; gitlab): Personal access tokens require an expiry by default: require_personal_access_token_expiry defaults true; scope PATs narrowly, since a token bypasses 2FA.
-- ssh-key-policy (REASONED; gitlab): SSH key-type restrictions ship open: rsa, dsa, ecdsa and ed25519 key_restriction default to 0, meaning any size is allowed and no type is forbidden (default_min_key_size returns 0 outside FIPS). Set minimum key sizes, forbid weak types, and require key expiry.
+- ssh-key-policy (REASONED; gitlab, gitlab-docs): GitLab's documentation says DSA SSH keys are forbidden by default and every other type is allowed. rsa, ecdsa and ed25519 key_restriction default to 0, any size, as default_min_key_size returns 0 outside FIPS; the source gives 0 for dsa too. Guide advice: check your DSA value, set minimum key sizes, forbid weak types, and require key expiry.
+- ssh-key-nist (REASONED; nist-dates, gitlab-docs, gitlab): NIST disallows new signatures with P-256 and Ed25519 after 31 December 2027. GitLab's key restrictions also disable existing keys, and by this guide's reading deploy keys too, and do not remove them. Guide advice, if you follow NIST standards: first a tested new key for every user, machine user and deploy key, then ECDSA 384 bits and no ED25519; to go back, set the old values. Not run.
 - visibility-private (REASONED; gitlab): Default project, group and snippet visibility is private: all three defaults resolve to default_projects_features visibility, which the initializer sets to PRIVATE, where PRIVATE is 0, INTERNAL 10 and PUBLIC 20; internal admits every signed-in non-external user.
 - default-roles (REASONED; gitlab): Namespace creation is broad by default: default_project_creation is Developer-and-above, can_create_group defaults true, and user_default_external defaults false, so every approved user is a full internal user; default_branch_protection defaults 2 (fully protected). Restrict who can create groups and projects.
 - repo-protections-ce (REASONED; gitlab-docs): In CE, protect the default branch with protected branches and protected tags, controlling who can push and merge. Push rules, merge-request approval rules, code-owner approval and protected environments are Premium and above, not CE; use protected branches plus maintainer-only merge instead of relying on them.
@@ -541,7 +557,7 @@ Claims (full source mapping in the JSON block below):
   "schema": 1,
   "checked": "2026-11-10",
   "documentation_checked": "2026-11",
-  "body_sha256": "9bd08ac884bbbe5d7f68650d71f681709896b318ea8b694125b83ebfb6c125d9",
+  "body_sha256": "64859f8509ca342da3c28845c72fbea33b6c17306de0e8e350558fb4f872c2d6",
   "components": {
     "gitlab": {
       "name": "GitLab",
@@ -551,7 +567,8 @@ Claims (full source mapping in the JSON block below):
         "s89baa0ac55a5": "https://gitlab.com/gitlab-org/gitlab/-/blob/v19.5.3-ee/config/initializers/1_settings.rb",
         "s39a414417912": "https://gitlab.com/gitlab-org/gitlab/-/blob/v19.5.3-ee/app/models/application_setting_implementation.rb",
         "sfa55e9a8e36b": "https://gitlab.com/gitlab-org/gitlab/-/blob/v19.5.3-ee/lib/gitlab/visibility_level.rb",
-        "s975cf7efc7d9": "https://gitlab.com/gitlab-org/gitlab/-/blob/v19.5.3-ee/config/gitlab.yml.example"
+        "s975cf7efc7d9": "https://gitlab.com/gitlab-org/gitlab/-/blob/v19.5.3-ee/config/gitlab.yml.example",
+        "s2dee5e893326": "https://gitlab.com/gitlab-org/gitlab/-/blob/v19.5.3-ee/lib/gitlab/git_access.rb"
       }
     },
     "gitlab-omnibus": {
@@ -576,6 +593,7 @@ Claims (full source mapping in the JSON block below):
       "name": "GitLab documentation (rolling)",
       "basis": "unknown",
       "sources": {
+        "s5e20e2bfc849": "https://docs.gitlab.com/security/ssh_keys_restrictions/",
         "sbb2857fe55a3": "https://docs.gitlab.com/install/",
         "s3b7ac561a92e": "https://docs.gitlab.com/install/docker/installation/",
         "s483220bc691e": "https://docs.gitlab.com/omnibus/settings/ssl/",
@@ -618,6 +636,13 @@ Claims (full source mapping in the JSON block below):
         "seb30e3937183": "https://docs.gitlab.com/runner/security/",
         "s9d69c01850b6": "https://docs.gitlab.com/ci/runners/configure_runners/"
       }
+    },
+    "nist-dates": {
+      "name": "NIST transition timelines",
+      "basis": "unknown",
+      "sources": {
+        "s5c28117d1be6": "https://csrc.nist.gov/projects/crypto-transitions/timelines"
+      }
     }
   },
   "claims": {
@@ -643,7 +668,8 @@ Claims (full source mapping in the JSON block below):
     "session-controls": {"text": "Sessions are long by default: session_expire_delay is 10080 minutes (7 days) and unauthenticated sessions last 2 hours; notify_on_unknown_sign_in defaults true. The failed-login unlock period and unique_ips_limit controls ship disabled; enable them to slow credential stuffing.", "components": ["gitlab"], "sources": ["gitlab:s89baa0ac55a5", "gitlab:s39a414417912"], "status": "REASONED"},
     "token-taxonomy": {"text": "GitLab issues many non-interactive credentials: personal, project and group access tokens, deploy tokens, deploy keys, impersonation and CI job tokens. Each bypasses 2FA. GitLab's token documentation advises using the most limited scope possible when creating a scoped token. Guide advice: scope every one to least privilege, prefer a project or group token over a personal one, and rotate them.", "components": ["gitlab-docs"], "sources": ["gitlab-docs:s9382f6bad223", "gitlab-docs:sd0a809497adf"], "status": "REASONED"},
     "pat-expiry": {"text": "Personal access tokens require an expiry by default: require_personal_access_token_expiry defaults true; scope PATs narrowly, since a token bypasses 2FA.", "components": ["gitlab"], "sources": ["gitlab:s39a414417912"], "status": "REASONED"},
-    "ssh-key-policy": {"text": "SSH key-type restrictions ship open: rsa, dsa, ecdsa and ed25519 key_restriction default to 0, meaning any size is allowed and no type is forbidden (default_min_key_size returns 0 outside FIPS). Set minimum key sizes, forbid weak types, and require key expiry.", "components": ["gitlab"], "sources": ["gitlab:s39a414417912"], "status": "REASONED"},
+    "ssh-key-policy": {"text": "GitLab's documentation says DSA SSH keys are forbidden by default and every other type is allowed. rsa, ecdsa and ed25519 key_restriction default to 0, any size, as default_min_key_size returns 0 outside FIPS; the source gives 0 for dsa too. Guide advice: check your DSA value, set minimum key sizes, forbid weak types, and require key expiry.", "components": ["gitlab", "gitlab-docs"], "sources": ["gitlab:s39a414417912", "gitlab-docs:s5e20e2bfc849"], "status": "REASONED"},
+    "ssh-key-nist": {"text": "NIST disallows new signatures with P-256 and Ed25519 after 31 December 2027. GitLab's key restrictions also disable existing keys, and by this guide's reading deploy keys too, and do not remove them. Guide advice, if you follow NIST standards: first a tested new key for every user, machine user and deploy key, then ECDSA 384 bits and no ED25519; to go back, set the old values. Not run.", "components": ["nist-dates", "gitlab-docs", "gitlab"], "sources": ["nist-dates:s5c28117d1be6", "gitlab-docs:s5e20e2bfc849", "gitlab:s2dee5e893326"], "status": "REASONED"},
     "visibility-private": {"text": "Default project, group and snippet visibility is private: all three defaults resolve to default_projects_features visibility, which the initializer sets to PRIVATE, where PRIVATE is 0, INTERNAL 10 and PUBLIC 20; internal admits every signed-in non-external user.", "components": ["gitlab"], "sources": ["gitlab:s39a414417912", "gitlab:s89baa0ac55a5", "gitlab:sfa55e9a8e36b"], "status": "REASONED"},
     "default-roles": {"text": "Namespace creation is broad by default: default_project_creation is Developer-and-above, can_create_group defaults true, and user_default_external defaults false, so every approved user is a full internal user; default_branch_protection defaults 2 (fully protected). Restrict who can create groups and projects.", "components": ["gitlab"], "sources": ["gitlab:s89baa0ac55a5", "gitlab:s39a414417912"], "status": "REASONED"},
     "repo-protections-ce": {"text": "In CE, protect the default branch with protected branches and protected tags, controlling who can push and merge. Push rules, merge-request approval rules, code-owner approval and protected environments are Premium and above, not CE; use protected branches plus maintainer-only merge instead of relying on them.", "components": ["gitlab-docs"], "sources": ["gitlab-docs:sac048b94ad67", "gitlab-docs:se768377d00ab", "gitlab-docs:sd24339a14064", "gitlab-docs:sc65c8ef0ffca"], "status": "REASONED"},

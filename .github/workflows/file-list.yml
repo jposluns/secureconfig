@@ -1,0 +1,155 @@
+# This check compares the files of this repository with .github/file-list.txt, a list of their modes,
+# SHA-256 values and paths that is written at each release. It runs on every pull request to main and on
+# every push to main, unless GitHub starts no run, as for a pull request with a merge conflict. It builds,
+# installs and changes nothing.
+#
+# A pull request to another branch starts no run. Otherwise a stranger could open one against a branch with
+# an older list, keep that list, get a green result there and then choose main as the target: the result would
+# stay on the commit, though the same files are red against main. The type "edited" is there since a changed
+# target starts no run without it, so such a pull request would have no result at all.
+#
+# It is strict when a change is the maintainers' own: the pull request comes from a branch of this
+# repository, or the list differs from the one before the change, or the commit has no parent. Then
+# the result is red when a file is missing, was added, or has other content or another mode than the list
+# says, and when the list itself is missing, empty or not readable to its end. The list before the change is
+# that of main for a pull request, and for a push that of main before the push, however many commits it
+# brings. When GitHub names no commit before the push, it is that of the commit's first parent.
+#
+# It is open for every other change: a pull request from a fork that leaves the list alone, and the push that
+# merges it. Then the log names the same differences, and the result stays green, since the maintainers bring
+# the list up to date after the merge. The push also gives a warning with the number of files.
+#
+# A commit that holds a path twice, or a file or folder with a slash in its own name, is red in both cases,
+# and so is one without the list that was there before. The log names each file, with \x23 for a number sign
+# in its name. The list cannot hold itself, and it is the one file that may be unlisted.
+#
+# A green result with no difference shows that the files agree with their list and no more: whoever changes
+# both, or this check itself, passes.
+name: File list
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  file-list:
+    name: file-list
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Compare the files with the list
+        shell: python3 -I {0}
+        run: |
+          import hashlib
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+
+          LIST = ".github/file-list.txt"
+
+
+          def git(*args):
+              return subprocess.run(["git", *args], stdout=subprocess.PIPE, check=True).stdout
+
+
+          def shown(path):
+              # With no line end and no number sign, a file's name cannot give the log a command.
+              return ascii(path).replace("#", "\\x23")
+
+
+          # The files are read from the commit itself, so none of them is written to disk or run.
+          commit = os.environ["GITHUB_SHA"]
+          with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as file:
+              event = json.load(file)
+          # Of a pull request only two numbers are read, which GitHub gives to repositories and nobody can choose.
+          # Its title, its text and the names of its branch and its owner are never read.
+          pull = os.environ["GITHUB_EVENT_NAME"] == "pull_request"
+          ours, before = False, None
+          if pull:
+              source = event["pull_request"]["head"]["repo"]  # none when the fork is gone
+              ours = source is not None and source["id"] == event["repository"]["id"]
+          elif re.fullmatch("[0-9a-f]{40,64}", event.get("before") or "") and event["before"].strip("0"):
+              before = event["before"]  # only zeros when the branch is new
+          git("init", "-q")
+          fetched = subprocess.run(["git", "fetch", "-q", "--depth=2", os.environ["GITHUB_SERVER_URL"] + "/"
+                                    + os.environ["GITHUB_REPOSITORY"], commit, *([before] if before else [])],
+                                   stderr=subprocess.PIPE)
+          if fetched.returncode:
+              both = f" and {before}, main's commit before the push" if before else ""
+              said = " ".join(fetched.stderr.decode("utf-8", "replace").split())
+              print(f"FAIL  git cannot fetch {commit}{both}: {shown(said)}")
+              sys.exit(1)
+
+          parents = git("rev-list", "--parents", "-n", "1", commit).decode("ascii").split()[1:]
+          strict = ours or not parents or (git("ls-tree", "-z", "--full-tree", commit, "--", LIST)
+                                           != git("ls-tree", "-z", "--full-tree", before or parents[0], "--", LIST))
+
+          refused, wrong, files, listed, seen, differ = [], [], {}, {}, set(), set()
+          folders = [(commit, "")]
+          while folders:  # one folder at a time, since a whole path does not show where a name ends
+              folder, above = folders.pop()
+              for entry in git("ls-tree", "-z", "--full-tree", folder).split(b"\0")[:-1]:
+                  head, own = entry.split(b"\t", 1)
+                  path = above + own.decode("utf-8", "surrogateescape")
+                  mode, kind, name = head.decode("ascii").split()
+                  if b"/" in own:
+                      refused.append(f"a slash in a file's or folder's own name: {shown(path)}")
+                  if path in seen:
+                      refused.append(f"twice in the commit: {shown(path)}")
+                  seen.add(path)
+                  if kind == "tree":
+                      folders.append((name, path + "/"))
+                  else:
+                      files[path] = (mode, git("cat-file", "blob", name) if kind == "blob" else b"")
+
+          mode, text = files.pop(LIST, (None, b""))
+          if mode != "100644":
+              wrong.append("the list is " + ("missing" if mode is None else "no plain file") + ": " + ascii(LIST))
+          *lines, rest = text.decode("utf-8", "surrogateescape").split("\n")
+          if rest:
+              wrong.append(f"the last line has no line end: {ascii(LIST)}")
+          for number, line in enumerate(lines, 1):
+              # No line can name a symbolic link or a submodule, so each of them is a finding.
+              match = re.fullmatch("(100644|100755) ([0-9a-f]{64}) (.+)", line)
+              if match and match[3] not in listed:
+                  listed[match[3]] = (match[1], match[2])
+              else:
+                  wrong.append(f"not a valid line: {ascii(LIST)}, line {number}")
+          if mode is not None and not listed:
+              wrong.append(f"the list names no file: {ascii(LIST)}")
+          for path in sorted({*files, *listed}) if listed else ():
+              count = len(wrong)
+              if path not in files:
+                  wrong.append(f"missing: {shown(path)}")
+              elif path not in listed:
+                  wrong.append(f"added: {shown(path)}")
+              else:
+                  mode, data = files[path]
+                  if mode != listed[path][0]:
+                      wrong.append(f"mode {mode}, not {listed[path][0]}: {shown(path)}")
+                  if hashlib.sha256(data).hexdigest() != listed[path][1]:
+                      wrong.append(f"changed: {shown(path)}")
+              if len(wrong) > count:
+                  differ.add(path)
+
+          for line in refused:
+              print("FAIL ", line)
+          for line in wrong:
+              print("FAIL " if strict else "note ", line)
+          if refused or strict and wrong:
+              sys.exit(1)
+          if not wrong:
+              print(f"ok    all {len(files)} files agree with {LIST}")
+          else:
+              print("ok    These differences are expected after a contributor's change, and the maintainers bring "
+                    "the list up to date.")
+              if not pull:
+                  print(f"::warning::Files that differ from the file list: {len(differ) if listed else len(files)}. "
+                        "The maintainers bring the list up to date.")
